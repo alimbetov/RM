@@ -3,6 +3,8 @@ package kz.rm.sales;
 import kz.rm.autoorder.AutoOrderService;
 import kz.rm.iam.*;
 import kz.rm.organization.TenantCurrencyPolicyService;
+import kz.rm.organization.AuthenticatedOrganizationLocations;
+import kz.rm.organization.OrganizationLocationEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,6 +38,7 @@ class MvpServiceWarehouseAdmissionQualificationTest {
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired WarehouseStaffScopeService warehouseScope;
     @Autowired TenantCurrencyPolicyService currency;
+    @Autowired AuthenticatedOrganizationLocations locations;
     @Autowired AutoOrderService checkout;
     @Autowired AuthenticatedSalesCommands sales;
     @Autowired JdbcTemplate jdbc;
@@ -104,6 +107,8 @@ class MvpServiceWarehouseAdmissionQualificationTest {
                 "MVP_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
                 "Strict warehouse qualification");
         for(var permission: List.of(
+                DomainPermission.ORGANIZATION_LOCATION_READ,
+                DomainPermission.ORGANIZATION_LOCATION_WRITE,
                 DomainPermission.SALES_ORDER_CONFIRM,
                 DomainPermission.INVENTORY_RESERVE,
                 DomainPermission.SALES_ORDER_CANCEL,
@@ -191,5 +196,121 @@ class MvpServiceWarehouseAdmissionQualificationTest {
         assertThat(sales.cancel(staff,f.tenant(),id).affectedLines()).isZero();
         assertThat(quantity(f,"reserved")).isEqualByComparingTo("0");
         assertThat(quantity(f,"on_hand")).isEqualByComparingTo("10");
+    }
+    @Test void mvpW3OrgCancellationReleasesCommitmentButPreservesPhysicalStock() {
+        Fixture f=setup();
+        Fixture foreign=setup();
+        VerifiedActor staff=verified(f.staff());
+        warehouseScope.assign(verified(f.owner()),f.tenant(),f.warehouse(),f.staff());
+        UUID order=placed(f,2);
+        UUID next=placed(f,1);
+        sales.confirm(staff,f.tenant(),order,f.warehouse());
+        assertActiveCommitmentBlocksPause(f,staff,2);
+        assertThat(sales.cancel(staff,f.tenant(),order).status()).isEqualTo("CANCELLED");
+        assertThat(sales.cancel(staff,f.tenant(),order).affectedLines()).isZero();
+        assertThat(quantity(f,"reserved")).isEqualByComparingTo("0");
+        assertThat(quantity(f,"on_hand")).isEqualByComparingTo("10");
+        assertThat(reservationCount(f,order,"RELEASED")).isEqualTo(1);
+        var paused=locations.deactivate(staff,f.tenant(),f.warehouse(),0);
+        assertThat(paused.status()).isEqualTo(OrganizationLocationEntity.Status.INACTIVE);
+        assertThat(paused.rowVersion()).isEqualTo(1);
+        assertNoNewConfirmation(f,staff,next);
+        assertThatThrownBy(()->locations.close(staff,f.tenant(),f.warehouse(),paused.rowVersion()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Cannot close location with stock");
+        assertThat(locations.get(staff,f.tenant(),f.warehouse()).rowVersion()).isEqualTo(1);
+        assertThat(locationAudit(f,"ORG_LOCATION_CLOSED")).isZero();
+        assertThat(locationAudit(f,"ORG_LOCATION_DEACTIVATED")).isEqualTo(1);
+        assertThat(quantity(f,"on_hand")).isEqualByComparingTo("10");
+        assertThat(stockMovements(f)).isZero();
+        assertThatThrownBy(()->locations.deactivate(staff,f.tenant(),foreign.warehouse(),0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->locations.deactivate(staff,foreign.tenant(),foreign.warehouse(),0))
+                .isInstanceOf(SecurityException.class);
+        assertThat(locations.get(verified(foreign.staff()),foreign.tenant(),foreign.warehouse()).status())
+                .isEqualTo(OrganizationLocationEntity.Status.ACTIVE);
+        assertThat(quantity(foreign,"on_hand")).isEqualByComparingTo("10");
+        assertThat(quantity(foreign,"reserved")).isEqualByComparingTo("0");
+        assertThat(locationAudit(foreign,"ORG_LOCATION_DEACTIVATED")).isZero();
+        assertThat(stockMovements(foreign)).isZero();
+    }
+
+    @Test void mvpW3OrgFulfillmentDrainsCommitmentAndPermitsTerminalClose() {
+        Fixture f=setup();
+        VerifiedActor staff=verified(f.staff());
+        warehouseScope.assign(verified(f.owner()),f.tenant(),f.warehouse(),f.staff());
+        UUID order=placed(f,10);
+        UUID next=placed(f,1);
+        sales.confirm(staff,f.tenant(),order,f.warehouse());
+        assertActiveCommitmentBlocksPause(f,staff,10);
+        assertThat(sales.fulfill(staff,f.tenant(),order).status()).isEqualTo("COMPLETED");
+        assertThat(sales.fulfill(staff,f.tenant(),order).affectedLines()).isZero();
+        assertThat(reservationCount(f,order,"FULFILLED")).isEqualTo(1);
+        assertThat(quantity(f,"reserved")).isEqualByComparingTo("0");
+        assertThat(quantity(f,"on_hand")).isEqualByComparingTo("0");
+        assertThat(stockMovements(f)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT sum(delta_quantity) FROM crm.inv_stock_movement
+                WHERE tenant_id=? AND location_id=? AND item_id=?
+                """,BigDecimal.class,f.tenant(),f.warehouse(),f.sku())).isEqualByComparingTo("-10");
+        var paused=locations.deactivate(staff,f.tenant(),f.warehouse(),0);
+        assertNoNewConfirmation(f,staff,next);
+        var closed=locations.close(staff,f.tenant(),f.warehouse(),paused.rowVersion());
+        assertThat(closed.status()).isEqualTo(OrganizationLocationEntity.Status.CLOSED);
+        assertThat(closed.rowVersion()).isEqualTo(2);
+        assertNoNewConfirmation(f,staff,next);
+        assertThat(locationAudit(f,"ORG_LOCATION_DEACTIVATED")).isEqualTo(1);
+        assertThat(locationAudit(f,"ORG_LOCATION_CLOSED")).isEqualTo(1);
+        assertThat(stockMovements(f)).isEqualTo(1);
+        assertThat(quantity(f,"on_hand")).isEqualByComparingTo("0");
+        assertThat(quantity(f,"reserved")).isEqualByComparingTo("0");
+    }
+
+    private void assertActiveCommitmentBlocksPause(Fixture f,VerifiedActor staff,int reserved) {
+        assertThatThrownBy(()->locations.deactivate(staff,f.tenant(),f.warehouse(),0))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("active inventory commitments");
+        var location=locations.get(staff,f.tenant(),f.warehouse());
+        assertThat(location.status()).isEqualTo(OrganizationLocationEntity.Status.ACTIVE);
+        assertThat(location.rowVersion()).isZero();
+        assertThat(locationAudit(f,"ORG_LOCATION_DEACTIVATED")).isZero();
+        assertThat(quantity(f,"reserved")).isEqualByComparingTo(Integer.toString(reserved));
+        assertThat(quantity(f,"on_hand")).isEqualByComparingTo("10");
+    }
+
+    private void assertNoNewConfirmation(Fixture f,VerifiedActor staff,UUID order) {
+        assertThatThrownBy(()->sales.confirm(staff,f.tenant(),order,f.warehouse()))
+                .isInstanceOf(SecurityException.class).hasMessage("WAREHOUSE_INACTIVE");
+        assertThat(jdbc.queryForObject("""
+                SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?
+                """,String.class,f.tenant(),order)).isEqualTo("PLACED");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?
+                """,Long.class,f.tenant(),order)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_status_event
+                WHERE tenant_id=? AND order_id=? AND event_type='CONFIRMED'
+                """,Long.class,f.tenant(),order)).isZero();
+        assertThat(quantity(f,"reserved")).isEqualByComparingTo("0");
+    }
+
+    private long reservationCount(Fixture f,UUID order,String state) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_reservation
+                WHERE tenant_id=? AND order_id=? AND state=?
+                """,Long.class,f.tenant(),order,state);
+    }
+
+    private long locationAudit(Fixture f,String action) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM crm.audit_event
+                WHERE tenant_id=? AND entity_id=? AND action_code=?
+                """,Long.class,f.tenant(),f.warehouse(),action);
+    }
+
+    private long stockMovements(Fixture f) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_movement
+                WHERE tenant_id=? AND location_id=? AND item_id=?
+                """,Long.class,f.tenant(),f.warehouse(),f.sku());
     }
 }

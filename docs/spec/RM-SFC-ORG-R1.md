@@ -60,3 +60,34 @@ Baseline исходного аудита: `d816a3959d31a16e8afbde5a90b7abf68b1ad
 4. После подтверждения нормативного решения обновить canonical traceability и gap register без изменения канонических ID.
    
 **Фактический статус:** source review частичный; 2 новых теста добавлены в данном инкременте, компиляция/исполнение не подтверждены; CORE-ORG-01/02 NOT_RUN, BSR-DEC-01 HOLD; квалифицированных BSR 0/2. SHA инкремента определяется Git history данного файла.
+
+## 6. Инкремент ORG-SFC-02 — 2026-11-28
+
+Baseline: `8546ab6bd60cb513845419c77f541868e8d61c80`. Вертикальный/горизонтальный source review (не runtime qualification).
+
+| Граница | Результат проверки |
+|---|---|
+| InventoryMovementService.adjust / StockEligibility.requireReceivable | request replay до нового admission; новая запись требует ACTIVE WAREHOUSE, PG FOR SHARE по workspace_id/id, затем SKU и stock row; replay не создаёт повторного движения |
+| InventoryTransferService / requireTransferWarehouses | обе ACTIVE location в UUID-порядке, затем SKU и balance rows; транзакция на обе ledger legs |
+| InventoryReservationService.reserve / SalesInventoryCommandService.confirm | order FOR UPDATE, new reservation требует ACTIVE location и published SKU, state/event/stock в одной TX; retry ACTIVE reservation не добавляет новую запись |
+| InventoryReservationService.transition / Sales cancel/fulfill | order→stock→reservation, guarded ACTIVE→terminal; освобождение/fulfillment не создаёт новых обязательств. ORG guard видит committed reserved/ACTIVE reservation и не допускает pause до их закрытия; возможный отказ деактивации при ещё незавершённой транзакции безопасен |
+| InventoryStocktakeService.start/post/count/cancel | start/post через StockEligibility; OPEN stocktake препятствует деактивации; count/cancel требуют OPEN header; terminal replay не создаёт нового stock movement |
+| WarehouseStaffScopeService.requireAssigned | strict MVP location FOR SHARE→scope FOR SHARE; active assignment + ACTIVE warehouse, tenant predicate; отсутствие assignment не раскрывает статус локации; не изменяем IAM |
+| SalesReturnPhysicalService.post / ReturnInventoryPostingPort | вызывающий сервис требует active warehouse assignment; restock проходит movement admission; quarantine отдельный non-sellable ledger. Допустимость CLOSED при ненулевом quarantine не следует из CORE-ORG-01/02: отдельный cross-module вопрос, не меняем return policy без нормативной сверки |
+
+### 6.1 Расширение существующей strict MVP квалификации
+
+В `MvpServiceWarehouseAdmissionQualificationTest` добавлены два теста (оба входят в существующий W2–W5 PostgreSQL workflow по имени класса):
+- `mvpW3OrgCancellationReleasesCommitmentButPreservesPhysicalStock`: confirm с резервом 2 → запрещён pause → cancel/replay → reserved=0, on_hand=10 → pause → новая confirm отклонена, PLACED/без резерва и CONFIRMED event → close с остатком отклонён. Второй tenant: отказ чужого ID и чужого tenant, независимые остаток, audit и ledger.
+- `mvpW3OrgFulfillmentDrainsCommitmentAndPermitsTerminalClose`: confirm с резервом 10 → запрещён pause → fulfill/replay → FULFILLED, on_hand=reserved=0, единственное движение −10 → pause → close, обе стадии запрещают новую confirm; version и audit строго однократны.
+- Strict properties остаются включёнными, реальные verified actors, warehouse assignment, tenant-scoped SQL oracles; расширены только fixture permissions для ORG. Initial fixture balance уже создавался SQL; это тест lifecycle, не полная реконструкция исторического ledger.
+- Production defect по просмотренным путям не подтверждён; production code и CI gates не изменены.
+
+### 6.2 Runtime admission и ограничения
+
+На момент проверки baseline `8546ab6bd60cb513845419c77f541868e8d61c80`:
+- [Domain Security and PostgreSQL Qualification](https://github.com/alimbetov/RM/actions/runs/46153632075) — pending.
+- [MVP W2-W5 strict PostgreSQL](https://github.com/alimbetov/RM/actions/runs/46153632262) — queued.
+- [Exact-SHA Qualification Admission](https://github.com/alimbetov/RM/actions/runs/46153632138) — queued.
+
+Оба новых теста включаются существующим strict workflow; он требует отсутствие failure/error/skipped во всех полученных testcases. Full domain PostgreSQL запускает mvn clean verify и публикует surefire XML. По SHA данного инкремента необходимо подтвердить presence и PASS всех целевых методов, не ограничиваться зелёным названием workflow. Старые run IDs не доказывают новую ревизию. Обязательны PG evidence для CORE-ORG-01/02, новые close/reactivate races, strict lifecycle, нормативное решение BSR-DEC-01 и повторная интеграционная проверка после IAM. Состояние: NOT_RUN по новой ревизии, 0/2 QUALIFIED; не объявлять GREEN до фактических результатов.
