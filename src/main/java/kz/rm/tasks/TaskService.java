@@ -39,6 +39,14 @@ public class TaskService {
     private final TenantAuthorization authorization;
     private final Clock clock;
     private String assigneeAccountLockSql;
+    private TaskTimingProjectionWriter projectionWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setProjectionWriter(TaskTimingProjectionWriter writer){this.projectionWriter=writer;}
+
+    private void refreshProjection(UUID tenant,UUID id,long version){
+        if(projectionWriter!=null&&projectionWriter.enabled())projectionWriter.refresh(tenant,id,version);
+    }
 
     public TaskService(JdbcTemplate jdbc, TenantAuthorization authorization, Clock clock) {
         this.jdbc=jdbc;
@@ -194,6 +202,7 @@ public class TaskService {
             previous.assigneeUserId(),requestKey,fingerprint,
             previous.dueAt()==null?null:Timestamp.from(previous.dueAt()),
             Timestamp.from(nextDue));
+        refreshProjection(tenant,id,version+1);
     }
 
     /**
@@ -299,6 +308,7 @@ public class TaskService {
             """,tenant,UUID.randomUUID(),id,actor,action,from.name(),to.name(),
             previous,next,Timestamp.from(clock.instant()),formerAssignee,currentAssignee,
             requestKey,fingerprint,reason);
+        refreshProjection(tenant,id,next);
     }
 
     @Transactional
@@ -585,6 +595,7 @@ public class TaskService {
             before==null?null:before.name(),after.name(),version,next,
             Timestamp.from(clock.instant()),previousAssignee,nextAssignee,
             requestKey,fingerprint);
+        refreshProjection(tenant,id,next);
     }
 
     private static String sha(String input) {

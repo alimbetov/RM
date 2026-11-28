@@ -1,0 +1,126 @@
+package kz.rm.tasks;
+
+import kz.rm.iam.*;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+
+import javax.sql.DataSource;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest(properties="rm.tasks.timing-projection.writer-enabled=true")
+class TaskTimingProjectionPgQualificationTest {
+    @Autowired TaskService tasks;
+    @Autowired UserAccountRepository users;
+    @Autowired OrganizationRepository organizations;
+    @Autowired WorkspaceRepository workspaces;
+    @Autowired OrganizationMembershipRepository memberships;
+    @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+
+    private record Tenant(UUID id, VerifiedActor manager,VerifiedActor staff,UUID orgId,VerifiedActor owner) {}
+
+    private VerifiedActor verified(UUID user) {
+        String subject=jdbc.queryForObject("""
+            SELECT external_subject FROM public.iam_user_account WHERE id=?
+            """,String.class,user);
+        JwtDecoder decoder=token->Jwt.withTokenValue(token)
+            .header("alg","RS256").subject(subject).issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(600)).build();
+        return new OidcActorResolver(decoder,users).resolve("task-test");
+    }
+
+    private Tenant tenant() {
+        UUID owner=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-owner-"+UUID.randomUUID(),"Task owner")).getId();
+        UUID manager=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-manager-"+UUID.randomUUID(),"Task manager")).getId();
+        UUID staff=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-staff-"+UUID.randomUUID(),"Task employee")).getId();
+        UUID org=organizations.saveAndFlush(new OrganizationEntity(UUID.randomUUID(),
+            "TASK LLP","TASK workspace","KZ")).getId();
+        UUID tenant=workspaces.saveAndFlush(
+            WorkspaceEntity.organization(UUID.randomUUID(),org)).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),org,owner,OrganizationMembershipEntity.Role.OWNER));
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),org,manager,OrganizationMembershipEntity.Role.MANAGER));
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),org,staff,OrganizationMembershipEntity.Role.MEMBER));
+        jdbc.update("UPDATE public.iam_workspace SET status='ACTIVE' WHERE id=?",tenant);
+        VerifiedActor a=verified(owner),b=verified(staff);
+        var managerRole=roles.createRole(a,tenant,
+            "TASK_M_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
+            "Task manager");
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_READ);
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.CRM_READ);
+        roles.assign(a,tenant,manager,managerRole.id());
+        var employee=roles.createRole(a,tenant,
+            "TASK_E_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
+            "Task employee");
+        roles.grant(a,tenant,employee.id(),DomainPermission.TASK_EXECUTE);
+        roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
+        roles.assign(a,tenant,staff,employee.id());
+        roles.enable(a,tenant);
+        return new Tenant(tenant,verified(manager),b,org,a);
+    }
+
+    @Autowired TaskTimingProjectionWriter writer;
+    @Autowired TaskTimingQueryService timing;
+    private static final Instant DUE=Instant.parse("2027-02-01T08:00:00Z");
+    @org.junit.jupiter.api.BeforeEach void pgOnly() throws Exception {
+        try(var c=dataSource.getConnection()){
+            Assumptions.assumeTrue("PostgreSQL".equals(c.getMetaData().getDatabaseProductName()));
+        }
+    }
+    private long projected(Tenant t,UUID task){
+        return jdbc.queryForObject("SELECT source_version FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
+            Long.class,t.id(),task);
+    }
+    @Test void threeOwnerInsertFamiliesAndRollback(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-001");
+        assertThat(projected(t,x.id())).isZero();
+        tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-001");
+        assertThat(projected(t,x.id())).isZero();
+        tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(60),0,"projection-due-001");
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(60),0,"projection-due-001");
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            tasks.start(t.staff(),t.id(),x.id(),1);
+            assertThat(projected(t,x.id())).isEqualTo(2);
+            status.setRollbackOnly();
+        });
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),x.id())).isEqualTo(2);
+        tasks.start(t.staff(),t.id(),x.id(),1);
+        tasks.complete(t.staff(),t.id(),x.id(),2);
+        assertThat(projected(t,x.id())).isEqualTo(3);
+        var reference=timing.getMine(t.staff(),t.id(),x.id()).timing();
+        assertThat(jdbc.queryForObject("SELECT completion_structural_code FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",
+            String.class,t.id(),x.id())).isEqualTo("VALID");
+        assertThat(jdbc.queryForObject("SELECT original_due_at FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",
+            java.sql.Timestamp.class,t.id(),x.id()).toInstant()).isEqualTo(reference.originalDueAt());
+        var y=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-002");
+        tasks.requeue(t.manager(),t.id(),y.id(),0,"projection-requeue-001");
+        assertThat(projected(t,y.id())).isEqualTo(1);
+        assertThatThrownBy(()->writer.refresh(t.id(),x.id(),3)).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            assertThatThrownBy(()->writer.refresh(t.id(),x.id(),2)).hasMessage("TASK_PROJECTION_SOURCE_VERSION");
+            status.setRollbackOnly();
+        });
+    }
+}

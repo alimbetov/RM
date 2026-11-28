@@ -1,0 +1,66 @@
+package kz.rm.tasks;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.Instant;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Owner-only qualification writer. No read activation or generation coverage claim. */
+@Service
+class TaskTimingProjectionWriter {
+    private final JdbcTemplate jdbc;
+    private final boolean enabled;
+    private static final long GENERATION=1;
+    TaskTimingProjectionWriter(JdbcTemplate jdbc,
+            @Value("${rm.tasks.timing-projection.writer-enabled:false}") boolean enabled){
+        this.jdbc=jdbc;this.enabled=enabled;
+    }
+    boolean enabled(){return enabled;}
+    private static OffsetDateTime timestamp(Instant instant){
+        return instant==null?null:instant.atOffset(ZoneOffset.UTC);
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void refresh(UUID tenant,UUID task,long version){
+        if(!enabled)throw new IllegalStateException("TASK_PROJECTION_WRITER_DISABLED");
+        if(tenant==null||task==null||version<0)throw new IllegalArgumentException("TASK_PROJECTION_SCOPE_INVALID");
+        // Existing task lock is reentrant in the owner transaction; no tenant/global lock.
+        Long current=jdbc.query("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE",
+            rs->rs.next()?rs.getLong(1):null,tenant,task);
+        if(current==null||current!=version)throw new IllegalStateException("TASK_PROJECTION_SOURCE_VERSION");
+        var p=jdbc.query(TaskTimingEngine.projectionPoint(),rs->rs.next()?new TaskTimingProjection(
+            tenant,task,GENERATION,rs.getLong("row_version"),TaskTimingEngine.POLICY_VERSION,
+            TaskTimingProjection.StructuralCompletion.valueOf(rs.getString("structural_code")),
+            TaskTimingQueryService.instant(rs,"completion_candidate_at"),
+            TaskTimingSnapshot.OriginalEvidence.valueOf(rs.getString("original_evidence")),
+            TaskTimingQueryService.instant(rs,"original_due_at"),rs.getObject("deadline_changed",Boolean.class)):null,
+            tenant,task,tenant,task,version);
+        if(p==null)throw new IllegalStateException("TASK_PROJECTION_SOURCE_MISSING");
+        int n=jdbc.update("""
+            INSERT INTO crm.task_timing_projection AS p
+             (tenant_id,task_id,generation,source_version,policy_version,completion_structural_code,
+              completion_candidate_at,original_evidence,original_due_at,deadline_changed)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT (tenant_id,task_id,generation) DO UPDATE SET
+             source_version=EXCLUDED.source_version,completion_structural_code=EXCLUDED.completion_structural_code,
+             completion_candidate_at=EXCLUDED.completion_candidate_at,original_evidence=EXCLUDED.original_evidence,
+             original_due_at=EXCLUDED.original_due_at,deadline_changed=EXCLUDED.deadline_changed,refreshed_at=CURRENT_TIMESTAMP
+            WHERE p.source_version<EXCLUDED.source_version AND p.policy_version=EXCLUDED.policy_version
+            """,tenant,task,GENERATION,version,p.policyVersion(),p.completion().name(),timestamp(p.completionCandidateAt()),
+            p.originalEvidence().name(),timestamp(p.originalDueAt()),p.deadlineChanged());
+        if(n==1)return;
+        Boolean same=jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM crm.task_timing_projection
+             WHERE tenant_id=? AND task_id=? AND generation=? AND source_version=? AND policy_version=?
+               AND completion_structural_code=? AND completion_candidate_at IS NOT DISTINCT FROM CAST(? AS TIMESTAMP WITH TIME ZONE)
+               AND original_evidence=? AND original_due_at IS NOT DISTINCT FROM CAST(? AS TIMESTAMP WITH TIME ZONE)
+               AND deadline_changed IS NOT DISTINCT FROM CAST(? AS BOOLEAN))
+            """,Boolean.class,tenant,task,GENERATION,version,p.policyVersion(),p.completion().name(),
+            timestamp(p.completionCandidateAt()),p.originalEvidence().name(),timestamp(p.originalDueAt()),p.deadlineChanged());
+        if(!Boolean.TRUE.equals(same))throw new IllegalStateException("TASK_PROJECTION_CONFLICT");
+    }
+}

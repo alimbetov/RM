@@ -9045,3 +9045,23 @@ CREATE TRIGGER trg_inv_i01_transition_binding BEFORE INSERT ON crm.inv_i01_signa
  FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_transition_binding_guard();
 REVOKE ALL ON FUNCTION crm.inv_i01_transition_binding_guard() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0248-task-timing-projection-foundation dbms:postgresql
+CREATE TABLE crm.task_timing_projection (
+ tenant_id UUID NOT NULL, task_id UUID NOT NULL,
+ generation BIGINT NOT NULL CHECK(generation>0),
+ source_version BIGINT NOT NULL CHECK(source_version>=0),
+ policy_version VARCHAR(40) NOT NULL CHECK(policy_version='TASK_TIMELINESS_V1'),
+ completion_structural_code VARCHAR(24) NOT NULL CHECK(completion_structural_code IN ('NOT_APPLICABLE','MISSING','INVALID','VALID')),
+ completion_candidate_at TIMESTAMP WITH TIME ZONE,
+ original_evidence VARCHAR(24) NOT NULL CHECK(original_evidence IN ('UNKNOWN','KNOWN_NO_DEADLINE','KNOWN')),
+ original_due_at TIMESTAMP WITH TIME ZONE, deadline_changed BOOLEAN,
+ refreshed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,task_id,generation),
+ FOREIGN KEY(tenant_id,task_id) REFERENCES crm.task_item(tenant_id,id),
+ FOREIGN KEY(tenant_id,task_id,source_version) REFERENCES crm.task_event(tenant_id,task_id,new_version),
+ CHECK((completion_structural_code='VALID')=(completion_candidate_at IS NOT NULL)),
+ CHECK((original_evidence='KNOWN')=(original_due_at IS NOT NULL))
+);
+REVOKE ALL ON crm.task_timing_projection FROM PUBLIC;
+--rollback DROP TABLE crm.task_timing_projection;
