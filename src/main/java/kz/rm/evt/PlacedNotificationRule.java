@@ -1,0 +1,78 @@
+package kz.rm.evt;
+
+import kz.rm.intelligence.CanonicalFactKey;
+import java.util.*;
+
+/** IE-06 draft-only pure evaluator. Not an IAM permit or delivery admission.
+ * Only trusted owner/IAM adapters may construct evidence; no adapter is wired.
+ * Evidence must be re-read in the authorized transaction at eventual dispatch.
+ */
+final class PlacedNotificationRule {
+    static final int MAX_RECIPIENTS = 100;
+    enum Access { ALLOWED, DENIED, UNKNOWN }
+    enum Outcome { CANDIDATE, RULE_MISMATCH, EVIDENCE_MISSING, INELIGIBLE }
+    sealed interface Condition permits AllPlaced, ExactOrder {
+        boolean matches(UUID orderId);
+    }
+    record AllPlaced() implements Condition {
+        public boolean matches(UUID orderId) { return true; }
+    }
+    record ExactOrder(UUID id) implements Condition {
+        ExactOrder { Objects.requireNonNull(id); }
+        public boolean matches(UUID orderId) { return id.equals(orderId); }
+    }
+    record Occurrence(CanonicalFactKey key, UUID orderId) {
+        Occurrence {
+            Objects.requireNonNull(key); Objects.requireNonNull(orderId);
+            if (key.owner() != CanonicalFactKey.Owner.SALES ||
+                    key.kind() != CanonicalFactKey.Kind.ORDER_PLACED)
+                throw new IllegalArgumentException("EVT_PLACED_REQUIRED");
+        }
+    }
+    record Evidence(Occurrence occurrence, UUID userId, Access activeHuman,
+                    Access activeMembership, Access salesRead, Access sourceVisibility) {
+        Evidence {
+            Objects.requireNonNull(occurrence); Objects.requireNonNull(userId);
+            Objects.requireNonNull(activeHuman); Objects.requireNonNull(activeMembership);
+            Objects.requireNonNull(salesRead); Objects.requireNonNull(sourceVisibility);
+        }
+        boolean eligible() {
+            return activeHuman == Access.ALLOWED && activeMembership == Access.ALLOWED
+                    && salesRead == Access.ALLOWED && sourceVisibility == Access.ALLOWED;
+        }
+    }
+    record Result(UUID userId, Outcome outcome) {}
+    record Draft(UUID tenantId, UUID ruleId, long revision, Condition condition,
+                 Set<UUID> audience) {
+        Draft {
+            Objects.requireNonNull(tenantId); Objects.requireNonNull(ruleId);
+            Objects.requireNonNull(condition); Objects.requireNonNull(audience);
+            if (revision < 1 || audience.isEmpty() || audience.size() > MAX_RECIPIENTS)
+                throw new IllegalArgumentException("EVT_DRAFT_LIMIT");
+            audience = Set.copyOf(audience);
+        }
+        List<Result> evaluate(Occurrence occurrence, List<Evidence> evidence) {
+            Objects.requireNonNull(occurrence); Objects.requireNonNull(evidence);
+            if (!tenantId.equals(occurrence.key().tenantId()))
+                throw new SecurityException("EVT_SCOPE_DENIED");
+            if (evidence.size() > MAX_RECIPIENTS)
+                throw new IllegalArgumentException("EVT_EVIDENCE_LIMIT");
+            Map<UUID, Evidence> byUser = new HashMap<>();
+            for (Evidence entry : evidence) {
+                Objects.requireNonNull(entry);
+                if (!occurrence.equals(entry.occurrence()) || !audience.contains(entry.userId()))
+                    throw new SecurityException("EVT_SCOPE_DENIED");
+                if (byUser.putIfAbsent(entry.userId(), entry) != null)
+                    throw new IllegalArgumentException("EVT_DUPLICATE_EVIDENCE");
+            }
+            boolean matches = condition.matches(occurrence.orderId());
+            return audience.stream().sorted().map(user -> {
+                Evidence entry = byUser.get(user);
+                Outcome outcome = !matches ? Outcome.RULE_MISMATCH : entry == null
+                        ? Outcome.EVIDENCE_MISSING : entry.eligible()
+                        ? Outcome.CANDIDATE : Outcome.INELIGIBLE;
+                return new Result(user, outcome);
+            }).toList();
+        }
+    }
+}
