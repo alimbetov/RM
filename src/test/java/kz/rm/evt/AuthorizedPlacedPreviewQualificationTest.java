@@ -1,6 +1,9 @@
 package kz.rm.evt;
 
 import kz.rm.iam.*;
+import kz.rm.autoorder.AutoOrderService;
+import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 class AuthorizedPlacedPreviewQualificationTest {
     @Autowired EvtPreviewAdmission admission;
+    @Autowired AutoOrderService checkout;
     @Autowired AuthorizedPlacedPreviewService previews;
     @Autowired OrganizationRepository organizations;
     @Autowired WorkspaceRepository workspaces;
@@ -82,6 +86,56 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->previews.preview(f.operator(),f.tenant(),policy(f),UUID.randomUUID(),f.recipient()));
         roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_PREVIEW);
         assertThrows(SecurityException.class,()->tx.execute(s->admission.require(f.operator(),f.tenant(),f.recipient())));
+    }
+
+
+    // Synthetic storefront/catalog fixtures; the order and canonical event are
+    // produced by the actual checkout service, not fabricated journal rows.
+    private record Source(UUID event, UUID order) {}
+    private Source placed(Fixture f) {
+        UUID item=UUID.randomUUID(), offer=UUID.randomUUID();
+        String slug="evt-"+UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
+            VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
+            """,f.tenant(),item,"evt-"+UUID.randomUUID());
+        jdbc.update("""
+            INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at)
+            VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)
+            """,f.tenant(),UUID.randomUUID(),slug);
+        jdbc.update("""
+            INSERT INTO crm.store_offer(tenant_id,id,title,unit_price,currency,state,catalog_item_id)
+            VALUES (?,?,?,?,'KZT','PUBLISHED',?)
+            """,f.tenant(),offer,"EVT test item",new BigDecimal("100"),item);
+        UUID order=checkout.checkout(slug,"evt-"+UUID.randomUUID()+"@example.kz",
+                "evt-"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer,1))).order().orderId();
+        UUID event=CheckoutCanonicalEvidence.assertPlaced(jdbc,f.tenant(),order);
+        return new Source(event,order);
+    }
+    private List<Long> ownerCounts(UUID tenant) {
+        return List.of(
+                jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",Long.class,tenant),
+                jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=?",Long.class,tenant),
+                jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=?",Long.class,tenant),
+                jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=?",Long.class,tenant));
+    }
+    @Test void checkoutSourcePreviewIsTenantBoundAndDoesNotWriteOwnerData() throws Exception {
+        Fixture f=setup(), foreign=setup();
+        Source source=placed(f), other=placed(foreign);
+        var policy=policy(f);
+        var before=ownerCounts(f.tenant());
+        var preview=previews.preview(f.operator(),f.tenant(),policy,source.event(),f.recipient()).orElseThrow();
+        assertEquals(source.order(),preview.orderId());
+        assertEquals(source.event(),preview.eventKey().sourceId());
+        assertEquals(f.recipient(),preview.recipientId());
+        assertEquals(source.order().toString(),preview.plainText());
+        assertEquals(preview,previews.preview(f.operator(),f.tenant(),policy,source.event(),f.recipient()).orElseThrow());
+        assertThrows(SecurityException.class,()->previews.preview(f.operator(),f.tenant(),policy,other.event(),f.recipient()));
+        assertThrows(SecurityException.class,()->previews.preview(f.operator(),foreign.tenant(),policy,source.event(),f.recipient()));
+        assertThrows(SecurityException.class,()->previews.preview(f.operator(),f.tenant(),policy,source.event(),foreign.recipient()));
+        assertEquals(before,ownerCounts(f.tenant()));
+        roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->previews.preview(f.operator(),f.tenant(),policy,source.event(),f.recipient()));
     }
 
     private static void await(CountDownLatch latch) {
