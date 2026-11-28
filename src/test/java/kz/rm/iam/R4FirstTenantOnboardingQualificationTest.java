@@ -29,6 +29,7 @@ class R4FirstTenantOnboardingQualificationTest {
     @Autowired MyAccessService access;
     @Autowired TenantAuthorization permission;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private UUID account() {
         return users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
@@ -161,5 +162,134 @@ class R4FirstTenantOnboardingQualificationTest {
         assertThat(tenantRows(first)+tenantRows(second)).isEqualTo(1);
         assertThat(events(first)+events(second)).isEqualTo(1);
         assertThat(access.myTenants(actor(user))).hasSize(1);
+    }
+
+    // Independent, fixture-scoped SQL oracle: no service query or global row count.
+    private record Footprint(int organizations, int workspaces, int memberships,
+                             int configs, int events, int nativeCapture) {}
+
+    private int count(String sql,Object... args) {
+        return jdbc.queryForObject(sql,Integer.class,args);
+    }
+
+    private boolean postgres() {
+        return Boolean.TRUE.equals(jdbc.execute(
+                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                        "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
+    }
+
+    private Footprint footprint(UUID user,UUID tenant,String legalName) {
+        return new Footprint(
+                count("SELECT count(*) FROM public.org_organization WHERE legal_name=?",legalName),
+                tenantRows(tenant),
+                count("SELECT count(*) FROM public.iam_org_membership WHERE user_id=?",user),
+                count("SELECT count(*) FROM public.iam_tenant_rbac_config WHERE tenant_id=?",tenant),
+                events(tenant),
+                postgres() ? count("SELECT count(*) FROM crm.int_native_booked_capture WHERE tenant_id=?",tenant) : 0);
+    }
+
+    private void assertProvisioned(UUID user,UUID tenant,UUID org,String legalName) {
+        assertThat(footprint(user,tenant,legalName))
+                .isEqualTo(new Footprint(1,1,1,1,1,postgres()?1:0));
+        assertThat(count("""
+                SELECT count(*) FROM public.org_organization o
+                JOIN public.iam_workspace w ON w.organization_id=o.id
+                JOIN public.iam_org_membership m ON m.organization_id=o.id
+                JOIN public.iam_tenant_rbac_config c ON c.tenant_id=w.id
+                JOIN public.iam_tenant_rbac_event e ON e.tenant_id=w.id
+                WHERE o.id=? AND o.legal_name=? AND o.status='ACTIVE'
+                  AND w.id=? AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
+                  AND m.user_id=? AND m.role='OWNER' AND m.status='ACTIVE'
+                  AND c.enforced=TRUE AND e.action_code='TENANT_PROVISIONED'
+                  AND e.actor_user_id=? AND e.target_user_id=?
+                """,org,legalName,tenant,user,user,user)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=?",tenant))
+                .isZero();
+        if(postgres()) {
+            assertThat(count("""
+                    SELECT count(*) FROM crm.int_native_booked_capture
+                    WHERE tenant_id=? AND started_at IS NULL AND activated_by IS NULL AND policy_version=1
+                    """,tenant)).isEqualTo(1);
+        }
+    }
+
+    @Test void independentFootprintRejectsForeignAndUnverifiedRequestsAndPreservesReplay() {
+        UUID a=account(), b=account(), tenant=UUID.randomUUID(), rejected=UUID.randomUUID();
+        String legal="R4-footprint-"+UUID.randomUUID(), denied="R4-denied-"+UUID.randomUUID();
+        Footprint empty=new Footprint(0,0,0,0,0,0);
+        assertThatThrownBy(()->onboarding.createFirstTenant(actor(a),rejected,denied,denied,"KZ"))
+                .isInstanceOf(SecurityException.class);
+        assertThat(footprint(a,rejected,denied)).isEqualTo(empty);
+        verifyEmail(a);
+        verifyEmail(b);
+        var result=onboarding.createFirstTenant(actor(a),tenant,legal,legal,"KZ");
+        assertProvisioned(a,tenant,result.organizationId(),legal);
+        assertThat(onboarding.createFirstTenant(actor(a),tenant,legal,legal,"KZ")).isEqualTo(result);
+        assertThatThrownBy(()->onboarding.createFirstTenant(actor(b),tenant,legal,legal,"KZ"))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->onboarding.selectTenant(actor(b),tenant)).isInstanceOf(SecurityException.class);
+        assertThat(footprint(b,rejected,denied)).isEqualTo(empty);
+        jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",b);
+        assertThatThrownBy(()->onboarding.createFirstTenant(actor(b),rejected,denied,denied,"KZ"))
+                .isInstanceOf(SecurityException.class);
+        assertThat(footprint(b,rejected,denied)).isEqualTo(empty);
+        assertProvisioned(a,tenant,result.organizationId(),legal);
+    }
+
+    @Test void ambientTransactionRollbackRemovesAllProvisioningRowsAndAllowsExactRetry() {
+        UUID user=account(), tenant=UUID.randomUUID();
+        String legal="R4-rollback-"+UUID.randomUUID();
+        verifyEmail(user);
+        Footprint empty=new Footprint(0,0,0,0,0,0);
+        assertThat(footprint(user,tenant,legal)).isEqualTo(empty);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> {
+            var created=onboarding.createFirstTenant(actor(user),tenant,legal,legal,"KZ");
+            assertProvisioned(user,tenant,created.organizationId(),legal);
+            status.setRollbackOnly();
+        });
+        assertThat(footprint(user,tenant,legal)).isEqualTo(empty);
+        var retried=onboarding.createFirstTenant(actor(user),tenant,legal,legal,"KZ");
+        assertProvisioned(user,tenant,retried.organizationId(),legal);
+        assertThat(onboarding.createFirstTenant(actor(user),tenant,legal,legal,"KZ")).isEqualTo(retried);
+        assertProvisioned(user,tenant,retried.organizationId(),legal);
+    }
+
+    @Test void twoVerifiedPrincipalsCompetingForSameTenantKeyLeaveOnlyOneOrganization() throws Exception {
+        UUID a=account(), b=account(), tenant=UUID.randomUUID();
+        String legal="R4-key-race-"+UUID.randomUUID();
+        verifyEmail(a);
+        verifyEmail(b);
+        CountDownLatch start=new CountDownLatch(1);
+        SelfServiceTenantOnboardingService.OnboardedTenant winner=null;
+        int denied=0;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->{
+                if(!start.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Start timeout");
+                return onboarding.createFirstTenant(actor(a),tenant,legal,legal,"KZ");
+            });
+            var second=pool.submit(()->{
+                if(!start.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Start timeout");
+                return onboarding.createFirstTenant(actor(b),tenant,legal,legal,"KZ");
+            });
+            start.countDown();
+            for(var future:java.util.List.of(first,second)) {
+                try {
+                    var result=future.get(20,TimeUnit.SECONDS);
+                    assertThat(winner).isNull();
+                    winner=result;
+                } catch(java.util.concurrent.ExecutionException error) {
+                    assertThat(error.getCause()).isInstanceOfAny(SecurityException.class,
+                            org.springframework.dao.DataIntegrityViolationException.class);
+                    denied++;
+                }
+            }
+        }
+        assertThat(denied).isEqualTo(1);
+        assertThat(winner).isNotNull();
+        UUID loser=winner.ownerUserId().equals(a)?b:a;
+        assertProvisioned(winner.ownerUserId(),tenant,winner.organizationId(),legal);
+        assertThat(count("SELECT count(*) FROM public.iam_org_membership WHERE user_id=?",loser)).isZero();
+        assertThat(count("SELECT count(*) FROM public.org_organization WHERE legal_name=?",legal)).isEqualTo(1);
     }
 }
