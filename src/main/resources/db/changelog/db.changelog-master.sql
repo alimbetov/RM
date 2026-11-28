@@ -8979,14 +8979,14 @@ CREATE TABLE crm.inv_i01_signal_transition (
 CREATE FUNCTION crm.inv_i01_reject_mutation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN RAISE EXCEPTION 'INV_I01_IMMUTABLE'; END $$;
 -- Prevent direct binding of an already-populated SKU, as well as the service path.
-CREATE FUNCTION crm.inv_i01_basis_insert_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $
+CREATE FUNCTION crm.inv_i01_basis_insert_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  PERFORM 1 FROM crm.cat_item WHERE tenant_id=NEW.tenant_id AND id=NEW.item_id AND kind='PRODUCT' AND state<>'ARCHIVED' FOR UPDATE;
  IF NOT FOUND OR EXISTS(SELECT 1 FROM crm.inv_stock_balance WHERE tenant_id=NEW.tenant_id AND item_id=NEW.item_id)
      OR EXISTS(SELECT 1 FROM crm.inv_stock_movement WHERE tenant_id=NEW.tenant_id AND item_id=NEW.item_id)
  THEN RAISE EXCEPTION 'INV_I01_OWNER_BASIS_DENIED'; END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_inv_basis_insert_guard BEFORE INSERT ON crm.inv_quantity_basis FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_basis_insert_guard();
 REVOKE ALL ON FUNCTION crm.inv_i01_basis_insert_guard() FROM PUBLIC;
 CREATE TRIGGER trg_inv_i01_state_no_delete BEFORE DELETE ON crm.inv_i01_signal_state FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
@@ -9003,7 +9003,7 @@ REVOKE ALL ON FUNCTION crm.inv_i01_reject_mutation() FROM PUBLIC;
 -- balance snapshot. Fence its insertion to the exact current owner position,
 -- latest enabled policy, and state written in the same transaction.
 CREATE FUNCTION crm.inv_i01_transition_binding_guard() RETURNS trigger
- LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE prior_severity varchar(12); prior_revision bigint; expected_severity varchar(12);
         critical numeric; warning numeric; recovery numeric;
 BEGIN
@@ -9040,8 +9040,8 @@ BEGIN
    ELSE 'NORMAL' END;
  IF expected_severity<>NEW.current_severity THEN RAISE EXCEPTION 'INV_I01_TRANSITION_SEVERITY_MISMATCH'; END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_inv_i01_transition_binding BEFORE INSERT ON crm.inv_i01_signal_transition
  FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_transition_binding_guard();
 REVOKE ALL ON FUNCTION crm.inv_i01_transition_binding_guard() FROM PUBLIC;
---rollback DO $ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $$;
