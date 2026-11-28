@@ -9065,3 +9065,9 @@ CREATE TABLE crm.task_timing_projection (
 );
 REVOKE ALL ON crm.task_timing_projection FROM PUBLIC;
 --rollback DROP TABLE crm.task_timing_projection;
+
+--changeset rm:0249-task-timing-projection-completion-index dbms:postgresql
+CREATE INDEX idx_task_timing_projection_completed
+ ON crm.task_timing_projection(tenant_id,generation,completion_candidate_at,task_id)
+ WHERE completion_structural_code='VALID';
+--rollback DROP INDEX crm.idx_task_timing_projection_completed;

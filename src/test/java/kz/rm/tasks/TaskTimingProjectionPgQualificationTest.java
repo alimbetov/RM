@@ -79,6 +79,47 @@ class TaskTimingProjectionPgQualificationTest {
 
     @Autowired TaskTimingProjectionWriter writer;
     @Autowired TaskTimingQueryService timing;
+    @Autowired TaskTimingProjectionBackfill backfill;
+    private void parity(Tenant t,UUID task){
+        var reference=timing.getMine(t.manager(),t.id(),task);
+        var p=jdbc.queryForObject("SELECT * FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
+            (rs,n)->new TaskTimingProjection(t.id(),task,1,rs.getLong("source_version"),rs.getString("policy_version"),
+                TaskTimingProjection.StructuralCompletion.valueOf(rs.getString("completion_structural_code")),
+                TaskTimingQueryService.instant(rs,"completion_candidate_at"),
+                TaskTimingSnapshot.OriginalEvidence.valueOf(rs.getString("original_evidence")),
+                TaskTimingQueryService.instant(rs,"original_due_at"),rs.getObject("deadline_changed",Boolean.class)),t.id(),task);
+        assertThat(p.sourceVersion()).isEqualTo(reference.timing().sourceVersion());
+        assertThat(p.completionAt(reference.evaluatedAt())).isEqualTo(reference.timing().completionEvidenceCode());
+        assertThat(p.originalEvidence()).isEqualTo(reference.timing().originalEvidenceCode());
+        assertThat(p.originalDueAt()).isEqualTo(reference.timing().originalDueAt());
+        assertThat(p.deadlineChanged()).isEqualTo(reference.timing().deadlineChanged());
+        if(reference.timing().completionEvidenceCode()==TaskTimingSnapshot.CompletionEvidence.VALID)
+            assertThat(p.completionCandidateAt()).isEqualTo(reference.timing().completedAt());
+    }
+    @Test void backfillAndShadowParity(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-shadow-001");
+        parity(t,x.id());
+        tasks.start(t.staff(),t.id(),x.id(),0);parity(t,x.id());
+        tasks.block(t.staff(),t.id(),x.id(),1);parity(t,x.id());
+        tasks.resume(t.staff(),t.id(),x.id(),2);parity(t,x.id());
+        tasks.complete(t.staff(),t.id(),x.id(),3);parity(t,x.id());
+        tasks.archive(t.manager(),t.id(),x.id(),4);parity(t,x.id());
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(backfill.batch(t.id(),null,10).processed()).isEqualTo(1);
+        parity(t,x.id());
+        assertThat(backfill.batch(t.id(),x.id(),10).processed()).isZero();
+        var cutoff=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var f=new TaskCalendarQueryService.AppliedFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,
+            java.util.Set.of(TaskState.ARCHIVED),null,TaskCalendarQueryService.DateBasis.COMPLETED,
+            cutoff.atZone(java.time.ZoneOffset.UTC).toLocalDate().minusDays(1),
+            cutoff.atZone(java.time.ZoneOffset.UTC).toLocalDate().plusDays(1),"UTC",false,
+            cutoff.minusSeconds(86400),cutoff.plusSeconds(86400));
+        var q=TaskCalendarQueryService.prepareShadow(f,cutoff,t.id(),t.manager().userId(),10,null);
+        assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
+    }
     private static final Instant DUE=Instant.parse("2027-02-01T08:00:00Z");
     @org.junit.jupiter.api.BeforeEach void pgOnly() throws Exception {
         try(var c=dataSource.getConnection()){

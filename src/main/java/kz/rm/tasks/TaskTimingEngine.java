@@ -288,6 +288,10 @@ final class TaskTimingEngine {
                         WHEN valid_changes>0 THEN TRUE ELSE NULL END AS deadline_changed
             FROM (%s) s
             """.formatted(scoped);
+        return classify(pg,dates);
+    }
+
+    private static String classify(boolean pg,String dates){
         String facts="""
             SELECT dt.*, %s AS d, %s AS p, %s AS e, %s AS saved
             FROM (%s) dt
@@ -306,6 +310,26 @@ final class TaskTimingEngine {
                 FROM (%s) f
             ) q
             """.formatted(direction(),magnitude(),severity(),completionClassification(),activeClassification(),facts);
+    }
+
+    // Candidate relation. Caller must prove coverage in the same statement.
+    // Live task membership and current source version remain authoritative.
+    static String projectedRelation(){
+        String dates="""
+            SELECT t.id,t.status,t.due_at,t.row_version,t.created_at,t.title,t.assignee_user_id,
+                   t.created_by,t.tenant_id,c.evaluated_at,
+                   CASE WHEN p.completion_structural_code='VALID' AND p.completion_candidate_at>c.evaluated_at
+                        THEN 'AFTER_CUTOFF' ELSE p.completion_structural_code END AS completion_evidence,
+                   CASE WHEN p.completion_structural_code='VALID' AND p.completion_candidate_at<=c.evaluated_at
+                        THEN p.completion_candidate_at END AS completed_at,
+                   p.original_due_at,p.original_evidence,p.deadline_changed
+            FROM crm.task_item t JOIN crm.task_timing_projection p
+              ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.source_version=t.row_version
+                 AND p.generation=1 AND p.policy_version='TASK_TIMELINESS_V1'
+            CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
+            WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?)
+            """;
+        return classify(true,dates);
     }
 
     private static String originalValidity(){

@@ -47,6 +47,10 @@ public class TaskCalendarQueryService {
     private final TenantAuthorization auth;
     private final Clock clock;
     private boolean pg;
+    @org.springframework.beans.factory.annotation.Value("${rm.tasks.timing-projection.shadow-enabled:false}")
+    private boolean projectionShadow;
+    @org.springframework.beans.factory.annotation.Value("${rm.tasks.timing-projection.writer-enabled:false}")
+    private boolean projectionWriterEnabled;
     public TaskCalendarQueryService(JdbcTemplate jdbc,TenantAuthorization auth,Clock clock){
         this.jdbc=jdbc;this.auth=auth;this.clock=clock;
     }
@@ -122,6 +126,14 @@ public class TaskCalendarQueryService {
         List<Item> rows=jdbc.query(query.sql(),query.bind(),(rs,n)->new Item(
             TaskTimingQueryService.map(rs),TaskTitlePolicy.calendarCode(rs.getString("title")),
             TaskTimingQueryService.instant(rs,"selected_date")));
+        // Qualification only: reference stays authoritative. Both arms execute
+        // inside one statement snapshot in the shadow plan. No production switch.
+        if(projectionShadow&&projectionWriterEnabled&&pg){
+            QueryPlan shadow=prepareShadow(f,cutoff,tenant,user,limit,after);
+            var compared=jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean("equal_result"));
+            if(compared.size()!=1||!compared.getFirst())
+                throw new IllegalStateException("TASK_PROJECTION_SHADOW_MISMATCH");
+        }
         boolean more=rows.size()>limit;
         List<Item> items=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
         Cursor next=null;
@@ -131,23 +143,52 @@ public class TaskCalendarQueryService {
         actor.userId(); // fail closed if access token expired during query
         return new Page(cutoff,f,items,more,next);
     }
+    // Qualification-only comparison of exact page rows, including ordering
+    // keys and all mapped evidence. Missing/stale coverage cannot pass.
+    static QueryPlan prepareShadow(AppliedFilter f,Instant cutoff,UUID tenant,UUID user,int limit,Cursor after){
+        var reference=prepareQuery(true,false,false,f,cutoff,tenant,user,limit,after);
+        var candidate=prepareQuery(true,false,true,f,cutoff,tenant,user,limit,after);
+        String columns="id,status,due_at,row_version,created_at,title,assignee_user_id,created_by,tenant_id,evaluated_at,"+
+            "completion_evidence,completed_at,original_due_at,original_evidence,deadline_changed,d,p,e,saved,timeliness,direction,magnitude_micros,severity,original_outcome,selected_date";
+        String sql="WITH ref AS MATERIALIZED ("+reference.sql()+"), candidate AS MATERIALIZED ("+candidate.sql()+") "+
+            "SELECT NOT EXISTS (SELECT 1 FROM crm.task_item t LEFT JOIN crm.task_timing_projection p "+
+            "ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.generation=1 AND p.source_version=t.row_version "+
+            "AND p.policy_version='TASK_TIMELINESS_V1' WHERE t.tenant_id=? AND p.task_id IS NULL) "+
+            "AND NOT EXISTS ((SELECT "+columns+" FROM ref EXCEPT ALL SELECT "+columns+" FROM candidate) "+
+            "UNION ALL (SELECT "+columns+" FROM candidate EXCEPT ALL SELECT "+columns+" FROM ref)) AS equal_result";
+        return new QueryPlan(sql,(ps,base)->{
+            reference.binder().bind(ps,base);
+            int offset=(int)reference.sql().chars().filter(c->c=='?').count();
+            candidate.binder().bind(ps,base+offset);
+            int count=(int)candidate.sql().chars().filter(c->c=='?').count();
+            ps.setObject(base+offset+count+1,tenant);
+        });
+    }
+
     // Package-private query specification so qualification can EXPLAIN the exact
     // production statement and binds without exposing a public SQL API.
-    record QueryPlan(String sql,org.springframework.jdbc.core.PreparedStatementSetter bind){}
+    @FunctionalInterface interface OffsetBinder {void bind(PreparedStatement ps,int offset)throws SQLException;}
+    record QueryPlan(String sql,OffsetBinder binder){
+        org.springframework.jdbc.core.PreparedStatementSetter bind(){return ps->binder.bind(ps,0);}
+    }
     static QueryPlan prepareQuery(boolean pg,AppliedFilter f,Instant cutoff,UUID tenant,
                                   UUID user,int limit,Cursor after){
         return prepareQuery(pg,pg,f,cutoff,tenant,user,limit,after);
     }
     static QueryPlan prepareQuery(boolean pg,boolean optimize,AppliedFilter f,Instant cutoff,UUID tenant,
                                   UUID user,int limit,Cursor after){
-        if(optimize&&!pg)throw new IllegalArgumentException("PG_OPTIMIZATION_ONLY");
+        return prepareQuery(pg,optimize,false,f,cutoff,tenant,user,limit,after);
+    }
+    private static QueryPlan prepareQuery(boolean pg,boolean optimize,boolean projected,AppliedFilter f,Instant cutoff,UUID tenant,
+                                  UUID user,int limit,Cursor after){
+        if((optimize||projected)&&!pg)throw new IllegalArgumentException("PG_OPTIMIZATION_ONLY");
         String date=f.dateBasis()==DateBasis.DUE?"due_at":"completed_at";
         // Only closed enum-selected SQL fragments. All values bound.
         var states=f.states().stream().sorted().toList();
         var timing=f.timeliness()==null?List.<TaskTimingSnapshot.Timeliness>of():f.timeliness().stream().sorted().toList();
         // DUE without a timing predicate needs no history for membership.
         boolean simple=optimize&&f.dateBasis()==DateBasis.DUE&&timing.isEmpty();
-        String relation=optimize?(simple?
+        String relation=projected?TaskTimingEngine.projectedRelation():optimize?(simple?
             "SELECT t.id,t.status,t.due_at,t.created_by,t.assignee_user_id FROM crm.task_item t WHERE tenant_id=? AND (assignee_user_id=? OR created_by=?)":
             TaskTimingEngine.calendarMembershipRelation()):TaskTimingEngine.fullRelation(pg,false);
         StringBuilder sql=new StringBuilder("SELECT "+(optimize?"cal.id":"cal.*")+", "+date+
@@ -176,9 +217,9 @@ public class TaskCalendarQueryService {
                 "SELECT enriched.*,k.selected_date FROM page_keys k JOIN enriched ON enriched.id=k.id) result "+
                 (f.undated()?"ORDER BY id ASC":"ORDER BY selected_date ASC,id ASC"):
             sql.toString();
-        return new QueryPlan(statement,ps->{
-            int i=1;
-            if(!simple){timestamp(ps,i++,cutoff);ps.setObject(i++,tenant);}
+        return new QueryPlan(statement,(ps,offset)->{
+            int i=offset+1;
+            if(!simple){timestamp(ps,i++,cutoff);if(!projected)ps.setObject(i++,tenant);}
             ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
             for(var state:states)ps.setString(i++,state.name());
             if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
