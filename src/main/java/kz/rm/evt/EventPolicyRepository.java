@@ -33,6 +33,14 @@ class EventPolicyRepository {
         return head;
     }
 
+    CanonicalFactKey.Kind binding(UUID tenant,UUID rule,long revision){
+        var kind=jdbc.query("""
+            SELECT event_kind FROM crm.evt_rule_revision WHERE tenant_id=? AND rule_id=? AND revision=?
+            """,rs->rs.next()?CanonicalFactKey.Kind.valueOf(rs.getString(1)):null,tenant,rule,revision);
+        if(kind==null)throw new SecurityException("EVT_REVISION_NOT_FOUND");
+        return kind;
+    }
+
     Stored read(UUID tenant,UUID rule,long revision){
         var recipients=Set.copyOf(jdbc.query("""
             SELECT user_id FROM crm.evt_rule_recipient WHERE tenant_id=? AND rule_id=? AND revision=?

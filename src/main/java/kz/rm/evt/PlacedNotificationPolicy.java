@@ -48,6 +48,8 @@ final class PlacedNotificationPolicy {
     UUID tenantId() { return rule.tenantId(); }
     boolean includesRecipient(UUID userId) { return rule.audience().contains(userId); }
 
+    TypedEventCondition.Truth conditionTruth(PlacedNotificationRule.Occurrence occurrence){return rule.conditionTruth(occurrence);}
+
     Optional<DraftPreview> preview(PlacedNotificationRule.Occurrence occurrence,
                                    PlacedNotificationRule.Evidence evidence) {
         Objects.requireNonNull(occurrence);
@@ -58,7 +60,7 @@ final class PlacedNotificationPolicy {
                 .anyMatch(result -> result.userId().equals(evidence.userId())
                         && result.outcome() == PlacedNotificationRule.Outcome.CANDIDATE);
         if (!candidate) return Optional.empty();
-        var rendered = occurrence.movement()!=null?template.compiled.preview(occurrence.movement()):template.compiled.preview(occurrence.orderId(),occurrence.key().kind().name().substring(6));
+        var rendered = occurrence.movement()!=null?template.compiled.previewMovement(occurrence.movement()):template.compiled.preview(occurrence.orderId(),occurrence.key().kind().name().substring(6));
         return Optional.of(new DraftPreview(occurrence.key(), occurrence.orderId(), rule.ruleId(),
                 rule.revision(), evidence.userId(), rendered.templateId(), rendered.revision(),
                 rendered.plainText()));

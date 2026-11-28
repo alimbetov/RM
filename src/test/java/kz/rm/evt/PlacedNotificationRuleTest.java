@@ -127,7 +127,7 @@ class PlacedNotificationRuleTest {
         assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("EQ movement.direction IN"));
         assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("GT movement.quantity 1",kind));
         assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("EQ movement.direction SIDEWAYS",kind));
-        assertEquals("IN "+id(1),PlacedNotificationTemplate.compile(id(9),1,"{{movement.direction}} {{movement.warehouse_id}}",true).preview(facts).plainText());
+        assertEquals("IN "+id(1),PlacedNotificationTemplate.compile(id(9),1,"{{movement.direction}} {{movement.warehouse_id}}",true).previewMovement(facts).plainText());
         assertThrows(IllegalArgumentException.class,()->PlacedNotificationTemplate.compile(id(9),1,"{{order.id}}",true));
         assertThrows(IllegalArgumentException.class,()->PlacedNotificationTemplate.compile(id(9),1,"{{movement.item_id}}"));
     }

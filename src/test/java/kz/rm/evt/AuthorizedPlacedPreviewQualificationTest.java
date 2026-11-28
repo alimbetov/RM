@@ -1198,8 +1198,33 @@ class AuthorizedPlacedPreviewQualificationTest {
             VALUES(?,?,?,?,?,?,'probe',?)
             """,tenant,UUID.randomUUID(),saved.ruleId(),1,f.recipient(),source.event(),f.operator().userId()));
         assertTrue(inboxDenied.getMostSpecificCause().getMessage().contains("EVT_DELIVERY_SOURCE_NOT_ADMITTED"));
+        var matched=previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient());
+        assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.MATCHED,matched.outcome());
+        assertEquals(matched,previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
+        var noMatch=previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,out.id(),f.recipient());
+        assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.NO_MATCH,noMatch.outcome());
+        assertEquals(2L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_evaluation_receipt WHERE tenant_id=?",Long.class,tenant));
         warehouseScopes.revoke(f.owner(),tenant,warehouse,f.recipient());
         assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
+        assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+    }
+    @Test void durableSalesEvaluationPinsRevisionAndUnknownPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant();
+        var source=placed(f);
+        var first=eventPolicies.create(f.operator(),tenant,new EventPolicyService.DraftInput(null,"{{order.id}}",Set.of(f.recipient()),"EQ order.status PLACED"));
+        var matched=previews.evaluateStored(f.operator(),tenant,first.ruleId(),1,source.event(),f.recipient());
+        assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.MATCHED,matched.outcome());
+        eventPolicies.revise(f.operator(),tenant,first.ruleId(),0,new EventPolicyService.DraftInput(null,"{{order.id}}",Set.of(f.recipient()),"NOT GE order.booked_total 1 USD"));
+        var unknown=previews.evaluateStored(f.operator(),tenant,first.ruleId(),2,source.event(),f.recipient());
+        assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.UNKNOWN,unknown.outcome());
+        assertEquals(matched,previews.evaluateStored(f.operator(),tenant,first.ruleId(),1,source.event(),f.recipient()));
+        assertNotEquals(matched.id(),unknown.id());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("UPDATE crm.evt_evaluation_receipt SET outcome='NO_MATCH' WHERE tenant_id=? AND id=?",tenant,matched.id()));
+        var foreign=setup();
+        assertThrows(SecurityException.class,()->previews.evaluateStored(foreign.operator(),foreign.tenant(),first.ruleId(),1,source.event(),foreign.recipient()));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
     }
 }

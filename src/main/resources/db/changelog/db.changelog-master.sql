@@ -8894,3 +8894,35 @@ ALTER TABLE crm.evt_rule_revision ADD CONSTRAINT ck_evt_rule_owner_kind CHECK (
  OR (event_owner='INVENTORY' AND event_kind='STOCK_MOVEMENT' AND condition_schema_version=2 AND exact_order_id IS NULL));
 -- Preserve 0244 PLACED-only effect triggers.
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_INVENTORY_DRAFT_BINDING_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0246-evt-durable-evaluation-receipt dbms:postgresql splitStatements:false
+-- Qualification-only, per explicitly selected immutable revision and recipient.
+-- No action intent, no consumer cursor, no implicit replay or activation.
+CREATE TABLE crm.evt_evaluation_receipt (
+ tenant_id uuid NOT NULL,id uuid NOT NULL,owner_module varchar(16) NOT NULL,source_kind varchar(32) NOT NULL,source_id uuid NOT NULL,
+ rule_id uuid NOT NULL,revision bigint NOT NULL,recipient_id uuid NOT NULL,
+ source_digest varchar(64) NOT NULL CHECK(source_digest ~ '^[0-9a-f]{64}$'),
+ source_schema_version integer NOT NULL CHECK(source_schema_version=2),
+ outcome varchar(12) NOT NULL CHECK(outcome IN ('MATCHED','NO_MATCH','UNKNOWN')),
+ evaluated_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,owner_module,source_kind,source_id,rule_id,revision,recipient_id),
+ FOREIGN KEY(tenant_id,owner_module,source_kind,source_id) REFERENCES crm.int_canonical_fact(tenant_id,owner_module,source_kind,source_id),
+ FOREIGN KEY(tenant_id,rule_id,revision,recipient_id) REFERENCES crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id)
+);
+CREATE FUNCTION crm.evt_evaluation_binding_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.evt_rule_revision r WHERE r.tenant_id=NEW.tenant_id AND r.rule_id=NEW.rule_id
+   AND r.revision=NEW.revision AND r.event_owner=NEW.owner_module AND r.event_kind=NEW.source_kind AND r.event_schema_version=NEW.source_schema_version)
+ OR NOT EXISTS(SELECT 1 FROM crm.int_canonical_fact f WHERE f.tenant_id=NEW.tenant_id AND f.owner_module=NEW.owner_module
+   AND f.source_kind=NEW.source_kind AND f.source_id=NEW.source_id AND f.schema_version=NEW.source_schema_version AND f.digest=NEW.source_digest)
+ THEN RAISE EXCEPTION 'EVT_EVALUATION_BINDING_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_evaluation_binding BEFORE INSERT ON crm.evt_evaluation_receipt FOR EACH ROW EXECUTE FUNCTION crm.evt_evaluation_binding_guard();
+CREATE TRIGGER trg_evt_evaluation_immutable BEFORE UPDATE OR DELETE ON crm.evt_evaluation_receipt FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_evaluation_no_truncate BEFORE TRUNCATE ON crm.evt_evaluation_receipt FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_evaluation_receipt FROM PUBLIC;
+REVOKE ALL ON FUNCTION crm.evt_evaluation_binding_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_EVALUATION_RECEIPT_FORWARD_ONLY'; END; $$;

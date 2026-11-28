@@ -88,7 +88,7 @@ final class PlacedNotificationTemplate {
         Objects.requireNonNull(orderId, "orderId");
         return render(orderId,eventStatus,null);
     }
-    Preview preview(TypedEventCondition.MovementFacts movement){return render(null,null,Objects.requireNonNull(movement));}
+    Preview previewMovement(TypedEventCondition.MovementFacts movement){return render(null,null,Objects.requireNonNull(movement));}
     private Preview render(UUID orderId,String eventStatus,TypedEventCondition.MovementFacts movement){
         StringBuilder out = new StringBuilder();
         for (Token token : tokens) {

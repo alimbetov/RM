@@ -68,6 +68,13 @@ final class PlacedNotificationRule {
                 throw new IllegalArgumentException("EVT_DRAFT_LIMIT");
             audience = Set.copyOf(audience);
         }
+        TypedEventCondition.Truth conditionTruth(Occurrence occurrence){
+            if(!tenantId.equals(occurrence.key().tenantId()))throw new SecurityException("EVT_SCOPE_DENIED");
+            if(eventKind!=occurrence.key().kind())return TypedEventCondition.Truth.FALSE;
+            if(condition instanceof Typed typed)return typed.compiled().evaluate(
+                occurrence.key().owner()==CanonicalFactKey.Owner.INVENTORY?occurrence.movement():occurrence.facts());
+            return condition.matches(occurrence)?TypedEventCondition.Truth.TRUE:TypedEventCondition.Truth.FALSE;
+        }
         List<Result> evaluate(Occurrence occurrence, List<Evidence> evidence) {
             Objects.requireNonNull(occurrence); Objects.requireNonNull(evidence);
             if (!tenantId.equals(occurrence.key().tenantId()))
@@ -82,7 +89,7 @@ final class PlacedNotificationRule {
                 if (byUser.putIfAbsent(entry.userId(), entry) != null)
                     throw new IllegalArgumentException("EVT_DUPLICATE_EVIDENCE");
             }
-            boolean matches = eventKind==occurrence.key().kind() && condition.matches(occurrence);
+            boolean matches = conditionTruth(occurrence)==TypedEventCondition.Truth.TRUE;
             return audience.stream().sorted().map(user -> {
                 Evidence entry = byUser.get(user);
                 Outcome outcome = !matches ? Outcome.RULE_MISMATCH : entry == null
