@@ -58,6 +58,28 @@ def pages(get, path, key):
             return result
     raise ValueError("PAGINATION_LIMIT")
 
+def instant(value):
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    require(parsed.tzinfo is not None, "INVALID_TIMESTAMP")
+    return parsed
+
+
+def observation_identity(run):
+    return tuple(run[k] for k in
+                 ("id", "run_attempt", "head_sha", "head_branch", "event", "path",
+                  "name", "status", "conclusion", "run_started_at")) + tuple(
+                      run[k]["id"] for k in ("repository", "head_repository"))
+
+
+def check_attempt_identity(run, attempt):
+    require(observation_identity(run) == observation_identity(attempt), "ATTEMPT_IDENTITY")
+    # Run and attempt endpoints have independent mutable update timestamps.
+    # Each must have a valid interval; neither can extend the other's bound.
+    for view in (run, attempt):
+        require(instant(view["run_started_at"]) <= instant(view["updated_at"]),
+                "ATTEMPT_TIME_SCOPE")
+
+
 def attempt_artifact_name(template, sha, attempt):
     name = template.format(sha=sha)
     return name if attempt == 1 else f"{name}-attempt-{attempt}"
@@ -112,10 +134,6 @@ def check_gate(row, run, jobs, artifacts, sha, first_jobs=None):
                 and provenance["repository_id"] == run["repository"]["id"]
                 and provenance["head_repository_id"] == run["head_repository"]["id"], "ARTIFACT_PROVENANCE")
         require(re.fullmatch(r"sha256:[0-9a-f]{64}", a["digest"]), "ARTIFACT_DIGEST_MISSING")
-        def instant(value):
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            require(parsed.tzinfo is not None, "INVALID_TIMESTAMP")
-            return parsed
         require(instant(run["run_started_at"]) <= instant(a["created_at"])
                 <= instant(a["updated_at"]) <= instant(run["updated_at"]), "ARTIFACT_TIME_SCOPE")
         ids.add(a["id"])
@@ -149,34 +167,43 @@ def evaluate(get, required, sha, repo):
             first_jobs = None
             if run["run_attempt"] > 1:
                 attempt_run = get(attempt_path)
-                require(all(attempt_run[k] == run[k] for k in
-                            ("id", "run_attempt", "head_sha", "head_branch", "event", "path", "name",
-                             "status", "conclusion", "run_started_at", "updated_at")),
-                        "ATTEMPT_IDENTITY")
-                require(all(attempt_run[k]["id"] == run[k]["id"] for k in
-                            ("repository", "head_repository")), "ATTEMPT_IDENTITY")
+                check_attempt_identity(run, attempt_run)
                 first_jobs = pages(get, run_path + "/attempts/1/jobs", "jobs")
             jobs = pages(get, attempt_path + "/jobs", "jobs")
             artifacts = pages(get, run_path + "/artifacts", "artifacts")
-            evidence.append(check_gate(row, attempt_run, jobs, artifacts, sha, first_jobs))
+            proof = check_gate(row, attempt_run, jobs, artifacts, sha, first_jobs)
+            if run["run_attempt"] > 1:
+                require(check_gate(row, run, jobs, artifacts, sha, first_jobs) == proof,
+                        "ATTEMPT_EVIDENCE_MISMATCH")
+            evidence.append(proof)
         except ValueError as exc:
             exc.workflow_name = row["name"]
             exc.workflow_run_id = run["id"]
             raise
-        observed.append((row, run, run_path, workflow, first_jobs))
+        observed.append((row, run, attempt_run, run_path, workflow, first_jobs))
     # Revisit ALL gates after collection, not only immediately after each gate.
     # This detects observed changes but is not an atomic GitHub snapshot.
-    for row, run, run_path, workflow, first_jobs in observed:
+    for row, run, attempt_run, run_path, workflow, first_jobs in observed:
         latest = pages(get, prefix + "/actions/workflows/" + workflow + "/runs?branch=base_dev&event=push&head_sha=" + sha, "workflow_runs")
-        require(bool(latest) and max(latest, key=lambda r: r["id"])["id"] == run["id"], "RUN_CHANGED")
+        require(bool(latest), "RUN_CHANGED")
+        latest_run = max(latest, key=lambda r: r["id"])
+        require(observation_identity(latest_run) == observation_identity(run)
+                and latest_run["updated_at"] == run["updated_at"], "RUN_CHANGED")
         fresh = get(run_path)
-        require(all(fresh[k] == run[k] for k in ("id", "run_attempt", "status", "conclusion",
-                                                 "head_sha", "head_branch", "run_started_at", "updated_at")),
-                "RUN_CHANGED")
+        require(observation_identity(fresh) == observation_identity(run)
+                and fresh["updated_at"] == run["updated_at"], "RUN_CHANGED")
+        fresh_attempt = fresh
+        if run["run_attempt"] > 1:
+            fresh_attempt = get(run_path + "/attempts/" + str(run["run_attempt"]))
+            check_attempt_identity(fresh, fresh_attempt)
+            require(fresh_attempt["updated_at"] == attempt_run["updated_at"], "ATTEMPT_CHANGED")
         jobs = pages(get, run_path + "/attempts/" + str(run["run_attempt"]) + "/jobs", "jobs")
         artifacts = pages(get, run_path + "/artifacts", "artifacts")
         prior = next(e for e in evidence if e["path"] == row["path"])
         current = check_gate(row, fresh, jobs, artifacts, sha, first_jobs)
+        if run["run_attempt"] > 1:
+            require(check_gate(row, fresh_attempt, jobs, artifacts, sha, first_jobs) == current,
+                    "ATTEMPT_EVIDENCE_MISMATCH")
         require(current["artifactEvidence"] == prior["artifactEvidence"], "ARTIFACT_CHANGED")
         require(current["jobIds"] == prior["jobIds"], "JOB_CHANGED")
     require(get(branch)["commit"]["sha"] == sha, "STALE_SHA")

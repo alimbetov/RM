@@ -22,3 +22,7 @@ Unit negatives: previous attempt archive, stale timestamp, partial original job 
 Live R1B: qualify this exact SHA with all mandatory workflows; perform a controlled full rerun of a mandatory workflow and verify both admission gates with fresh attempt evidence. Negative cases must fail closed. This specification claims no runtime evidence.
 
 The module-postgresql skipped check on push is intentional: rm-manual-module-tests.yml restricts it to workflow_dispatch with PostgreSQL selected. Mandatory PostgreSQL workflows remain required independently.
+
+## R1B.5A — independent endpoint timestamp semantics
+
+Live CRM rerun 46172210499 attempt 2 on 9867cea8 exposed different stable updated_at values (18:01:55Z run, 18:01:56Z attempt). Exact identity, status, conclusion and start time remain mandatory. Mutable updated_at values are not cross-endpoint identifiers. Both time intervals must independently contain artifact timestamps; both observations must remain stable through final fences. No arbitrary tolerance, no reuse, no production admission. Regressions cover positive and negative skew, invalid intervals, evidence beyond either bound, changed final observations and immutable identity mismatch. New exact-SHA baseline and live rerun remain required.

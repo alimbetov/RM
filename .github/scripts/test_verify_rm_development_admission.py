@@ -137,6 +137,58 @@ class DevelopmentAdmissionTest(unittest.TestCase):
             return run
         self.assertEqual([5], evaluate(get, [ROW], SHA, "alimbetov/RM")[0]["artifactIds"])
 
+    def test_attempt_timestamp_endpoint_skew_and_fences(self):
+        run, job, artifact = self.rerun_fixture()
+
+        def observe(attempt_update, *, final_attempt_update=None, final_run_update=None,
+                    artifact_update=None, attempt_changes=None):
+            calls = {"attempt": 0, "run": 0}
+            evidence = dict(artifact)
+            if artifact_update:
+                evidence["updated_at"] = artifact_update
+
+            def get(path):
+                if "/branches/" in path:
+                    return {"commit": {"sha": SHA}}
+                if "/workflows/" in path:
+                    return {"workflow_runs": [run]}
+                if "/attempts/1/jobs?" in path:
+                    return {"jobs": [JOB]}
+                if "/attempts/2/jobs?" in path:
+                    return {"jobs": [job]}
+                if "/artifacts?" in path:
+                    return {"artifacts": [ART, evidence]}
+                if path.endswith("/attempts/2"):
+                    calls["attempt"] += 1
+                    value = dict(run, updated_at=final_attempt_update
+                                 if calls["attempt"] > 1 and final_attempt_update else attempt_update)
+                    return dict(value, **(attempt_changes or {}))
+                calls["run"] += 1
+                return dict(run, updated_at=final_run_update or run["updated_at"])
+
+            return evaluate(get, [ROW], SHA, "alimbetov/RM")
+
+        for stamp in ("2026-11-27T04:00:01Z", "2026-11-27T03:59:59Z"):
+            with self.subTest(stamp=stamp):
+                self.assertEqual([5], observe(stamp)[0]["artifactIds"])
+        with self.assertRaisesRegex(ValueError, "ATTEMPT_CHANGED"):
+            observe("2026-11-27T04:00:01Z", final_attempt_update="2026-11-27T04:00:02Z")
+        with self.assertRaisesRegex(ValueError, "RUN_CHANGED"):
+            observe("2026-11-27T04:00:01Z", final_run_update="2026-11-27T04:00:02Z")
+        with self.assertRaisesRegex(ValueError, "ARTIFACT_TIME_SCOPE"):
+            observe("2026-11-27T04:00:01Z", artifact_update="2026-11-27T04:00:01Z")
+        with self.assertRaisesRegex(ValueError, "ARTIFACT_TIME_SCOPE"):
+            observe("2026-11-27T03:59:59Z", artifact_update="2026-11-27T04:00:00Z")
+        with self.assertRaisesRegex(ValueError, "ATTEMPT_TIME_SCOPE"):
+            observe("2026-11-27T02:59:59Z")
+        with self.assertRaisesRegex(ValueError, "INVALID_TIMESTAMP"):
+            observe("2026-11-27T04:00:01")
+        for change in ({"head_sha": "b"*40}, {"run_attempt": 1},
+                       {"repository": {"id": 8}}, {"conclusion": "failure"},
+                       {"run_started_at": "2026-11-27T03:00:01Z"}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "ATTEMPT_IDENTITY"):
+                observe("2026-11-27T04:00:01Z", attempt_changes=change)
+
     def test_attempt_endpoint_mismatch_denied(self):
         run, _, _ = self.rerun_fixture()
         def get(path):
