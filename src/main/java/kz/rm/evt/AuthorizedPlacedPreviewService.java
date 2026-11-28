@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import static kz.rm.evt.PlacedNotificationRule.Access.ALLOWED;
 
-/** Internal draft preview only. No HTTP, policy persistence or delivery.
+/** Internal draft preview only. No HTTP or actual delivery.
  * A fresh transaction is needed for current IAM checks after lock waits;
  * callers must not hold owner locks or have uncommitted source changes.
  */
@@ -39,6 +39,12 @@ class AuthorizedPlacedPreviewService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public Optional<PlacedNotificationPolicy.DraftPreview> previewStored(
+            VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
+        return previewStoredInTransaction(actor,tenant,ruleId,revision,eventId,recipient);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<PlacedNotificationPolicy.DraftPreview> previewStoredInTransaction(
             VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
         if(actor==null || tenant==null || ruleId==null || revision<1 || eventId==null || recipient==null)
             throw new SecurityException("EVT_PREVIEW_DENIED");

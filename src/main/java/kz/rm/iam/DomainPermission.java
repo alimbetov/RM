@@ -49,7 +49,8 @@ public enum DomainPermission {
     REPORT_AUDIENCE_MANAGE(DomainModule.INTELLIGENCE),
     REPORT_RETENTION_MANAGE(DomainModule.INTELLIGENCE),
     EVT_PREVIEW(DomainModule.EVT),
-    EVT_POLICY_MANAGE(DomainModule.EVT);
+    EVT_POLICY_MANAGE(DomainModule.EVT),
+    EVT_SIMULATE(DomainModule.EVT);
 
     private final DomainModule module;
     DomainPermission(DomainModule module) { this.module = module; }

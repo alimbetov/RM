@@ -8642,3 +8642,66 @@ CREATE TRIGGER trg_evt_policy_event_no_truncate BEFORE TRUNCATE ON crm.evt_polic
  FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
 REVOKE ALL ON crm.evt_rule,crm.evt_rule_revision,crm.evt_template_revision,crm.evt_rule_recipient,crm.evt_policy_event FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_POLICY_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0238-evt-simulation-intent-and-attempt dbms:postgresql splitStatements:false
+-- Strictly SIMULATION, not runtime delivery. No scheduler, worker grant or active policy.
+CREATE TABLE crm.evt_delivery_intent (
+ tenant_id uuid NOT NULL, id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL,
+ recipient_id uuid NOT NULL, source_id uuid NOT NULL,
+ owner_module varchar(16) NOT NULL DEFAULT 'SALES' CHECK(owner_module='SALES'),
+ source_kind varchar(32) NOT NULL DEFAULT 'ORDER_PLACED' CHECK(source_kind='ORDER_PLACED'),
+ mode varchar(16) NOT NULL DEFAULT 'SIMULATION' CHECK(mode='SIMULATION'),
+ state varchar(16) NOT NULL DEFAULT 'PENDING' CHECK(state IN ('PENDING','LEASED','SIMULATED','DEAD','UNKNOWN')),
+ attempt_count integer NOT NULL DEFAULT 0 CHECK(attempt_count BETWEEN 0 AND 4),
+ next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ lease_token uuid, lease_actor uuid, leased_until timestamptz,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,rule_id,revision,recipient_id,source_id),
+ FOREIGN KEY(tenant_id,rule_id,revision,recipient_id) REFERENCES crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id),
+ FOREIGN KEY(tenant_id,owner_module,source_kind,source_id) REFERENCES crm.int_canonical_fact(tenant_id,owner_module,source_kind,source_id),
+ CHECK((state='LEASED' AND lease_token IS NOT NULL AND lease_actor IS NOT NULL AND leased_until IS NOT NULL AND attempt_count>0)
+    OR (state<>'LEASED' AND lease_token IS NULL AND lease_actor IS NULL AND leased_until IS NULL)),
+ CHECK(state<>'PENDING' OR attempt_count<4)
+);
+CREATE INDEX idx_evt_intent_due ON crm.evt_delivery_intent(tenant_id,next_attempt_at,id) WHERE state='PENDING';
+CREATE INDEX idx_evt_intent_lease ON crm.evt_delivery_intent(tenant_id,leased_until,id) WHERE state='LEASED';
+CREATE TABLE crm.evt_delivery_attempt (
+ tenant_id uuid NOT NULL, intent_id uuid NOT NULL, attempt_no integer NOT NULL CHECK(attempt_no BETWEEN 1 AND 4),
+ lease_token uuid NOT NULL, actor_id uuid NOT NULL,
+ started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ result varchar(16) NOT NULL DEFAULT 'CLAIMED' CHECK(result IN ('CLAIMED','ACCEPTED','RETRYABLE','PERMANENT','UNKNOWN','EXPIRED')),
+ finished_at timestamptz,
+ PRIMARY KEY(tenant_id,intent_id,attempt_no),
+ UNIQUE(tenant_id,lease_token),
+ FOREIGN KEY(tenant_id,intent_id) REFERENCES crm.evt_delivery_intent(tenant_id,id),
+ CHECK((result='CLAIMED')=(finished_at IS NULL))
+);
+CREATE FUNCTION crm.evt_attempt_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_ATTEMPT_IMMUTABLE'; END IF;
+ IF (NEW.tenant_id,NEW.intent_id,NEW.attempt_no,NEW.lease_token,NEW.actor_id,NEW.started_at)
+      IS DISTINCT FROM (OLD.tenant_id,OLD.intent_id,OLD.attempt_no,OLD.lease_token,OLD.actor_id,OLD.started_at)
+      OR OLD.result<>'CLAIMED' OR NEW.result='CLAIMED'
+ THEN RAISE EXCEPTION 'EVT_ATTEMPT_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_attempt_guard BEFORE UPDATE OR DELETE ON crm.evt_delivery_attempt
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_attempt_guard();
+CREATE FUNCTION crm.evt_intent_identity_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_INTENT_IMMUTABLE'; END IF;
+ IF (NEW.tenant_id,NEW.id,NEW.rule_id,NEW.revision,NEW.recipient_id,NEW.source_id,NEW.owner_module,NEW.source_kind,NEW.mode,NEW.created_at)
+    IS DISTINCT FROM (OLD.tenant_id,OLD.id,OLD.rule_id,OLD.revision,OLD.recipient_id,OLD.source_id,OLD.owner_module,OLD.source_kind,OLD.mode,OLD.created_at)
+    OR OLD.state IN ('SIMULATED','DEAD','UNKNOWN')
+ THEN RAISE EXCEPTION 'EVT_INTENT_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_intent_guard BEFORE UPDATE OR DELETE ON crm.evt_delivery_intent
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_intent_identity_guard();
+CREATE TRIGGER trg_evt_intent_no_truncate BEFORE TRUNCATE ON crm.evt_delivery_intent
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_attempt_no_truncate BEFORE TRUNCATE ON crm.evt_delivery_attempt
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_delivery_intent,crm.evt_delivery_attempt FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_SIMULATION_FORWARD_ONLY'; END; $$;
