@@ -710,6 +710,97 @@ class QrWarehouseHandoverQualificationTest {
         }
     }
 
+    @Test void xdNoShowPostgresqlSecondReleaseFailureRollsBackAndRetryIsExact() throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,true);grantNoShow(c);
+        pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        for(UUID line:o.lines())reverseLine(c,o,line,key());
+        long v=version(c,o);
+        String request=key();
+        var reservations=jdbc.query("""
+                SELECT id FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?
+                ORDER BY location_id,item_id,id
+                """,(rs,n)->rs.getObject(1,UUID.class),c.tenant(),o.id());
+        assertThat(reservations).hasSize(2);
+        var facts=jdbc.queryForList("SELECT source_id,digest FROM crm.int_canonical_fact WHERE tenant_id=? ORDER BY source_id",c.tenant());
+        String suffix=UUID.randomUUID().toString().replace("-","");
+        String fn="test_noshow_fail_"+suffix,trigger="trg_noshow_fail_"+suffix;
+        jdbc.execute("CREATE FUNCTION crm."+fn+"() RETURNS trigger LANGUAGE plpgsql AS $ "+
+                "BEGIN IF NEW.tenant_id='"+c.tenant()+"'::uuid AND NEW.id='"+reservations.getLast()+
+                "'::uuid AND NEW.state='RELEASED' THEN "+
+                "IF NOT EXISTS (SELECT 1 FROM crm.inv_stock_reservation WHERE tenant_id=NEW.tenant_id "+
+                "AND id='"+reservations.getFirst()+"'::uuid AND state='RELEASED') "+
+                "THEN RAISE EXCEPTION 'NO_SHOW_TEST_ORDER_INVALID'; END IF; "+
+                "RAISE EXCEPTION 'NO_SHOW_SECOND_RELEASE_FAILURE'; END IF; RETURN NEW; END; $");
+        jdbc.execute("CREATE TRIGGER "+trigger+" BEFORE UPDATE ON crm.inv_stock_reservation "+
+                "FOR EACH ROW EXECUTE FUNCTION crm."+fn+"()");
+        try{
+            assertThatThrownBy(()->pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),
+                    c.warehouse(),v,request)).hasStackTraceContaining("NO_SHOW_SECOND_RELEASE_FAILURE");
+            assertThat(status(c,o)).isEqualTo("REVERSE_PICK_PENDING");
+            assertThat(version(c,o)).isEqualTo(v);
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+            assertThat(stock(c,c.itemTwo(),"reserved")).isEqualByComparingTo("3");
+            for(UUID item:List.of(c.itemOne(),c.itemTwo()))
+                assertThat(stock(c,item,"on_hand")).isEqualByComparingTo("20");
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_reservation
+                    WHERE tenant_id=? AND order_id=? AND state='ACTIVE'
+                    """,Integer.class,c.tenant(),o.id())).isEqualTo(2);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_preparation_receipt
+                    WHERE tenant_id=? AND request_key=?
+                    """,Integer.class,c.tenant(),request)).isZero();
+            assertThat(jdbc.queryForList("SELECT source_id,digest FROM crm.int_canonical_fact WHERE tenant_id=? ORDER BY source_id",c.tenant())).isEqualTo(facts);
+        }finally{
+            jdbc.execute("DROP TRIGGER IF EXISTS "+trigger+" ON crm.inv_stock_reservation");
+            jdbc.execute("DROP FUNCTION IF EXISTS crm."+fn+"()");
+        }
+        var done=pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),v,request);
+        assertThat(done.status()).isEqualTo("CANCELLED");
+        assertThat(pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),v,request)).isEqualTo(done);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_reservation_event e
+                JOIN crm.inv_stock_reservation r ON r.tenant_id=e.tenant_id AND r.id=e.reservation_id
+                WHERE r.tenant_id=? AND r.order_id=? AND e.event_type='RELEASED'
+                """,Integer.class,c.tenant(),o.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_status_event e
+                JOIN crm.int_canonical_fact f ON f.tenant_id=e.tenant_id AND f.source_id=e.id
+                WHERE e.tenant_id=? AND e.order_id=? AND e.event_type='CANCELLED'
+                """,Integer.class,c.tenant(),o.id())).isEqualTo(1);
+        for(UUID item:List.of(c.itemOne(),c.itemTwo())){
+            assertThat(stock(c,item,"on_hand")).isEqualByComparingTo("20");
+            assertThat(stock(c,item,"reserved")).isEqualByComparingTo("0");
+        }
+    }
+
+    @Test void xdNoShowPostgresqlReverseEvidenceRejectsSqlTampering() throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,true);grantNoShow(c);
+        pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        UUID line=o.lines().getFirst();
+        assertThatThrownBy(()->jdbc.update("""
+                INSERT INTO crm.sales_reverse_pick_line
+                  (tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,confirmed_by,confirmed_at)
+                SELECT tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity+1,picked_by,picked_at
+                FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_line_id=?
+                """,c.tenant(),line)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        reverseLine(c,o,line,key());
+        assertThatThrownBy(()->jdbc.update("""
+                UPDATE crm.sales_reverse_pick_line SET quantity=quantity+1 WHERE tenant_id=? AND order_line_id=?
+                """,c.tenant(),line)).hasStackTraceContaining("Pickup and preparation proof is append-only");
+        assertThatThrownBy(()->jdbc.update("""
+                DELETE FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_line_id=?
+                """,c.tenant(),line)).hasStackTraceContaining("Pickup and preparation proof is append-only");
+        assertThatThrownBy(()->jdbc.execute("TRUNCATE TABLE crm.sales_reverse_pick_line"))
+                .hasStackTraceContaining("Pickup and preparation proof is append-only");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=?
+                """,Integer.class,c.tenant(),o.id())).isEqualTo(1);
+        assertThat(status(c,o)).isEqualTo("REVERSE_PICK_PENDING");
+    }
+
     @Test void qr06ReissueInvalidatesOldSecretAndExpiredProofNeverDebits(){
         var c=context();var o=ready(c,false);
         String firstKey=key();

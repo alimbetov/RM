@@ -474,7 +474,7 @@
     },
     {
       "path": ".github/workflows/rm-task-r2-service.yml",
-      "reviewedBlob": "7e438caf5f7b5a7fef325c342004e30fd9e98176",
+      "reviewedBlob": "20b42adc151954330a07109b880a844982480a2f",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R2 Service Qualification",
@@ -483,7 +483,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "7e438caf5f7b5a7fef325c342004e30fd9e98176"
     },
     {
       "path": ".github/workflows/rm-task-r32a-populated-upgrade.yml",

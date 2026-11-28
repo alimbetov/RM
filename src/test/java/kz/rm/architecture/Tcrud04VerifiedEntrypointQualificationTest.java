@@ -76,7 +76,8 @@ class Tcrud04VerifiedEntrypointQualificationTest {
 
     @Test void legacyTenantRoleUuidEntryPointsAreNotPublic() {
         Set<String> legacy=Set.of("createRole","grant","revoke","assign","unassign",
-                "enable","setRoleActive","listGrants","listAssignments","listRoles");
+                "enable","setRoleActive","listGrants","listAssignments","listRoles",
+                "assignOwnWorkingRole","unassignOwnWorkingRole");
         var raw=java.util.Arrays.stream(TenantRoleService.class.getDeclaredMethods())
                 .filter(m->!Modifier.isStatic(m.getModifiers()) && !m.isSynthetic())
                 .filter(m->m.getParameterCount()>0 && m.getParameterTypes()[0]==UUID.class)
@@ -88,7 +89,8 @@ class Tcrud04VerifiedEntrypointQualificationTest {
 
     @Test void verifiedIamFacadeCoversRoleLifecycleAndReadOperations() {
         var names=Set.of("createRole","grant","revoke","assign","unassign","enable",
-                "activateRole","listRoles","listGrants","listAssignments");
+                "activateRole","listRoles","listGrants","listAssignments",
+                "assignOwnWorkingRole","unassignOwnWorkingRole");
         var publicMethods=java.util.Arrays.stream(VerifiedTenantRoleCommands.class.getDeclaredMethods())
                 .filter(m->Modifier.isPublic(m.getModifiers()) && !m.isSynthetic()).toList();
         assertThat(publicMethods).extracting(m->m.getName())
