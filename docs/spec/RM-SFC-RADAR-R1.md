@@ -19,3 +19,6 @@ R0.1 в утверждённом scope; R0.2+ и F2H отложены.
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+## 5. Inventory Radar — planned integration
+[RM-RADAR-EVT-INVENTORY-R1](RM-RADAR-EVT-INVENTORY-R1.md) specifies I01–I04, owner-backed signals, NIGHT reconciliation and EVT Inbox. Design only; current Radar R0.1 scope and all resumption gates unchanged.

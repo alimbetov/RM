@@ -29,3 +29,6 @@
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+## 5. Inventory business-state monitoring — planned integration
+[RM-RADAR-EVT-INVENTORY-R1](RM-RADAR-EVT-INVENTORY-R1.md) defines read-only monitoring of available stock, reservation age, stocktake and slow/excess stock. No owner mutation, BSR or runtime admission change.
