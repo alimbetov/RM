@@ -1,6 +1,6 @@
 # RM-SFC-CRM-R1 — CRM — клиенты, контакты и взаимодействия
 
-**Ветка:** base_dev. **Миграция ТЗ:** 2026-11-28, исходный SHA `78c60ff7273593af343a42b02efadc8dc9a821f0`. **Статус:** Предметный SFC-аудит не начат. Наличие исходных методов/старых тестов не означает отсутствия реализации или квалификации.
+**Ветка:** base_dev. **Миграция ТЗ:** 2026-11-28, исходный SHA `78c60ff7273593af343a42b02efadc8dc9a821f0`. **Статус:** Предметный SFC-аудит начат; source review частичный, runtime NOT_RUN. Наличие исходных методов/старых тестов не означает отсутствия реализации или квалификации.
 
 [Общий стандарт и навигация](RM-SFC-INDEX.md) · [Канонический индекс](RM-SFC-CANONICAL-INDEX-v1.json) · [Матрица сервисов](RM-SERVICE-CAPABILITY-MATRIX-v1.json) · [Реестр пробелов](RM-FUNCTIONAL-GAP-REGISTER-v1.json)
 
@@ -40,3 +40,22 @@
 
 ## SFC-R1.0B.2B.2 — CRM/IAM/ORG journey crosswalk
 [CRM journey crosswalk](RM-SFC-CRM-JOURNEY-CROSSWALK-v1.json), reviewed dd65bb44c6fd27d09083555e132fd484be25511a: 99 source simulations, 12 journeys, 45 related R3 requirements, 11 operation groups, 23 explicit journey-to-R3 source references and six reconciliation findings. Candidate variants and semantic links need owner method/SQL review; zero merged IDs or new PASS. Preserve scope and regression, Reporting priority, Radar F2H deferred. Next B.2B.3 commerce/inventory/QR and remaining domain sections. No runtime/CI change.
+
+## 5. Инкремент CRM-SFC-01 — 2026-11-28
+
+Baseline `40621bb12a067a239f7c4b564f090ffd5f562a8e`. Сохранить независимость от параллельных IAM/ORG и существующие границы CRM; production code не менялся.
+
+| BSR | Факты исходного аудита и оставшаяся квалификация |
+|---|---|
+| CORE-CRM-01 | CrmCustomerService.createPerson/createCompany/addContact, CrmContractService.create, CrmInteractionService.record; отдельные tenant predicates и PII gates. Найдены CrmR1aQualificationTest.personAndContactSecretsStayEncryptedAndReloadAcrossInstance, tenantIsoR1CustomersContactsJPAFiltersCountsAndAllPagesRemainScoped, CrmInteractionQualificationTest.crmSvc01CustomerContactInteractionAndContractJourneyPersistsAcrossReads. Полная матрица PERSON/COMPANY, same-name и независимые oracle ещё не проверены. |
+| CORE-CRM-02 | updateCompany/updatePerson выполняют tenant/status/version CAS; updateContact locks parent→contact; CrmSearchService.customers/contacts требуют отдельные CRM_READ/CRM_PII_READ. Есть contact CAS, contract CAS и search tests; остаётся customer CAS race и полный review ограничений/фильтров. |
+| CORE-CRM-03 | archiveCustomer сериализуется по customer row и проверяет ACTIVE contract; contract activation проверяет ACTIVE customer. Order связан с IAM buyer, не customer FK. CrmBuyerLinkService.orderHistory исключает ARCHIVED customer. Не менять архивную политику без разрешения нормативного вопроса; нужен реальный checkout в обоих порядках и immutable order snapshot oracle. |
+| CORE-CRM-04 | record/assignResponsible/setNextAction/complete/cancel/history присутствуют; request-key, version, parent status guards. Найдены lifecycle, replay, stale mutation, обе стороны terminal/archive races и assignee suspension tests. Требуется полный body/evidence review. |
+| CORE-CRM-05 | orderHistory требует CRM_READ и SALES_ORDER_READ, CONFIRMED link, ACTIVE customer/buyer, tenant predicates и limit 1..100; не выводит связь по имени/email. Добавлен crmSfcOrderHistoryRequiresBothGrantsAndExplicitCustomerLink: CRM-only→deny; both→exact tenant order; unlinked same-name→empty; SALES-only→deny. Это не доказательство совпадения email. |
+| CORE-CRM-06 | orderHistory повторно проверяет link/customer в финальном SELECT после account SHARE lock. При READ COMMITTED точка чтения — финальный statement snapshot, не момент доставки ответа. Добавлены postgresCrmSfcHistoryAcrossConcurrentBuyerRevocation и postgresCrmSfcHistoryAcrossConcurrentBuyerDispute: независимая read до commit изменения видит прежнее committed состояние; свежая read после commit — empty; order fields/version, counts status events/reservations и link history сохраняются. Синтетический order без фактического ledger движения: не заменяет полноценный ledger hash на реальном checkout/fulfillment. |
+
+### 5.1 Доработки и admission
+
+Изменён только существующий CrmBuyerLinkQualificationTest (3 теста) и настоящее ТЗ. Проверка использует verified actor, реальные grant/revoke и PostgreSQL concurrency barriers. Новых ТЗ, workflow, production методов и canonical IDs нет.
+
+Нужны фактические JUnit XML для данного SHA, отсутствие skipped в обязательных PG-тестах, полная сверка CORE-CRM-01–04 и email-negative/real-order ledger для CORE-CRM-05–06. Норматив CORE-CRM-03 остаётся открытым. На baseline workflows были в очереди, runtime evidence отсутствовало; новых PASS не присваивать. **Статус: 0/6 QUALIFIED, NOT_RUN.**

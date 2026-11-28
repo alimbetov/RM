@@ -24,6 +24,7 @@ class CrmBuyerLinkQualificationTest {
     @Autowired TenantKeyService keys;
     @Autowired JdbcTemplate jdbc;
     @Autowired GlobalAccountStatusService accounts;
+    @Autowired VerifiedTenantRoleCommands roles;
     @Autowired GlobalAccountDeletionService deletion;
     @Autowired EmailIdentityService emailIdentity;
     @Autowired EmailIdentityCrypto emailCrypto;
@@ -1047,6 +1048,110 @@ class CrmBuyerLinkQualificationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT status FROM public.iam_user_account WHERE id=?
                 """,String.class,target)).isEqualTo("DELETED");
+    }
+
+
+    @Test void crmSfcOrderHistoryRequiresBothGrantsAndExplicitCustomerLink() {
+        var s=seller(); var foreign=seller(); UUID b=buyer();
+        var owner=verified(s.owner());
+        var linked=customers.createCompany(owner,s.tenant(),"Same CRM name",null);
+        var unlinked=customers.createCompany(owner,s.tenant(),"Same CRM name",null);
+        assertThat(unlinked.id()).isNotEqualTo(linked.id());
+        UUID order=seedSalesOrder(s.tenant(),b);
+        seedSalesOrder(foreign.tenant(),b);
+        var link=links.propose(owner,s.tenant(),linked.id(),b,"sfc-grant-"+UUID.randomUUID());
+        links.confirm(verified(b),s.tenant(),link.id(),0);
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",
+                UUID.class,s.tenant());
+        UUID employee=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+                "crm-sfc-reader-"+UUID.randomUUID(),"CRM SFC reader")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),
+                org,employee,OrganizationMembershipEntity.Role.MEMBER));
+        var role=roles.createRole(owner,s.tenant(),
+                "SFC_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
+                "CRM order history reader");
+        roles.grant(owner,s.tenant(),role.id(),DomainPermission.CRM_READ);
+        roles.assign(owner,s.tenant(),employee,role.id());
+        roles.enable(owner,s.tenant());
+        var reader=verified(employee);
+        assertThatThrownBy(()->links.orderHistory(reader,s.tenant(),linked.id(),10))
+                .isInstanceOf(SecurityException.class);
+        roles.grant(owner,s.tenant(),role.id(),DomainPermission.SALES_ORDER_READ);
+        assertThat(links.orderHistory(reader,s.tenant(),linked.id(),10))
+                .extracting(CrmBuyerLinkService.BuyerOrder::orderId).containsExactly(order);
+        assertThat(links.orderHistory(reader,s.tenant(),unlinked.id(),10)).isEmpty();
+        roles.revoke(owner,s.tenant(),role.id(),DomainPermission.CRM_READ);
+        assertThatThrownBy(()->links.orderHistory(reader,s.tenant(),linked.id(),10))
+                .isInstanceOf(SecurityException.class);
+        assertThat(links.orderHistory(owner,s.tenant(),linked.id(),10))
+                .extracting(CrmBuyerLinkService.BuyerOrder::orderId).containsExactly(order);
+        assertThat(links.linkHistory(owner,s.tenant(),linked.id()))
+                .extracting(CrmBuyerLinkService.LinkEvent::action)
+                .containsExactly("PROPOSED","CONFIRMED");
+    }
+
+    @Test void postgresCrmSfcHistoryAcrossConcurrentBuyerRevocation() throws Exception {
+        assertHistoryAcrossBuyerVisibilityChange(false);
+    }
+
+    @Test void postgresCrmSfcHistoryAcrossConcurrentBuyerDispute() throws Exception {
+        assertHistoryAcrossBuyerVisibilityChange(true);
+    }
+
+    private void assertHistoryAcrossBuyerVisibilityChange(boolean dispute) throws Exception {
+        requirePostgres();
+        var s=seller(); var owner=verified(s.owner()); UUID b=buyer();
+        var customer=customers.createCompany(owner,s.tenant(),"Concurrent visibility",null);
+        UUID order=seedSalesOrder(s.tenant(),b);
+        var link=links.propose(owner,s.tenant(),customer.id(),b,"sfc-visibility-"+UUID.randomUUID());
+        var buyerActor=verified(b);
+        links.confirm(buyerActor,s.tenant(),link.id(),0);
+        var before=orderSnapshot(s.tenant(),order);
+        var changed=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var writer=pool.submit(()->tx.execute(status->{
+                if(dispute) links.disputeByBuyer(buyerActor,s.tenant(),link.id(),1);
+                else links.revokeByBuyer(buyerActor,s.tenant(),link.id(),1);
+                changed.countDown();
+                try {
+                    if(!release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        throw new IllegalStateException("Visibility commit barrier timeout");
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return true;
+            }));
+            try {
+                assertThat(changed.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                // READ COMMITTED: a read completed before writer commit sees the
+                // previous committed link, not the uncommitted privacy mutation.
+                var read=pool.submit(()->links.orderHistory(owner,s.tenant(),customer.id(),10));
+                assertThat(read.get(10,java.util.concurrent.TimeUnit.SECONDS))
+                        .extracting(CrmBuyerLinkService.BuyerOrder::orderId).containsExactly(order);
+            } finally {release.countDown();}
+            assertThat(writer.get(20,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        }
+        // A fresh read after committed revocation/dispute must never see the order.
+        assertThat(links.orderHistory(owner,s.tenant(),customer.id(),10)).isEmpty();
+        assertThat(orderSnapshot(s.tenant(),order)).isEqualTo(before);
+        assertThat(links.linkHistory(owner,s.tenant(),customer.id()))
+                .extracting(CrmBuyerLinkService.LinkEvent::action)
+                .containsExactly("PROPOSED","CONFIRMED",dispute?"DISPUTED":"REVOKED");
+    }
+
+    private java.util.Map<String,Object> orderSnapshot(UUID tenant,UUID order) {
+        return jdbc.queryForMap("""
+                SELECT id,tenant_id,buyer_user_id,pending_email_identity_id,status,
+                       total_amount,currency,created_at,row_version,
+                       (SELECT count(*) FROM crm.sales_order_status_event e
+                        WHERE e.tenant_id=o.tenant_id AND e.order_id=o.id) AS status_events,
+                       (SELECT count(*) FROM crm.inv_stock_reservation r
+                        WHERE r.tenant_id=o.tenant_id AND r.order_id=o.id) AS reservations
+                FROM crm.sales_order o WHERE tenant_id=? AND id=?
+                """,tenant,order);
     }
 
     private void requirePostgres() throws Exception {
