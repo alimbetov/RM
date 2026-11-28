@@ -23,16 +23,15 @@ class AuthorizedPlacedPreviewService {
     private final EventPolicyRepository policies;
     private final EvtProjectionRegistry projections;
     private final kz.rm.iam.TenantAuthorization authorization;
-    private final kz.rm.inventory.InventoryEvtMovementReadPort inventory;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     enum EvaluationOutcome { MATCHED, NO_MATCH, UNKNOWN }
     record EvaluationReceipt(UUID id,CanonicalFactKey key,UUID rule,long revision,UUID recipient,EvaluationOutcome outcome){}
     private record Evaluated(Optional<PlacedNotificationPolicy.DraftPreview> preview,TypedEventCondition.Truth truth){}
-    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies,EvtProjectionRegistry projections,kz.rm.iam.TenantAuthorization authorization,kz.rm.inventory.InventoryEvtMovementReadPort inventory,org.springframework.jdbc.core.JdbcTemplate jdbc) {
+    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies,EvtProjectionRegistry projections,kz.rm.iam.TenantAuthorization authorization,org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.admission = admission;
         this.sales = sales;
         this.policies = policies;
-        this.projections=projections;this.authorization=authorization;this.inventory=inventory;this.jdbc=jdbc;
+        this.projections=projections;this.authorization=authorization;this.jdbc=jdbc;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
@@ -91,7 +90,7 @@ class AuthorizedPlacedPreviewService {
         kz.rm.intelligence.CanonicalFactDeliveryService.Envelope envelope;
         PlacedNotificationRule.Occurrence occurrence;
         if(inventory){
-            var verified=this.inventory.requireVerifiedMovement(inventoryPermit,tenant,recipient,key);
+            var verified=projections.requireVerifiedInventory(inventoryPermit,tenant,recipient,key,2);
             var p=verified.facts();
             envelope=verified.envelope();
             occurrence=new PlacedNotificationRule.Occurrence(key,null,null,

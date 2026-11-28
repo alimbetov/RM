@@ -1102,6 +1102,12 @@ class AuthorizedPlacedPreviewQualificationTest {
         var projection=sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2);
         assertEquals(warehouse,projection.warehouse());assertEquals(item,projection.item());assertEquals("IN",projection.direction());
         assertTrue(projection.postingVersion()>0);
+        var absent=new kz.rm.intelligence.CanonicalFactKey(tenant,key.owner(),key.kind(),UUID.randomUUID());
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),absent,2));
+        var wrongOwner=new kz.rm.intelligence.CanonicalFactKey(tenant,kz.rm.intelligence.CanonicalFactKey.Owner.SALES,
+            kz.rm.intelligence.CanonicalFactKey.Kind.ORDER_PLACED,source.event());
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),wrongOwner,2));
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,3));
         var out=inventoryCommands.correct(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("-2"));
         var outKey=new kz.rm.intelligence.CanonicalFactKey(tenant,key.owner(),key.kind(),out.id());
         assertEquals("OUT",sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),outKey,2).direction());
@@ -1186,6 +1192,8 @@ class AuthorizedPlacedPreviewQualificationTest {
             "AND EQ movement.warehouse_id "+warehouse+" EQ movement.direction IN",kind);
         var saved=eventPolicies.create(f.operator(),tenant,draft);
         assertEquals(draft,eventPolicies.get(f.operator(),tenant,saved.ruleId(),1).draft());
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,saved.ruleId(),1,source.event(),f.recipient()));
+        assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,source.event(),f.recipient()));
         assertEquals("IN "+item,previews.previewStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()).orElseThrow().plainText());
         assertTrue(previews.previewStored(f.operator(),tenant,saved.ruleId(),1,out.id(),f.recipient()).isEmpty());
         assertThrows(SecurityException.class,()->simulation.enqueue(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));

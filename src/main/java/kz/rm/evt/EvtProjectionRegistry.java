@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /** Explicit typed owner projection routing. No generic SQL or payload maps.
  * Registry entries do not grant access or activate rules.
- * Only the existing SALES PLACED schema 2 route is admitted.
+ * SALES PLACED remains the only delivery-admitted route; inventory is draft/evaluation only.
  */
 @Service
 class EvtProjectionRegistry {
@@ -43,8 +43,17 @@ class EvtProjectionRegistry {
     }
     @Transactional(propagation=Propagation.MANDATORY)
     public InventoryEvtMovementReadPort.Projection requireInventory(EvtPreviewAdmission.InventoryPermit permit,UUID tenant,UUID recipient,CanonicalFactKey key,int schemaVersion){
+        return requireVerifiedInventory(permit,tenant,recipient,key,schemaVersion).facts();
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public InventoryEvtMovementReadPort.VerifiedProjection requireVerifiedInventory(
+            EvtPreviewAdmission.InventoryPermit permit,UUID tenant,UUID recipient,CanonicalFactKey key,int schemaVersion){
         requireScope(tenant,key,CanonicalFactKey.Owner.INVENTORY,schemaVersion);
-        return inventory.requireMovement(permit,tenant,recipient,key);
+        if(permit==null||recipient==null||key.kind()!=CanonicalFactKey.Kind.STOCK_MOVEMENT
+                ||EventFieldCatalog.events().stream().noneMatch(e->e.ruleSupported()
+                    &&e.owner()==key.owner()&&e.kind()==key.kind()&&e.schemaVersion()==schemaVersion))
+            throw new SecurityException("EVT_PROJECTION_NOT_ADMITTED");
+        return inventory.requireVerifiedMovement(permit,tenant,recipient,key);
     }
     // Independent qualification entry points; not delivery.
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=15)
@@ -57,7 +66,7 @@ class EvtProjectionRegistry {
     public InventoryEvtMovementReadPort.Projection qualifyInventory(VerifiedActor actor,UUID tenant,UUID recipient,
             CanonicalFactKey key,int schemaVersion){
         requireScope(tenant,key,CanonicalFactKey.Owner.INVENTORY,schemaVersion);
-        return inventory.requireMovement(admission.requireInventory(actor,tenant,recipient),tenant,recipient,key);
+        return requireVerifiedInventory(admission.requireInventory(actor,tenant,recipient),tenant,recipient,key,schemaVersion).facts();
     }
     private static void requireScope(UUID tenant,CanonicalFactKey key,CanonicalFactKey.Owner owner,int schemaVersion){
         if(tenant==null||key==null||!tenant.equals(key.tenantId())||owner!=key.owner()||schemaVersion!=2)
