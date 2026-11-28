@@ -1,4 +1,5 @@
 import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,5 +71,31 @@ class ProfileTest(unittest.TestCase):
             self.assertIsNone(result["competition"])
             with self.assertRaisesRegex(ValueError,"SHA mismatch"):
                 analyze(root,"b"*40)
+    def test_reference_plan_is_paired_without_fabricated_service_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            sha="a"*40
+            (root/"runner.txt").write_text("sha="+sha+"\n")
+            key="1000-dense-completed-early-limit100-first"
+            (root/(key+"-samples.csv")).write_text("sample,nanos\n1,5000000\n")
+            def write_plan(name,ms):
+                (root/name).write_text(json.dumps([{"Plan":{
+                    "Node Type":"Seq Scan","Actual Rows":1,"Plan Rows":1,
+                    "Actual Loops":1,"Actual Total Time":ms},"Execution Time":ms}]))
+            write_plan(key+"-plan.json",2)
+            write_plan(key+"-reference-plan.json",4)
+            result=analyze(root,sha)
+            self.assertEqual(result["readPlans"][key]["service"]["p95Ms"],5)
+            self.assertNotIn("service",result["referencePlans"][key])
+            self.assertEqual(result["planComparisons"][key],
+                {"primaryExecutionMs":2,"referenceExecutionMs":4})
+            self.assertEqual(result["diagnosticStatus"],"INCOMPLETE")
+            (root/(key+"-plan.json")).unlink()
+            with self.assertRaisesRegex(ValueError,"reference plan without primary evidence"):
+                analyze(root,sha)
+            (root/(key+"-reference-plan.json")).unlink()
+            write_plan("orphan-plan.json",1)
+            with self.assertRaisesRegex(ValueError,"plan without samples"):
+                analyze(root,sha)
 if __name__=="__main__":
     unittest.main()
