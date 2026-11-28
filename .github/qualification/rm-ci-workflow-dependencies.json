@@ -95,7 +95,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "00296fdac31534599f60077e724faf906586887e",
+      "reviewedBlob": "49aaac1dce0aea313e1c839b3266c91d6e02c09d",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",

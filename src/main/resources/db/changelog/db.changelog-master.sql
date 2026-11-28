@@ -8999,4 +8999,49 @@ CREATE TRIGGER trg_inv_i01_transition_immutable BEFORE UPDATE OR DELETE ON crm.i
 CREATE TRIGGER trg_inv_i01_transition_no_truncate BEFORE TRUNCATE ON crm.inv_i01_signal_transition FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
 REVOKE ALL ON crm.inv_quantity_basis,crm.inv_i01_policy_revision,crm.inv_i01_signal_state,crm.inv_i01_signal_transition FROM PUBLIC;
 REVOKE ALL ON FUNCTION crm.inv_i01_reject_mutation() FROM PUBLIC;
---rollback DO $$ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $$;
+-- The transition is the durable evidence for future consumers, not a mutable
+-- balance snapshot. Fence its insertion to the exact current owner position,
+-- latest enabled policy, and state written in the same transaction.
+CREATE FUNCTION crm.inv_i01_transition_binding_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $
+DECLARE prior_severity varchar(12); prior_revision bigint; expected_severity varchar(12);
+        critical numeric; warning numeric; recovery numeric;
+BEGIN
+ PERFORM 1 FROM crm.inv_stock_balance b
+ WHERE (b.tenant_id,b.location_id,b.item_id)=(NEW.tenant_id,NEW.location_id,NEW.item_id)
+   AND (b.row_version,b.on_hand,b.reserved)=(NEW.source_version,NEW.on_hand,NEW.reserved)
+ FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INV_I01_TRANSITION_SOURCE_MISMATCH'; END IF;
+ SELECT p.critical_qty,p.warning_qty,p.recovery_qty INTO critical,warning,recovery
+ FROM crm.inv_i01_policy_revision p
+ WHERE (p.tenant_id,p.location_id,p.item_id,p.revision)=(NEW.tenant_id,NEW.location_id,NEW.item_id,NEW.policy_revision)
+   AND p.enabled AND NOT EXISTS(SELECT 1 FROM crm.inv_i01_policy_revision newer
+    WHERE (newer.tenant_id,newer.location_id,newer.item_id)=(p.tenant_id,p.location_id,p.item_id) AND newer.revision>p.revision);
+ IF NOT FOUND THEN RAISE EXCEPTION 'INV_I01_TRANSITION_POLICY_MISMATCH'; END IF;
+ PERFORM 1 FROM crm.inv_i01_signal_state s
+ WHERE (s.tenant_id,s.location_id,s.item_id)=(NEW.tenant_id,NEW.location_id,NEW.item_id)
+   AND (s.policy_revision,s.source_version,s.transition_revision,s.severity,s.available_qty)=
+       (NEW.policy_revision,NEW.source_version,NEW.revision,NEW.current_severity,NEW.available_qty)
+   AND s.quality='READY';
+ IF NOT FOUND THEN RAISE EXCEPTION 'INV_I01_TRANSITION_STATE_MISMATCH'; END IF;
+ SELECT t.revision,t.current_severity INTO prior_revision,prior_severity
+ FROM crm.inv_i01_signal_transition t
+ WHERE (t.tenant_id,t.location_id,t.item_id)=(NEW.tenant_id,NEW.location_id,NEW.item_id)
+ ORDER BY t.revision DESC LIMIT 1;
+ IF coalesce(prior_revision,0)+1<>NEW.revision
+    OR (prior_revision IS NOT NULL AND prior_severity IS DISTINCT FROM NEW.previous_severity)
+    OR (prior_revision IS NULL AND NEW.previous_severity IS NOT NULL AND NEW.previous_severity<>'NORMAL')
+ THEN RAISE EXCEPTION 'INV_I01_TRANSITION_HISTORY_MISMATCH'; END IF;
+ expected_severity:=CASE
+   WHEN NEW.available_qty>=recovery THEN 'NORMAL'
+   WHEN NEW.available_qty<=critical THEN 'CRITICAL'
+   WHEN NEW.previous_severity='CRITICAL' AND NEW.available_qty<=warning THEN 'CRITICAL'
+   WHEN NEW.available_qty<=warning OR NEW.previous_severity IN ('WARNING','CRITICAL') THEN 'WARNING'
+   ELSE 'NORMAL' END;
+ IF expected_severity<>NEW.current_severity THEN RAISE EXCEPTION 'INV_I01_TRANSITION_SEVERITY_MISMATCH'; END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_inv_i01_transition_binding BEFORE INSERT ON crm.inv_i01_signal_transition
+ FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_transition_binding_guard();
+REVOKE ALL ON FUNCTION crm.inv_i01_transition_binding_guard() FROM PUBLIC;
+--rollback DO $ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $;

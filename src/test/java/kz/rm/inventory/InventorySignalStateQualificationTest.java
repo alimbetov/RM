@@ -1,6 +1,9 @@
 package kz.rm.inventory;
 
 import kz.rm.iam.*;
+import kz.rm.autoorder.AutoOrderService;
+import kz.rm.sales.AuthenticatedSalesCommands;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +25,8 @@ import static kz.rm.inventory.InventorySignalEvaluator.*;
 class InventorySignalStateQualificationTest {
     @Autowired InventorySignalService signals;
     @Autowired AuthenticatedInventoryCommands inventory;
+    @Autowired AuthenticatedSalesCommands sales;
+    @Autowired AutoOrderService checkout;
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired WarehouseStaffScopeService scopes;
     @Autowired OrganizationRepository organizations;
@@ -65,7 +70,9 @@ class InventorySignalStateQualificationTest {
         var a=actor(owner);
         var role=roles.createRole(a,tenant,"I01_STAFF","I01 staff");
         for(var permission:new DomainPermission[]{DomainPermission.INVENTORY_SETTINGS_MANAGE,DomainPermission.INVENTORY_STOCK_READ,
-                DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_ADJUST})roles.grant(a,tenant,role.id(),permission);
+                DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_ADJUST,
+                DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.INVENTORY_RESERVE,
+                DomainPermission.SALES_ORDER_CANCEL,DomainPermission.INVENTORY_RELEASE})roles.grant(a,tenant,role.id(),permission);
         roles.assign(a,tenant,user,role.id());
         roles.enable(a,tenant);
         scopes.assign(a,tenant,location,user);
@@ -113,6 +120,58 @@ class InventorySignalStateQualificationTest {
         assertThrows(SecurityException.class,()->evaluate(other));
         assertEquals(0,transitions(other));
     }
+    @Test void reservationWithoutMovementTriggersAndRecoversPg() throws Exception {
+        pg();var f=fixture();basis(f);receive(f,"150");configure(f,0,true);
+        assertEquals(Severity.NORMAL,evaluate(f).severity());
+        UUID offer=UUID.randomUUID();String slug="i01-"+UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at)
+            VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)
+            """,f.tenant(),UUID.randomUUID(),slug);
+        jdbc.update("""
+            INSERT INTO crm.store_offer(tenant_id,id,title,unit_price,currency,state,catalog_item_id)
+            VALUES (?,?,'I01 item',100,'KZT','PUBLISHED',?)
+            """,f.tenant(),offer,f.item());
+        UUID order=checkout.checkout(slug,"i01-"+UUID.randomUUID()+"@example.kz",
+            "i01-"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer,125))).order().orderId();
+        int before=jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,f.tenant());
+        sales.confirm(actor(f.user()),f.tenant(),order,f.location());
+        var low=evaluate(f);
+        assertEquals(Severity.CRITICAL,low.severity());assertEquals(0,q("25").compareTo(low.available()));
+        assertNotNull(low.newTransition());assertNull(evaluate(f).newTransition());
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,f.tenant()));
+        sales.cancel(actor(f.user()),f.tenant(),order);
+        var recovered=evaluate(f);
+        assertEquals(Severity.NORMAL,recovered.severity());assertEquals(0,q("150").compareTo(recovered.available()));
+        assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,f.tenant()));
+        assertEquals(2,transitions(f));
+    }
+
+    @Test void directSqlCannotForgeTransitionOrBindPopulatedSkuPg() throws Exception {
+        pg();var f=fixture();basis(f);receive(f,"10");configure(f,0,true);
+        var low=evaluate(f);
+        assertEquals(1,transitions(f));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            INSERT INTO crm.inv_i01_signal_transition(tenant_id,location_id,item_id,revision,id,policy_revision,
+                source_version,previous_severity,current_severity,on_hand,reserved,available_qty,evaluated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,f.tenant(),f.location(),f.item(),2,UUID.randomUUID(),1,low.sourceVersion()+1,
+                "CRITICAL","NORMAL",q("150"),q("0"),q("150"),f.user()));
+        // Even truthful source quantities cannot create an unrecorded state transition.
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            INSERT INTO crm.inv_i01_signal_transition(tenant_id,location_id,item_id,revision,id,policy_revision,
+                source_version,previous_severity,current_severity,on_hand,reserved,available_qty,evaluated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,f.tenant(),f.location(),f.item(),2,UUID.randomUUID(),1,low.sourceVersion(),
+                "CRITICAL","WARNING",q("10"),q("0"),q("10"),f.user()));
+        assertEquals(1,transitions(f));
+        var populated=fixture();receive(populated,"10");
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            INSERT INTO crm.inv_quantity_basis(tenant_id,item_id,revision,unit_code,approved_by)
+            VALUES (?,?,1,'EA',?)
+            """,populated.tenant(),populated.item(),populated.owner()));
+    }
+
     @Test void concurrentEvaluationRollbackAndDisablePg() throws Exception {
         pg();var f=fixture();basis(f);receive(f,"10");configure(f,0,true);
         assertThrows(IllegalStateException.class,()->new TransactionTemplate(transactions).executeWithoutResult(status->{
