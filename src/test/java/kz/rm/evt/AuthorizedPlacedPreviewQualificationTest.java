@@ -289,4 +289,124 @@ class AuthorizedPlacedPreviewQualificationTest {
     @Test void recipientGrantRevocationBeforeAdmissionPg() throws Exception { pgOnly(); race(true,false); }
     @Test void recipientSuspensionAfterAdmissionPg() throws Exception { pgOnly(); race(false,true); }
     @Test void recipientSuspensionBeforeAdmissionPg() throws Exception { pgOnly(); race(true,true); }
+
+    @Autowired EvtSimulationService simulation;
+
+    private record SimulationFixture(Fixture f,UUID rule,Source source,UUID intent) {}
+    private SimulationFixture simulationFixture() throws Exception {
+        Fixture f=setup();
+        Source s=placed(f);
+        var rule=eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"Order {{order.id}}",Set.of(f.recipient())));
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_SIMULATE);
+        UUID intent=simulation.enqueue(f.operator(),f.tenant(),rule.ruleId(),1,s.event(),f.recipient()).orElseThrow();
+        return new SimulationFixture(f,rule.ruleId(),s,intent);
+    }
+    private String simulationState(SimulationFixture x){
+        return jdbc.queryForObject("SELECT state FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?",
+            String.class,x.f().tenant(),x.intent());
+    }
+    private List<String> simulationHistory(SimulationFixture x){
+        return jdbc.queryForList("""
+            SELECT result FROM crm.evt_delivery_attempt WHERE tenant_id=? AND intent_id=? ORDER BY attempt_no
+            """,String.class,x.f().tenant(),x.intent());
+    }
+
+    @Test void simulationEnqueueIsIdempotentAndTenantAuthorizedPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();
+        var f=x.f();
+        assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,
+            x.source().event(),f.recipient()).orElseThrow());
+        var foreign=setup();
+        roles.grant(foreign.owner(),foreign.tenant(),foreign.operatorRole(),DomainPermission.EVT_SIMULATE);
+        assertThrows(SecurityException.class,()->simulation.enqueue(foreign.operator(),foreign.tenant(),
+            x.rule(),1,x.source().event(),f.recipient()));
+        assertTrue(simulation.claim(foreign.operator(),foreign.tenant()).isEmpty());
+        assertThrows(SecurityException.class,()->simulation.claim(f.owner(),f.tenant()));
+        roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,
+            x.source().event(),f.recipient()));
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_SIMULATE);
+        assertThrows(SecurityException.class,()->simulation.claim(f.operator(),f.tenant()));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",
+            Long.class,f.tenant()));
+        assertEquals("PENDING",simulationState(x));
+    }
+
+    @Test void simulationConcurrentClaimAndStaleLeaseFencingPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var start=new CountDownLatch(1);
+        java.util.concurrent.Callable<java.util.Optional<EvtSimulationService.Claim>> claim=()->{
+            await(start);return simulation.claim(f.operator(),f.tenant());
+        };
+        EvtSimulationService.Claim first;
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(claim);var b=pool.submit(claim);start.countDown();
+            var left=a.get(20,TimeUnit.SECONDS);var right=b.get(20,TimeUnit.SECONDS);
+            assertNotEquals(left.isPresent(),right.isPresent());
+            first=left.or(()->right).orElseThrow();
+        }
+        jdbc.update("UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND id=?",
+            f.tenant(),x.intent());
+        assertFalse(simulation.complete(f.operator(),f.tenant(),first,EvtSimulationService.Result.ACCEPTED));
+        var second=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertEquals(2,second.attempt());
+        assertNotEquals(first.token(),second.token());
+        assertFalse(simulation.complete(f.operator(),f.tenant(),first,EvtSimulationService.Result.ACCEPTED));
+        assertTrue(simulation.complete(f.operator(),f.tenant(),second,EvtSimulationService.Result.ACCEPTED));
+        assertFalse(simulation.complete(f.operator(),f.tenant(),second,EvtSimulationService.Result.ACCEPTED));
+        assertEquals("SIMULATED",simulationState(x));
+        assertEquals(List.of("EXPIRED","ACCEPTED"),simulationHistory(x));
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+    }
+
+    @Test void simulationRetryBudgetAndUnknownOutcomeAreTerminalPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        long[] seconds={60,600,3600};
+        for(int i=1;i<=4;i++){
+            var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+            assertEquals(i,claim.attempt());
+            assertTrue(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.RETRYABLE));
+            if(i<4){
+                assertEquals("PENDING",simulationState(x));
+                assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+                Long delay=jdbc.queryForObject("""
+                    SELECT CAST(EXTRACT(EPOCH FROM (next_attempt_at-clock_timestamp())) AS bigint)
+                    FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+                    """,Long.class,f.tenant(),x.intent());
+                assertTrue(delay>=seconds[i-1]-10 && delay<=seconds[i-1]+1);
+                jdbc.update("UPDATE crm.evt_delivery_intent SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND id=?",
+                    f.tenant(),x.intent());
+            }
+        }
+        assertEquals("DEAD",simulationState(x));
+        assertEquals(List.of("RETRYABLE","RETRYABLE","RETRYABLE","RETRYABLE"),simulationHistory(x));
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+        var y=simulationFixture();
+        var c=simulation.claim(y.f().operator(),y.f().tenant()).orElseThrow();
+        assertTrue(simulation.complete(y.f().operator(),y.f().tenant(),c,EvtSimulationService.Result.UNKNOWN));
+        assertEquals("UNKNOWN",simulationState(y));
+        assertTrue(simulation.claim(y.f().operator(),y.f().tenant()).isEmpty());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE crm.evt_delivery_attempt SET result='ACCEPTED' WHERE tenant_id=? AND intent_id=?",
+            y.f().tenant(),y.intent()));
+    }
+
+    @Test void simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        for(int i=1;i<=4;i++){
+            var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+            assertEquals(i,claim.attempt());
+            jdbc.update("UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND id=?",
+                f.tenant(),x.intent());
+        }
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+        assertEquals("DEAD",simulationState(x));
+        assertEquals(List.of("EXPIRED","EXPIRED","EXPIRED","EXPIRED"),simulationHistory(x));
+    }
+
 }
