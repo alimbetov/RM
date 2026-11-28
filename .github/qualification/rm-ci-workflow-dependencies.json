@@ -181,6 +181,19 @@
       "decision": "EXECUTE_REQUIRED"
     },
     {
+      "path": ".github/workflows/rm-evt-ie06-preview.yml",
+      "reviewedBlob": "dda9dec2d55eb290e316e1e51bdf17a37f8d2f92",
+      "domainHint": "EVT",
+      "mandatoryRelease": false,
+      "directReview": [
+        "TREE_INVENTORY_ONLY",
+        "EVT_IE06_POSTGRESQL_QUALIFICATION",
+        "EXISTING_MANDATORY_RELEASE_SET_UNCHANGED"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED"
+    },
+    {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
       "reviewedBlob": "5c479df9e0a4fea544a0b2f254aa23cfce22e0d9",
       "domainHint": "CI",
