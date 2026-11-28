@@ -80,6 +80,33 @@ class TaskTimingProjectionPgQualificationTest {
     @Autowired TaskTimingProjectionWriter writer;
     @Autowired TaskTimingQueryService timing;
     @Autowired TaskTimingProjectionBackfill backfill;
+    @Autowired TaskTimingProjectionReconciliation reconciliation;
+    @Test void generationCheckpointAndSemanticDrift(){
+        var t=tenant();var other=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-gen-001");
+        tasks.create(other.manager(),other.id(),"Review order",other.staff().userId(),DUE,"projection-gen-002");
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        var missing=reconciliation.observe(t.id());
+        assertThat(missing.total()).isEqualTo(1);
+        assertThat(missing.missing()).isEqualTo(1);
+        assertThat(missing.completeAtObservation()).isFalse();
+        var first=reconciliation.advance(t.id(),1);
+        assertThat(first.processed()).isEqualTo(1);
+        assertThat(first.checkpoint()).isEqualTo(x.id());
+        assertThat(reconciliation.advance(t.id(),1).scanComplete()).isTrue();
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=TRUE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        var drift=reconciliation.observe(t.id());
+        assertThat(drift.drift()).isEqualTo(1);
+        assertThat(drift.completeAtObservation()).isFalse();
+        assertThat(reconciliation.observe(other.id()).completeAtObservation()).isTrue();
+        assertThat(reconciliation.restart(t.id()).epoch()).isEqualTo(2);
+        // Same-version drift must not be silently overwritten by backfill.
+        assertThatThrownBy(()->reconciliation.advance(t.id(),1)).hasMessage("TASK_PROJECTION_CONFLICT");
+        var restarted=reconciliation.restart(t.id());
+        assertThat(restarted.processed()).isZero();
+        assertThat(restarted.checkpoint()).isNull();
+    }
     private void parity(Tenant t,UUID task){
         var reference=timing.getMine(t.manager(),t.id(),task);
         var p=jdbc.queryForObject("SELECT * FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
@@ -165,3 +192,32 @@ class TaskTimingProjectionPgQualificationTest {
         });
     }
 }
+
+--changeset rm:0250-task-timing-generation-qualification dbms:postgresql
+CREATE TABLE crm.task_timing_generation (
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ generation BIGINT NOT NULL CHECK(generation=1),
+ policy_version VARCHAR(40) NOT NULL CHECK(policy_version='TASK_TIMELINESS_V1'),
+ checkpoint UUID,
+ scan_complete BOOLEAN NOT NULL DEFAULT FALSE,
+ processed BIGINT NOT NULL DEFAULT 0 CHECK(processed>=0),
+ scan_epoch BIGINT NOT NULL DEFAULT 1 CHECK(scan_epoch>0),
+ PRIMARY KEY(tenant_id,generation)
+);
+CREATE TABLE crm.task_timing_reconciliation (
+ tenant_id UUID NOT NULL, generation BIGINT NOT NULL,
+ observation_id UUID NOT NULL, scan_epoch BIGINT NOT NULL CHECK(scan_epoch>0),
+ observed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ total BIGINT NOT NULL CHECK(total>=0),
+ matched BIGINT NOT NULL CHECK(matched>=0),
+ missing BIGINT NOT NULL CHECK(missing>=0),
+ stale BIGINT NOT NULL CHECK(stale>=0),
+ drift BIGINT NOT NULL CHECK(drift>=0),
+ source_gap BIGINT NOT NULL CHECK(source_gap>=0),
+ PRIMARY KEY(tenant_id,generation,observation_id),
+ FOREIGN KEY(tenant_id,generation) REFERENCES crm.task_timing_generation(tenant_id,generation),
+ CHECK(total=matched+missing+stale+drift+source_gap)
+);
+REVOKE ALL ON crm.task_timing_generation,crm.task_timing_reconciliation FROM PUBLIC;
+--rollback DROP TABLE crm.task_timing_reconciliation;
+--rollback DROP TABLE crm.task_timing_generation;

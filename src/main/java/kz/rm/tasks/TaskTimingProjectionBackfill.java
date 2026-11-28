@@ -16,7 +16,7 @@ class TaskTimingProjectionBackfill {
     }
     record Batch(int processed,UUID nextCursor){}
     private record Source(UUID id,long version){}
-    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    @Transactional(propagation=Propagation.REQUIRED)
     public Batch batch(UUID tenant,UUID after,int limit){
         if(!writer.enabled())throw new IllegalStateException("TASK_PROJECTION_WRITER_DISABLED");
         if(tenant==null||limit<1||limit>100)throw new IllegalArgumentException("TASK_PROJECTION_BATCH_INVALID");

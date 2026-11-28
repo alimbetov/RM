@@ -362,21 +362,25 @@ final class TaskTimingEngine {
 
     // Owner-only point computation: no user-visible read or cutoff.
     // Binds event tenant/task, item tenant/task/version.
-    static String projectionPoint(){
+    static String projectionPoint(){return projectionSource(true);}
+    // Qualification-only tenant-wide snapshot, never the online read path.
+    static String projectionTenant(){return projectionSource(false);}
+    private static String projectionSource(boolean point){
         return """
-            SELECT q.row_version,q.structural_code,
+            SELECT q.id,q.tenant_id,q.row_version,q.structural_code,
                    CASE WHEN structural_code='VALID' THEN completion_time END AS completion_candidate_at,
                    CASE WHEN original_valid THEN CASE WHEN change_count=0 THEN due_at ELSE first_due END END AS original_due_at,
                    CASE WHEN original_valid THEN CASE WHEN (CASE WHEN change_count=0 THEN due_at ELSE first_due END) IS NULL
                         THEN 'KNOWN_NO_DEADLINE' ELSE 'KNOWN' END ELSE 'UNKNOWN' END AS original_evidence,
                    CASE WHEN original_valid THEN change_count>0 WHEN valid_changes>0 THEN TRUE ELSE NULL END AS deadline_changed
             FROM (
-                SELECT t.row_version,t.due_at,ev.completion_time,ev.first_due,ev.change_count,ev.valid_changes,
+                SELECT t.id,t.tenant_id,t.row_version,t.due_at,ev.completion_time,ev.first_due,ev.change_count,ev.valid_changes,
                        %s AS structural_code,%s AS original_valid
                 FROM crm.task_item t LEFT JOIN (%s) ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
-                WHERE t.tenant_id=? AND t.id=? AND t.row_version=?
+                WHERE t.tenant_id=? %s
             ) q
-            """.formatted(completionEvidence(false),originalValidity(),eventSummary(true,false));
+            """.formatted(completionEvidence(false),originalValidity(),eventSummary(point,false),
+                point?"AND t.id=? AND t.row_version=?":"");
     }
     // Original-deadline evidence is not a membership predicate. All terminal
     // validation and timing classification fragments are shared.
