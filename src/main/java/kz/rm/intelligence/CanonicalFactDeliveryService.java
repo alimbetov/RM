@@ -146,6 +146,21 @@ public class CanonicalFactDeliveryService {
         return consumeInternal(tenant,EVT_DISCOVERY_CONSUMER,handler,
             ()->authorization.requireEvtWorkerDiscovery(actor,tenant).assertCurrent(tenant),true);
     }
+    /** Count committed poll units, including empty polls. Rollback releases
+     * debit. Fixed DB-clock minute; not a transport request rate limiter. */
+    private void debitEvtDiscovery(UUID tenant){
+        jdbc.update("INSERT INTO crm.evt_tenant_resource_budget(tenant_id) VALUES(?) ON CONFLICT(tenant_id) DO NOTHING",tenant);
+        jdbc.queryForObject("SELECT tenant_id FROM crm.evt_tenant_resource_budget WHERE tenant_id=? FOR UPDATE",UUID.class,tenant);
+        int updated=jdbc.update("""
+            UPDATE crm.evt_tenant_resource_budget
+            SET discovery_count=CASE WHEN discovery_window<date_trunc('minute',statement_timestamp())
+                    THEN 1 ELSE discovery_count+1 END,
+                discovery_window=greatest(discovery_window,date_trunc('minute',statement_timestamp()))
+            WHERE tenant_id=? AND (discovery_window<date_trunc('minute',statement_timestamp())
+                   OR discovery_count<max_discovery_per_minute)
+            """,tenant);
+        if(updated!=1)throw new IllegalStateException("EVT_DISCOVERY_BUDGET_EXHAUSTED");
+    }
     private void lockConsumer(UUID tenant,String code){
         String found=jdbc.query("""
             SELECT consumer_code FROM crm.int_fact_consumer WHERE tenant_id=? AND consumer_code=? FOR UPDATE
@@ -229,6 +244,7 @@ public class CanonicalFactDeliveryService {
         try{
             return tx(()->{
                 admission.run();
+                if(placedOnly)debitEvtDiscovery(tenant);
                 lockConsumer(tenant,code);
                 requireProjectionBuilding(tenant,code);
                 Envelope f=nextFact(tenant,code,placedOnly);
@@ -246,6 +262,7 @@ public class CanonicalFactDeliveryService {
             // any write. Record only an immutable-source rejection in a new unit.
             return tx(()->{
                 admission.run();
+                if(placedOnly)debitEvtDiscovery(tenant);
                 lockConsumer(tenant,code);
                 requireProjectionBuilding(tenant,code);
                 if(hasConsumerReceipt(code,rejected.key))

@@ -420,7 +420,7 @@ public class TenantAuthorization {
                  CATALOG_PRICE_MANAGE, CATALOG_PUBLISH,
                  STOREFRONT_OFFER_MANAGE, STOREFRONT_OFFER_PUBLISH, TASK_MANAGE, TASK_EXECUTE,
                  REPORT_READ, REPORT_GENERATE, REPORT_AUDIENCE_MANAGE, REPORT_RETENTION_MANAGE,
-                 EVT_PREVIEW, EVT_POLICY_MANAGE, EVT_SIMULATE, EVT_INAPP_QUALIFY, EVT_INBOX_READ, EVT_WORKER_DISCOVER -> false;
+                 EVT_PREVIEW, EVT_POLICY_MANAGE, EVT_SIMULATE, EVT_INAPP_QUALIFY, EVT_INBOX_READ, EVT_WORKER_DISCOVER, EVT_OBSERVE -> false;
             case CRM_PII_READ -> role == OrganizationMembershipEntity.Role.OWNER
                 || role == OrganizationMembershipEntity.Role.ADMIN
                 || role == OrganizationMembershipEntity.Role.MANAGER;

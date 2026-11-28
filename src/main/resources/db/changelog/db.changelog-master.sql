@@ -8831,3 +8831,21 @@ REVOKE ALL ON public.iam_evt_worker_scope FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.iam_evt_worker_scope_guard() FROM PUBLIC;
 --rollback DROP TABLE public.iam_evt_worker_scope;
 --rollback DROP FUNCTION public.iam_evt_worker_scope_guard();
+
+--changeset rm:0242-evt-tenant-resource-budget dbms:postgresql splitStatements:false
+-- Qualification defaults; not production capacity or SLA.
+CREATE TABLE crm.evt_tenant_resource_budget (
+ tenant_id uuid PRIMARY KEY REFERENCES public.iam_workspace(id),
+ max_outstanding integer NOT NULL DEFAULT 1000 CHECK(max_outstanding BETWEEN 1 AND 10000),
+ max_live_leases integer NOT NULL DEFAULT 16 CHECK(max_live_leases BETWEEN 1 AND 100),
+ max_discovery_per_minute integer NOT NULL DEFAULT 60 CHECK(max_discovery_per_minute BETWEEN 1 AND 600),
+ discovery_window timestamptz NOT NULL DEFAULT date_trunc('minute',clock_timestamp()),
+ discovery_count integer NOT NULL DEFAULT 0 CHECK(discovery_count BETWEEN 0 AND 600)
+);
+CREATE INDEX idx_evt_outstanding ON crm.evt_delivery_intent(tenant_id,id)
+ WHERE state IN ('PENDING','LEASED');
+CREATE INDEX idx_evt_attempt_started ON crm.evt_delivery_attempt(tenant_id,started_at);
+REVOKE ALL ON crm.evt_tenant_resource_budget FROM PUBLIC;
+--rollback DROP INDEX crm.idx_evt_attempt_started;
+--rollback DROP INDEX crm.idx_evt_outstanding;
+--rollback DROP TABLE crm.evt_tenant_resource_budget;

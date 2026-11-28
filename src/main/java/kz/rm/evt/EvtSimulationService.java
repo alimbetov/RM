@@ -16,7 +16,7 @@ import java.util.UUID;
  * transport, provider, notification inbox, raw message payload or runtime grant.
  */
 @Service
-@Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+@Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=30)
 class EvtSimulationService {
     enum Result { ACCEPTED, RETRYABLE, PERMANENT, UNKNOWN }
     enum State { PENDING, LEASED, SIMULATED, DEAD, UNKNOWN }
@@ -25,8 +25,10 @@ class EvtSimulationService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
     private final AuthorizedPlacedPreviewService previews;
-    EvtSimulationService(JdbcTemplate jdbc,TenantAuthorization authorization,AuthorizedPlacedPreviewService previews){
-        this.jdbc=jdbc;this.authorization=authorization;this.previews=previews;
+    private final EvtTenantResourceGuard resourceGuard;
+    EvtSimulationService(JdbcTemplate jdbc,TenantAuthorization authorization,AuthorizedPlacedPreviewService previews,
+                         EvtTenantResourceGuard resourceGuard){
+        this.jdbc=jdbc;this.authorization=authorization;this.previews=previews;this.resourceGuard=resourceGuard;
     }
 
     public Optional<UUID> enqueue(VerifiedActor actor,UUID tenant,UUID rule,long revision,UUID event,UUID recipient){
@@ -36,6 +38,14 @@ class EvtSimulationService {
         var preview=previews.previewStoredInTransaction(actor,tenant,rule,revision,event,recipient);
         admit(actor,tenant);
         if(preview.isEmpty())return Optional.empty();
+        var limits=resourceGuard.lock(tenant);
+        UUID existing=jdbc.query("""
+            SELECT id FROM crm.evt_delivery_intent WHERE tenant_id=? AND rule_id=? AND revision=?
+              AND recipient_id=? AND source_id=?
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,rule,revision,recipient,event);
+        if(existing!=null)return Optional.of(existing);
+        if(resourceGuard.outstanding(tenant)>=limits.maxOutstanding())
+            throw new IllegalStateException("EVT_OUTSTANDING_BUDGET_EXHAUSTED");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.evt_delivery_intent(tenant_id,id,rule_id,revision,recipient_id,source_id)
@@ -49,6 +59,8 @@ class EvtSimulationService {
 
     public Optional<Claim> claim(VerifiedActor actor,UUID tenant){
         UUID operator=admit(actor,tenant);
+        var limits=resourceGuard.lock(tenant);
+        if(resourceGuard.liveLeases(tenant)>=limits.maxLiveLeases())return Optional.empty();
         Row row=jdbc.query("""
             SELECT id,attempt_count,state FROM crm.evt_delivery_intent
             WHERE tenant_id=? AND ((state='PENDING' AND next_attempt_at<=clock_timestamp())
