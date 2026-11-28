@@ -186,3 +186,8 @@ DoD R1.0: зафиксирован source SHA; все существующие m
 ## 11. Ограничения
 
 Service-first. Ветка base_dev. Без новых контроллеров/микросервисов/веток, generic CRUD engine, дополнительного event bus, Redis/Kafka, прямых cross-owner writes, новой IAM-модели, автоматической рассылки, изменений CI thresholds/gates, main merge или production activation. Новые зависимости только после доказанной необходимости и scope admission. Не изменять production Java, DDL, runtime flags, существующие registry IDs или evidence этим ТЗ. Роли/маршруты UP, предложенные здесь, подлежат семантической проверке, а не автоматической реализации. Production Admission HOLD.
+
+
+## R1.0A — structured inventory checkpoint (2026-11-29)
+
+[Review](../reviews/RM-XD-R1.0A-PRIMARY-USER-PROCESS-INVENTORY.md) · [Derived crosswalk](../reviews/RM-XD-R1.0A-PROCESS-CROSSWALK-v1.json). 383/383 source keys classified, 379 linked to primary UP, 4 cross-cutting controls, 30 UP families reviewed at initial level, 9 alias candidates, 11 targeted findings. No unassigned source key. This is structural mapping only, not semantic closure or PASS: 118 documentary queue entries remain, variant adjudication and actual provider/consumer audit open. Next R1.0A semantic remainder → R1.0B actual source graph under existing scope/DAG. No new BSR or production changes.
