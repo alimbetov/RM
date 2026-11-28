@@ -48,6 +48,23 @@ public class CanonicalFactAppender {
             Timestamp.from(fact.occurred()),fact.recorded()==null?null:Timestamp.from(fact.recorded()),fact.sourceVersion(),digest);
         return changed==1?Outcome.INSERTED:verify(existing(key),fact,legacy,digest);
     }
+    /** Verify existing V2 evidence only. Never insert, repair or capture dimensions.
+     * Trusted internal owner adapter; caller establishes source visibility first.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public CanonicalFactDeliveryService.Envelope verifyExistingV2(CanonicalFactKey key){
+        Objects.requireNonNull(key);
+        Stored prior=existing(key);
+        if(prior==null||prior.version()!=2)throw new IllegalStateException("CANONICAL_SOURCE_NOT_FOUND");
+        boolean pg=Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) c->
+            c.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql")));
+        Fact fact=load(key,pg);
+        if(fact==null)throw new IllegalStateException("CANONICAL_SOURCE_NOT_FOUND");
+        String legacy=legacyDigest(key,fact.subject(),fact.occurred(),fact.recorded(),fact.payload());
+        verify(prior,fact,legacy,v2Digest(legacy,fact.extended()));
+        return new CanonicalFactDeliveryService.Envelope(key,prior.subject(),prior.occurred(),prior.recorded(),
+            prior.sourceVersion(),prior.version(),prior.digest());
+    }
     /** Live booking/movement: dimensions share the owner transaction with the canonical fact.
      * Historical replays deliberately use append(), without capturing today's master data. */
     @Transactional(propagation=Propagation.MANDATORY)

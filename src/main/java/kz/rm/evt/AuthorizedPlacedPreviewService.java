@@ -23,16 +23,16 @@ class AuthorizedPlacedPreviewService {
     private final EventPolicyRepository policies;
     private final EvtProjectionRegistry projections;
     private final kz.rm.iam.TenantAuthorization authorization;
-    private final kz.rm.intelligence.CanonicalFactDeliveryService canonical;
+    private final kz.rm.inventory.InventoryEvtMovementReadPort inventory;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     enum EvaluationOutcome { MATCHED, NO_MATCH, UNKNOWN }
     record EvaluationReceipt(UUID id,CanonicalFactKey key,UUID rule,long revision,UUID recipient,EvaluationOutcome outcome){}
     private record Evaluated(Optional<PlacedNotificationPolicy.DraftPreview> preview,TypedEventCondition.Truth truth){}
-    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies,EvtProjectionRegistry projections,kz.rm.iam.TenantAuthorization authorization,kz.rm.intelligence.CanonicalFactDeliveryService canonical,org.springframework.jdbc.core.JdbcTemplate jdbc) {
+    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies,EvtProjectionRegistry projections,kz.rm.iam.TenantAuthorization authorization,kz.rm.inventory.InventoryEvtMovementReadPort inventory,org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.admission = admission;
         this.sales = sales;
         this.policies = policies;
-        this.projections=projections;this.authorization=authorization;this.canonical=canonical;this.jdbc=jdbc;
+        this.projections=projections;this.authorization=authorization;this.inventory=inventory;this.jdbc=jdbc;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
@@ -83,17 +83,31 @@ class AuthorizedPlacedPreviewService {
             throw new SecurityException("EVT_DELIVERY_SOURCE_NOT_ADMITTED");
         if(!policy.includesRecipient(recipient))throw new SecurityException("EVT_PREVIEW_DENIED");
         if(policy.eventKind()!=binding)throw new SecurityException("EVT_PREVIEW_DENIED");
-        var evaluated=inventory?renderInventory(tenant,policy,eventId,recipient,inventoryPermit):render(tenant,policy,eventId,recipient,permit);
-        if(!persist)return new Bound(evaluated.preview(),null);
+        if(!persist){
+            var evaluated=inventory?renderInventory(tenant,policy,eventId,recipient,inventoryPermit):render(tenant,policy,eventId,recipient,permit);
+            return new Bound(evaluated.preview(),null);
+        }
         var key=new CanonicalFactKey(tenant,inventory?CanonicalFactKey.Owner.INVENTORY:CanonicalFactKey.Owner.SALES,binding,eventId);
-        var envelope=inventory?canonical.requireEvtInventoryEnvelope(inventoryPermit,tenant,recipient,key):
-            canonical.requireEvtSalesEnvelope(permit,tenant,recipient,key);
-        var outcome=switch(evaluated.truth()){
+        kz.rm.intelligence.CanonicalFactDeliveryService.Envelope envelope;
+        PlacedNotificationRule.Occurrence occurrence;
+        if(inventory){
+            var verified=this.inventory.requireVerifiedMovement(inventoryPermit,tenant,recipient,key);
+            var p=verified.facts();
+            envelope=verified.envelope();
+            occurrence=new PlacedNotificationRule.Occurrence(key,null,null,
+                new TypedEventCondition.MovementFacts(p.warehouse(),p.item(),p.direction(),p.postingVersion()));
+        }else{
+            var verified=sales.requireVerifiedLifecycle(permit,tenant,recipient,key);
+            var p=verified.facts().booked();
+            envelope=verified.envelope();
+            occurrence=new PlacedNotificationRule.Occurrence(key,p.orderId(),
+                new TypedEventCondition.Facts(p.orderId(),p.total(),p.currency(),p.lineCount(),key.kind().name().substring(6)));
+        }
+        var outcome=switch(policy.conditionTruth(occurrence)){
             case TRUE -> EvaluationOutcome.MATCHED;
             case FALSE -> EvaluationOutcome.NO_MATCH;
             case UNKNOWN -> EvaluationOutcome.UNKNOWN;
         };
-        if((outcome==EvaluationOutcome.MATCHED)!=evaluated.preview().isPresent())throw new IllegalStateException("EVT_EVALUATION_INVARIANT");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.evt_evaluation_receipt(tenant_id,id,owner_module,source_kind,source_id,rule_id,revision,recipient_id,source_digest,source_schema_version,outcome,evaluated_by)
@@ -109,7 +123,7 @@ class AuthorizedPlacedPreviewService {
                 return new EvaluationReceipt(rs.getObject(1,UUID.class),key,ruleId,revision,recipient,EvaluationOutcome.valueOf(rs.getString(2)));
             },tenant,key.owner().name(),key.kind().name(),eventId,ruleId,revision,recipient);
         if(inventory)inventoryPermit.assertCurrent(tenant,recipient);else permit.assertCurrent(tenant,recipient);
-        return new Bound(evaluated.preview(),receipt);
+        return new Bound(Optional.empty(),receipt);
     }
 
     private Evaluated renderInventory(UUID tenant,PlacedNotificationPolicy policy,UUID eventId,UUID recipient,EvtPreviewAdmission.InventoryPermit permit){

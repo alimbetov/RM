@@ -574,7 +574,7 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     private static final List<String> EVT_TABLES=List.of("evt_rule","evt_rule_revision","evt_template_revision",
         "evt_rule_recipient","evt_policy_event","evt_delivery_intent","evt_delivery_attempt",
-        "evt_event_candidate","evt_notification");
+        "evt_event_candidate","evt_notification","evt_evaluation_receipt");
 
     private void populateAllEvtTables(InappFixture x) {
         var f=x.f();
@@ -600,6 +600,7 @@ class AuthorizedPlacedPreviewQualificationTest {
         pgOnly();
         var a=inappFixture();var b=inappFixture();
         populateAllEvtTables(a);populateAllEvtTables(b);
+        for(var x:List.of(a,b))previews.evaluateStored(x.f().operator(),x.f().tenant(),x.rule(),1,x.source().event(),x.f().recipient());
         UUID ta=a.f().tenant(),tb=b.f().tenant();
         // Synthetic NOLOGIN roles, rollback all grants and RLS DDL. No shared datasource deployment.
         String suffix=UUID.randomUUID().toString().replace("-","");
@@ -1198,6 +1199,9 @@ class AuthorizedPlacedPreviewQualificationTest {
             VALUES(?,?,?,?,?,?,'probe',?)
             """,tenant,UUID.randomUUID(),saved.ruleId(),1,f.recipient(),source.event(),f.operator().userId()));
         assertTrue(inboxDenied.getMostSpecificCause().getMessage().contains("EVT_DELIVERY_SOURCE_NOT_ADMITTED"));
+        roles.revoke(f.owner(),tenant,f.operatorRole(),DomainPermission.SALES_ORDER_READ);
+        roles.revoke(f.owner(),tenant,f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertEquals("IN "+item,previews.previewStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()).orElseThrow().plainText());
         var matched=previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient());
         assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.MATCHED,matched.outcome());
         assertEquals(matched,previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
@@ -1221,6 +1225,7 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.UNKNOWN,unknown.outcome());
         assertEquals(matched,previews.evaluateStored(f.operator(),tenant,first.ruleId(),1,source.event(),f.recipient()));
         assertNotEquals(matched.id(),unknown.id());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("DELETE FROM crm.evt_evaluation_receipt WHERE tenant_id=? AND id=?",tenant,matched.id()));
         assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("UPDATE crm.evt_evaluation_receipt SET outcome='NO_MATCH' WHERE tenant_id=? AND id=?",tenant,matched.id()));
         var foreign=setup();
         assertThrows(SecurityException.class,()->previews.evaluateStored(foreign.operator(),foreign.tenant(),first.ruleId(),1,source.event(),foreign.recipient()));

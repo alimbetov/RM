@@ -17,10 +17,19 @@ import java.util.UUID;
 public class InventoryEvtMovementReadPort {
     public record Projection(CanonicalFactKey key,UUID warehouse,UUID item,String direction,
                              Instant occurredAt,Instant recordedAt,long postingVersion){}
+    public record VerifiedProjection(Projection facts,kz.rm.intelligence.CanonicalFactDeliveryService.Envelope envelope){}
+    private final kz.rm.intelligence.CanonicalFactAppender canonical;
     private final JdbcTemplate jdbc;
     private final WarehouseStaffScopeService scope;
-    public InventoryEvtMovementReadPort(JdbcTemplate jdbc,WarehouseStaffScopeService scope){
-        this.jdbc=jdbc;this.scope=scope;
+    public InventoryEvtMovementReadPort(JdbcTemplate jdbc,WarehouseStaffScopeService scope,kz.rm.intelligence.CanonicalFactAppender canonical){
+        this.jdbc=jdbc;this.scope=scope;this.canonical=canonical;
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public VerifiedProjection requireVerifiedMovement(EvtPreviewAdmission.InventoryPermit permit,UUID tenant,UUID recipient,CanonicalFactKey key){
+        var facts=requireMovement(permit,tenant,recipient,key);
+        var envelope=canonical.verifyExistingV2(key);
+        permit.assertCurrent(tenant,recipient);
+        return new VerifiedProjection(facts,envelope);
     }
     @Transactional(propagation=Propagation.MANDATORY)
     public Projection requireMovement(EvtPreviewAdmission.InventoryPermit permit,UUID tenant,UUID recipient,CanonicalFactKey key){

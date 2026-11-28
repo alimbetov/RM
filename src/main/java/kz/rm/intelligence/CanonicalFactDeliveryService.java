@@ -191,30 +191,6 @@ public class CanonicalFactDeliveryService {
             recorded==null?null:recorded.toInstant(),rs.getObject("source_version",Long.class),
             rs.getInt("schema_version"),rs.getString("digest"));
     }
-    /** Internal EVT evidence read, after owner visibility has been established.
-     * Permit is transaction-bound; this is not an owner visibility decision or public endpoint.
-     * Reuse the canonical envelope without creating a second identity or transport.
-     */
-    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public Envelope requireEvtSalesEnvelope(kz.rm.iam.EvtPreviewAdmission.Permit permit,UUID tenant,UUID recipient,CanonicalFactKey key){
-        if(permit==null||key==null||!tenant.equals(key.tenantId())||key.owner()!=CanonicalFactKey.Owner.SALES)
-            throw new SecurityException("EVT_CANONICAL_SCOPE_DENIED");
-        permit.assertCurrent(tenant,recipient);
-        return requireEvtEnvelope(key);
-    }
-    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public Envelope requireEvtInventoryEnvelope(kz.rm.iam.EvtPreviewAdmission.InventoryPermit permit,UUID tenant,UUID recipient,CanonicalFactKey key){
-        if(permit==null||key==null||!tenant.equals(key.tenantId())||key.owner()!=CanonicalFactKey.Owner.INVENTORY)
-            throw new SecurityException("EVT_CANONICAL_SCOPE_DENIED");
-        permit.assertCurrent(tenant,recipient);
-        return requireEvtEnvelope(key);
-    }
-    private Envelope requireEvtEnvelope(CanonicalFactKey key){
-        var fact=find(key);
-        if(fact==null||fact.schemaVersion()!=2||fact.digest()==null||!fact.digest().matches("[0-9a-f]{64}"))
-            throw new SecurityException("EVT_CANONICAL_EVIDENCE_DENIED");
-        return fact;
-    }
     private Envelope find(CanonicalFactKey k){
         return jdbc.query("""
             SELECT * FROM crm.int_canonical_fact WHERE tenant_id=? AND owner_module=? AND source_kind=? AND source_id=?

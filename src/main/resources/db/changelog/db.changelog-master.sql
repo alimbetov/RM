@@ -8903,6 +8903,7 @@ CREATE TABLE crm.evt_evaluation_receipt (
  rule_id uuid NOT NULL,revision bigint NOT NULL,recipient_id uuid NOT NULL,
  source_digest varchar(64) NOT NULL CHECK(source_digest ~ '^[0-9a-f]{64}$'),
  source_schema_version integer NOT NULL CHECK(source_schema_version=2),
+ evaluation_semantics_version integer NOT NULL DEFAULT 1 CHECK(evaluation_semantics_version=1),
  outcome varchar(12) NOT NULL CHECK(outcome IN ('MATCHED','NO_MATCH','UNKNOWN')),
  evaluated_by uuid NOT NULL REFERENCES public.iam_user_account(id),
  evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),

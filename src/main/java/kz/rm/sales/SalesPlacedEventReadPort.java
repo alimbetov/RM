@@ -13,8 +13,9 @@ import java.util.UUID;
  */
 @Service
 public class SalesPlacedEventReadPort {
+    private final kz.rm.intelligence.CanonicalFactAppender canonical;
     private final JdbcTemplate jdbc;
-    public SalesPlacedEventReadPort(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public SalesPlacedEventReadPort(JdbcTemplate jdbc,kz.rm.intelligence.CanonicalFactAppender canonical) { this.jdbc = jdbc; this.canonical=canonical; }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID requireOrder(EvtPreviewAdmission.Permit permit, UUID tenant, UUID recipient, UUID eventId) {
@@ -54,6 +55,14 @@ public class SalesPlacedEventReadPort {
             throw new SecurityException("EVT_SOURCE_DENIED");
         UUID order=requireStatusOrder(permit,tenant,recipient,key.sourceId(),key.kind());
         return new LifecycleProjection(key,key.kind().name().substring(6),requireSealed(permit,tenant,recipient,order));
+    }
+    public record VerifiedProjection(LifecycleProjection facts,kz.rm.intelligence.CanonicalFactDeliveryService.Envelope envelope){}
+    @Transactional(propagation=Propagation.MANDATORY)
+    public VerifiedProjection requireVerifiedLifecycle(EvtPreviewAdmission.Permit permit,UUID tenant,UUID recipient,CanonicalFactKey key){
+        var facts=requireLifecycleProjection(permit,tenant,recipient,key);
+        var envelope=canonical.verifyExistingV2(key);
+        permit.assertCurrent(tenant,recipient);
+        return new VerifiedProjection(facts,envelope);
     }
     private BookedProjection requireSealed(EvtPreviewAdmission.Permit permit,UUID tenant,UUID recipient,UUID order){
         var result=jdbc.query("""
