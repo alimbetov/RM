@@ -56,6 +56,7 @@ class SalesInventoryRbacQualificationTest {
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired JdbcTemplate jdbc;
     @Autowired TenantAuthorization authorization;
+    @Autowired TenantAccessStatusService tenantAccessStatus;
     @Autowired OrderInventoryPort crossDomainPort;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired DataSource dataSource;
@@ -611,6 +612,58 @@ class SalesInventoryRbacQualificationTest {
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,c.tenant())).isZero();
                 var after=JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item());
                 assertThatThrownBy(confirm::run).isInstanceOf(SecurityException.class).hasMessage("Tenant RBAC permission denied");
+                assertThat(JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item())).isEqualTo(after);
+            }
+        }
+    }
+
+    @Test void postgresSalesConfirmationFencesActualMembershipSuspension() throws Exception {
+        try(var connection=dataSource.getConnection()){
+            Assumptions.assumeTrue(connection.getMetaData().getDatabaseProductName()
+                .toLowerCase(java.util.Locale.ROOT).contains("postgresql"));
+        }
+        try(var issuer=new JourneySignedActorFixture()){
+            for(boolean suspendFirst:List.of(false,true)){
+                Context c=context(8);
+                UUID id=order(c,2);
+                allow(c,DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.INVENTORY_RESERVE);
+                var owner=issuer.resolve(jdbc,users,c.owner());
+                var staff=issuer.resolve(jdbc,users,c.staff());
+                var before=JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item());
+                Runnable confirm=()->assertThat(authenticatedCommands.confirm(staff,c.tenant(),id,c.location())
+                        .status()).isEqualTo("CONFIRMED");
+                Runnable suspend=()->tenantAccessStatus.suspendMember(owner,c.tenant(),c.staff());
+                PgCommitOrderEvidence.run(jdbc,transactionManager,suspendFirst?suspend:confirm,
+                        suspendFirst?confirm:suspend,suspendFirst?"Active organization membership required":null);
+                assertThat(jdbc.queryForObject("""
+                        SELECT m.status FROM public.iam_org_membership m
+                        JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                        WHERE w.id=? AND m.user_id=?
+                        """,String.class,c.tenant(),c.staff())).isEqualTo("SUSPENDED");
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM public.iam_tenant_rbac_event
+                        WHERE tenant_id=? AND actor_user_id=? AND target_user_id=?
+                          AND action_code='MEMBER_SUSPENDED'
+                        """,Integer.class,c.tenant(),c.owner(),c.staff())).isEqualTo(1);
+                if(suspendFirst){
+                    assertThat(JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item())).isEqualTo(before);
+                    assertThat(status(c,id)).isEqualTo("PLACED");
+                    assertThat(reservationCount(c,id,"ACTIVE")).isZero();
+                }else{
+                    assertThat(status(c,id)).isEqualTo("CONFIRMED");
+                    assertThat(scalar(c,"reserved")).isEqualByComparingTo("2");
+                    assertThat(reservationCount(c,id,"ACTIVE")).isEqualTo(1);
+                    assertThat(jdbc.queryForObject("""
+                            SELECT count(*) FROM crm.sales_order_status_event
+                            WHERE tenant_id=? AND order_id=? AND event_type='CONFIRMED'
+                            """,Integer.class,c.tenant(),id)).isEqualTo(1);
+                }
+                assertThat(scalar(c,"on_hand")).isEqualByComparingTo("8");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",
+                        Integer.class,c.tenant())).isZero();
+                var after=JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item());
+                assertThatThrownBy(confirm::run).isInstanceOf(SecurityException.class)
+                        .hasMessage("Active organization membership required");
                 assertThat(JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item())).isEqualTo(after);
             }
         }
