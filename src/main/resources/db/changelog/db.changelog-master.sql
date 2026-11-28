@@ -9136,3 +9136,18 @@ CREATE TRIGGER trg_task_timing_qualification_guard BEFORE INSERT OR UPDATE ON cr
  FOR EACH ROW EXECUTE FUNCTION crm.task_timing_qualification_guard();
 REVOKE ALL ON FUNCTION crm.task_timing_reject_observation_mutation(),crm.task_timing_qualification_guard() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'TASK_TIMING_QUALIFICATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0252-task-unavailable-assignee-recovery-reason
+-- Preserve the canonical BLOCKED transition and distinguish the manager's
+-- recovery decision with immutable evidence, without rewriting old events.
+ALTER TABLE crm.task_event DROP CONSTRAINT ck_task_event_reason;
+ALTER TABLE crm.task_event ADD CONSTRAINT ck_task_event_reason CHECK (
+ reason_code IS NULL OR reason_code IN ('MANAGER_CANCELLED','SOURCE_CANCELLED','RETURNED_TO_QUEUE')
+ OR (reason_code='ASSIGNEE_UNAVAILABLE' AND action_code='BLOCKED'
+     AND from_state IS NOT NULL AND from_state='IN_PROGRESS' AND to_state='BLOCKED'
+     AND previous_assignee_user_id IS NOT NULL AND next_assignee_user_id IS NOT NULL
+     AND previous_assignee_user_id=next_assignee_user_id)
+);
+-- Downgrade is deliberately rejected if immutable recovery evidence exists.
+--rollback ALTER TABLE crm.task_event DROP CONSTRAINT ck_task_event_reason;
+--rollback ALTER TABLE crm.task_event ADD CONSTRAINT ck_task_event_reason CHECK (reason_code IS NULL OR reason_code IN ('MANAGER_CANCELLED','SOURCE_CANCELLED','RETURNED_TO_QUEUE'));
