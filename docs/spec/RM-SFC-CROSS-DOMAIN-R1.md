@@ -39,3 +39,8 @@ BUS/QR journeys, A/B/AB, migration и Exact-SHA evidence.
 
 ## SFC-R1.0B.2B.3 — commercial semantic crosswalk
 [Commerce crosswalk](RM-SFC-COMMERCE-CROSSWALK-v1.json), reviewed f784f6f59a2b9adbc62b2fc33e8322d6a1f0b3e1: {"qrRules":50,"coreScenarios":37,"r3":26,"dual":12,"sectionObligations":9,"findings":6,"variantFamilies":8}. Preserve draft status, explicit owner scope, physical versus financial effects, one order engine and canonical fact identity. Candidate links not equivalence; no new PASS. Reporting P4.1A.5-Q → P4.2 after GREEN, F2H deferred. Next B.2B.4 FX/Intelligence/EVT/Scheduler. No runtime or CI change.
+
+
+## XD-R1 — пользовательский процесс как первичный слой
+
+[RM-XD-R1 User Process First & Cross-Domain Qualification](RM-XD-R1-USER-PROCESS-FIRST-CROSS-DOMAIN-QUALIFICATION.md) — owner-requested audit specification: 30 локальных UP-семейств, user journey → existing scenario/variant → provider/consumer contract → owner data/transaction → independent oracle → exact-SHA evidence. Это расширение методики аудита, не новый registry, BSR denominator, runtime или release gate. UP-карта candidate; R1.0A/B NOT_RUN. Existing scope/DAG and Production HOLD unchanged.
