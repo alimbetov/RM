@@ -1,0 +1,3 @@
+# F2H-Q0 — Integrated Candidate Technical Admission
+
+Static audit: candidate f50d406b is a four-commit fast-forward from 939e7067. Blocking defect: migration 0250 was appended to Java test rather than master changelog; relocate before 0251. Existing mandatory Radar F2 workflow did not explicitly run projection qualification tests; add separate Maven step after existing workload, always run and require all four PostgreSQL cases and three structural cases without skips, retain their Surefire XML. No changes to existing workload, SLA or runtime behavior. Fresh migration and writer/coverage tests still require actual CI. Populated migration, source writer audit, concurrent backfill and actual projection performance are not certified by Q0. Production remains HOLD; no F2H.8.

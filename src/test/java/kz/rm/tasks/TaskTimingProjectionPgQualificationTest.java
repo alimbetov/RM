@@ -212,32 +212,3 @@ class TaskTimingProjectionPgQualificationTest {
         });
     }
 }
-
---changeset rm:0250-task-timing-generation-qualification dbms:postgresql
-CREATE TABLE crm.task_timing_generation (
- tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
- generation BIGINT NOT NULL CHECK(generation=1),
- policy_version VARCHAR(40) NOT NULL CHECK(policy_version='TASK_TIMELINESS_V1'),
- checkpoint UUID,
- scan_complete BOOLEAN NOT NULL DEFAULT FALSE,
- processed BIGINT NOT NULL DEFAULT 0 CHECK(processed>=0),
- scan_epoch BIGINT NOT NULL DEFAULT 1 CHECK(scan_epoch>0),
- PRIMARY KEY(tenant_id,generation)
-);
-CREATE TABLE crm.task_timing_reconciliation (
- tenant_id UUID NOT NULL, generation BIGINT NOT NULL,
- observation_id UUID NOT NULL, scan_epoch BIGINT NOT NULL CHECK(scan_epoch>0),
- observed_at TIMESTAMP WITH TIME ZONE NOT NULL,
- total BIGINT NOT NULL CHECK(total>=0),
- matched BIGINT NOT NULL CHECK(matched>=0),
- missing BIGINT NOT NULL CHECK(missing>=0),
- stale BIGINT NOT NULL CHECK(stale>=0),
- drift BIGINT NOT NULL CHECK(drift>=0),
- source_gap BIGINT NOT NULL CHECK(source_gap>=0),
- PRIMARY KEY(tenant_id,generation,observation_id),
- FOREIGN KEY(tenant_id,generation) REFERENCES crm.task_timing_generation(tenant_id,generation),
- CHECK(total=matched+missing+stale+drift+source_gap)
-);
-REVOKE ALL ON crm.task_timing_generation,crm.task_timing_reconciliation FROM PUBLIC;
---rollback DROP TABLE crm.task_timing_reconciliation;
---rollback DROP TABLE crm.task_timing_generation;
