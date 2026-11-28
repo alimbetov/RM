@@ -131,7 +131,9 @@ public class TenantAuthorization {
                 checked.organizationId(),checked.role(),checked.permission(),marker);
     }
 
-    private void lockActorAndTenant(UUID actorId,UUID tenantId) {
+    // Package-private fence for IAM metadata reads, not a permission decision.
+    @Transactional(propagation=Propagation.MANDATORY)
+    void lockActorAndTenant(UUID actorId,UUID tenantId) {
         // A global account status UPDATE conflicts with this row lock, so an
         // account suspension cannot commit across an admitted business command.
         // Lock actor first, tenant second; future status writers must obey the

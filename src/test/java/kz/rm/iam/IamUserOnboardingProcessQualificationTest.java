@@ -23,6 +23,7 @@ class IamUserOnboardingProcessQualificationTest {
     @Autowired TenantAuthorization authorization;
     @Autowired GlobalAccountStatusService accounts;
     @Autowired TenantAccessStatusService access;
+    @Autowired kz.rm.storefront.StorefrontManagementService storefront;
     @Autowired TenantOwnershipTransferService transfers;
     @Autowired WarehouseStaffScopeService warehouseScopes;
     @Autowired UserAccountRepository users;
@@ -462,6 +463,121 @@ class IamUserOnboardingProcessQualificationTest {
                 assertThat(first.get(20,TimeUnit.SECONDS)).isTrue();
                 second.get(20,TimeUnit.SECONDS);
             } finally {release.countDown();}
+        }
+    }
+
+    @Test void signedDualTenantEmployeeHasIndependentGrantsAndReadmission() throws Exception {
+        UUID administrator=admin(),ownerA=user("A"),ownerB=user("B"),staff=user("AB");
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+        try(var issuer=new JourneySignedActorFixture()){
+            var adminActor=issuer.resolve(jdbc,users,administrator);
+            var aa=issuer.resolve(jdbc,users,ownerA);
+            var bb=issuer.resolve(jdbc,users,ownerB);
+            var employee=issuer.resolve(jdbc,users,staff);
+            provisioning.provision(adminActor,a,ownerA,"A LLP","A","KZ");
+            provisioning.provision(adminActor,b,ownerB,"B LLP","B","KZ");
+            enrollment.invite(aa,a,staff);
+            enrollment.invite(bb,b,staff);
+            enrollment.accept(employee,a);
+            enrollment.accept(employee,b);
+            var ar=roleCommands.createRole(aa,a,"A_STORE","A store");
+            var br=roleCommands.createRole(bb,b,"B_SALES","B sales");
+            roleCommands.grant(aa,a,ar.id(),DomainPermission.STOREFRONT_OFFER_MANAGE);
+            roleCommands.grant(bb,b,br.id(),DomainPermission.SALES_ORDER_READ);
+            roleCommands.assign(aa,a,staff,ar.id());
+            roleCommands.assign(bb,b,staff,br.id());
+            assertThat(myAccess.myTenants(employee)).extracting(MyAccessService.Tenant::tenantId)
+                    .containsExactlyInAnyOrder(a,b);
+            assertThat(myAccess.myFunctionalRoles(employee,a)).containsExactly("A_STORE");
+            assertThat(myAccess.myFunctionalRoles(employee,b)).containsExactly("B_SALES");
+            storefront.createDraft(employee,a,"ab-"+UUID.randomUUID().toString().substring(0,12));
+            assertThatThrownBy(()->storefront.createDraft(employee,b,"foreign-ab"))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->roleCommands.assign(aa,a,staff,br.id()))
+                    .isInstanceOf(SecurityException.class);
+            access.suspendMember(aa,a,staff);
+            assertThatThrownBy(()->myAccess.myFunctionalRoles(employee,a)).isInstanceOf(SecurityException.class);
+            assertThat(myAccess.myTenants(employee)).extracting(MyAccessService.Tenant::tenantId).containsExactly(b);
+            assertThat(myAccess.myFunctionalRoles(employee,b)).containsExactly("B_SALES");
+            authorization.require(staff,b,DomainPermission.SALES_ORDER_READ);
+            assertThatThrownBy(()->storefront.createDraft(employee,a,"revoked-ab"))
+                    .isInstanceOf(SecurityException.class);
+            for(UUID tenant:java.util.List.of(a,b)){
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_front WHERE tenant_id=?",
+                        Integer.class,tenant)).isEqualTo(tenant.equals(a)?1:0);
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND action_code='STOREFRONT_CREATED'
+                        """,Integer.class,tenant)).isEqualTo(tenant.equals(a)?1:0);
+            }
+        }
+    }
+
+    @Test void postgresFunctionalRoleReadAndMembershipRevocationFenceBothCommitOrders() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.execute(
+                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                        "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName()))));
+        try(var issuer=new JourneySignedActorFixture()){
+            for(boolean revokeFirst:java.util.List.of(false,true)){
+                UUID administrator=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+                var aa=issuer.resolve(jdbc,users,owner);
+                var employee=issuer.resolve(jdbc,users,staff);
+                provisioning.provision(issuer.resolve(jdbc,users,administrator),tenant,owner,"Read LLP","Read","KZ");
+                enrollment.invite(aa,tenant,staff);
+                enrollment.accept(employee,tenant);
+                var role=roleCommands.createRole(aa,tenant,"READ_FENCE","Read fence");
+                roleCommands.grant(aa,tenant,role.id(),DomainPermission.CRM_READ);
+                roleCommands.assign(aa,tenant,staff,role.id());
+                Runnable read=()->assertThat(myAccess.myFunctionalRoles(employee,tenant)).containsExactly("READ_FENCE");
+                Runnable revoke=()->access.suspendMember(aa,tenant,staff);
+                var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+                var applied=new java.util.concurrent.CompletableFuture<Integer>();
+                var started=new java.util.concurrent.CompletableFuture<Integer>();
+                var release=new CountDownLatch(1);
+                try(var pool=Executors.newFixedThreadPool(2)){
+                    var first=pool.submit(()->tx.executeWithoutResult(status->{
+                        int pid=jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class);
+                        (revokeFirst?revoke:read).run();
+                        applied.complete(pid);
+                        try {
+                            if(!release.await(30,TimeUnit.SECONDS))throw new AssertionError("release timeout");
+                        }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new AssertionError(ex);}
+                    }));
+                    try{
+                        int blocker=applied.get(10,TimeUnit.SECONDS);
+                        var second=pool.submit(()->{
+                            try{
+                                tx.executeWithoutResult(status->{
+                                    started.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                                    (revokeFirst?read:revoke).run();
+                                });
+                                if(revokeFirst)throw new AssertionError("Revoked read unexpectedly admitted");
+                            }catch(SecurityException ex){
+                                if(!revokeFirst)throw ex;
+                                assertThat(ex).hasMessage("Active tenant membership required");
+                            }
+                        });
+                        int waiter=started.get(10,TimeUnit.SECONDS);
+                        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                        boolean blocked=false;
+                        do{
+                            blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                                    "SELECT ? = ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiter));
+                            if(blocked||second.isDone())break;
+                            Thread.sleep(25);
+                        }while(System.nanoTime()<deadline);
+                        assertThat(blocked).as("read/revocation PG fence").isTrue();
+                        release.countDown();
+                        first.get(20,TimeUnit.SECONDS);
+                        second.get(20,TimeUnit.SECONDS);
+                    }finally{release.countDown();}
+                }
+                assertThatThrownBy(()->myAccess.myFunctionalRoles(employee,tenant)).isInstanceOf(SecurityException.class);
+                assertThat(myAccess.myTenants(employee)).isEmpty();
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM public.iam_tenant_rbac_event
+                        WHERE tenant_id=? AND target_user_id=? AND action_code='MEMBER_SUSPENDED'
+                        """,Integer.class,tenant,staff)).isEqualTo(1);
+            }
         }
     }
 }

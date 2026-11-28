@@ -158,9 +158,9 @@ public class TenantRoleService {
                     null,roleId,null);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     List<DomainPermission> listGrants(UUID actorId,UUID tenantId,UUID roleId) {
-        authorization.require(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         requireRole(tenantId,roleId);
         return jdbc.query("""
             SELECT permission_code FROM public.iam_tenant_role_permission
@@ -170,9 +170,9 @@ public class TenantRoleService {
 
     public record RoleAssignment(UUID userId,UUID roleId,String roleCode) {}
 
-    @Transactional(readOnly=true)
+    @Transactional
     List<RoleAssignment> listAssignments(UUID actorId,UUID tenantId) {
-        authorization.require(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         return jdbc.query("""
             SELECT a.user_id,a.role_id,r.role_code
             FROM public.iam_tenant_user_role a
@@ -184,9 +184,9 @@ public class TenantRoleService {
                     rs.getObject(2,UUID.class),rs.getString(3)),tenantId);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     List<TenantRole> listRoles(UUID actorId,UUID tenantId) {
-        authorization.require(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         return jdbc.query("""
             SELECT id,role_code,display_name,active FROM public.iam_tenant_role
             WHERE tenant_id=? ORDER BY role_code
