@@ -251,6 +251,8 @@ public class TenantAuthorization {
     public Decision require(UUID actorId, UUID tenantId, DomainPermission permission) {
         if (actorId == null || tenantId == null || permission == null)
             throw new SecurityException("Authenticated actor, tenant and permission required");
+        if (permission==DomainPermission.EVT_WORKER_DISCOVER)
+            throw new SecurityException("EVT_WORKER_SERVICE_PRINCIPAL_REQUIRED");
         var actor = users.findById(actorId)
             .orElseThrow(() -> new SecurityException("Actor unknown"));
         if (actor.getPrincipalKind()!=UserAccountEntity.PrincipalKind.HUMAN)

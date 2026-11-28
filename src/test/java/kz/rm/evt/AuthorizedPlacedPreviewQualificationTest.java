@@ -791,4 +791,47 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tenant));
     }
 
+
+    @Test void humanCannotUseWorkerPermissionEvenWhenGrantedPg() throws Exception {
+        pgOnly();
+        var w=workerFixture();var f=w.x().f();UUID tenant=f.tenant();
+        roles.grant(f.owner(),tenant,f.operatorRole(),DomainPermission.EVT_WORKER_DISCOVER);
+        assertThrows(SecurityException.class,()->workerAuthorization.require(
+            f.operator().userId(),tenant,DomainPermission.EVT_WORKER_DISCOVER));
+        var tx=new TransactionTemplate(manager);
+        assertThrows(SecurityException.class,()->tx.execute(s->workerAuthorization.requireForCommand(
+            f.operator().userId(),tenant,DomainPermission.EVT_WORKER_DISCOVER)));
+        // Existing human business permission remains usable.
+        assertNotNull(workerAuthorization.require(f.operator().userId(),tenant,DomainPermission.EVT_PREVIEW));
+        assertEquals(0L,candidates(w.x()));assertEquals(0L,receipts(w.x()));
+    }
+
+    @Test void independentTenantWorkersDiscoverOnlyOwnFactsPg() throws Exception {
+        pgOnly();
+        var a=workerFixture();var b=workerFixture();
+        UUID ta=a.x().f().tenant(),tb=b.x().f().tenant();
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id IN (?,?)",
+            a.account(),b.account());
+        var start=new CountDownLatch(1);
+        java.util.function.Function<WorkerFixture,Callable<UUID>> work=w->()->{
+            await(start);
+            UUID tenant=w.x().f().tenant();
+            workerDiscovery.open(w.actor(),tenant);
+            return workerDiscovery.step(w.actor(),tenant).orElseThrow().key().sourceId();
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var left=pool.submit(work.apply(a));var right=pool.submit(work.apply(b));start.countDown();
+            assertEquals(a.x().source().event(),left.get(20,TimeUnit.SECONDS));
+            assertEquals(b.x().source().event(),right.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(1L,candidates(a.x()));assertEquals(1L,candidates(b.x()));
+        assertEquals(1L,receipts(a.x()));assertEquals(1L,receipts(b.x()));
+        assertEquals(0L,notifications(a.x()));assertEquals(0L,notifications(b.x()));
+        assertThrows(SecurityException.class,()->workerDiscovery.step(a.actor(),tb));
+        assertThrows(SecurityException.class,()->workerDiscovery.step(b.actor(),ta));
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=false WHERE account_id=?",a.account());
+        assertThrows(SecurityException.class,()->workerDiscovery.step(a.actor(),ta));
+        assertTrue(workerDiscovery.step(b.actor(),tb).isEmpty());
+    }
+
 }
