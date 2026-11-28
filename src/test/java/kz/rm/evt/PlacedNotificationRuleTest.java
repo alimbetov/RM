@@ -67,4 +67,43 @@ class PlacedNotificationRuleTest {
         assertThrows(IllegalArgumentException.class,()->draft(new AllPlaced(),Set.of(USER))
                 .evaluate(EVENT,Collections.nCopies(MAX_RECIPIENTS+1,allowed(EVENT,USER))));
     }
+
+    @Test void typedCatalogMatchesCanonicalOwnerAndAdmitsOnlyPlaced(){
+        var catalog=EventFieldCatalog.events();
+        assertEquals(CanonicalFactKey.Kind.values().length,catalog.size());
+        assertEquals(1L,catalog.stream().filter(EventFieldCatalog.Event::ruleSupported).count());
+        for(var event:catalog){
+            new CanonicalFactKey(TENANT,event.owner(),event.kind(),id(7));
+            if(event.ruleSupported()){
+                assertEquals(CanonicalFactKey.Kind.ORDER_PLACED,event.kind());
+                assertEquals(2,event.schemaVersion());
+                assertEquals(5,event.fields().size());
+            }else assertTrue(event.fields().isEmpty());
+        }
+    }
+    @Test void typedConditionsUseExactDecimalAndThreeValuedLogic(){
+        var facts=new TypedEventCondition.Facts(ORDER,new java.math.BigDecimal("100.00"),"KZT",2);
+        var t=TypedEventCondition.Truth.TRUE;var f=TypedEventCondition.Truth.FALSE;var u=TypedEventCondition.Truth.UNKNOWN;
+        assertEquals(t,TypedEventCondition.compile("AND GE order.booked_total 100 KZT EQ order.status PLACED").evaluate(facts));
+        assertEquals(f,TypedEventCondition.compile("GT order.booked_total 100.000001 KZT").evaluate(facts));
+        assertEquals(t,TypedEventCondition.compile("OR LT order.booked_line_count 2 EQ order.id "+ORDER).evaluate(facts));
+        assertEquals(u,TypedEventCondition.compile("NOT GE order.booked_total 100 USD").evaluate(facts));
+        assertEquals(f,TypedEventCondition.compile("AND EQ order.status CANCELLED GE order.booked_total 100 USD").evaluate(facts));
+        assertEquals(t,TypedEventCondition.compile("OR EQ order.status PLACED GE order.booked_total 100 USD").evaluate(facts));
+        assertEquals(u,TypedEventCondition.compile("NOT EQ order.status PLACED").evaluate(null));
+        var typed=draft(new Typed(TypedEventCondition.compile("NOT EQ order.booked_total 100 USD")),Set.of(USER));
+        var occurrence=new Occurrence(EVENT.key(),ORDER,facts);
+        assertEquals(RULE_MISMATCH,typed.evaluate(occurrence,List.of(allowed(occurrence,USER))).getFirst().outcome());
+        assertEquals(RULE_MISMATCH,typed.evaluate(EVENT,List.of(allowed(EVENT,USER))).getFirst().outcome());
+    }
+    @Test void typedCompilerRejectsUnsupportedTypesFieldsAndBounds(){
+        for(String bad:List.of("GT order.status PLACED","EQ buyer.email PRIVATE","EQ order.id 1-1-1-1-1",
+            "GE order.booked_total 100","GE order.booked_total 1e9 KZT","GE order.booked_total 100 usd",
+            "EQ order.booked_line_count 1.2","NOT","EQ order.status PLACED trailing",
+            "NOT ".repeat(8)+"EQ order.status PLACED","EQ order.status PLACED; DROP TABLE",
+            " ".repeat(4097))){
+            assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile(bad),bad.substring(0,Math.min(80,bad.length())));
+        }
+    }
+
 }

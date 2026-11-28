@@ -91,6 +91,8 @@ jobs:
               'simulationBudgetPreservesDedupAndOtherTenantCapacityPg',
               'concurrentEnqueueCannotOverspendTenantOutstandingBudgetPg',
               'discoveryBudgetCommitsWithReceiptAndIsolatesTenantPg',
+              'typedConditionRevisionUsesSealedOwnerFieldsAndPreservesHistoryPg',
+              'typedConditionsFailClosedAcrossCurrencyAndDeliveryPathsPg',
           }
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'

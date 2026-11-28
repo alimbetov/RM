@@ -949,4 +949,49 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(0L,notifications(a.x()));assertEquals(0L,notifications(b.x()));
     }
 
+
+    @Test void typedConditionRevisionUsesSealedOwnerFieldsAndPreservesHistoryPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();UUID tenant=f.tenant();
+        var first=new EventPolicyService.DraftInput(null,"matched {{order.id}}",Set.of(f.recipient()),
+            "AND GE order.booked_total 100 KZT AND EQ order.booked_line_count 1 EQ order.status PLACED");
+        var revised=eventPolicies.revise(f.operator(),tenant,x.rule(),0,first);
+        assertEquals(2L,revised.currentRevision());
+        assertEquals(first,eventPolicies.get(f.operator(),tenant,x.rule(),2).draft());
+        assertNull(eventPolicies.get(f.operator(),tenant,x.rule(),1).draft().conditionExpression());
+        var original=previews.previewStored(f.operator(),tenant,x.rule(),1,x.source().event(),f.recipient()).orElseThrow();
+        var current=previews.previewStored(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()).orElseThrow();
+        assertEquals(1L,original.ruleRevision());assertEquals(2L,current.ruleRevision());
+        assertEquals("matched "+x.source().order(),current.plainText());
+        var next=new EventPolicyService.DraftInput(null,"not matched",Set.of(f.recipient()),
+            "GT order.booked_total 100 KZT");
+        eventPolicies.revise(f.operator(),tenant,x.rule(),1,next);
+        assertTrue(previews.previewStored(f.operator(),tenant,x.rule(),3,x.source().event(),f.recipient()).isEmpty());
+        assertEquals(current,previews.previewStored(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()).orElseThrow());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE crm.evt_rule_revision SET condition_expression='EQ order.status PLACED' WHERE tenant_id=? AND rule_id=? AND revision=2",
+            tenant,x.rule()));
+        var foreign=inappFixture();
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,x.rule(),2,
+            foreign.source().event(),f.recipient()));
+    }
+    @Test void typedConditionsFailClosedAcrossCurrencyAndDeliveryPathsPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();UUID tenant=f.tenant();
+        var input=new EventPolicyService.DraftInput(null,"must not send",Set.of(f.recipient()),
+            "NOT GE order.booked_total 1 USD");
+        eventPolicies.revise(f.operator(),tenant,x.rule(),0,input);
+        assertTrue(previews.previewStored(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()).isEmpty());
+        roles.grant(f.owner(),tenant,f.operatorRole(),DomainPermission.EVT_SIMULATE);
+        assertTrue(simulation.enqueue(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()).isEmpty());
+        dispatcher.open(tenant);dispatcher.step(tenant).orElseThrow();
+        assertTrue(materializer.materialize(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()).isEmpty());
+        assertEquals(0L,notifications(x));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
+        assertThrows(IllegalArgumentException.class,()->new EventPolicyService.DraftInput(x.source().order(),"conflict",
+            Set.of(f.recipient()),"EQ order.status PLACED"));
+        roles.revoke(f.owner(),tenant,f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()));
+    }
+
 }
