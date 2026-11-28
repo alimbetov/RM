@@ -147,23 +147,9 @@ public class TaskCalendarQueryService {
         var timing=f.timeliness()==null?List.<TaskTimingSnapshot.Timeliness>of():f.timeliness().stream().sorted().toList();
         // DUE without a timing predicate needs no history for membership.
         boolean simple=optimize&&f.dateBasis()==DateBasis.DUE&&timing.isEmpty();
-        boolean scoped=optimize&&!simple;
-        // Closed enum-selected predicates only. Duplicate outer filters are
-        // intentional: the prefilter reduces work, not the membership contract.
-        StringBuilder candidates=new StringBuilder(" AND t.status IN ("+marks(states.size())+")");
-        if(f.perspective()==Perspective.MINE_CREATED)candidates.append(" AND t.created_by=?");
-        else if(f.perspective()==Perspective.MINE_ASSIGNED)candidates.append(" AND t.assignee_user_id=?");
-        if(f.dateBasis()==DateBasis.COMPLETED)candidates.append(" AND t.status IN ('COMPLETED','ARCHIVED')");
-        else if(f.undated()){
-            candidates.append(" AND t.due_at IS NULL");
-            if(after!=null)candidates.append(" AND t.id>?");
-        }else{
-            candidates.append(" AND t.due_at>=? AND t.due_at<?");
-            if(after!=null)candidates.append(" AND (t.due_at,t.id)>(?,?)");
-        }
         String relation=optimize?(simple?
             "SELECT t.id,t.status,t.due_at,t.created_by,t.assignee_user_id FROM crm.task_item t WHERE tenant_id=? AND (assignee_user_id=? OR created_by=?)":
-            TaskTimingEngine.calendarMembershipRelation(candidates.toString())):TaskTimingEngine.fullRelation(pg,false);
+            TaskTimingEngine.calendarMembershipRelation()):TaskTimingEngine.fullRelation(pg,false);
         StringBuilder sql=new StringBuilder("SELECT "+(optimize?"cal.id":"cal.*")+", "+date+
             " AS selected_date FROM ("+relation+") cal WHERE status IN ("+marks(states.size())+")");
         if(f.perspective()==Perspective.MINE_CREATED)sql.append(" AND created_by=?");
@@ -192,25 +178,8 @@ public class TaskCalendarQueryService {
             sql.toString();
         return new QueryPlan(statement,ps->{
             int i=1;
-            if(scoped){
-                ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
-                for(var state:states)ps.setString(i++,state.name());
-                if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
-                if(f.dateBasis()==DateBasis.DUE){
-                    if(f.undated()){
-                        if(after!=null)ps.setObject(i++,after.lastTaskId());
-                    }else{
-                        timestamp(ps,i++,f.fromInclusive());timestamp(ps,i++,f.toExclusive());
-                        if(after!=null){
-                            timestamp(ps,i++,after.lastDate());ps.setObject(i++,after.lastTaskId());
-                        }
-                    }
-                }
-                timestamp(ps,i++,cutoff);ps.setObject(i++,tenant);
-            }else{
-                if(!simple){timestamp(ps,i++,cutoff);ps.setObject(i++,tenant);}
-                ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
-            }
+            if(!simple){timestamp(ps,i++,cutoff);ps.setObject(i++,tenant);}
+            ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
             for(var state:states)ps.setString(i++,state.name());
             if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
             for(var t:timing)ps.setString(i++,t.name());

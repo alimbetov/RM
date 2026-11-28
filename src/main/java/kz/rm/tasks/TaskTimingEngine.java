@@ -218,8 +218,7 @@ final class TaskTimingEngine {
         return """
             SELECT e.tenant_id,e.task_id,%s
             FROM crm.task_event e
-            JOIN candidate_tasks t ON t.tenant_id=e.tenant_id AND t.id=e.task_id
-            WHERE e.tenant_id=? AND t.status IN ('COMPLETED','ARCHIVED') AND (
+            WHERE e.tenant_id=? AND (
                 e.action_code IN ('COMPLETED','ARCHIVED','CANCELLED')
                 OR e.to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
                 OR e.from_state IN ('COMPLETED','ARCHIVED','CANCELLED'))
@@ -331,24 +330,16 @@ final class TaskTimingEngine {
     }
     // Original-deadline evidence is not a membership predicate. All terminal
     // validation and timing classification fragments are shared.
-    static String calendarMembershipRelation(String candidatePredicate) {
-        // Candidate membership is only a necessary condition. Never filter
-        // terminal history by calendar dates: conflicts outside the interval
-        // still invalidate completion. All candidates share one MVCC snapshot.
+    static String calendarMembershipRelation() {
         String scoped="""
-            WITH candidate_tasks AS MATERIALIZED (
-                SELECT t.id,t.tenant_id,t.status,t.due_at,t.created_at,t.row_version,
-                       t.assignee_user_id,t.created_by
-                FROM crm.task_item t
-                WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?) %s
-            )
             SELECT t.id,t.status,t.due_at,t.created_at,t.row_version,
                    t.assignee_user_id,t.created_by,c.evaluated_at,
                    ev.completion_time,%s AS completion_evidence
-            FROM candidate_tasks t
+            FROM crm.task_item t
             CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             LEFT JOIN (%s) ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
-            """.formatted(candidatePredicate,completionEvidence(),terminalSummary());
+            WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?)
+            """.formatted(completionEvidence(),terminalSummary());
         String dates="""
             SELECT s.*,CASE WHEN completion_evidence='VALID'
                        THEN completion_time ELSE NULL END AS completed_at
