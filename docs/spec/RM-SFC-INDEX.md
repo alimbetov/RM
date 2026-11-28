@@ -4,6 +4,8 @@
 
 ## Карта модулей
 
+**Phase 0 / Shared Kernel:** [RM-SFC-COMMON-R1.md](RM-SFC-COMMON-R1.md). 25 доменных/функциональных ТЗ + 1 COMMON вне 59 BSR.
+
 | Модуль | Базовые обязательные BSR | ТЗ |
 |---|---:|---|
 | IAM — идентификация и управление доступом | 6 | [RM-SFC-IAM-R1.md](RM-SFC-IAM-R1.md) |
@@ -109,3 +111,6 @@ Reviewed 88caefe1a72013801b4c6984d7b0a6dc84d61c2e. Existing [canonical index](RM
 ## Правила миграции ссылок
 
 В исторических JSON snapshots старый путь/хеш сохраняется как evidence на соответствующем SHA; для новых работ использовать таблицу модулей и `moduleNavigation` канонического индекса. Отдельная сверка всей документации остаётся открытой. Не переписывать историю, не переносить старые PASS на новый SHA.
+
+## Модульный процесс R1.1A
+COMMON C1–C9 → IAM → ORG → 12 остальных предметных модулей → Cross-domain → RM-SFC-MVP-R1.md (только при завершении сборки). В каждом ТЗ вести A1–A6 (функции, отсутствующие операции, дефекты, исправления, actual tests, остаток) и M0–M10 (baseline, contracts, BSR coverage, roles, tenant, gaps, missing contracts, COMMON, DoR, dependencies, MVP contribution). Не дублировать общий контракт. PASS/FAIL/NOT PROVEN/GAP; no progress percent. 59 — базовый BSR denominator, не полный expanded MVP: CR-MVP-INTELLIGENCE-EVT-01 и Radar R0.1 остаются в утверждённом scope, KMS/GEO/Audit — необходимые dependencies, Marketing/Subscription/ML и полный Finance — post-MVP. Reporting independent priority preserved. No new controllers before applicable G1/Global DoR; existing gates authoritative.

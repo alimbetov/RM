@@ -127,3 +127,104 @@ Invitation writer retains possible lock inversion: invite owner/workspace → me
 - Remaining: reverse committed ordering, invite vs first-tenant and suspend/delete, full writer inventory including privileged admin guard, existing IAM-01–06 tests, physical catalog and exact-SHA evidence. No broad lock policy rewrite or new domain.
 - Execution checked again: Java 21 installed locally, Maven/PostgreSQL/Docker absent; git ls-remote fails DNS for github.com. Connector returns no PR workflow runs or combined statuses for reviewed SHA, which does not establish push workflow outcome. No dispatch capability or actual run/job evidence obtained. Existing R4-W0.1 PG diagnostic and mandatory Domain Security PostgreSQL workflow remain execution path.
 - Matrix updated at `a817063dba9bc9a954f819ccbe1f4b77c03d8159`. Denominator 59 unchanged; six partial, 53 pending, zero full 12-pass / new qualified. Do not transition to ORG. No new files, branches, migrations or CI gates.
+
+## R1.1A — модульный аудит M0–M10 и накопительный результат A1–A6 (2026-11-28)
+
+Reviewed SHA `14105339fe27d9b9ae91ffb01f795f63db2a967b`; [COMMON](RM-SFC-COMMON-R1.md). 321 main Java / 147 test Java в текущем tree; прежнее 102 Service-suffix — исторический count. Относительно 8e6aceb5 изменены production invite, три test files (7 новых методов) и diagnostic selector; только миграция документации относительно 78c60ff7 является docs-only. Новые статусы: PASS/FAIL/NOT PROVEN/GAP. Не менять прежние записи.
+
+### A1. Реализованный бизнес-функционал (source observed)
+JWT resolution, verified email, first tenant/select, admin provision, own access, invite/accept/list, grant/assign/revoke/unassign, member/workspace lifecycle, account suspend/restore/delete, warehouse scope, transfer/recovery, global profile. Это наличие source route, не полное доказательство всех вариантов.
+
+### A2. Недостающие операции
+Новая обязательная бизнес-операция пока не доказана отсутствующей. Требуются точные контракты приглашение × first tenant (учёт INVITED membership), read-vs-revoke и recovery; не создавать дублирующих сервисов.
+
+### A3. Обнаруженные технические дефекты
+IAM-LOCK-01: прежняя локальная инверсия invite × accept — исправлена на source level; observed PG deadlock не заявлялся. Diagnostic selector R4-W0.1 отсутствовал в PG case — исправлен. Другие риски ниже не объявлены дефектом до проверки.
+
+### A4. Выполненные исправления
+e587373e production invite account order; 3821597b diagnostic selector; 91875ccd, 7521aaf8, 4c9ec98e, 520f26a9 — семь test methods. В данном инкременте только документация.
+
+### A5. Фактические результаты тестирования
+GitHub push run [46152516166](https://github.com/alimbetov/RM/actions/runs/46152516166) на reviewed SHA найден через Actions API, PostgreSQL job [141002001985](https://github.com/alimbetov/RM/actions/runs/46152516166/job/141002001985) QUEUED при проверке; H2 и populated PII также queued. Exact-SHA [46152516186](https://github.com/alimbetov/RM/actions/runs/46152516186) queued. Нет завершённого PASS/FAIL или JUnit XML этих запусков. Не переносить evidence на новый SHA.
+
+### A6. Оставшиеся задачи
+Получить actual PG results, исправить наблюдаемые failures; проверить invitation × first tenant/suspend/delete и reverse commit, signed A/B/AB, full independent rollback/restart, account deletion/read and warehouse scope; finish M1/M2/M3/M4 по конкретным methods; M8 HOLD.
+
+### M0. Baseline / scope
+CORE-IAM-01..06 (см. таблицу выше), global human user, owner, employee, buyer, PLATFORM_ADMIN; workload separate. Tenant selected only if active membership; first tenant and global account operations are global scope. IN: OIDC, email proof, organization/workspace, KMS/PII. OUT: CRM buyer link, SALES confirm/checkout, PICK/HANDOVER scope. No new controller, actual external IdP rollout or post-MVP functions.
+
+### M1. Service contract inventory (bounded; method-by-method qualification NOT PROVEN)
+FQCN prefix kz.rm.iam. Methods and selected contract observations at reviewed SHA; full per-method input/output/error/validation/caller inventory still open. Existing traceability/matrix and prior audit sections remain evidence anchors.
+
+| Class | Actual entrypoints (selected verified source) | Tx / scope / key effect |
+|---|---|---|
+| OidcActorResolver | resolve | decoder, ACTIVE HUMAN subject, expiry; SecurityException, no business writes |
+| OidcServiceActorResolver | resolve | workload separate audience/client/subject; not human |
+| SelfServiceTenantOnboardingService | createFirstTenant, selectTenant | tx / readOnly; global actor lock and email proof, 6 PG effects, exact replay; select membership |
+| EmailIdentityService | requestInitialVerification, myVerificationStatus, requestEmailChange, cancelEmailChange, confirmEmailChange, findOrProvision, queueVerification, verifyEmail, normalize | global identity; proof, crypto, email lifecycle; 10 tx annotations, individual writer/caller review open |
+| MyAccessService | myTenants, myGlobalRoles, myFunctionalRoles | readOnly; fresh active account; membership/tenant predicates; separate statements read race open |
+| TenantMemberEnrollmentService | invite, accept, list | tx; owner/account/tenant locks; invite/accept idempotent states and audit |
+| VerifiedTenantRoleCommands / TenantRoleService | createRole, grant, revoke, assign, unassign, activateRole (facade) / setRoleActive, listRoles, listGrants, listAssignments, enable | facade VerifiedActor; transactional writer and tenant owner fence; explicit grants; audit |
+| TenantAuthorization | require, requireForCommand, requireTaskRead, requireIntradayRead, requireOrganizationWriter | MANDATORY for command/task/intraday; actor/tenant/permission/owner, fresh DB and transactional Decision; no generic workload |
+| TenantAccessStatusService | suspendMember, restoreMember, suspendTenant, restoreTenant | tx, owner-only, status CAS, last-owner protection, events |
+| GlobalAccountStatusService / GlobalAccountDeletionService | suspendAccount, restoreAccount, deleteAccount | tx global admin + target; status, retention and revocation outbox; actual ACK separate |
+| PlatformTenantBootstrapService / PlatformTenantRecoveryService | provision, recoverOwner | tx, global admin + target tenant contract, audit |
+| TenantOwnershipTransferService | requestTransfer, acceptTransfer, cancelTransfer | tx, tenant ownership lifecycle; all writers lock graph pending |
+| PlatformAdminGovernanceService | bootstrapFirstAdmin, grantAdmin, revokeAdmin | tx global admin guard; no tenant business access |
+| WarehouseStaffScopeService | assign, revoke, requireAssigned | tx / MANDATORY; TENANT_RBAC_MANAGE + tenant/warehouse/staff, location/scope locks, audit; additional gate only |
+| GlobalUserProfileService | myProfile, saveOwnProfile | global verified profile; crypto; detailed PII body review open |
+| LegacyIamPiiMigrationService / IamPiiMigrationQualificationService | migrateBatch, migrateUser / inventory, assertBackfillAdmissible, assertReadyForPlaintextSeal | internal migration/qualification, not user operation; no production cutover claim |
+| OidcRevocationOutboxWorker / OidcRevocationOutboxScheduler | processOne, dispatch | internal worker/scheduler; full tx/fencing/provider ACK review open |
+
+### M2. BSR → method and test coverage
+H/E/R/C/V/Rec = happy/error/retry/concurrent/revoke/recovery. NOT PROVEN for all six axes where actual run and all variants missing; source candidates are not PASS. Test classes and actual method names (full paths in prior history and traceability).
+
+| BSR | Methods | Test anchors | Remaining / verdict |
+|---|---|---|---|
+| 01 | createFirstTenant/selectTenant; resolve; email proof | R4FirstTenantOnboardingQualificationTest.verifiedEmailFirstTenantIsAtomicAndExactRetryIsIdempotent; ambientTransactionRollbackRemovesAllProvisioningRowsAndAllowsExactRetry; twoVerifiedPrincipalsCompetingForSameTenantKeyLeaveOnlyOneOrganization; postgresProvisioningConstraintsAndCaptureTriggerAreInstalledAndValidated | signed/restart, physical catalog, mid-command injection, invite race; NOT PROVEN |
+| 02 | resolve; createFirstTenant; myTenants | R4FirstTenantOnboardingQualificationTest.signedOnboardingDenialsAndReplayPreserveIndependentFootprint; independentFootprintRejectsForeignAndUnverifiedRequestsAndPreservesReplay | no side effects and read/revoke parity; NOT PROVEN |
+| 03 | invite/accept; role commands; requireForCommand | IamUserOnboardingProcessQualificationTest.completePlatformAdminToOwnerToEmployeeRoleAndReadmission; oneLoginListsOnlyOwnTenantsAndDifferentFunctionalRoles; postgresInviteWaitsForEmployeeBeforeWorkspaceAndAcceptCanProceed; BusMvpServiceJourneyQualificationTest.busMvpJ1OrganizationEmployeeCustomerTaskSkuOrderStockHistoryPg | signed A/B/AB and all competing writers; NOT PROVEN |
+| 04 | revoke/unassign; suspendMember; requireForCommand | SalesInventoryRbacQualificationTest.postgresSalesConfirmationFencesConcurrentPermissionRevocation; postgresSalesConfirmationFencesActualMembershipSuspension | both commit orders actual execution; NOT PROVEN |
+| 05 | suspendAccount/deleteAccount; resolve; CRM/checkout dependency | PublishedQrCheckoutQualificationTest.qrMvpSuspendOrDeleteVersusCheckoutBothCommitOrders; CrmBuyerLinkQualificationTest.postgresBothCommitOrdersForDeleteVersusConfirm | link read, retention, full writer/ACK; NOT PROVEN |
+| 06 | assign/revoke/requireAssigned; pick/handover dependency | QrWarehouseHandoverQualificationTest.qr06bPgHandoverCommitPrecedesConcurrentScopeRevocation; qr06bPgScopeRevocationCommitPrecedesHandoverAdmission (includes pick helper) | exact scope A/B, both orders and replay; NOT PROVEN |
+
+### M3. Role × Operation (bounded)
+| Operation | Admission | Allow / deny evidence source |
+|---|---|---|
+| First tenant | verified linked ACTIVE human + CURRENT verified email, no previous membership except exact replay | R4FirstTenantOnboardingQualificationTest positive/negative/replay |
+| List/select own tenant | verified active account + active membership/workspace | R4FirstTenantOnboardingQualificationTest, IamUserOnboardingProcessQualificationTest |
+| Invite/list/manage roles | active OWNER, enforced RBAC for enrollment, nondelegable TENANT_RBAC_MANAGE, same tenant object | IamUserOnboardingProcessQualificationTest.completePlatformAdminToOwnerToEmployeeRoleAndReadmission |
+| Accept | invitee own identity, ACTIVE, matching INVITED MEMBER | same test + concurrentInvitationAcceptanceCreatesOneJoinEvent |
+| Functional command | explicit tenant grant when enforced; owner status alone not business permission | UserRoleMatrixR31QualificationTest.urR31DualTenantMemberHasDifferentPermissionsAndRevocationIsLocal |
+| Suspend/delete global | global administrator policy, not tenant OWNER | PublishedQrCheckoutQualificationTest.qrMvpSuspendOrDeleteVersusCheckoutBothCommitOrders |
+| Warehouse grant | TENANT_RBAC_MANAGE and active member/location | QrWarehouseHandoverQualificationTest scope anchors; full allow/deny map open |
+| Warehouse operation | domain grants + tenant/warehouse/staff scope | same scope tests; no implicit grant |
+All rows NOT PROVEN at SHA; complete permission-by-operation map and allow/deny of each actual method remain open.
+
+### M4. Tenant isolation
+VerifiedActor is global identity, tenantId explicit and verified via workspace/membership; grants join tenant_id, warehouse uses tenant+warehouse+actor. First-tenant/Global IAM intentionally not tenant-scoped; no trust of raw actorId externally. MyAccessService reads separated statements and does not predicate org.status in myTenants: reconcile authority and concurrent read contract, not confirmed leak. Legacy unenforced permission fallback requires admission review; no removal without policy. Async revocation and workload scope owner review open. A/B/AB and IDOR test sources exist; full source inventory and actual execution NOT PROVEN.
+
+### M5. Local gap register
+| ID | Classification / BSR | Priority / action |
+|---|---|---|
+| IAM-G01 | Evidence: actual PG and exact-SHA, all 6 | Critical — obtain existing jobs/results; fix observed failure |
+| IAM-G02 | Concurrency/contract: invite × first tenant/suspend/delete, 01–03/05 | Critical — deterministic PG schedules, reconcile INVITED eligibility; minimal fixes only |
+| IAM-G03 | Recovery: rollback inside command and restart/replay, 01/02 | High — independent six-effect oracle |
+| IAM-G04 | Permission/isolation variant: signed combined AB, read revoke, warehouse, 03–06 | Critical — reuse existing tests and add only missing variants |
+| IAM-G05 | COMMON transport error mapping / legacy enforcement / PII external ACK | High — verify contract and applicable stage, RFC only if required |
+These are open qualification/contract gaps, not five demonstrated production defects. No new service yet warranted.
+
+### M6. Missing service contracts
+No confirmed absent mandatory service operation. Do not create new service. If M5 finds missing behavior, specify existing owner, signature, error, transaction, RBAC/tenant, event/receipt, tests before coding.
+
+### M7. COMMON
+Reuse VerifiedActor, OidcActorResolver, DomainPermission, TenantAuthorization, VerifiedTenantRoleCommands/TenantRoleService; see COMMON C1–C9. Error mapping RFC deferred to verified transport need; no new TenantContext/RoleAssignmentService. No proven local duplicate in bounded source review; repo-wide scan NOT PROVEN.
+
+### M8. DoR
+All CORE-IAM-01..06 NOT PROVEN, module HOLD. Actual PG plus no unexpected skips, all applicable variants, independent oracles, tenant/permission checks, stable error contract and existing Exact-SHA. No controller, no ORG admission. No percent.
+
+### M9. Dependencies
+IN: KMS/email crypto, real OIDC external at applicable G2, organization/workspace and warehouse IDs. OUT: CRM link + PII, SALES/INV dual permissions, QR buyer status, PICK/HANDOVER warehouse scope, Intelligence native capture trigger; audit and outbox. Owner preserves evidence and domain effects; only review seam, not other modules' full bodies.
+
+### M10. MVP contribution
+Identity, first workspace, tenant membership, scoped grants, account/revocation and warehouse gates for BUS-MVP-J1/QR-MVP-J1. Final MVP spec to assemble after module and cross-domain reviews; no premature freeze claim.

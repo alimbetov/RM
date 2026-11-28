@@ -10802,6 +10802,12 @@
         "requiredBaseBsr": []
       }
     ],
-    "policy": "Historical documentSnapshot and verification untouched; new navigation only. No scope/evidence/admission changes."
+    "policy": "Historical documentSnapshot and verification untouched; new navigation only. No scope/evidence/admission changes.",
+    "sharedKernel": {
+      "path": "docs/spec/RM-SFC-COMMON-R1.md",
+      "requiredBaseBsr": [],
+      "phase": 0,
+      "status": "SOURCE_CONTRACT_BASELINE_NOT_PROVEN"
+    }
   }
 }
