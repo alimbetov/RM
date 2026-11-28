@@ -1,6 +1,6 @@
 # RM — modular CRM monolith
 
-> **Documentation alignment 2026-11-28:** [RM-SFC-R1](docs/spec/RM-SFC-R1.md). The baseline sections below are historical, not an exhaustive description of current base_dev. SFC is the current source inventory and scenario reconciliation index.
+> **Documentation alignment 2026-11-28:** [RM-SFC-R1](docs/spec/RM-SFC-INDEX.md). The baseline sections below are historical, not an exhaustive description of current base_dev. SFC is the current source inventory and scenario reconciliation index.
 
 **Approved architectural standard:** [RM-PLATFORM-STANDARD-R2](docs/architecture/RM-PLATFORM-STANDARD-R2.md) — the sole normative design/security reference.
 **Current implemented code baseline:** [Domain Layer Baseline](docs/architecture/RM-DOMAIN-LAYER-BASELINE.md).
