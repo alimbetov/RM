@@ -10814,7 +10814,7 @@
     "id": "RM-DOC-RESET-R1",
     "baselineSha": "61431ae872cc6e3c4bb64a4738fad1bea18c7726",
     "baselineTree": "ab303de1c92a6de35ede8d69874c4115c9980b53",
-    "status": "BASE_BSR_CONTRACTS_RECOVERED_PARTIAL_SEMANTIC_REVIEW_DELETION_HOLD",
+    "status": "MODULE_FUNCTIONAL_TRIAGE_COMPLETE_EXHAUSTIVE_REVIEW_OPEN_DELETION_HOLD",
     "policy": "Consolidate into existing canonical index. Previous source IDs and normative documents remain authoritative until verified migration. No scope, gates or admission changes. All classifications provisional.",
     "authorityPaths": [
       "docs/architecture/RM-PLATFORM-STANDARD-R2.md",
@@ -15681,7 +15681,8 @@
           "IAM-FUNCTIONAL-ADMISSION",
           "CRM-SALES-VERIFIED-LINK",
           "QR-STOREFRONT-SALES"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.IAM"
       },
       "ORG": {
         "businessGoal": "Organization and location lifecycle, warehouse admission",
@@ -15759,7 +15760,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "ORG-INVENTORY-LOCATION"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.ORG"
       },
       "CRM": {
         "businessGoal": "Clients, contracts, contacts, and verified commercial relationships",
@@ -15885,7 +15887,8 @@
           "CRM-CAS-PII",
           "CRM-CONTRACT-ARCHIVE",
           "CRM-SALES-VERIFIED-LINK"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.CRM"
       },
       "CATALOG": {
         "businessGoal": "Tenant product and price master",
@@ -15954,7 +15957,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "ORG-INVENTORY-LOCATION"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.CATALOG"
       },
       "STOREFRONT": {
         "businessGoal": "Publish seller storefront and authoritative offers",
@@ -16029,7 +16033,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "QR-STOREFRONT-SALES"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.STOREFRONT"
       },
       "SALES": {
         "businessGoal": "Single seller orders with immutable accepted terms",
@@ -16134,7 +16139,8 @@
           "CRM-CONTRACT-ARCHIVE",
           "CRM-SALES-VERIFIED-LINK",
           "QR-STOREFRONT-SALES"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.SALES"
       },
       "INVENTORY": {
         "businessGoal": "Stock integrity and warehouse fulfillment",
@@ -16247,7 +16253,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "ORG-INVENTORY-LOCATION"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.INVENTORY"
       },
       "QR": {
         "businessGoal": "Verified list-price or negotiated commerce through public locators",
@@ -16342,7 +16349,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "QR-STOREFRONT-SALES"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.QR"
       },
       "PICKING": {
         "businessGoal": "Prepare and securely hand over physical goods",
@@ -16423,7 +16431,8 @@
           "CORE-PICK-04",
           "CORE-PICK-05"
         ],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.PICKING"
       },
       "RETURNS": {
         "businessGoal": "Exactly-once return review and physical disposition",
@@ -16503,7 +16512,8 @@
           "CORE-RET-04",
           "CORE-RET-05"
         ],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.RETURNS"
       },
       "TASKS": {
         "businessGoal": "Task execution and safe CRM follow-up",
@@ -16595,7 +16605,8 @@
           "BSR-TASK-01",
           "BSR-TASK-02"
         ],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.TASKS"
       },
       "FILES": {
         "businessGoal": "Authorized private files and public media",
@@ -16711,7 +16722,8 @@
         "recoveredBaseBsrRefs": [
           "BSR-FILES-01"
         ],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.FILES"
       },
       "FX": {
         "businessGoal": "Market currency admission and bounded FX capabilities",
@@ -16819,7 +16831,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "QR-STOREFRONT-SALES"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.FX"
       },
       "FINANCE": {
         "businessGoal": "No invented payment/refund from physical operations",
@@ -16873,7 +16886,8 @@
         "recoveredBaseBsrRefs": [
           "BSR-FIN-01"
         ],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.FINANCE"
       },
       "CROSS-DOMAIN": {
         "businessGoal": "Complete business and QR paths, tenant isolation and upgrade evidence",
@@ -16963,7 +16977,8 @@
         ],
         "reviewedSourceBoundaryRefs": [
           "IAM-FUNCTIONAL-ADMISSION"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.CROSS-DOMAIN"
       },
       "KMS": {
         "businessGoal": "Tenant key and protected data lifecycle",
@@ -17054,7 +17069,8 @@
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [
           "CRM-CAS-PII"
-        ]
+        ],
+        "functionalReviewRef": "moduleFunctionalReview.modules.KMS"
       },
       "GEO": {
         "businessGoal": "KATO directory and territory validation",
@@ -17111,7 +17127,8 @@
         "admission": "HOLD",
         "recoveredNormativeRuleRefs": [],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.GEO"
       },
       "AUDIT": {
         "businessGoal": "Preserve owner evidence and bounded retention",
@@ -17172,7 +17189,8 @@
           "PLATFORM-OWNER"
         ],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.AUDIT"
       },
       "INTELLIGENCE": {
         "businessGoal": "Canonical facts, exact metrics and bounded analytical conclusions",
@@ -17330,7 +17348,8 @@
           "MIC-R2-BASE"
         ],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.INTELLIGENCE"
       },
       "SCHEDULER": {
         "businessGoal": "Fenced NIGHT and INTRADAY statistical calculations",
@@ -17404,7 +17423,8 @@
           "MIC-R2-BASE"
         ],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.SCHEDULER"
       },
       "RADAR": {
         "businessGoal": "Read-only deadlines and timing",
@@ -17477,7 +17497,8 @@
           "DAG-R12"
         ],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.RADAR"
       },
       "REPORTING": {
         "businessGoal": "Source-bound report materialization and secure publication",
@@ -17561,7 +17582,8 @@
           "MIC-R2-BASE"
         ],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.REPORTING"
       },
       "EVT": {
         "businessGoal": "Typed event rules, preview and durable in-app/mock delivery",
@@ -17613,7 +17635,8 @@
           "DAG-R12"
         ],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.EVT"
       },
       "MARKETING": {
         "businessGoal": "Marketing campaign capabilities outside current MVP",
@@ -17655,7 +17678,8 @@
         "admission": "HOLD",
         "recoveredNormativeRuleRefs": [],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.MARKETING"
       },
       "SUBSCRIPTION": {
         "businessGoal": "Plan entitlements outside current MVP",
@@ -17696,7 +17720,8 @@
         "admission": "HOLD",
         "recoveredNormativeRuleRefs": [],
         "recoveredBaseBsrRefs": [],
-        "reviewedSourceBoundaryRefs": []
+        "reviewedSourceBoundaryRefs": [],
+        "functionalReviewRef": "moduleFunctionalReview.modules.SUBSCRIPTION"
       }
     },
     "sharedKernel": {
@@ -23431,6 +23456,1733 @@
         "deletionAuthorized": 0
       },
       "remaining": "All other source sections, non-BSR scenario variants and method bodies, permissions/DDL, full CI consumer audit and owner adjudication remain open."
+    },
+    "moduleFunctionalReview": {
+      "id": "RM-DOC-RESET-R1.1B.1",
+      "reviewedSha": "8a467be1d4b23914f06607c52677b9138c372e59",
+      "status": "ALL_MODULES_TRIAGED_SELECTED_SOURCE_REVIEW_NOT_EXHAUSTIVE",
+      "policy": "Selected method bodies/excerpts, SQL and explicit permission constants. Package-level matches and historical anchors are not complete implementation proof. No new requirements IDs, no automatic alias merges, no scope/evidence promotion. Not a substitute for full method review or actual qualification.",
+      "ddl": {
+        "path": "src/main/resources/db/changelog/db.changelog-master.sql",
+        "blob": "b313831228d1f482d8b8cf80219fa95bb0b6f655",
+        "review": "SELECTED_DDL_LINES_ONLY_NOT_APPLIED_SCHEMA",
+        "anchors": [
+          {
+            "lines": "568,591",
+            "tables": [
+              "crm.customer",
+              "crm_pii.customer_secret"
+            ]
+          },
+          {
+            "lines": "673,687,699,828",
+            "tables": [
+              "crm.store_front",
+              "crm.store_offer",
+              "crm.sales_order",
+              "crm.cat_item"
+            ]
+          },
+          {
+            "lines": "860–868",
+            "tables": [
+              "crm.inv_stock_balance"
+            ],
+            "observation": "CHECK(on_hand >= 0 AND reserved >= 0 AND reserved <= on_hand)"
+          },
+          {
+            "lines": "1102,1143,1224",
+            "tables": [
+              "crm.inv_stock_movement",
+              "crm.inv_stock_reservation",
+              "crm.inv_reservation_event"
+            ],
+            "observation": "tenant request uniqueness; event enum RESERVED/RELEASED/FULFILLED"
+          },
+          {
+            "lines": "2135,2174–2175,2208–2209",
+            "observation": "Transfer/stocktake keys; nonnegative counted stock and book reserved <= book on_hand"
+          },
+          {
+            "lines": "2894,2922,3001,3065,3107,3121,3133,3236,3265,3307",
+            "observation": "Selected tenant request-key uniqueness constraints for pickup, return, buyer link and quarantine resolution"
+          },
+          {
+            "lines": "799,894,2987,3693,6401,7042",
+            "tables": [
+              "crm.file_object",
+              "crm.task_item",
+              "crm.sales_return_request",
+              "public.tenant_currency_policy",
+              "crm.int_l3_cell",
+              "crm.int_analytics_job_run"
+            ]
+          }
+        ]
+      },
+      "modules": {
+        "IAM": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+              "blob": "523f75a24cff51e098c853924c9cba43061381b4",
+              "methods": [
+                "createFirstTenant",
+                "selectTenant"
+              ],
+              "lines": "32–145",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "public.iam_user_account",
+                "public.iam_email_identity",
+                "public.iam_org_membership",
+                "public.iam_workspace",
+                "public.org_organization",
+                "public.iam_tenant_rbac_config"
+              ],
+              "observation": "Active OIDC-linked account locked FOR UPDATE; confirmed email; first-tenant replay/provisioning guard; explicit selection.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+              "blob": "888720425424a2733bc48cfa0a7ec7deed4a9cb3",
+              "methods": [
+                "invite",
+                "accept",
+                "list"
+              ],
+              "lines": "30–135",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "public.iam_user_account",
+                "public.iam_org_membership",
+                "public.iam_workspace"
+              ],
+              "observation": "Active employee, enforced RBAC; accept locks actor/workspace/membership and CAS to ACTIVE.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java",
+              "blob": "a66efeba99fda15bb2d506f08fb303e1efcaf831",
+              "methods": [
+                "requireAssigned",
+                "assign",
+                "revoke"
+              ],
+              "lines": "54–140",
+              "explicitPermissionConstants": [
+                "TENANT_RBAC_MANAGE"
+              ],
+              "sqlTableAnchors": [
+                "public.iam_warehouse_staff_scope",
+                "public.org_location",
+                "crm.audit_event"
+              ],
+              "observation": "Scope and warehouse status checked, owner management and state/version changes.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "prior": [
+            "IAM-FUNCTIONAL-ADMISSION"
+          ],
+          "gap": [
+            "Account/email lifecycle and all permission writers still require body-level review; real OIDC/mail and exact-SHA evidence."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-IAM-01",
+            "CORE-IAM-02",
+            "CORE-IAM-03",
+            "CORE-IAM-04",
+            "CORE-IAM-05",
+            "CORE-IAM-06"
+          ],
+          "dependencyReviewRefs": [
+            "PICKING-SALES-INVENTORY",
+            "INTELLIGENCE-SCHEDULER",
+            "TASKS-RADAR",
+            "INTELLIGENCE-REPORTING-FILES"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "ORG": {
+          "state": "SOURCE_OPERATIONS_PRESENT_CONTRACT_OPEN",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+              "blob": "d149e283a65f08dcd2af890ff613c429a9917e2a",
+              "methods": [
+                "initialize",
+                "get",
+                "listAllowed",
+                "requirePublicKzCurrency",
+                "setCurrencyEnabled",
+                "requireCurrencyForPurpose",
+                "setPricingAnchorEnabled",
+                "requirePricingAnchor"
+              ],
+              "lines": "37–220",
+              "explicitPermissionConstants": [
+                "TENANT_RBAC_MANAGE"
+              ],
+              "sqlTableAnchors": [
+                "public.tenant_currency_policy",
+                "public.tenant_allowed_currency",
+                "public.tenant_currency_policy_event"
+              ],
+              "observation": "KZT public admission, policy lock, mandatory KZT, version CAS and purpose-specific currency.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "prior": [
+            "ORG-INVENTORY-LOCATION"
+          ],
+          "gap": [
+            "INACTIVE/CLOSED and quarantine closure decisions; full location create/update/query method review."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-ORG-01",
+            "CORE-ORG-02"
+          ],
+          "dependencyReviewRefs": [
+            "RETURNS-INVENTORY-ORG",
+            "FX-STOREFRONT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "CRM": {
+          "state": "SOURCE_OPERATIONS_PRESENT_CONTRACT_OPEN",
+          "ops": [],
+          "prior": [
+            "CRM-CAS-PII",
+            "CRM-CONTRACT-ARCHIVE",
+            "CRM-SALES-VERIFIED-LINK"
+          ],
+          "gap": [
+            "Archive vs open order requires owner decision; full PERSON/COMPANY, consent, categories, interactions and search review; actual PG evidence."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-CRM-01",
+            "CORE-CRM-02",
+            "CORE-CRM-03",
+            "CORE-CRM-04",
+            "CORE-CRM-05",
+            "CORE-CRM-06"
+          ],
+          "dependencyReviewRefs": [
+            "CRM-TASKS"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "CATALOG": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+              "blob": "730b5e3dabd909aad83aba2b4bc64e68ab40fb38",
+              "methods": [
+                "createDraft",
+                "updateModelCode",
+                "upsertTranslation",
+                "addPriceRevision",
+                "publish",
+                "archive"
+              ],
+              "lines": "47–214",
+              "explicitPermissionConstants": [
+                "CATALOG_WRITE",
+                "CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH"
+              ],
+              "sqlTableAnchors": [
+                "crm.cat_item",
+                "crm.cat_item_i18n",
+                "crm.cat_price",
+                "crm.cat_item_event"
+              ],
+              "observation": "Draft metadata guard, price revision validity/unique effective time, publication needs source translation and effective price; archive blocks inventory and published offers, tenant/version CAS.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Verify numeric bounds, price snapshot parity, archive races and group/query methods; do not infer full coverage from class."
+          ],
+          "mvp": "P0",
+          "prior": [],
+          "baseBsrRefs": [
+            "CORE-CAT-01",
+            "CORE-CAT-02",
+            "CORE-CAT-03"
+          ],
+          "dependencyReviewRefs": [
+            "CATALOG-STOREFRONT-INVENTORY"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "STOREFRONT": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+              "blob": "b1f443df2ea11b5c6f58efd5eb8d1aaef1b2c5e0",
+              "methods": [
+                "createDraft",
+                "publish",
+                "pause",
+                "get"
+              ],
+              "lines": "37–119",
+              "explicitPermissionConstants": [
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH"
+              ],
+              "sqlTableAnchors": [
+                "crm.store_front",
+                "crm.audit_event"
+              ],
+              "observation": "Slug validation; state/version CAS and audit; tenant lock path.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+              "blob": "411e8aebe67d3a9e0c088419c5aac873b7b0ffad",
+              "methods": [
+                "createDraft",
+                "updatePrice",
+                "approveSuggestedKzt",
+                "publish",
+                "pause",
+                "hide",
+                "get",
+                "priceHistory",
+                "executeFxAuto",
+                "confirmCommercialContext"
+              ],
+              "lines": "64–384",
+              "explicitPermissionConstants": [
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH",
+                "TENANT_RBAC_MANAGE"
+              ],
+              "sqlTableAnchors": [
+                "crm.store_offer",
+                "crm.store_offer_price_revision",
+                "crm.store_front",
+                "crm.cat_item",
+                "crm.fx_auto_execution_receipt",
+                "crm.fx_auto_budget_consumption",
+                "crm.store_offer_commercial_context"
+              ],
+              "observation": "Price/version and state guards; published KZT approval; FX_AUTO execution explicitly guarded, not scope admission.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Pause vs checkout, stale price and immutable history require exact runtime; AUTO remains parked unless approved."
+          ],
+          "mvp": "P0",
+          "prior": [],
+          "baseBsrRefs": [
+            "CORE-STO-01",
+            "CORE-STO-02",
+            "CORE-STO-03"
+          ],
+          "dependencyReviewRefs": [
+            "CATALOG-STOREFRONT-INVENTORY",
+            "FX-STOREFRONT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "SALES": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+              "blob": "9df98d8d0b4b491dc7c1c08558aade86ce6f4c45",
+              "methods": [
+                "confirm",
+                "cancel",
+                "fulfill",
+                "lockOrder",
+                "updateOrder",
+                "appendEvent"
+              ],
+              "lines": "55–249",
+              "explicitPermissionConstants": [
+                "SALES_ORDER_CONFIRM",
+                "INVENTORY_RESERVE",
+                "SALES_ORDER_CANCEL",
+                "INVENTORY_RELEASE",
+                "SALES_ORDER_FULFILL",
+                "INVENTORY_FULFILL"
+              ],
+              "sqlTableAnchors": [
+                "crm.sales_order",
+                "crm.sales_order_line",
+                "crm.sales_order_status_event",
+                "crm.inv_stock_reservation",
+                "crm.sales_order_pick_confirmation"
+              ],
+              "observation": "PLACED confirm; reject inconsistent/retry warehouse; cancel rejects picked/shipped; fulfill rejects proof-required path; order lock, status and canonical event; coupled inventory grants.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "prior": [
+            "QR-STOREFRONT-SALES"
+          ],
+          "gap": [
+            "Facade/object scope and all 10 BSR variants including crash, last-line rollback and hot SKU not fully reviewed."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-SAL-01",
+            "CORE-SAL-02",
+            "CORE-SAL-03",
+            "CORE-SAL-04",
+            "CORE-SAL-05",
+            "CORE-SAL-06",
+            "CORE-SAL-07",
+            "CORE-SAL-08",
+            "CORE-SAL-09",
+            "CORE-SAL-10"
+          ],
+          "dependencyReviewRefs": [
+            "SALES-INVENTORY",
+            "PICKING-SALES-INVENTORY",
+            "COMMERCE-INTELLIGENCE"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "INVENTORY": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/inventory/InventoryReservationService.java",
+              "blob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d",
+              "methods": [
+                "reserve",
+                "release",
+                "fulfill",
+                "transition",
+                "lockStock"
+              ],
+              "lines": "45–237",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.sales_order",
+                "crm.sales_order_line",
+                "crm.inv_stock_balance",
+                "crm.inv_stock_reservation",
+                "crm.inv_stock_movement",
+                "crm.inv_reservation_event"
+              ],
+              "observation": "Full-line snapshot SKU and quantity; availability onHand-reserved, terminal reservation guard; fulfillment subtracts quantity and prohibits oversell; locks stock and order; canonical movement.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+              "blob": "0700b7a8e0b7b3d31d450ef5c2d881740d2280c7",
+              "methods": [
+                "adjust"
+              ],
+              "lines": "43–154",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.inv_movement_request_lock",
+                "crm.inv_stock_movement",
+                "crm.inv_stock_transfer",
+                "crm.inv_stock_balance"
+              ],
+              "observation": "Direction/reason validation, request stripe lock, conflicting replay and transfer namespace rejection, balance FOR UPDATE and no violation of reservations.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+              "blob": "d2017c170e8f183e31541694a70771641dcdf343",
+              "methods": [
+                "requireStocktakeWarehouse",
+                "validateStaffKey"
+              ],
+              "lines": "142–149",
+              "explicitPermissionConstants": [
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST"
+              ],
+              "sqlTableAnchors": [],
+              "observation": "Owner command facade contains explicit grants; detailed facade methods not reviewed in this slice.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "prior": [
+            "ORG-INVENTORY-LOCATION"
+          ],
+          "gap": [
+            "Transfer, stocktake, valuation settings, history consistency and full owner facade qualification; no automatic expansion of UI scope."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-INV-01",
+            "CORE-INV-02"
+          ],
+          "dependencyReviewRefs": [
+            "CATALOG-STOREFRONT-INVENTORY",
+            "SALES-INVENTORY",
+            "PICKING-SALES-INVENTORY",
+            "RETURNS-INVENTORY-ORG",
+            "COMMERCE-INTELLIGENCE"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "QR": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+              "blob": "832007b97425be43e2b336dcb9a95419222b3728",
+              "methods": [
+                "submit",
+                "buyerRespond",
+                "sellerRespond",
+                "buyerDetail",
+                "sellerDetail"
+              ],
+              "lines": "75–310",
+              "explicitPermissionConstants": [
+                "SALES_PROPOSAL_RESPOND"
+              ],
+              "sqlTableAnchors": [
+                "crm.store_offer_qr_ref",
+                "crm.sales_price_proposal",
+                "crm.sales_accepted_quote",
+                "crm.sales_price_proposal_event",
+                "crm.sales_proposal_command_receipt"
+              ],
+              "observation": "Active seller/offer and currency check, participant admission, expected revision, expiry/turn and max three counter rounds; quote and command receipt.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "prior": [
+            "QR-STOREFRONT-SALES"
+          ],
+          "gap": [
+            "Product locator revoke, public media bytes, regional advisory and accepted-quote consumption/replay need full review."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-QR-01",
+            "CORE-QR-02",
+            "CORE-QR-03",
+            "CORE-QR-04",
+            "CORE-QR-05",
+            "CORE-QR-06",
+            "CORE-QR-07"
+          ],
+          "dependencyReviewRefs": [
+            "FX-STOREFRONT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "PICKING": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+              "blob": "7478c4162433011e7df2df3f875bf27413023e30",
+              "methods": [
+                "startPreparing",
+                "confirmPicked",
+                "markReadyForPickup"
+              ],
+              "lines": "52–260",
+              "explicitPermissionConstants": [
+                "SALES_ORDER_CONFIRM",
+                "INVENTORY_STOCK_READ"
+              ],
+              "sqlTableAnchors": [
+                "crm.sales_preparation_receipt",
+                "crm.sales_order_pick_confirmation",
+                "crm.sales_order_line",
+                "crm.sales_order",
+                "crm.inv_stock_reservation"
+              ],
+              "observation": "Order version/status guards, exact quantity, full reservation and complete pick before ready; tenant request receipt; no early debit must be qualified.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+              "blob": "28e8c57a92e264c121fa67766a36ac4119489319",
+              "methods": [
+                "issue",
+                "preview",
+                "complete"
+              ],
+              "lines": "94–311",
+              "explicitPermissionConstants": [
+                "SALES_ORDER_READ",
+                "INVENTORY_STOCK_READ",
+                "SALES_ORDER_FULFILL",
+                "INVENTORY_FULFILL"
+              ],
+              "sqlTableAnchors": [
+                "crm.sales_pickup_credential",
+                "crm.sales_pickup_handover",
+                "crm.sales_pickup_handover_line",
+                "crm.sales_order",
+                "crm.inv_stock_movement",
+                "crm.inv_stock_reservation"
+              ],
+              "observation": "Credential generation/revoke/consume, staff and explicit confirm, receipt replay, full reserves, completion CAS and movement evidence.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Two-JVM, crash, wrong warehouse, revocation and generic fulfill bypass evidence; packaging scope separate."
+          ],
+          "mvp": "P0",
+          "prior": [],
+          "baseBsrRefs": [
+            "CORE-PICK-01",
+            "CORE-PICK-02",
+            "CORE-PICK-03",
+            "CORE-PICK-04",
+            "CORE-PICK-05"
+          ],
+          "dependencyReviewRefs": [
+            "PICKING-SALES-INVENTORY"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "RETURNS": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/sales/SalesReturnRequestService.java",
+              "blob": "99aa5200835e6b196cd206d37edf316cab04dbbf",
+              "methods": [
+                "request"
+              ],
+              "lines": "42–119",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.sales_order",
+                "crm.sales_return_request",
+                "crm.sales_return_line",
+                "crm.sales_pickup_handover_line"
+              ],
+              "observation": "Completed owned order and fulfilled source proof, order lock and sum of allocated return quantity bounds, request idempotency.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+              "blob": "7846f9f9110f0ed005e9d99085a29808855df38b",
+              "methods": [
+                "startReview",
+                "approve",
+                "reject"
+              ],
+              "lines": "48–139",
+              "explicitPermissionConstants": [
+                "SALES_RETURN_REVIEW"
+              ],
+              "sqlTableAnchors": [
+                "crm.sales_return_request",
+                "crm.sales_return_event"
+              ],
+              "observation": "No self-approval, policy/version/replay/transition checks.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+              "blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+              "methods": [
+                "receive",
+                "inspect",
+                "post"
+              ],
+              "lines": "44–234",
+              "explicitPermissionConstants": [
+                "SALES_RETURN_RECEIVE",
+                "SALES_RETURN_INSPECT",
+                "SALES_RETURN_POST"
+              ],
+              "sqlTableAnchors": [
+                "crm.sales_return_reception",
+                "crm.sales_return_inspection",
+                "crm.sales_return_posting",
+                "crm.sales_return_request",
+                "crm.sales_return_line"
+              ],
+              "observation": "Approved→received→inspected→post guarded; proof and warehouse validation, per-step replay conflicts and CAS.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
+              "blob": "06ae22df66e4f95666744160c0913415c900357b",
+              "methods": [
+                "resolve"
+              ],
+              "lines": "49–137",
+              "explicitPermissionConstants": [
+                "SALES_RETURN_POST",
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST"
+              ],
+              "sqlTableAnchors": [
+                "crm.inv_return_quarantine_movement",
+                "crm.inv_return_quarantine_balance",
+                "crm.inv_stock_balance",
+                "crm.sales_return_quarantine_resolution"
+              ],
+              "observation": "Locks return and sellable/quarantine balance; quantity decrement and state/version guard; distinct non-sellable ledger.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Full reception proof/ReturnInventoryPostingPort review, independent disposition and finance oracle; quarantine close policy."
+          ],
+          "mvp": "P0",
+          "prior": [],
+          "baseBsrRefs": [
+            "CORE-RET-01",
+            "CORE-RET-02",
+            "CORE-RET-03",
+            "CORE-RET-04",
+            "CORE-RET-05"
+          ],
+          "dependencyReviewRefs": [
+            "RETURNS-INVENTORY-ORG"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "TASKS": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/tasks/TaskService.java",
+              "blob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
+              "methods": [
+                "create",
+                "assign",
+                "reschedule",
+                "requeue",
+                "cancel",
+                "cancelForSource",
+                "start",
+                "block",
+                "resume",
+                "complete",
+                "archive",
+                "getMine",
+                "managerQueue",
+                "listMine",
+                "historyMine"
+              ],
+              "lines": "65–455",
+              "explicitPermissionConstants": [
+                "TASK_MANAGE",
+                "CRM_READ",
+                "TASK_EXECUTE",
+                "TASK_READ"
+              ],
+              "sqlTableAnchors": [
+                "crm.task_item",
+                "crm.task_event",
+                "crm.task_crm_followup",
+                "crm.task_request_lock"
+              ],
+              "observation": "Actual lifecycle, assignment, state/version/replay guards, queue/read/history; no blanket PLANNED status.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+              "blob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
+              "methods": [
+                "create",
+                "getMine"
+              ],
+              "lines": "43–103",
+              "explicitPermissionConstants": [
+                "TASK_MANAGE",
+                "CRM_READ"
+              ],
+              "sqlTableAnchors": [
+                "crm.task_item",
+                "crm.task_crm_followup",
+                "crm.customer_interaction",
+                "crm.customer"
+              ],
+              "observation": "Explicit active CRM interaction link, tenant predicates and replay conflict.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Reconciliation T00 and cancellation vs task completion need full review; no SLA/external delivery expansion."
+          ],
+          "mvp": "P0",
+          "prior": [],
+          "baseBsrRefs": [
+            "BSR-TASK-01",
+            "BSR-TASK-02"
+          ],
+          "dependencyReviewRefs": [
+            "CRM-TASKS",
+            "TASKS-RADAR"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "FILES": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+              "blob": "8ddc6b561af0365a930ac2b95d6d92110cffe204",
+              "methods": [
+                "begin",
+                "ownStaged",
+                "requireUpload",
+                "claim",
+                "release",
+                "rejectInfected",
+                "finalizeClean",
+                "quarantineIntegrityFailure"
+              ],
+              "lines": "23–214",
+              "explicitPermissionConstants": [
+                "FILES_UPLOAD",
+                "FILES_READ"
+              ],
+              "sqlTableAnchors": [
+                "crm.file_object",
+                "crm.file_storage"
+              ],
+              "observation": "MIME/size/request key, original uploader, claim token and scan status; confidential report requires trusted upload; clean finalization and integrity failure paths.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+              "blob": "41d6154eade8c43a0a6cb727af5e54088a576eef",
+              "methods": [
+                "acceptAndComplete"
+              ],
+              "lines": "28–68",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.file_object",
+                "crm.file_storage"
+              ],
+              "observation": "Verified actor, binary/scan and persisted/promoted integrity checks, unavailable scanner fail closed.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Attachment, public derivative and recovery methods, actual RustFS/scan and unauthorized bytes evidence; report guard not full delivery."
+          ],
+          "mvp": "P0",
+          "prior": [],
+          "baseBsrRefs": [
+            "BSR-FILES-01"
+          ],
+          "dependencyReviewRefs": [
+            "INTELLIGENCE-REPORTING-FILES"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "FX": {
+          "state": "SOURCE_OPERATIONS_PRESENT_SCOPE_RESTRICTED",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+              "blob": "d149e283a65f08dcd2af890ff613c429a9917e2a",
+              "methods": [
+                "requirePublicKzCurrency",
+                "setCurrencyEnabled",
+                "requireCurrencyForPurpose"
+              ],
+              "lines": "91–194",
+              "explicitPermissionConstants": [
+                "TENANT_RBAC_MANAGE"
+              ],
+              "sqlTableAnchors": [
+                "public.tenant_currency_policy",
+                "public.tenant_allowed_currency"
+              ],
+              "observation": "Server-side KZT gate and purpose/version rules.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/fx/FxRateSnapshotService.java",
+              "blob": "9309c71154c40cd5e13f6acb2429ee4f55b77727",
+              "methods": [
+                "importMock",
+                "snapshots"
+              ],
+              "lines": "47–137",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.fx_rate_provider_lock",
+                "crm.fx_official_rate_snapshot",
+                "crm.fx_rate_import_run"
+              ],
+              "observation": "Explicit MOCK/source admission, provider lock and revision conflict.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/fx/TrustedNbrkIngestionService.java",
+              "blob": "ddaa928081273882735baab970f4b95debf69431",
+              "methods": [
+                "importForDate"
+              ],
+              "lines": "40–59",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Bounded response and effective-date validation; not proof of live provider qualification.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "KZT preflight mandatory; rate source and FX_AUTO separate approved scope only; review pricing anchor and budget ledger."
+          ],
+          "mvp": "P0_KZT_ONLY",
+          "prior": [],
+          "baseBsrRefs": [
+            "BSR-FX-01"
+          ],
+          "dependencyReviewRefs": [
+            "FX-STOREFRONT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "FINANCE": {
+          "state": "MINIMAL_TYPE_FULL_FINANCE_NOT_IN_MVP",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/finance/Money.java",
+              "blob": "c0107986a477b21a85ed6707336a7d9e39489d6d",
+              "methods": [
+                "add"
+              ],
+              "lines": "1–13",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "BigDecimal amount and Currency; rejects addition across currencies.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "prior": [
+            "QR-STOREFRONT-SALES"
+          ],
+          "gap": [
+            "No full accounting engine in selected finance package. Base negative finance BSR still requires no invoice/PAID/REFUNDED side effects in physical routes."
+          ],
+          "mvp": "P0_NEGATIVE_INVARIANT_ONLY",
+          "baseBsrRefs": [
+            "BSR-FIN-01"
+          ],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "CROSS-DOMAIN": {
+          "state": "PARTIAL_INTEGRATION_SOURCE_EVIDENCE",
+          "ops": [],
+          "prior": [
+            "IAM-FUNCTIONAL-ADMISSION",
+            "ORG-INVENTORY-LOCATION",
+            "CRM-SALES-VERIFIED-LINK",
+            "QR-STOREFRONT-SALES"
+          ],
+          "gap": [
+            "BUS/QR full signed verified journeys, A/B/AB, populated restore/replay and Exact-SHA; CORE-XD-04/05 lack candidate JUnit mappings, not necessarily missing functionality."
+          ],
+          "mvp": "P0",
+          "baseBsrRefs": [
+            "CORE-XD-01",
+            "CORE-XD-02",
+            "CORE-XD-03",
+            "CORE-XD-04",
+            "CORE-XD-05"
+          ],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "KMS": {
+          "state": "PARTIAL_EXPLICIT_ROTATION_RESTRICTION",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/security/kms/TenantKeyService.java",
+              "blob": "119e2765b968aebc38f4dcc338cd104b471695b6",
+              "methods": [
+                "provision",
+                "active",
+                "forDecrypt",
+                "rotate"
+              ],
+              "lines": "33–85",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Provision/active/decrypt selection exists; rotate explicitly throws UnsupportedOperationException pending distributed fencing and recovery qualification.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/security/kms/KmsFencedJobService.java",
+              "blob": "1026564fadf8a8c9b2fa560f6e76fdbd29d5651e",
+              "methods": [
+                "acquire",
+                "renew",
+                "executeFenced",
+                "release"
+              ],
+              "lines": "45–106",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Unique lease owner/token, fenced transaction callback and release; fence foundation does not imply actual key rotation enabled.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Check effective KMS scope and other writers/recovery; do not enable rotate merely because fence exists."
+          ],
+          "mvp": "SHARED_SECURITY_SCOPE_REVIEW",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "GEO": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/geo/KatoTerritoryDirectory.java",
+              "blob": "3c6403e57b0d00837eeebf95b8768a6363cb1ac7",
+              "methods": [
+                "eligibleForOrganizationLocation"
+              ],
+              "lines": "15",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Directory eligible read entrypoint.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/geo/KatoLocationPolicy.java",
+              "blob": "4f653cc4aa7b292739bf6c1f974ec320fc942c16",
+              "methods": [
+                "requireOrganizationLocationEligible"
+              ],
+              "lines": "15–23",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Nine ASCII digit KATO, nondeleted repository lookup, approved hierarchy eligibility.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Current reference data completeness and historical region snapshots across CRM/ORG/Intelligence need review."
+          ],
+          "mvp": "SHARED_REQUIRED",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "AUDIT": {
+          "state": "SOURCE_OPERATIONS_PRESENT_PARTIAL_REVIEW",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/audit/AuditRetentionService.java",
+              "blob": "66eed3dacb0627702649827694306641feaa1d9c",
+              "methods": [
+                "runBounded"
+              ],
+              "lines": "34–99",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.audit_retention_run",
+                "crm.audit_event",
+                "crm.audit_retention_policy",
+                "crm.audit_retention_hold"
+              ],
+              "observation": "Bounded transactions, legal hold exclusion and SKIP LOCKED; separate retention process.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Per-owner audit completeness, append-only and PII controls not exhaustively verified."
+          ],
+          "mvp": "SHARED_SECURITY",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "INTELLIGENCE": {
+          "state": "PARTIAL_ANALYTICAL_FOUNDATION_PRESENT",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/intelligence/CanonicalFactDeliveryService.java",
+              "blob": "97f1d297f37787454764ef2e84100e2c07877303",
+              "methods": [
+                "openConsumer",
+                "consumeNext",
+                "consumeBatch",
+                "consumerCoverage"
+              ],
+              "lines": "112–245",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.int_canonical_fact",
+                "crm.int_fact_consumer",
+                "crm.int_fact_consumer_receipt"
+              ],
+              "observation": "PG own transaction, consumer fence, reserved consumer and BUILDING admission; receipt coverage.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/L1ProjectionService.java",
+              "blob": "fdfad33d65d6ca066f17dc633af55da865084a05",
+              "methods": [
+                "open",
+                "advance",
+                "prove",
+                "route",
+                "fenceStatus"
+              ],
+              "lines": "40–351",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.int_projection_lifecycle",
+                "crm.int_projection_generation",
+                "crm.int_daily_bucket",
+                "crm.int_coverage_fence",
+                "crm.int_active_generation"
+              ],
+              "observation": "Generation lifecycle and source revision proof; route denies noncurrent fence.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/L2ProjectionService.java",
+              "blob": "afa2854e3db6f726ffe05a6db5812e618e1eaa71",
+              "methods": [
+                "open",
+                "advance",
+                "reconcile"
+              ],
+              "lines": "26–119",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.int_l2_contribution",
+                "crm.int_l2_expected_source",
+                "crm.int_dim_revision"
+              ],
+              "observation": "BUILDING only, foreign fact deny, dirty revision lock and contribution reconciliation.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/L3RollupService.java",
+              "blob": "6fd62b75c545c8b4e83fa491bd5e44a4d72cda84",
+              "methods": [
+                "refresh"
+              ],
+              "lines": "25–99",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.int_l3_cell",
+                "crm.int_l3_cell_order",
+                "crm.int_l2_contribution",
+                "crm.int_dim_revision"
+              ],
+              "observation": "Complete periods, separate additive sums and COUNT(DISTINCT order_id), membership cardinality check.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+              "blob": "7c0cabc3f93cd41d4b7cbe6be8f9930a86b9326f",
+              "methods": [
+                "read",
+                "readWindows",
+                "readIntraday",
+                "readAccountingReportMonths"
+              ],
+              "lines": "58–358",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "public.tenant_currency_policy",
+                "crm.int_calendar_policy",
+                "crm.int_active_generation",
+                "crm.sales_order_line"
+              ],
+              "observation": "Typed scope checks, explicit warehouses, accounting policy and intraday permit. No inference of full authorization coverage.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/BusinessConclusionService.java",
+              "blob": "3ba810d0c2feb648b6da11eb64eed7d2a9dbcb62",
+              "methods": [
+                "concludePattern",
+                "concludeFactors"
+              ],
+              "lines": "107–244",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Quality and incompatible evidence checks; decision eligibility explicitly BLOCKED in result contract.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "MIC full parity and exact distinct across dimensions, qualified zero vs missing, 360/ABC/XYZ user journeys and BUS-MVP-I1 not established."
+          ],
+          "mvp": "APPROVED_EXPANDED_MVP",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [
+            "COMMERCE-INTELLIGENCE",
+            "INTELLIGENCE-SCHEDULER",
+            "INTELLIGENCE-REPORTING-FILES",
+            "INTELLIGENCE-EVT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "SCHEDULER": {
+          "state": "PARTIAL_RUNTIME_FOUNDATION_PRESENT",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/intelligence/AnalyticalJobService.java",
+              "blob": "c41ce25fdaf3664d6c2dae57f71c8f2a7ea4ae3f",
+              "methods": [
+                "claimNext",
+                "releaseUnstarted"
+              ],
+              "lines": "69–104",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Lease renewal, retry/block/yield/completion outcomes and activation proof fence; selected excerpts.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/AnalyticalLifecycleScheduler.java",
+              "blob": "e1ce906a82eb97933560879d99a771bb789bce2e",
+              "methods": [
+                "tick"
+              ],
+              "lines": "19–135",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Conditional scheduler enabled flag, execution default false, bounded pilot scopes and lease/cluster limits.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/AnalyticalJobRepository.java",
+              "blob": "97e28b70b7ddf8a55058ced84ed51d9d7ba69c89",
+              "methods": [
+                "enqueueNight",
+                "planNight",
+                "claimNext",
+                "renew",
+                "yieldProgress",
+                "block",
+                "retry"
+              ],
+              "lines": "51–367",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [
+                "crm.int_analytics_job_run",
+                "crm.int_intraday_result",
+                "crm.int_dim_coverage_proof"
+              ],
+              "observation": "NIGHT/INTRADAY claim identity and generation/calendar fence, cluster/drain check, lease transitions.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Actual multi-pod, trusted service identity, intraday completeness, atomic completion and P1–P8 qualification required."
+          ],
+          "mvp": "APPROVED_EXPANDED_MVP_DEPENDENCY",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [
+            "INTELLIGENCE-SCHEDULER"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "RADAR": {
+          "state": "BOUNDED_READ_SOURCE_PRESENT",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/tasks/TaskOverdueQueryService.java",
+              "blob": "9be80069da7a4dfb1f462b2deb3276fd051f32b4",
+              "methods": [
+                "listMine"
+              ],
+              "lines": "60–107",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Verified actor, bounded 1..100 keyset, valid cursor and positive overdue magnitude.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/tasks/TaskTimingQueryService.java",
+              "blob": "23f5eb809806cc9490a52c9f2bb5c8435ae1a11d",
+              "methods": [
+                "getMine"
+              ],
+              "lines": "33–64",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Verified actor, one target row and nonnegative timing magnitude.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "R0.1 C3 performance and C2 regression, full authorization and calendar/timing review; no R0.2/F2H expansion."
+          ],
+          "mvp": "APPROVED_BOUNDED_R0_1",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [
+            "TASKS-RADAR",
+            "INTELLIGENCE-EVT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "REPORTING": {
+          "state": "PARTIAL_RENDER_AND_PUBLICATION_GUARD_PRESENT",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/intelligence/ReportTemplateRenderer.java",
+              "blob": "d920f4ff4a7f2d5aacf3c67fba2e81540cf013c9",
+              "methods": [
+                "internal renderer"
+              ],
+              "lines": "36–220",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Scope/window/evidence guards; readiness gates; XLSX output bounded 2 MiB; does not imply all template/runtime coverage.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/intelligence/SalesReportMaterializer.java",
+              "blob": "971b8966a518ac4b879ebe57a4068d6398b43655",
+              "methods": [
+                "materialize",
+                "materializeAccounting",
+                "prepareFile"
+              ],
+              "lines": "37–137",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Own transaction, accounting policy, request/scope digest, independent observed vs expected batch, READY recovery and trusted file candidate.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            },
+            {
+              "path": "src/main/java/kz/rm/files/ReportFilePublicationGate.java",
+              "blob": "5d7db0f9ea3138e61b16194351aef4015e27fb72",
+              "methods": [
+                "verify",
+                "admit",
+                "lockVerified"
+              ],
+              "lines": "81–188",
+              "explicitPermissionConstants": [
+                "REPORT_GENERATE",
+                "FILES_ATTACH",
+                "FILES_READ"
+              ],
+              "sqlTableAnchors": [
+                "crm.file_object",
+                "crm.file_storage",
+                "crm.file_attachment"
+              ],
+              "observation": "Trusted verification and transactional file locks, READ COMMITTED guard, no already-bound file.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "P4.1A.5-Q before P4.2; user catalog, authorized publication lifecycle, PDF/Scheduler scope and C02/C06 remain open."
+          ],
+          "mvp": "SEPARATE_APPROVED_SLICE_SCOPE_REVIEW",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [
+            "INTELLIGENCE-REPORTING-FILES",
+            "INTELLIGENCE-EVT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "EVT": {
+          "state": "NO_DEDICATED_RUNTIME_ANCHOR_LOCATED",
+          "ops": [],
+          "gap": [
+            "No evt/event package under inventoried source selectors. Need review existing typed rules/in-app delivery candidates elsewhere; do not substitute IAM/canonical outbox or declare whole implementation absent from name search alone."
+          ],
+          "mvp": "APPROVED_EXPANDED_MVP",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [
+            "INTELLIGENCE-EVT"
+          ],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "MARKETING": {
+          "state": "PLACEHOLDER_POST_MVP",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/marketing/CampaignState.java",
+              "blob": "fe5802e8120d3c6fbc6ddd4928b8b576bda29a2c",
+              "methods": [
+                "enum CampaignState"
+              ],
+              "lines": "1–3",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Enum DRAFT/APPROVED/SCHEDULED/SENDING/COMPLETED/CANCELLED only; no campaign service in package.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Post-MVP; not a launch blocker."
+          ],
+          "mvp": "POST_MVP",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        },
+        "SUBSCRIPTION": {
+          "state": "PLACEHOLDER_POST_MVP",
+          "ops": [
+            {
+              "path": "src/main/java/kz/rm/subscription/PlanEntitlement.java",
+              "blob": "8ce19e9d30ea9a6d0185ce7aa30514a766568c11",
+              "methods": [
+                "record constructor"
+              ],
+              "lines": "1–9",
+              "explicitPermissionConstants": [],
+              "sqlTableAnchors": [],
+              "observation": "Tenant and capability-code value validation; no subscription lifecycle service in package.",
+              "review": "SELECTED_SOURCE_EXCERPTS",
+              "runtime": "NOT_RUN"
+            }
+          ],
+          "gap": [
+            "Post-MVP; not a launch blocker."
+          ],
+          "mvp": "POST_MVP",
+          "prior": [],
+          "baseBsrRefs": [],
+          "dependencyReviewRefs": [],
+          "runtime": "NOT_RUN",
+          "functionalCompleteness": "NOT_MEASURED",
+          "capabilityLevelDisposition": "PARTIAL_MAP_NOT_EXHAUSTIVE"
+        }
+      },
+      "crossDomainBoundaries": [
+        {
+          "id": "CATALOG-STOREFRONT-INVENTORY",
+          "modules": [
+            "CATALOG",
+            "STOREFRONT",
+            "INVENTORY"
+          ],
+          "observation": "Catalog archive guards published offer/inventory; StockEligibility checks SKU state. Lock-order and both commit outcomes need qualification.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "SALES-INVENTORY",
+          "modules": [
+            "SALES",
+            "INVENTORY"
+          ],
+          "observation": "Order lock and paired grants, full-line reservations, balance constraints, state/history; raw package methods are not standalone public API.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "PICKING-SALES-INVENTORY",
+          "modules": [
+            "PICKING",
+            "SALES",
+            "INVENTORY",
+            "IAM"
+          ],
+          "observation": "Preparation full reserve and pick; proof-required generic fulfill denied; handover records completion/movement/consumption; race/recovery qualification open.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "RETURNS-INVENTORY-ORG",
+          "modules": [
+            "RETURNS",
+            "INVENTORY",
+            "ORG"
+          ],
+          "observation": "Return capacity and physical steps separate; quarantine balance separately locked; ORG blockers query excludes it, normative closure decision open.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "CRM-TASKS",
+          "modules": [
+            "CRM",
+            "TASKS"
+          ],
+          "observation": "Follow-up targets active interaction and replays; full reconciliation and cancellation races not qualified.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "FX-STOREFRONT",
+          "modules": [
+            "FX",
+            "ORG",
+            "STOREFRONT",
+            "QR"
+          ],
+          "observation": "KZT market gate, price versions, controlled FX_AUTO guard; no implied extension admission.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "COMMERCE-INTELLIGENCE",
+          "modules": [
+            "SALES",
+            "INVENTORY",
+            "INTELLIGENCE"
+          ],
+          "observation": "Canonical event/movement writes and consumer receipts; L1/L2/L3 generation proof, exact distinct order membership; parity under actual workloads open.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "INTELLIGENCE-SCHEDULER",
+          "modules": [
+            "INTELLIGENCE",
+            "SCHEDULER",
+            "IAM"
+          ],
+          "observation": "Lease and generation/calendar fence; explicit intraday read permit; no inference of production multi-pod evidence.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "TASKS-RADAR",
+          "modules": [
+            "TASKS",
+            "RADAR",
+            "IAM"
+          ],
+          "observation": "Read-only timing/overdue entrypoints; full current authorization and C3 qualification pending.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "INTELLIGENCE-REPORTING-FILES",
+          "modules": [
+            "INTELLIGENCE",
+            "REPORTING",
+            "FILES",
+            "IAM"
+          ],
+          "observation": "Trusted materialization/render and publication guard present; user-visible catalog/publish flow not established.",
+          "verdict": "PARTIAL_SOURCE_RECONCILIATION",
+          "runtime": "NOT_RUN"
+        },
+        {
+          "id": "INTELLIGENCE-EVT",
+          "modules": [
+            "INTELLIGENCE",
+            "EVT",
+            "REPORTING",
+            "RADAR"
+          ],
+          "observation": "Normative bounded EVT required by expanded MVP; no dedicated service anchor located; no second event bus inferred.",
+          "verdict": "IMPLEMENTATION_MAPPING_OPEN",
+          "runtime": "NOT_RUN"
+        }
+      ],
+      "unassignedProductionOwnerCandidates": [
+        {
+          "path": "src/main/java/kz/rm/RmApplication.java",
+          "blob": "4234229f6c6c3038fb55c62dd58df6473c8b655c",
+          "candidateOwner": "COMMON",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/architecture/DomainModule.java",
+          "blob": "1a50a7617d17d65bf9a1744ccb222c77dea138d8",
+          "candidateOwner": "COMMON",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/architecture/DomainStandards.java",
+          "blob": "bc77b6daa044536b97fb54978b88cd7432325e69",
+          "candidateOwner": "COMMON",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/architecture/SupportedLocale.java",
+          "blob": "047030f5c2a68a92ac1eea809b8e2de93dbfb3ab",
+          "candidateOwner": "COMMON",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/bootstrap/HealthController.java",
+          "blob": "3f1c3234997b20dd50ec296ea7485ec1a35fc487",
+          "candidateOwner": "COMMON",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/OrderState.java",
+          "blob": "b2e4c637ffbc6c2fd12a090329729d0a87be29c0",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesAuthenticatedCommandController.java",
+          "blob": "25c45c30dddbf6c8bb225062701ad2dff736929e",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesIntelligenceReadPort.java",
+          "blob": "831d7014a91672542c9b3f36c814e0c08869ce21",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderRepository.java",
+          "blob": "f55cc551dfd5d0eb0a1701f6765b232d7746996a",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/dto/SalesOrderDetail.java",
+          "blob": "a40269caeafd5a8371726596e693001a3602c488",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/dto/SalesOrderDto.java",
+          "blob": "e7f8e098eb776809beb8e440a431dd732d1d723e",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/dto/SalesOrderSearch.java",
+          "blob": "d95b3f6f07cdbb0df0613ac72cef1b0206141ebd",
+          "candidateOwner": "SALES",
+          "status": "OWNER_CANDIDATE_NOT_BODY_REVIEWED"
+        }
+      ],
+      "coverage": {
+        "modulesTriaged": 25,
+        "selectedSourceAnchorEntries": 47,
+        "distinctSourceFilesThisIncrement": 46,
+        "distinctSourceFilesIncludingR11A": 54,
+        "productionJavaFiles": 321,
+        "fullyReviewedModules": 0,
+        "completeSemanticDocuments": 0,
+        "qualificationPromotions": 0,
+        "deletionAuthorized": 0
+      },
+      "remaining": "Reconcile all 109 candidate capabilities individually against section obligations and exact methods, additional 383 non-equivalent historical scenario records, full SQL/permission/transaction variants and test execution. Complete consumer audit and owner adjudication before deletion."
     }
   }
 }
