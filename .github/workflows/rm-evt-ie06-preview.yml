@@ -74,6 +74,10 @@ jobs:
               'simulationConcurrentClaimAndStaleLeaseFencingPg',
               'simulationRetryBudgetAndUnknownOutcomeAreTerminalPg',
               'simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg',
+              'canonicalCandidateAndReceiptRollbackTogetherPg',
+              'transactionalInappIsIdempotentAndRecipientOnlyPg',
+              'materializationAndInboxRecheckRecipientAndPolicyPg',
+              'concurrentInappMaterializationHasSingleEffectPg',
           }
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'

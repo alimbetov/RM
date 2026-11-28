@@ -17,7 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties="rm.evt.inapp-qualification.enabled=true")
 class AuthorizedPlacedPreviewQualificationTest {
     @Autowired EvtPreviewAdmission admission;
     @Autowired EventPolicyService eventPolicies;
@@ -407,6 +407,123 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
         assertEquals("DEAD",simulationState(x));
         assertEquals(List.of("EXPIRED","EXPIRED","EXPIRED","EXPIRED"),simulationHistory(x));
+    }
+
+
+    @Autowired EventDispatcher dispatcher;
+    @Autowired EventMaterializer materializer;
+    @Autowired NotificationInboxService inbox;
+
+    private record InappFixture(Fixture f,Source source,UUID rule,VerifiedActor recipient) {}
+    private InappFixture inappFixture() throws Exception {
+        Fixture f=setup();
+        Source source=placed(f);
+        var draft=eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"Order {{order.id}}",Set.of(f.recipient())));
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_INAPP_QUALIFY);
+        roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.EVT_INBOX_READ);
+        try(var issuer=new JourneySignedActorFixture()){
+            return new InappFixture(f,source,draft.ruleId(),issuer.resolve(jdbc,users,f.recipient()));
+        }
+    }
+    private long candidates(InappFixture x){
+        return jdbc.queryForObject("SELECT count(*) FROM crm.evt_event_candidate WHERE tenant_id=?",
+            Long.class,x.f().tenant());
+    }
+    private long receipts(InappFixture x){
+        return jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_fact_consumer_receipt WHERE tenant_id=? AND consumer_code=?
+            """,Long.class,x.f().tenant(),EventDispatcher.CONSUMER);
+    }
+    private long notifications(InappFixture x){
+        return jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",
+            Long.class,x.f().tenant());
+    }
+    private java.util.Optional<UUID> materialize(InappFixture x){
+        return materializer.materialize(x.f().operator(),x.f().tenant(),x.rule(),1,x.source().event(),x.f().recipient());
+    }
+
+    @Test void canonicalCandidateAndReceiptRollbackTogetherPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();UUID tenant=x.f().tenant();
+        dispatcher.open(tenant);
+        assertThrows(SecurityException.class,()->materialize(x));
+        assertThrows(IllegalStateException.class,()->dispatcher.step(tenant,()->{
+            throw new IllegalStateException("EVT_TEST_AFTER_CANDIDATE");
+        }));
+        assertEquals(0L,candidates(x));
+        assertEquals(0L,receipts(x));
+        assertEquals(0L,notifications(x));
+        assertEquals(x.source().event(),dispatcher.step(tenant).orElseThrow().key().sourceId());
+        assertEquals(1L,candidates(x));
+        assertEquals(1L,receipts(x));
+        dispatcher.open(tenant);
+        assertTrue(dispatcher.step(tenant).isEmpty());
+        assertEquals(0L,notifications(x)); // replay never creates an inbox effect
+    }
+
+    @Test void transactionalInappIsIdempotentAndRecipientOnlyPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        assertEquals(id,materialize(x).orElseThrow());
+        assertEquals(1L,notifications(x));
+        var item=inbox.list(x.recipient(),f.tenant(),10).getFirst();
+        assertEquals(id,item.id());
+        assertEquals("Order "+x.source().order(),item.plainText());
+        assertNull(item.readAt());
+        assertThrows(SecurityException.class,()->inbox.list(f.operator(),f.tenant(),10));
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_INBOX_READ);
+        assertTrue(inbox.list(f.operator(),f.tenant(),10).isEmpty());
+        assertFalse(inbox.markRead(f.operator(),f.tenant(),id));
+        assertTrue(inbox.markRead(x.recipient(),f.tenant(),id));
+        var read=inbox.list(x.recipient(),f.tenant(),10).getFirst().readAt();
+        assertNotNull(read);
+        assertTrue(inbox.markRead(x.recipient(),f.tenant(),id));
+        assertEquals(read,inbox.list(x.recipient(),f.tenant(),10).getFirst().readAt());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE crm.evt_notification SET plain_text='changed' WHERE tenant_id=? AND id=?",f.tenant(),id));
+        var foreign=inappFixture();
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),foreign.f().tenant(),10));
+        assertFalse(inbox.markRead(foreign.recipient(),foreign.f().tenant(),id));
+    }
+
+    @Test void materializationAndInboxRecheckRecipientAndPolicyPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->materialize(x));
+        assertEquals(0L,notifications(x));
+        roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.EVT_INBOX_READ);
+        assertThrows(SecurityException.class,()->materialize(x));
+        roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.EVT_INBOX_READ);
+        materialize(x).orElseThrow();
+        roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+        roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        eventPolicies.revise(f.operator(),f.tenant(),x.rule(),0,
+            new EventPolicyService.DraftInput(null,"New {{order.status}}",Set.of(f.recipient())));
+        assertThrows(SecurityException.class,()->materialize(x));
+        eventPolicies.transition(f.operator(),f.tenant(),x.rule(),1,EventPolicyService.State.PAUSED);
+        assertThrows(SecurityException.class,()->materializer.materialize(f.operator(),f.tenant(),x.rule(),2,
+            x.source().event(),f.recipient()));
+        assertEquals(1L,notifications(x));
+    }
+
+    @Test void concurrentInappMaterializationHasSingleEffectPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();UUID tenant=x.f().tenant();
+        dispatcher.open(tenant);dispatcher.step(tenant).orElseThrow();
+        var start=new CountDownLatch(1);
+        Callable<UUID> call=()->{await(start);return materialize(x).orElseThrow();};
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var first=pool.submit(call);var second=pool.submit(call);start.countDown();
+            assertEquals(first.get(20,TimeUnit.SECONDS),second.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(1L,notifications(x));
     }
 
 }
