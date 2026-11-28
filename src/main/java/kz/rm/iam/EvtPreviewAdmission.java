@@ -30,7 +30,10 @@ public class EvtPreviewAdmission {
             this.recipientRead = recipientRead;
         }
         public void assertCurrent(UUID tenant, UUID recipient) {
-            if (!preview.tenantId().equals(tenant) || !recipientRead.actorId().equals(recipient)
+            assertFor(tenant,recipient,DomainPermission.SALES_ORDER_READ);
+        }
+        private void assertFor(UUID tenant,UUID recipient,DomainPermission read){
+            if (operatorRead.permission()!=read || recipientRead.permission()!=read || !preview.tenantId().equals(tenant) || !recipientRead.actorId().equals(recipient)
                     || !preview.actorId().equals(actor.userId())
                     || !preview.validForCurrentTransaction() || !operatorRead.validForCurrentTransaction()
                     || !recipientRead.validForCurrentTransaction())
@@ -38,8 +41,23 @@ public class EvtPreviewAdmission {
         }
     }
 
+    public static final class InventoryPermit {
+        private final Permit delegate;
+        private InventoryPermit(Permit delegate){this.delegate=delegate;}
+        public UUID operator(UUID tenant,UUID recipient){
+            assertCurrent(tenant,recipient);return delegate.actor.userId();
+        }
+        public void assertCurrent(UUID tenant,UUID recipient){delegate.assertFor(tenant,recipient,DomainPermission.INVENTORY_STOCK_READ);}
+    }
+    @Transactional(propagation = Propagation.MANDATORY)
+    public InventoryPermit requireInventory(VerifiedActor actor,UUID tenant,UUID recipient){
+        return new InventoryPermit(requireDomain(actor,tenant,recipient,DomainPermission.INVENTORY_STOCK_READ));
+    }
     @Transactional(propagation = Propagation.MANDATORY)
     public Permit require(VerifiedActor actor, UUID tenant, UUID recipient) {
+        return requireDomain(actor,tenant,recipient,DomainPermission.SALES_ORDER_READ);
+    }
+    private Permit requireDomain(VerifiedActor actor,UUID tenant,UUID recipient,DomainPermission read){
         if (actor == null || tenant == null || recipient == null)
             throw new SecurityException("EVT_PREVIEW_DENIED");
         UUID operator = actor.userId();
@@ -50,8 +68,8 @@ public class EvtPreviewAdmission {
         // one recipient per preview, no bulk resolver or external I/O under these locks.
         authorization.lockAccountsForWrite(operator, recipient);
         var preview = authorization.requireForCommand(operator, tenant, DomainPermission.EVT_PREVIEW);
-        var operatorRead = authorization.requireForCommand(operator, tenant, DomainPermission.SALES_ORDER_READ);
-        var recipientRead = authorization.requireForCommand(recipient, tenant, DomainPermission.SALES_ORDER_READ);
+        var operatorRead = authorization.requireForCommand(operator, tenant, read);
+        var recipientRead = authorization.requireForCommand(recipient, tenant, read);
         // Fresh account kind/status under the account locks, independent of JPA caches.
         for (UUID user : new UUID[]{operator, recipient}) {
             Boolean active = jdbc.queryForObject("""
@@ -61,7 +79,7 @@ public class EvtPreviewAdmission {
             if (!Boolean.TRUE.equals(active)) throw new SecurityException("EVT_PREVIEW_DENIED");
         }
         var permit = new Permit(actor, preview, operatorRead, recipientRead);
-        permit.assertCurrent(tenant, recipient);
+        permit.assertFor(tenant,recipient,read);
         return permit;
     }
 }

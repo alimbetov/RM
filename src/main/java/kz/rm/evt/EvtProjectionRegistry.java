@@ -3,6 +3,9 @@ package kz.rm.evt;
 import kz.rm.iam.EvtPreviewAdmission;
 import kz.rm.intelligence.CanonicalFactKey;
 import kz.rm.sales.SalesPlacedEventReadPort;
+import kz.rm.inventory.InventoryEvtMovementReadPort;
+import kz.rm.iam.VerifiedActor;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +18,11 @@ import java.util.UUID;
 @Service
 class EvtProjectionRegistry {
     private final SalesPlacedEventReadPort sales;
-    EvtProjectionRegistry(SalesPlacedEventReadPort sales){this.sales=sales;}
+    private final InventoryEvtMovementReadPort inventory;
+    private final EvtPreviewAdmission admission;
+    EvtProjectionRegistry(SalesPlacedEventReadPort sales,InventoryEvtMovementReadPort inventory,EvtPreviewAdmission admission){
+        this.sales=sales;this.inventory=inventory;this.admission=admission;
+    }
 
     @Transactional(propagation=Propagation.MANDATORY)
     public SalesPlacedEventReadPort.BookedProjection requireBooked(EvtPreviewAdmission.Permit permit,
@@ -28,5 +35,22 @@ class EvtProjectionRegistry {
         if(!supported||key.owner()!=CanonicalFactKey.Owner.SALES||key.kind()!=CanonicalFactKey.Kind.ORDER_PLACED)
             throw new SecurityException("EVT_PROJECTION_NOT_ADMITTED");
         return sales.requireBookedProjection(permit,tenant,recipient,key.sourceId());
+    }
+    // Independent qualification entry points; not rule admission or delivery.
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=15)
+    public SalesPlacedEventReadPort.LifecycleProjection qualifySales(VerifiedActor actor,UUID tenant,UUID recipient,
+            CanonicalFactKey key,int schemaVersion){
+        requireScope(tenant,key,CanonicalFactKey.Owner.SALES,schemaVersion);
+        return sales.requireLifecycleProjection(admission.require(actor,tenant,recipient),tenant,recipient,key);
+    }
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=15)
+    public InventoryEvtMovementReadPort.Projection qualifyInventory(VerifiedActor actor,UUID tenant,UUID recipient,
+            CanonicalFactKey key,int schemaVersion){
+        requireScope(tenant,key,CanonicalFactKey.Owner.INVENTORY,schemaVersion);
+        return inventory.requireMovement(admission.requireInventory(actor,tenant,recipient),tenant,recipient,key);
+    }
+    private static void requireScope(UUID tenant,CanonicalFactKey key,CanonicalFactKey.Owner owner,int schemaVersion){
+        if(tenant==null||key==null||!tenant.equals(key.tenantId())||owner!=key.owner()||schemaVersion!=2)
+            throw new SecurityException("EVT_PROJECTION_NOT_ADMITTED");
     }
 }
