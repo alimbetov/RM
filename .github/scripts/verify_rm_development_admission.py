@@ -58,13 +58,26 @@ def pages(get, path, key):
             return result
     raise ValueError("PAGINATION_LIMIT")
 
-def check_gate(row, run, jobs, artifacts, sha):
+def attempt_artifact_name(template, sha, attempt):
+    name = template.format(sha=sha)
+    return name if attempt == 1 else f"{name}-attempt-{attempt}"
+
+
+def job_names(jobs):
+    require(all(type(j.get("id")) is int and j["id"] > 0
+                and isinstance(j.get("name"), str) and bool(j["name"]) for j in jobs),
+            "JOB_IDENTITY")
+    names = {j["name"] for j in jobs}
+    require(len(names) == len(jobs) == len({j["id"] for j in jobs}), "JOB_IDENTITY")
+    return names
+
+
+def check_gate(row, run, jobs, artifacts, sha, first_jobs=None):
     require(run["head_sha"] == sha and run["head_branch"] == "base_dev" and run["event"] == "push"
             and run["path"] == row["path"] and run["name"] == row["name"], "RUN_IDENTITY")
     require(run["status"] == "completed" and run["conclusion"] == "success"
             and type(run["run_attempt"]) is int and run["run_attempt"] > 0, "RUN_NOT_SUCCESS")
-    # GitHub artifacts are run-scoped, not attempt-scoped. Never infer rerun provenance.
-    require(run["run_attempt"] == 1, "RERUN_PROVENANCE_UNAVAILABLE")
+    # Reruns require fresh, attempt-named artifacts and every original job.
     require(run["repository"]["id"] == run["head_repository"]["id"], "FOREIGN_HEAD_REPOSITORY")
     # Identity violations remain terminal even when a job is not settled.
     # An empty list or incomplete status can be a lagging API view; never
@@ -75,9 +88,20 @@ def check_gate(row, run, jobs, artifacts, sha):
     require(all(j["conclusion"] in (None, "success") for j in jobs), "JOB_NOT_SUCCESS")
     require(all(j["status"] == "completed" and j["conclusion"] is not None
                 for j in jobs), "JOB_PENDING")
+    names = job_names(jobs)
+    if run["run_attempt"] > 1:
+        require(bool(first_jobs), "RERUN_PROVENANCE_UNAVAILABLE")
+        require(all(j["head_sha"] == sha and j["run_id"] == run["id"]
+                    and j["run_attempt"] == 1 and j["status"] == "completed"
+                    for j in first_jobs), "RERUN_BASELINE_IDENTITY")
+        require(job_names(first_jobs) == names
+                and not ({j["id"] for j in first_jobs} & {j["id"] for j in jobs}),
+                "PARTIAL_RERUN_NOT_ADMITTED")
     ids = set()
+    artifact_evidence = []
     for template in row["artifacts"]:
-        matches = [a for a in artifacts if a["name"] == template.format(sha=sha)]
+        expected = attempt_artifact_name(template, sha, run["run_attempt"])
+        matches = [a for a in artifacts if a["name"] == expected]
         require(len(matches) == 1, "ARTIFACT_MISSING_OR_AMBIGUOUS")
         a = matches[0]
         require(a["expired"] is False and type(a["id"]) is int and a["id"] > 0
@@ -95,7 +119,12 @@ def check_gate(row, run, jobs, artifacts, sha):
         require(instant(run["run_started_at"]) <= instant(a["created_at"])
                 <= instant(a["updated_at"]) <= instant(run["updated_at"]), "ARTIFACT_TIME_SCOPE")
         ids.add(a["id"])
-    return {"path": row["path"], "runId": run["id"], "attempt": run["run_attempt"], "artifactIds": sorted(ids)}
+        artifact_evidence.append({"id": a["id"], "name": a["name"], "digest": a["digest"],
+                                  "bytes": a["size_in_bytes"], "createdAt": a["created_at"],
+                                  "updatedAt": a["updated_at"]})
+    return {"path": row["path"], "runId": run["id"], "attempt": run["run_attempt"],
+            "jobIds": sorted(j["id"] for j in jobs), "artifactIds": sorted(ids),
+            "artifactEvidence": sorted(artifact_evidence, key=lambda a: a["name"])}
 
 def evaluate(get, required, sha, repo):
     require(re.fullmatch(r"[0-9a-f]{40}", sha) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo), "INVALID_CONTEXT")
@@ -110,30 +139,46 @@ def evaluate(get, required, sha, repo):
         runs = pages(get, prefix + "/actions/workflows/" + workflow + "/runs?branch=base_dev&event=push&head_sha=" + sha, "workflow_runs")
         require(bool(runs), "RUN_MISSING")
         run = max(runs, key=lambda r: r["id"])
-        require(run["status"] == "completed", "RUN_PENDING")
-        require(run["conclusion"] == "success", "RUN_NOT_SUCCESS")
-        require(run["run_attempt"] == 1, "RERUN_PROVENANCE_UNAVAILABLE")
         run_path = prefix + "/actions/runs/" + str(run["id"])
-        jobs = pages(get, run_path + "/attempts/" + str(run["run_attempt"]) + "/jobs", "jobs")
-        artifacts = pages(get, run_path + "/artifacts", "artifacts")
         try:
-            evidence.append(check_gate(row, run, jobs, artifacts, sha))
+            require(run["status"] == "completed", "RUN_PENDING")
+            require(run["conclusion"] == "success", "RUN_NOT_SUCCESS")
+            require(type(run["run_attempt"]) is int and run["run_attempt"] > 0, "RUN_IDENTITY")
+            attempt_path = run_path + "/attempts/" + str(run["run_attempt"])
+            attempt_run = run
+            first_jobs = None
+            if run["run_attempt"] > 1:
+                attempt_run = get(attempt_path)
+                require(all(attempt_run[k] == run[k] for k in
+                            ("id", "run_attempt", "head_sha", "head_branch", "event", "path", "name",
+                             "status", "conclusion", "run_started_at", "updated_at")),
+                        "ATTEMPT_IDENTITY")
+                require(all(attempt_run[k]["id"] == run[k]["id"] for k in
+                            ("repository", "head_repository")), "ATTEMPT_IDENTITY")
+                first_jobs = pages(get, run_path + "/attempts/1/jobs", "jobs")
+            jobs = pages(get, attempt_path + "/jobs", "jobs")
+            artifacts = pages(get, run_path + "/artifacts", "artifacts")
+            evidence.append(check_gate(row, attempt_run, jobs, artifacts, sha, first_jobs))
         except ValueError as exc:
             exc.workflow_name = row["name"]
             exc.workflow_run_id = run["id"]
             raise
-        observed.append((row, run, run_path, workflow))
+        observed.append((row, run, run_path, workflow, first_jobs))
     # Revisit ALL gates after collection, not only immediately after each gate.
     # This detects observed changes but is not an atomic GitHub snapshot.
-    for row, run, run_path, workflow in observed:
+    for row, run, run_path, workflow, first_jobs in observed:
         latest = pages(get, prefix + "/actions/workflows/" + workflow + "/runs?branch=base_dev&event=push&head_sha=" + sha, "workflow_runs")
         require(bool(latest) and max(latest, key=lambda r: r["id"])["id"] == run["id"], "RUN_CHANGED")
         fresh = get(run_path)
-        require(all(fresh[k] == run[k] for k in ("id", "run_attempt", "status", "conclusion", "head_sha", "updated_at")), "RUN_CHANGED")
+        require(all(fresh[k] == run[k] for k in ("id", "run_attempt", "status", "conclusion",
+                                                 "head_sha", "head_branch", "run_started_at", "updated_at")),
+                "RUN_CHANGED")
+        jobs = pages(get, run_path + "/attempts/" + str(run["run_attempt"]) + "/jobs", "jobs")
         artifacts = pages(get, run_path + "/artifacts", "artifacts")
         prior = next(e for e in evidence if e["path"] == row["path"])
-        names = {x.format(sha=sha) for x in row["artifacts"]}
-        require(sorted(a["id"] for a in artifacts if a["name"] in names and a["expired"] is False) == prior["artifactIds"], "ARTIFACT_CHANGED")
+        current = check_gate(row, fresh, jobs, artifacts, sha, first_jobs)
+        require(current["artifactEvidence"] == prior["artifactEvidence"], "ARTIFACT_CHANGED")
+        require(current["jobIds"] == prior["jobIds"], "JOB_CHANGED")
     require(get(branch)["commit"]["sha"] == sha, "STALE_SHA")
     return evidence
 
@@ -148,7 +193,7 @@ def retryable(exc):
 
 def main():
     result = dict(POLICY, developmentAdmission="FAIL", evidenceScope="EXECUTION_METADATA_ONLY",
-                  selectiveExecution="DENIED", evidence=[])
+                  selectiveExecution="DENIED", evidenceProtocol="RM-CI-EVIDENCE-R1/v1", evidence=[])
     try:
         sha = os.environ["GITHUB_SHA"]
         repo = os.environ["GITHUB_REPOSITORY"]

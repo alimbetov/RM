@@ -3,10 +3,14 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {classifyGate,pollDecision}=require('./rm_exact_sha_polling.cjs');
 const sha='a'.repeat(40);
-const run={head_sha:sha,status:'completed',conclusion:'success',run_attempt:1};
-const job={status:'completed',conclusion:'success'};
-const artifact={name:'evidence',id:1,expired:false,size_in_bytes:100};
-const classify=(r=run,j=[job],a=[artifact],names=['evidence'])=>classifyGate(r,j,a,names,sha);
+const run={id:1,head_sha:sha,head_branch:'base_dev',status:'completed',conclusion:'success',
+  run_attempt:1,repository:{id:7},head_repository:{id:7},
+  run_started_at:'2026-11-27T01:00:00Z',updated_at:'2026-11-27T02:00:00Z'};
+const job={id:10,name:'qualification',head_sha:sha,run_id:1,run_attempt:1,status:'completed',conclusion:'success'};
+const artifact={name:'evidence',id:1,expired:false,size_in_bytes:100,digest:'sha256:'+'a'.repeat(64),
+  created_at:'2026-11-27T01:30:00Z',updated_at:'2026-11-27T01:30:00Z',
+  workflow_run:{id:1,head_sha:sha,head_branch:'base_dev',repository_id:7,head_repository_id:7}};
+const classify=(r=run,j=[job],a=[artifact],names=['evidence'],first=[])=>classifyGate(r,j,a,names,sha,first);
 test('completed RustFS workflow with still-running job must wait, then pass',()=>{
   const first=classify(run,[{status:'in_progress',conclusion:null}]);
   assert.equal(first.qualificationReason,'JOBS_NOT_SETTLED');
@@ -46,4 +50,15 @@ test('all gates required and attempt metadata must exist',()=>{
   assert.equal(pollDecision([classify()],2),'WAIT');
   assert.equal(pollDecision([],0),'WAIT');
   assert.equal(classify({...run,run_attempt:undefined}).qualificationState,'WAIT');
+});
+
+test('full rerun requires current attempt names, fresh timestamp and all original jobs',()=>{
+  const r={...run,run_attempt:2,run_started_at:'2026-11-27T03:00:00Z',updated_at:'2026-11-27T04:00:00Z'};
+  const j={...job,id:11,run_attempt:2};
+  const a={...artifact,id:2,name:'evidence-attempt-2',created_at:'2026-11-27T03:30:00Z',updated_at:'2026-11-27T03:30:00Z'};
+  assert.equal(classify(r,[j],[artifact,a],['evidence'],[job]).qualificationState,'READY');
+  assert.equal(classify(r,[j],[artifact],['evidence'],[job]).qualificationState,'WAIT');
+  assert.equal(classify(r,[j],[a],['evidence'],[job,{...job,id:12,name:'other'}]).qualificationReason,'PARTIAL_RERUN_NOT_ADMITTED');
+  assert.equal(classify(r,[j],[{...a,created_at:artifact.created_at}],['evidence'],[job]).qualificationState,'FAIL');
+  assert.equal(classify(r,[j],[{...a,digest:'unknown'}],['evidence'],[job]).qualificationState,'FAIL');
 });

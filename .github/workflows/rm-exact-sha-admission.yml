@@ -51,7 +51,7 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422
           script: |
             const fs = require('fs');
-            const {classifyGate, pollDecision} = require(process.cwd()+'/.github/scripts/rm_exact_sha_polling.cjs');
+            const {artifactName, classifyGate, pollDecision} = require(process.cwd()+'/.github/scripts/rm_exact_sha_polling.cjs');
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const branch = 'base_dev';
@@ -78,6 +78,7 @@ jobs:
               schema:'RM-QA-01B/v2',repository:owner+'/'+repo,branch,sha,
               observed_at:new Date().toISOString(),required:[],
               // No invented test counts: detailed Surefire XML validation is a separate gate.
+              evidenceProtocol:'RM-CI-EVIDENCE-R1/v1',
               testCounts:'NOT_YET_AGGREGATED',migrationFingerprint:'NOT_YET_VERIFIED'
             };
             let allGreen=false;
@@ -115,8 +116,11 @@ jobs:
                   const jobs=await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,{
                     owner,repo,run_id:run.id,attempt_number:run.run_attempt,per_page:100
                   });
+                  const firstJobs=run.run_attempt>1 ? await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,{
+                    owner,repo,run_id:run.id,attempt_number:1,per_page:100
+                  }) : [];
                   evidence.jobs=jobs.map(j=>({
-                    name:j.name,status:j.status,conclusion:j.conclusion,
+                    id:j.id,runAttempt:j.run_attempt,name:j.name,status:j.status,conclusion:j.conclusion,
                     skippedSteps:(j.steps||[]).filter(st=>st.conclusion==='skipped' &&
                       !['Post','Complete job'].some(prefix=>st.name.startsWith(prefix))).map(st=>st.name)
                   }));
@@ -126,14 +130,15 @@ jobs:
                     {owner,repo,run_id:run.id,per_page:100}
                   );
                   for(const expected of gate.artifacts) {
-                    const candidates=artifacts.filter(a=>a.name===expected && !a.expired &&
+                    const published=artifactName(expected,run.run_attempt);
+                    const candidates=artifacts.filter(a=>a.name===published && !a.expired &&
                       a.size_in_bytes>0);
                     const a=candidates.length===1?candidates[0]:null;
                     evidence.artifacts.push(a ?
-                      {name:a.name,id:a.id,bytes:a.size_in_bytes} :
-                      {name:expected,status:'MISSING'});
+                      {name:expected,publishedName:a.name,id:a.id,bytes:a.size_in_bytes,digest:a.digest} :
+                      {name:expected,publishedName:published,status:'MISSING'});
                   }
-                  Object.assign(evidence,classifyGate(run,jobs,artifacts,gate.artifacts,sha));
+                  Object.assign(evidence,classifyGate(run,jobs,artifacts,gate.artifacts,sha,firstJobs));
                 } else {
                   Object.assign(evidence,classifyGate(run,[],[],gate.artifacts,sha));
                 }

@@ -24,7 +24,7 @@
   "workflows": [
     {
       "path": ".github/workflows/crm-r12-populated-upgrade.yml",
-      "reviewedBlob": "3d85dc0fedca0d03adcc2e3644d3b4e69b9098a1",
+      "reviewedBlob": "47f0d7edfb8b1999fb0c76e49b33973ef66cf437",
       "domainHint": "CRM",
       "mandatoryRelease": true,
       "workflowName": "CRM R1.2 Populated PostgreSQL Upgrade Qualification",
@@ -81,7 +81,7 @@
     },
     {
       "path": ".github/workflows/inventory-0081-populated-upgrade.yml",
-      "reviewedBlob": "cd17019f1f3a83e00d31da3e695556c4331bff0c",
+      "reviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c",
       "domainHint": "INVENTORY",
       "mandatoryRelease": true,
       "workflowName": "INVENTORY 0081 Populated PostgreSQL Upgrade Qualification",
@@ -95,7 +95,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "49aaac1dce0aea313e1c839b3266c91d6e02c09d",
+      "reviewedBlob": "b438d3da6f709de55dd023aef01440431816171a",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -143,7 +143,7 @@
     },
     {
       "path": ".github/workflows/rm-cur-r2c-policy-postgresql.yml",
-      "reviewedBlob": "8e68abbde7aea922011cb2333fc4ec5280670e49",
+      "reviewedBlob": "8ba4c2c7b50551ccdd2a1a215836a874bf8bbd55",
       "domainHint": "FX",
       "mandatoryRelease": true,
       "workflowName": "RM CUR-R2C Policy Schema PostgreSQL Qualification",
@@ -195,7 +195,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "5c479df9e0a4fea544a0b2f254aa23cfce22e0d9",
+      "reviewedBlob": "e75c46257d9bc98a934f67f81568091ad406f7c4",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -272,7 +272,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-a1-schema.yml",
-      "reviewedBlob": "d541fae512bf7b2d4271c3307d676124992a23d2",
+      "reviewedBlob": "2a879d0d5d983fbba19f887f664d5128c4be8cf5",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": true,
       "workflowName": "RM Intelligence A1 PostgreSQL Source Schema",
@@ -312,7 +312,7 @@
     },
     {
       "path": ".github/workflows/rm-mvp-w23-service-strict-pg.yml",
-      "reviewedBlob": "6a8c4f661344d044decfb22eff4864bfba7c05c1",
+      "reviewedBlob": "b2e5bd6db1b799d5948dbc5c0fd9a799e3c3cf61",
       "domainHint": "CROSS_DOMAIN",
       "mandatoryRelease": true,
       "workflowName": "RM MVP W2-W5 Service Journeys PostgreSQL Qualification",
@@ -337,7 +337,7 @@
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
-      "reviewedBlob": "d08a5657cb62a352c91f73cc73dd3e03b71d778f",
+      "reviewedBlob": "145b122aed58178d553c3a141e806e03c49e4c6e",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": true,
       "workflowName": "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification",
@@ -472,7 +472,7 @@
     },
     {
       "path": ".github/workflows/rm-task-r2-service.yml",
-      "reviewedBlob": "6caae174ebf8cc7b174c3bb3f09cd9cf3407a91a",
+      "reviewedBlob": "7e438caf5f7b5a7fef325c342004e30fd9e98176",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R2 Service Qualification",
@@ -485,7 +485,7 @@
     },
     {
       "path": ".github/workflows/rm-task-r32a-populated-upgrade.yml",
-      "reviewedBlob": "84ffea359e423bc9730c018e658b716d82709ccc",
+      "reviewedBlob": "141a922c20daa2bdfd8ebc812c962ddeda825605",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R3.2A Populated PostgreSQL Upgrade Qualification",
@@ -498,7 +498,7 @@
     },
     {
       "path": ".github/workflows/rm-task-r32b-t00-postgresql.yml",
-      "reviewedBlob": "7bb914c821c8d34f0640d1d0307ae349a36f7c55",
+      "reviewedBlob": "b06ff54c17a5d404d4929e50e7e3d5a75fedd664",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R32B T00 PostgreSQL Contract Qualification",
@@ -511,7 +511,7 @@
     },
     {
       "path": ".github/workflows/rustfs-real-infra-e2e.yml",
-      "reviewedBlob": "165a00dc81b6fed74b6a471897fb517d79a0d1c6",
+      "reviewedBlob": "ac82a0c37708c5db28147cba0883f82dc586599f",
       "domainHint": "FILES",
       "mandatoryRelease": true,
       "workflowName": "RustFS Real Infrastructure E2E",
@@ -525,7 +525,7 @@
     },
     {
       "path": ".github/workflows/sales-084-populated-upgrade.yml",
-      "reviewedBlob": "73599986d462494c87257c8f3c10d6a3015d8f4b",
+      "reviewedBlob": "428bb41b67a3fa4f8def87aa6890dc37d4a41c55",
       "domainHint": "SALES",
       "mandatoryRelease": true,
       "workflowName": "SALES 08.4 Populated PostgreSQL Upgrade Qualification",

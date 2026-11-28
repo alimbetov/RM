@@ -81,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rm-intelligence-a1-schema-${{ github.sha }}
+          name: rm-intelligence-a1-schema-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: warn
 
@@ -213,6 +213,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rm-intelligence-populated-seal-${{ github.sha }}
+          name: rm-intelligence-populated-seal-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: ${{ runner.temp }}/canonical-seal-evidence/
           if-no-files-found: error

@@ -91,6 +91,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rm-task-t00-postgresql-${{ github.sha }}
+          name: rm-task-t00-postgresql-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error

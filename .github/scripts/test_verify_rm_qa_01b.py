@@ -1,5 +1,6 @@
 """Negative/positive self-tests for RM-QA-01B (no external services)."""
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -62,7 +63,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         for workflow, artifacts in gate.REQUIRED.items():
             group = {
                 "name": workflow, "sha": "f" * 40,
-                "status": "completed", "conclusion": "success",
+                "status": "completed", "conclusion": "success", "run_attempt": 1,
                 "jobs": [{"name": "required-job", "conclusion": "success"}],
                 "artifacts": [],
             }
@@ -205,7 +206,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                         for filename in ("RM-B2-1R-POPULATED-SEAL-SEED.sql", "RM-B2-1R-POPULATED-SEAL-SNAPSHOT.sql", "RM-B2-1R-POPULATED-SEAL-VERIFY.sql"):
                             archive.writestr(filename, (self.root / "docs/operations" / filename).read_bytes())
                     self.artifact_bytes[artifact_id] = memory.getvalue()
-                group["artifacts"].append({"name": artifact_name, "id": artifact_id})
+                group["artifacts"].append({"name": artifact_name, "publishedName": artifact_name, "id": artifact_id})
                 artifact_id += 1
             gates.append(group)
         self.manifest = {
@@ -262,7 +263,33 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         return self.artifact_bytes[artifact_id]
 
     def save(self):
+        for group in self.manifest["required"]:
+            for artifact in group["artifacts"]:
+                artifact["digest"] = "sha256:" + hashlib.sha256(self.artifact_bytes[artifact["id"]]).hexdigest()
         self.manifest_path.write_text(json.dumps(self.manifest))
+
+    def verify_fixture(self):
+        # XML mutation tests model newly published archives, not transport corruption.
+        self.save()
+        return gate.verify()
+
+    def test_archive_digest_mismatch_blocks_admission(self):
+        artifact = self.manifest["required"][0]["artifacts"][0]
+        self.artifact_bytes[artifact["id"]] += b"tamper"
+        self.assertEqual(gate.verify(), 1)
+        result = json.loads(self.manifest_path.read_text())
+        self.assertTrue(any("Artifact archive digest mismatch" in e for e in result["evidenceErrors"]))
+
+    def test_rerun_archive_name_binding(self):
+        group = self.manifest["required"][0]
+        group["run_attempt"] = 2
+        for artifact in group["artifacts"]:
+            artifact["publishedName"] = artifact["name"] + "-attempt-2"
+        self.assertEqual(self.verify_fixture(), 0)
+        group["artifacts"][0]["publishedName"] = group["artifacts"][0]["name"]
+        self.assertEqual(self.verify_fixture(), 1)
+        result = json.loads(self.manifest_path.read_text())
+        self.assertTrue(any("Artifact attempt binding mismatch" in e for e in result["evidenceErrors"]))
 
     def test_all_required_evidence_passes_without_granting_production_admission(self):
         # This is a composition test, not proof that W6 is complete. The
@@ -287,7 +314,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
 
         with mock.patch.object(gate, "assess_mvp_service",
                                side_effect=qualified_fixture) as assessor:
-            self.assertEqual(gate.verify(), 0)
+            self.assertEqual(self.verify_fixture(), 0)
             assessor.assert_called_once()
         result = json.loads(self.manifest_path.read_text())
         self.assertEqual(result["qa01bGate"], "PASS")
@@ -309,7 +336,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
             real["scenarios"][0]["mappingVerdict"] = "SUPPORTING_PARTIAL"
             real["scenarios"][0]["openRequirement"] = "Synthetic missing business variant"
             (self.root / MVP_MAPPING).write_text(json.dumps(real))
-        self.assertEqual(gate.verify(), 0)
+        self.assertEqual(self.verify_fixture(), 0)
         result = json.loads(self.manifest_path.read_text())
         self.assertEqual(result["qa01bGate"], "PASS")
         self.assertEqual(result["mvpServiceQualification"]["gate"], "HOLD")
@@ -324,7 +351,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
 
     def test_ret04_partial_verdict_is_not_promoted_by_synthetic_execution(self):
         # All fixture methods execute, but the explicit RET04-D guard remains.
-        self.assertEqual(gate.verify(), 0)
+        self.assertEqual(self.verify_fixture(), 0)
         result = json.loads(self.manifest_path.read_text())
         self.assertEqual(result["qa01bGate"], "PASS")
         self.assertEqual(result["mvpServiceQualification"]["gate"], "HOLD")
@@ -344,7 +371,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
             return dict(report, gate="HOLD", missingExecution=[{"id": "missing-probe"}])
 
         with mock.patch.object(gate, "assess_mvp_service", side_effect=missing_fixture):
-            self.assertEqual(gate.verify(), 1)
+            self.assertEqual(self.verify_fixture(), 1)
         result = json.loads(self.manifest_path.read_text())
         self.assertEqual(result["developmentCiGate"], "FAIL")
         self.assertEqual(result["businessQualificationGate"], "HOLD")
@@ -352,13 +379,13 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
 
     def test_ret04_missing_raw_evidence_blocks_global_gate(self):
         with mock.patch.object(gate,"verify_target_archive",side_effect=ValueError("missing RET04 snapshots")):
-            self.assertEqual(gate.verify(),1)
+            self.assertEqual(self.verify_fixture(),1)
         result=json.loads(self.manifest_path.read_text())
         self.assertEqual(result["ret04DurableQualification"]["status"],"HOLD")
         self.assertTrue(any("missing RET04 snapshots" in e for e in result["evidenceErrors"]))
 
     def test_ret04_reverified_evidence_does_not_promote_semantic_verdict(self):
-        self.assertEqual(gate.verify(), 0)
+        self.assertEqual(self.verify_fixture(), 0)
         result=json.loads(self.manifest_path.read_text())
         self.assertEqual(result["ret04DurableQualification"]["status"],"PG_EVIDENCE_REVERIFIED")
         self.assertEqual(result["ret04DurableQualification"]["cases"],56)
@@ -398,7 +425,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                             data = ET.tostring(root)
                         target.writestr(member, data)
                 self.artifact_bytes[artifact_id] = output.getvalue()
-                self.assertEqual(gate.verify(), 1)
+                self.assertEqual(self.verify_fixture(), 1)
                 result = json.loads(self.manifest_path.read_text())
                 self.assertTrue(any(expected in error for error in result["evidenceErrors"]),
                                 result["evidenceErrors"])
@@ -420,7 +447,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
             ET.SubElement(root, "testcase", {"name": "probe"})
             target.writestr("TEST-AuditProbeTest.xml", ET.tostring(root))
         self.artifact_bytes[pg] = output.getvalue()
-        self.assertEqual(gate.verify(), 0)  # semantic HOLD does not fail development CI
+        self.assertEqual(self.verify_fixture(), 0)  # semantic HOLD does not fail development CI
         audit = json.loads(self.manifest_path.read_text())["skipAudit"]
         row = next(x for x in audit["executions"] if x["class"] == "kz.rm.AuditProbeTest")
         self.assertEqual(row["status"], "PASS_ELSEWHERE_OTHER_ENV")
@@ -441,7 +468,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
             ET.SubElement(root, "testcase", {"name": "collisionProbe"})
             target.writestr("TEST-other.CommercialCoreE2EQualificationTest.xml", ET.tostring(root))
         self.artifact_bytes[artifact_id] = output.getvalue()
-        self.assertEqual(gate.verify(), 1)
+        self.assertEqual(self.verify_fixture(), 1)
         result = json.loads(self.manifest_path.read_text())
         self.assertTrue(any("Ambiguous short suite identifiers" in e for e in result["evidenceErrors"]))
         self.assertIn("CommercialCoreE2EQualificationTest", result["skipAudit"]["classIdentityCollisions"])
@@ -457,19 +484,19 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                     if member != missing:
                         target.writestr(member, source.read(member))
             self.artifact_bytes[artifact["id"]] = output.getvalue()
-            self.assertEqual(gate.verify(), 1)
+            self.assertEqual(self.verify_fixture(), 1)
         self.artifact_bytes[artifact["id"]] = original
 
     def test_wrong_commit_sha_fails_closed(self):
         self.manifest["sha"] = "bad"
         self.save()
-        self.assertEqual(gate.verify(), 1)
+        self.assertEqual(self.verify_fixture(), 1)
         self.assertEqual(json.loads(self.manifest_path.read_text())["qa01bGate"], "FAIL")
 
     def test_missing_h2_artifact_fails_closed(self):
         self.manifest["required"][0]["artifacts"] = self.manifest["required"][0]["artifacts"][1:]
         self.save()
-        self.assertEqual(gate.verify(), 1)
+        self.assertEqual(self.verify_fixture(), 1)
 
     def test_required_postgresql_case_skipped_fails_closed(self):
         artifact_id = next(a["id"] for a in self.manifest["required"][0]["artifacts"]
@@ -490,7 +517,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         missing = {("InventoryTransferStocktakeQualificationTest",
                     "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings")}
         self.artifact_bytes[artifact_id] = self.make_zip(cases, missing)
-        self.assertEqual(gate.verify(), 1)
+        self.assertEqual(self.verify_fixture(), 1)
         self.assertIn("missing/skipped", json.loads(self.manifest_path.read_text())["evidenceErrors"][0])
 
     def test_r2c_missing_artifact_fails_closed(self):
@@ -498,7 +525,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                      "RM CUR-R2C Policy Schema PostgreSQL Qualification")
         group["artifacts"] = group["artifacts"][:-1]
         self.save()
-        self.assertEqual(gate.verify(), 1)
+        self.assertEqual(self.verify_fixture(), 1)
         self.assertTrue(any("missing/duplicate artifact declarations" in e for e in
                             json.loads(self.manifest_path.read_text())["evidenceErrors"]))
 
@@ -513,7 +540,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                     self.artifact_bytes[artifact_id] = self.make_zip(
                         {"FxAutoPolicySchemaPgTest": ["onlyOne"]})
                     self.save()
-                    self.assertEqual(gate.verify(), 1)
+                    self.assertEqual(self.verify_fixture(), 1)
                     self.assertTrue(any(e.startswith(prefix) for e in
                                         json.loads(self.manifest_path.read_text())["evidenceErrors"]))
                     with zipfile.ZipFile(io.BytesIO(original)) as archive:
@@ -526,7 +553,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                     self.artifact_bytes[artifact_id] = self.make_zip(
                         suites, {(suite, suites[suite][0])})
                     self.save()
-                    self.assertEqual(gate.verify(), 1)
+                    self.assertEqual(self.verify_fixture(), 1)
                     self.assertTrue(any(e.startswith(prefix) for e in
                                         json.loads(self.manifest_path.read_text())["evidenceErrors"]))
                 finally:

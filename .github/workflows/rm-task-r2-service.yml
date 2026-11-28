@@ -40,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rm-task-h2-${{ github.sha }}
+          name: rm-task-h2-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error
   task-postgresql:
@@ -93,6 +93,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rm-task-postgresql-${{ github.sha }}
+          name: rm-task-postgresql-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error

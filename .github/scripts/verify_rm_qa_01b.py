@@ -292,6 +292,10 @@ def verify():
         if gate.get("sha") != sha or gate.get("status") != "completed" or gate.get("conclusion") != "success":
             problems.append(f"{name}: not successful on same SHA")
             continue
+        attempt = gate.get("run_attempt")
+        if type(attempt) is not int or attempt < 1:
+            problems.append(f"{name}: invalid attempt identity")
+            continue
         jobs = gate.get("jobs", [])
         if not jobs or any(j.get("conclusion") != "success" for j in jobs):
             problems.append(f"{name}: missing/failed jobs")
@@ -316,7 +320,12 @@ def verify():
                 if artifact["id"] in seen_artifact_ids:
                     raise ValueError("Duplicate artifact ID across mandatory gates")
                 seen_artifact_ids.add(artifact["id"])
+                published = artifact_name if attempt == 1 else f"{artifact_name}-attempt-{attempt}"
+                if artifact.get("publishedName") != published:
+                    raise ValueError("Artifact attempt binding mismatch")
                 data = api(f"https://api.github.com/repos/{repo}/actions/artifacts/{artifact['id']}/zip", token)
+                if artifact.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
+                    raise ValueError("Artifact archive digest mismatch")
                 archive = zipfile.ZipFile(BytesIO(data))
                 xmls = [n for n in archive.namelist() if n.endswith(".xml") and
                         Path(n).name.startswith("TEST-")]

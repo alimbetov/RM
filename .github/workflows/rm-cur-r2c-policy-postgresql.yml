@@ -86,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cur-r2c-policy-pg-${{ github.sha }}
+          name: cur-r2c-policy-pg-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error
 
@@ -230,7 +230,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cur-r2c-populated-pg-${{ github.sha }}
+          name: cur-r2c-populated-pg-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error
 
@@ -342,7 +342,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cur-r2c-anchor-populated-pg-${{ github.sha }}
+          name: cur-r2c-anchor-populated-pg-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error
 
@@ -454,6 +454,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cur-r2c-revoke-populated-pg-${{ github.sha }}
+          name: cur-r2c-revoke-populated-pg-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error

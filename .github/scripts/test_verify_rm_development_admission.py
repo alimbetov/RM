@@ -9,7 +9,8 @@ RUN = {"id": 1, "head_sha": SHA, "head_branch": "base_dev", "event": "push",
        "path": ROW["path"], "name": ROW["name"], "status": "completed",
        "conclusion": "success", "run_attempt": 1, "repository": {"id": 7}, "head_repository": {"id": 7},
        "run_started_at": "2026-11-27T01:00:00Z", "updated_at": "2026-11-27T02:00:00Z"}
-JOB = {"status": "completed", "conclusion": "success", "head_sha": SHA, "run_id": 1, "run_attempt": 1}
+JOB = {"id": 10, "name": "qualification", "status": "completed", "conclusion": "success",
+       "head_sha": SHA, "run_id": 1, "run_attempt": 1}
 ART = {"id": 4, "name": "test-" + SHA, "expired": False, "size_in_bytes": 10,
        "digest": "sha256:" + "a"*64, "created_at": "2026-11-27T01:30:00Z",
        "updated_at": "2026-11-27T01:30:00Z",
@@ -87,9 +88,65 @@ class DevelopmentAdmissionTest(unittest.TestCase):
         with self.assertRaises(OSError):
             evaluate(get, [ROW], SHA, "alimbetov/RM")
 
-    def test_rerun_rejected(self):
+    def test_rerun_without_baseline_rejected(self):
         with self.assertRaisesRegex(ValueError, "RERUN_PROVENANCE"):
-            check_gate(ROW, dict(RUN, run_attempt=2), [dict(JOB, run_attempt=2)], [ART], SHA)
+            check_gate(ROW, dict(RUN, run_attempt=2), [dict(JOB, id=11, run_attempt=2)], [ART], SHA)
+
+    def rerun_fixture(self):
+        run = dict(RUN, run_attempt=2, run_started_at="2026-11-27T03:00:00Z",
+                   updated_at="2026-11-27T04:00:00Z")
+        job = dict(JOB, id=11, run_attempt=2)
+        artifact = dict(ART, id=5, name=ART["name"] + "-attempt-2",
+                        created_at="2026-11-27T03:30:00Z",
+                        updated_at="2026-11-27T03:30:00Z")
+        return run, job, artifact
+
+    def test_full_rerun_attempt_bound_evidence(self):
+        run, job, artifact = self.rerun_fixture()
+        evidence = check_gate(ROW, run, [job], [ART, artifact], SHA, [JOB])
+        self.assertEqual([5], evidence["artifactIds"])
+        self.assertEqual([11], evidence["jobIds"])
+        self.assertEqual(2, evidence["attempt"])
+        self.assertEqual(artifact["digest"], evidence["artifactEvidence"][0]["digest"])
+
+    def test_rerun_rejects_previous_artifact_and_partial_job_set(self):
+        run, job, artifact = self.rerun_fixture()
+        for archives in ([ART], [dict(artifact, created_at=ART["created_at"])],
+                         [artifact, dict(artifact, id=6)]):
+            with self.subTest(archives=archives), self.assertRaises(ValueError):
+                check_gate(ROW, run, [job], archives, SHA, [JOB])
+        with self.assertRaisesRegex(ValueError, "PARTIAL_RERUN"):
+            check_gate(ROW, run, [job], [artifact], SHA,
+                       [JOB, dict(JOB, id=12, name="other-required-job")])
+        with self.assertRaisesRegex(ValueError, "PARTIAL_RERUN"):
+            check_gate(ROW, run, [dict(job, id=JOB["id"])], [artifact], SHA, [JOB])
+
+    def test_live_rerun_attempt_endpoint_and_final_fence(self):
+        run, job, artifact = self.rerun_fixture()
+        def get(path):
+            if "/branches/" in path:
+                return {"commit": {"sha": SHA}}
+            if "/workflows/" in path:
+                return {"workflow_runs": [run]}
+            if "/attempts/1/jobs?" in path:
+                return {"jobs": [JOB]}
+            if "/attempts/2/jobs?" in path:
+                return {"jobs": [job]}
+            if "/artifacts?" in path:
+                return {"artifacts": [ART, artifact]}
+            return run
+        self.assertEqual([5], evaluate(get, [ROW], SHA, "alimbetov/RM")[0]["artifactIds"])
+
+    def test_attempt_endpoint_mismatch_denied(self):
+        run, _, _ = self.rerun_fixture()
+        def get(path):
+            if "/branches/" in path:
+                return {"commit": {"sha": SHA}}
+            if "/workflows/" in path:
+                return {"workflow_runs": [run]}
+            return dict(run, run_attempt=1)
+        with self.assertRaisesRegex(ValueError, "ATTEMPT_IDENTITY"):
+            evaluate(get, [ROW], SHA, "alimbetov/RM")
 
     def test_artifact_provenance(self):
         for change in ({"workflow_run": dict(ART["workflow_run"], head_sha="b"*40)},
