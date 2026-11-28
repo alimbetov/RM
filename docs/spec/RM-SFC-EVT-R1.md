@@ -19,3 +19,6 @@
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+## 5. Universal Event Builder — functional target
+[RM-EVT-UNIVERSAL-R1.0 / R1.0A](RM-EVT-UNIVERSAL-R1.0.md) records the owner-requested low-code target and FC-01–18 service traceability. Design only; no MVP scope, BSR count, admission or production change. Next implementation remains IE-06 R1.2B subject to operative DAG and existing gates.
