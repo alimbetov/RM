@@ -295,6 +295,156 @@ public class SalesPickupHandoverService {
                 reservations.size(),now.toInstant());
     }
 
+    // The reverse-pick workflow owns the same order row as issue/preview/handover.
+    // No stock release is permitted until every original picked line is confirmed.
+    private static final String REVERSE_PENDING="REVERSE_PICK_PENDING";
+
+    @Transactional
+    public SalesOrderPreparationService.Receipt startPickupNoShowRecovery(
+            VerifiedActor manager,UUID tenant,UUID order,UUID warehouse,
+            long expectedVersion,String requestKey) {
+        return reversePick(manager,tenant,order,warehouse,expectedVersion,requestKey,
+                "NO_SHOW_START",null,null,0);
+    }
+
+    @Transactional
+    public SalesOrderPreparationService.Receipt confirmReversePickLine(
+            VerifiedActor manager,UUID tenant,UUID order,UUID warehouse,
+            UUID line,UUID item,int quantity,long expectedVersion,String requestKey) {
+        if(line==null||item==null||quantity<1||quantity>1000)
+            throw new IllegalArgumentException("REVERSE_PICK_LINE_INVALID");
+        return reversePick(manager,tenant,order,warehouse,expectedVersion,requestKey,
+                "REVERSE_PICK",line,item,quantity);
+    }
+
+    @Transactional
+    public SalesOrderPreparationService.Receipt completePickupNoShowRecovery(
+            VerifiedActor manager,UUID tenant,UUID order,UUID warehouse,
+            long expectedVersion,String requestKey) {
+        return reversePick(manager,tenant,order,warehouse,expectedVersion,requestKey,
+                "NO_SHOW_COMPLETE",null,null,0);
+    }
+
+    private SalesOrderPreparationService.Receipt reversePick(
+            VerifiedActor manager,UUID tenant,UUID orderId,UUID warehouse,
+            long expectedVersion,String requestKey,String action,UUID line,UUID item,int quantity) {
+        requireKey(requestKey);
+        if(manager==null||tenant==null||orderId==null||warehouse==null||expectedVersion<0)
+            throw new IllegalArgumentException("REVERSE_PICK_INPUT_INVALID");
+        UUID actor=manager.userId();
+        var sales=authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        var stock=authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        Order order=lockOrder(tenant,orderId);
+        scopes.requireAssigned(actor,tenant,warehouse);
+        String hash=reverseFingerprint(actor,orderId,warehouse,action,expectedVersion,line,item,quantity);
+        // Reuse immutable preparation receipts, with a distinct action/fingerprint domain.
+        var receipt=jdbc.query("""
+                SELECT request_sha256,actor_user_id,action_code,order_id,warehouse_id,
+                       result_status,result_row_version
+                FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?
+                """,rs->{
+                    if(!rs.next())return null;
+                    if(!hash.equals(rs.getString(1))||!actor.equals(rs.getObject(2,UUID.class))
+                       ||!action.equals(rs.getString(3))||!orderId.equals(rs.getObject(4,UUID.class))
+                       ||!warehouse.equals(rs.getObject(5,UUID.class)))
+                        throw new IllegalStateException("REVERSE_PICK_IDEMPOTENCY_CONFLICT");
+                    return new SalesOrderPreparationService.Receipt(orderId,warehouse,
+                            rs.getString(6),rs.getLong(7));
+                },tenant,requestKey);
+        if(receipt!=null)return receipt;
+        if(order.version()!=expectedVersion)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        boolean start="NO_SHOW_START".equals(action);
+        if(!(start?"READY_FOR_PICKUP":REVERSE_PENDING).equals(order.state()))
+            throw new IllegalStateException("REVERSE_PICK_STATE_INVALID");
+        // No fulfillment or historical terminal reserve may exist.
+        var picked=preparation.assertReadyPickedAndReserved(tenant,orderId,warehouse);
+        List<UUID> reserves=jdbc.query("""
+                SELECT id FROM crm.inv_stock_reservation
+                WHERE tenant_id=? AND order_id=? AND state='ACTIVE' AND location_id=?
+                ORDER BY location_id,item_id,id
+                """,(rs,n)->rs.getObject(1,UUID.class),tenant,orderId,warehouse);
+        int total=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?
+                """,Integer.class,tenant,orderId);
+        int fulfilled=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?
+                """,Integer.class,tenant,orderId);
+        if(reserves.size()!=picked.size()||total!=picked.size()||fulfilled!=0)
+            throw new IllegalStateException("ORDER_FULL_RESERVATION_REQUIRED");
+        manager.userId();
+        Timestamp now=Timestamp.from(serverNow());
+        String next=REVERSE_PENDING;
+        if(start){
+            jdbc.update("""
+                    UPDATE crm.sales_pickup_credential
+                    SET state='REVOKED',active_order_id=NULL,revoked_at=?,row_version=row_version+1
+                    WHERE tenant_id=? AND order_id=? AND state='ISSUED'
+                    """,now,tenant,orderId);
+        }else if("REVERSE_PICK".equals(action)){
+            var original=picked.stream().filter(p->p.orderLineId().equals(line)).findFirst()
+                    .orElseThrow(()->new IllegalArgumentException("REVERSE_PICK_LINE_NOT_FOUND"));
+            if(!item.equals(original.itemId())||quantity!=original.quantity())
+                throw new IllegalArgumentException("REVERSE_PICK_ITEM_OR_QUANTITY_MISMATCH");
+            int already=jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_reverse_pick_line
+                    WHERE tenant_id=? AND order_line_id=?
+                    """,Integer.class,tenant,line);
+            if(already!=0)throw new IllegalStateException("REVERSE_PICK_LINE_ALREADY_CONFIRMED");
+            jdbc.update("""
+                    INSERT INTO crm.sales_reverse_pick_line
+                      (tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,
+                       confirmed_by,confirmed_at)
+                    VALUES (?,?,?,?,?,?,?,?)
+                    """,tenant,orderId,line,warehouse,item,quantity,actor,now);
+        }else if("NO_SHOW_COMPLETE".equals(action)){
+            int reversed=jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_reverse_pick_line
+                    WHERE tenant_id=? AND order_id=? AND warehouse_id=?
+                    """,Integer.class,tenant,orderId,warehouse);
+            if(reversed!=picked.size())throw new IllegalStateException("REVERSE_PICK_INCOMPLETE");
+            // Existing inventory owner is the sole stock writer. No receipt,
+            // adjustment, return or fulfillment movement is synthesized.
+            for(UUID reservation:reserves)inventory.release(sales,stock,reservation);
+            next="CANCELLED";
+        }else throw new IllegalArgumentException("REVERSE_PICK_ACTION_INVALID");
+        int changed=jdbc.update("""
+                UPDATE crm.sales_order SET status=?,row_version=row_version+1
+                WHERE tenant_id=? AND id=? AND status=? AND row_version=?
+                """,next,tenant,orderId,order.state(),expectedVersion);
+        if(changed!=1)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        if(!next.equals(order.state())){
+            UUID event=UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO crm.sales_order_status_event
+                      (tenant_id,id,order_id,event_type,occurred_at)
+                    VALUES (?,?,?,?,?)
+                    """,tenant,event,orderId,next,now);
+            if("CANCELLED".equals(next)&&canonicalFacts.append(new CanonicalFactKey(
+                    tenant,CanonicalFactKey.Owner.SALES,CanonicalFactKey.Kind.ORDER_CANCELLED,event))
+                    !=CanonicalFactAppender.Outcome.INSERTED)
+                throw new IllegalStateException("CANONICAL_NEW_SOURCE_ALREADY_PRESENT");
+        }
+        jdbc.update("""
+                INSERT INTO crm.sales_preparation_receipt
+                  (tenant_id,request_key,actor_user_id,action_code,order_id,warehouse_id,line_id,
+                   request_sha256,result_status,result_row_version,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,tenant,requestKey,actor,action,orderId,warehouse,line,hash,next,expectedVersion+1,now);
+        return new SalesOrderPreparationService.Receipt(orderId,warehouse,next,expectedVersion+1);
+    }
+
+    private static String reverseFingerprint(UUID actor,UUID order,UUID warehouse,
+                                             String action,long version,UUID line,UUID item,int quantity){
+        String canonical="RM/NO-SHOW/V1|"+actor+"|"+order+"|"+warehouse+"|"
+                +action+"|"+version+"|"+line+"|"+item+"|"+quantity;
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        }catch(java.security.NoSuchAlgorithmException e){
+            throw new IllegalStateException("SHA-256 unavailable",e);
+        }
+    }
+
     private Locator lookup(UUID tenant,UUID warehouse,String raw){
         byte[] hash=digest(tenant,warehouse,raw);
         return jdbc.query("""

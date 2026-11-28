@@ -107,7 +107,8 @@ public class SalesInventoryCommandService {
             return new CommandResult(orderId,state,0);
         }
         if("COMPLETED".equals(state) || "OUT_FOR_DELIVERY".equals(state)
-                || "READY_FOR_PICKUP".equals(state) || "REJECTED".equals(state))
+                || "READY_FOR_PICKUP".equals(state) || "REVERSE_PICK_PENDING".equals(state)
+                || "REJECTED".equals(state))
             throw new IllegalStateException("Order cannot be cancelled");
         // FC-40/DEC-SAL-02 conservative policy: physical pick evidence is append-only.
         // Do not release stock or cancel an order after any line has been picked.

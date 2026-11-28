@@ -9151,3 +9151,32 @@ ALTER TABLE crm.task_event ADD CONSTRAINT ck_task_event_reason CHECK (
 -- Downgrade is deliberately rejected if immutable recovery evidence exists.
 --rollback ALTER TABLE crm.task_event DROP CONSTRAINT ck_task_event_reason;
 --rollback ALTER TABLE crm.task_event ADD CONSTRAINT ck_task_event_reason CHECK (reason_code IS NULL OR reason_code IN ('MANAGER_CANCELLED','SOURCE_CANCELLED','RETURNED_TO_QUEUE'));
+
+--changeset rm:0253-sales-ready-no-show-reverse-pick
+-- No old changeset or commercial snapshot is rewritten.
+ALTER TABLE crm.sales_order DROP CONSTRAINT ck_sales_order_status;
+ALTER TABLE crm.sales_order ADD CONSTRAINT ck_sales_order_status CHECK (
+ status IN ('PLACED','CONFIRMED','PREPARING','READY_FOR_PICKUP','REVERSE_PICK_PENDING',
+            'OUT_FOR_DELIVERY','COMPLETED','CANCELLED','REJECTED'));
+ALTER TABLE crm.sales_preparation_receipt DROP CONSTRAINT ck_sales_prep_action;
+ALTER TABLE crm.sales_preparation_receipt ADD CONSTRAINT ck_sales_prep_action CHECK (
+ action_code IN ('START','PICK','READY','NO_SHOW_START','REVERSE_PICK','NO_SHOW_COMPLETE'));
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT uq_sales_pick_exact_evidence
+ UNIQUE(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity);
+CREATE TABLE crm.sales_reverse_pick_line (
+ tenant_id UUID NOT NULL, order_id UUID NOT NULL, order_line_id UUID NOT NULL,
+ warehouse_id UUID NOT NULL, item_id UUID NOT NULL, quantity INTEGER NOT NULL,
+ confirmed_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ confirmed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,order_line_id),
+ CONSTRAINT fk_reverse_pick_original FOREIGN KEY(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity)
+ REFERENCES crm.sales_order_pick_confirmation(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity)
+);
+CREATE INDEX idx_reverse_pick_order ON crm.sales_reverse_pick_line(tenant_id,order_id,warehouse_id);
+-- Forward-only once recovery evidence exists: no destructive downgrade.
+
+--changeset rm:0254-sales-reverse-pick-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_reverse_pick_immutable BEFORE UPDATE OR DELETE ON crm.sales_reverse_pick_line
+ FOR EACH ROW EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+CREATE TRIGGER trg_reverse_pick_no_truncate BEFORE TRUNCATE ON crm.sales_reverse_pick_line
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
