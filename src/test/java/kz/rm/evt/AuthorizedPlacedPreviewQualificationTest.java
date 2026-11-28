@@ -994,4 +994,20 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()));
     }
 
+
+    @Test void newTypedRulesUseSharedCurrencyRegistryWithoutRewritingHistoryPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();UUID tenant=f.tenant();
+        for(String invalid:List.of("EQ order.booked_currency ZZZ","GE order.booked_total 100 ZZZ")){
+            var draft=new EventPolicyService.DraftInput(null,"invalid",Set.of(f.recipient()),invalid);
+            assertThrows(IllegalArgumentException.class,()->eventPolicies.revise(f.operator(),tenant,x.rule(),0,draft));
+        }
+        assertEquals(1L,eventPolicies.get(f.operator(),tenant,x.rule(),1).currentRevision());
+        var valid=new EventPolicyService.DraftInput(null,"currency comparison",Set.of(f.recipient()),
+            "GE order.booked_total 100 USD");
+        assertEquals(2L,eventPolicies.revise(f.operator(),tenant,x.rule(),0,valid).currentRevision());
+        assertTrue(previews.previewStored(f.operator(),tenant,x.rule(),2,x.source().event(),f.recipient()).isEmpty());
+        assertNotNull(previews.previewStored(f.operator(),tenant,x.rule(),1,x.source().event(),f.recipient()).orElseThrow());
+    }
+
 }

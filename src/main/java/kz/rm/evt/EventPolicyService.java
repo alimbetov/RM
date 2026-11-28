@@ -45,6 +45,7 @@ public class EventPolicyService {
     public Snapshot create(VerifiedActor actor,UUID tenant,DraftInput draft){
         Objects.requireNonNull(draft);
         authorization.requireEvtPolicyManage(actor,tenant,draft.recipients());
+        validateNewCurrencyLiterals(draft);
         UUID rule=UUID.randomUUID();
         repository.append(tenant,rule,1,draft);
         repository.create(tenant,rule);
@@ -56,6 +57,7 @@ public class EventPolicyService {
     public Snapshot revise(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,DraftInput draft){
         Objects.requireNonNull(draft);
         authorization.requireEvtPolicyManage(actor,tenant,draft.recipients());
+        validateNewCurrencyLiterals(draft);
         var before=repository.lock(tenant,rule,true);
         requireVersion(before,expectedVersion);
         if(before.state()!=State.DRAFT)throw new IllegalStateException("EVT_DRAFT_REQUIRED");
@@ -90,6 +92,11 @@ public class EventPolicyService {
     private Snapshot snapshot(UUID tenant,UUID rule,Head head,long revision){
         return new Snapshot(rule,head.revision(),head.version(),head.state(),revision,
             repository.read(tenant,rule,revision).input());
+    }
+    private static void validateNewCurrencyLiterals(DraftInput draft){
+        if(draft.conditionExpression()!=null)
+            TypedEventCondition.compile(draft.conditionExpression()).currencyLiterals()
+                .forEach(kz.rm.organization.TenantCurrencyPolicyService::requireKnownCurrency);
     }
     private static void requireVersion(Head head,long expected){
         if(head.version()!=expected)throw new IllegalStateException("EVT_VERSION_CONFLICT");

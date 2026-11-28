@@ -21,10 +21,12 @@ class AuthorizedPlacedPreviewService {
     private final EvtPreviewAdmission admission;
     private final SalesPlacedEventReadPort sales;
     private final EventPolicyRepository policies;
-    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies) {
+    private final EvtProjectionRegistry projections;
+    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies,EvtProjectionRegistry projections) {
         this.admission = admission;
         this.sales = sales;
         this.policies = policies;
+        this.projections=projections;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
@@ -60,12 +62,12 @@ class AuthorizedPlacedPreviewService {
 
     private Optional<PlacedNotificationPolicy.DraftPreview> render(UUID tenant,PlacedNotificationPolicy policy,
             UUID eventId,UUID recipient,EvtPreviewAdmission.Permit permit) {
-        var projection=policy.requiresTypedFields()?sales.requireBookedProjection(permit,tenant,recipient,eventId):null;
+        var key=new CanonicalFactKey(tenant,CanonicalFactKey.Owner.SALES,CanonicalFactKey.Kind.ORDER_PLACED,eventId);
+        var projection=policy.requiresTypedFields()?projections.requireBooked(permit,tenant,recipient,key,2):null;
         UUID order=projection==null?sales.requireOrder(permit,tenant,recipient,eventId):projection.orderId();
         var facts=projection==null?null:new TypedEventCondition.Facts(order,projection.total(),projection.currency(),projection.lineCount());
         var occurrence = new PlacedNotificationRule.Occurrence(
-                new CanonicalFactKey(tenant, CanonicalFactKey.Owner.SALES,
-                        CanonicalFactKey.Kind.ORDER_PLACED, eventId), order,facts);
+                key, order,facts);
         // Evidence is built here, never accepted from an external caller.
         var evidence = new PlacedNotificationRule.Evidence(occurrence, recipient,
                 ALLOWED, ALLOWED, ALLOWED, ALLOWED);

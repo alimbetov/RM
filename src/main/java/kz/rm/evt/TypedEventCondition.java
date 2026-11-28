@@ -42,18 +42,21 @@ final class TypedEventCondition {
         }
     }
     private final Node root;
-    private TypedEventCondition(Node root){this.root=root;}
+    private final java.util.Set<String> currencies;
+    private TypedEventCondition(Node root,java.util.Set<String> currencies){this.root=root;this.currencies=java.util.Set.copyOf(currencies);}
+    java.util.Set<String> currencyLiterals(){return currencies;}
     static TypedEventCondition compile(String expression){
         if(expression==null||expression.length()>4096||!expression.matches("[A-Za-z0-9_. -]+"))
             throw new IllegalArgumentException("EVT_CONDITION_SYNTAX");
         var parser=new Parser(expression.split(" ",-1));
         var root=parser.parse(1);
         if(parser.pos!=parser.tokens.length)throw new IllegalArgumentException("EVT_CONDITION_TRAILING");
-        return new TypedEventCondition(root);
+        return new TypedEventCondition(root,parser.currencies);
     }
     Truth evaluate(Facts facts){return facts==null?Truth.UNKNOWN:root.eval(facts);}
     private static final class Parser{
         final String[] tokens;int pos,nodes;
+        final java.util.Set<String> currencies=new java.util.HashSet<>();
         Parser(String[] tokens){this.tokens=tokens;if(tokens.length>256)throw new IllegalArgumentException("EVT_CONDITION_LIMIT");}
         String next(){if(pos>=tokens.length||tokens[pos].isEmpty())throw new IllegalArgumentException("EVT_CONDITION_SYNTAX");return tokens[pos++];}
         Node parse(int depth){
@@ -79,6 +82,8 @@ final class TypedEventCondition {
                 }
                 default -> throw new IllegalArgumentException("EVT_FIELD_TYPE");
             }
+            if(field==Field.BOOKED_CURRENCY)currencies.add(raw);
+            if(currency!=null)currencies.add(currency);
             return new Compare(op,field,value,currency);
         }
     }

@@ -117,10 +117,7 @@ public class TenantCurrencyPolicyService {
                     "SALES_INTERNAL","PUBLIC_PRICE","PRICING_ANCHOR").contains(purpose) || expectedVersion<0)
             throw new IllegalArgumentException("TENANT_CURRENCY_CHANGE_INVALID");
         validateAnchorCurrency(currency,purpose);
-        try { java.util.Currency.getInstance(currency); }
-        catch(IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("TENANT_CURRENCY_ISO_INVALID",invalid);
-        }
+        requireKnownCurrency(currency);
         if(("PUBLIC_PRICE".equals(purpose)||"ACCOUNTING".equals(purpose))
                 && (!"KZT".equals(currency)||!enabled))
             throw new IllegalStateException("TENANT_CURRENCY_MANDATORY_KZT");
@@ -208,6 +205,18 @@ public class TenantCurrencyPolicyService {
     public void requirePricingAnchor(UUID tenantId,String currency) {
         requireCurrencyForPurpose(tenantId,currency,"PRICING_ANCHOR");
         requirePublicKzCurrency(tenantId,"KZT");
+    }
+
+    /** Shared ISO registry validation, not tenant spending or publication admission.
+     * Historical comparison rules need a known code, not today's enabled purpose.
+     */
+    public static void requireKnownCurrency(String currency) {
+        if(currency==null||!currency.matches("[A-Z]{3}"))
+            throw new IllegalArgumentException("TENANT_CURRENCY_ISO_INVALID");
+        try { java.util.Currency.getInstance(currency); }
+        catch(IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("TENANT_CURRENCY_ISO_INVALID",invalid);
+        }
     }
 
     private static void validateAnchorCurrency(String currency,String purpose) {
