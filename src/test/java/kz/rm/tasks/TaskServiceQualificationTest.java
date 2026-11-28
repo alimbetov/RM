@@ -1170,16 +1170,32 @@ class TaskServiceQualificationTest {
     @Test void xdDisabledEmployeeLosesAccessButManagerCanReviewAndTransferOpenWork() {
         var a=tenant();
         var b=tenant();
-        var open=tasks.create(a.manager(),a.id(),"Review open work",a.staff().userId(),
+        var open=tasks.create(a.manager(),a.id(),"Review order",a.staff().userId(),
                 DUE,"xd-open-work-001");
-        var running=tasks.create(a.manager(),a.id(),"Review running work",a.staff().userId(),
+        var running=tasks.create(a.manager(),a.id(),"Review document",a.staff().userId(),
                 DUE,"xd-running-work-001");
         tasks.start(a.staff(),a.id(),running.id(),running.version());
-        var finished=tasks.create(a.manager(),a.id(),"Review finished work",a.staff().userId(),
+        var finished=tasks.create(a.manager(),a.id(),"General operations",a.staff().userId(),
                 DUE,"xd-finished-work-001");
         var started=tasks.start(a.staff(),a.id(),finished.id(),finished.version());
         tasks.complete(a.staff(),a.id(),finished.id(),started.version());
+        var blocked=tasks.create(a.manager(),a.id(),"Check inventory",a.staff().userId(),
+                DUE,"xd-blocked-work-001");
+        var blockedStarted=tasks.start(a.staff(),a.id(),blocked.id(),blocked.version());
+        var stopped=tasks.block(a.staff(),a.id(),blocked.id(),blockedStarted.version());
+        var queued=tasks.create(a.manager(),a.id(),"Review order",a.staff().userId(),
+                DUE,"xd-queued-work-001");
+        tasks.requeue(a.manager(),a.id(),queued.id(),queued.version(),"xd-queue-work-001");
+
+        // The same identity can operate in another tenant; local suspension must not leak.
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+                UUID.randomUUID(),b.orgId(),a.staff().userId(),OrganizationMembershipEntity.Role.MEMBER));
+        roles.assign(b.owner(),b.id(),a.staff().userId(),staffExecuteRole(b));
+        var other=tasks.create(b.manager(),b.id(),"Review document",a.staff().userId(),
+                DUE,"xd-other-tenant-work-001");
         assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items()).isEmpty();
+        assertThatThrownBy(()->tasks.managerUnavailableAssigneeTasks(a.staff(),a.id(),10,null))
+                .isInstanceOf(SecurityException.class);
 
         tenantAccessStatus.suspendMember(a.owner(),a.id(),a.staff().userId());
         assertThatThrownBy(()->tasks.getMine(a.staff(),a.id(),open.id()))
@@ -1191,9 +1207,17 @@ class TaskServiceQualificationTest {
         assertThat(first.nextAfterId()).isNotNull();
         var second=tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),1,first.nextAfterId());
         assertThat(second.items()).hasSize(1);
-        assertThat(second.nextAfterId()).isNull();
-        assertThat(java.util.List.of(first.items().getFirst().id(),second.items().getFirst().id()))
-                .containsExactlyInAnyOrder(open.id(),running.id());
+        assertThat(second.nextAfterId()).isNotNull();
+        var third=tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),1,second.nextAfterId());
+        assertThat(third.items()).hasSize(1);
+        assertThat(third.nextAfterId()).isNull();
+        assertThat(java.util.List.of(first.items().getFirst().id(),second.items().getFirst().id(),
+                third.items().getFirst().id()))
+                .containsExactlyInAnyOrder(open.id(),running.id(),blocked.id());
+        assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items())
+                .contains(stopped);
+        assertThat(tasks.start(a.staff(),b.id(),other.id(),other.version()).state())
+                .isEqualTo(TaskState.IN_PROGRESS);
         assertThat(tasks.managerUnavailableAssigneeTasks(b.manager(),b.id(),10,null).items()).isEmpty();
         assertThatThrownBy(()->tasks.managerUnavailableAssigneeTasks(b.manager(),a.id(),10,null))
                 .isInstanceOf(SecurityException.class);
@@ -1213,6 +1237,24 @@ class TaskServiceQualificationTest {
                 .isEqualTo(successor);
         assertThat(assigned.version()).isEqualTo(open.version()+1);
         assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items())
+                .extracting(TaskService.Task::id).containsExactlyInAnyOrder(running.id(),blocked.id());
+        var transferred=tasks.assign(a.manager(),a.id(),blocked.id(),successor,stopped.version(),
+                "xd-transfer-blocked-001");
+        assertThat(transferred.state()).isEqualTo(TaskState.BLOCKED);
+        assertThat(transferred.dueAt()).isEqualTo(stopped.dueAt());
+        assertThat(transferred.version()).isEqualTo(stopped.version()+1);
+        assertThat(tasks.assign(a.manager(),a.id(),blocked.id(),successor,stopped.version(),
+                "xd-transfer-blocked-001")).isEqualTo(transferred);
+        assertThat(tasks.historyMine(a.manager(),a.id(),blocked.id(),10))
+                .extracting(TaskService.Event::action)
+                .containsExactly("ASSIGNED","BLOCKED","STARTED","CREATED");
+        var assignment=tasks.historyMine(a.manager(),a.id(),blocked.id(),10).getFirst();
+        assertThat(assignment.previousAssigneeUserId()).isEqualTo(a.staff().userId());
+        assertThat(assignment.nextAssigneeUserId()).isEqualTo(successor);
+        assertThat(assignment.actorUserId()).isEqualTo(a.manager().userId());
+        assertThat(tasks.resume(verified(successor),a.id(),blocked.id(),transferred.version()).state())
+                .isEqualTo(TaskState.IN_PROGRESS);
+        assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items())
                 .extracting(TaskService.Task::id).containsExactly(running.id());
         // IN_PROGRESS recovery must not bypass its existing stop-work transition.
         assertThatThrownBy(()->tasks.assign(a.manager(),a.id(),running.id(),successor,
@@ -1224,6 +1266,12 @@ class TaskServiceQualificationTest {
         tenantAccessStatus.restoreMember(a.owner(),a.id(),a.staff().userId());
         assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items()).isEmpty();
         assertThat(tasks.getMine(a.staff(),a.id(),running.id()).state()).isEqualTo(TaskState.IN_PROGRESS);
+        assertThatThrownBy(()->tasks.getMine(a.staff(),a.id(),blocked.id()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(tasks.getMine(verified(successor),a.id(),blocked.id()).assigneeUserId())
+                .isEqualTo(successor);
+        assertThat(tasks.managerQueue(a.manager(),a.id(),10,null).items())
+                .extracting(TaskService.Task::id).containsExactly(queued.id());
     }
 
     @Test void t41CancelledCrmReconciliationPageAdvancesWithoutRepeatingTasks() {
