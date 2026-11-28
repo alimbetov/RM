@@ -78,6 +78,9 @@ jobs:
               'transactionalInappIsIdempotentAndRecipientOnlyPg',
               'materializationAndInboxRecheckRecipientAndPolicyPg',
               'concurrentInappMaterializationHasSingleEffectPg',
+              'databaseRejectsForeignAudienceAndNonAppliedReceiptPg',
+              'restrictedRoleTenantRlsAndContextResetPg',
+              'concurrentTenantExecutionDoesNotMixCandidatesOrInboxPg',
           }
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'

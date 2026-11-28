@@ -526,4 +526,136 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(1L,notifications(x));
     }
 
+
+    @Test void databaseRejectsForeignAudienceAndNonAppliedReceiptPg() throws Exception {
+        pgOnly();
+        var a=inappFixture();var b=inappFixture();UUID tenant=a.f().tenant();
+        var tx=new TransactionTemplate(manager);
+        var denied=assertThrows(org.springframework.dao.DataAccessException.class,()->tx.execute(status->{
+            jdbc.update("INSERT INTO crm.evt_template_revision(tenant_id,rule_id,revision,body) VALUES(?,?,2,'probe')",
+                tenant,a.rule());
+            jdbc.update("INSERT INTO crm.evt_rule_revision(tenant_id,rule_id,revision,audience_count) VALUES(?,?,2,1)",
+                tenant,a.rule());
+            jdbc.update("INSERT INTO crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id) VALUES(?,?,2,?)",
+                tenant,a.rule(),b.f().recipient());
+            return null;
+        }));
+        assertTrue(denied.getMostSpecificCause().getMessage().contains("EVT_RECIPIENT_TENANT_DENIED"));
+        assertEquals(1L,policyCount("evt_rule_revision",tenant,a.rule()));
+        dispatcher.open(tenant);
+        // Force deferred constraint evaluation inside the transaction, not an ambiguous commit wrapper.
+        var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->tx.execute(status->{
+            assertEquals(1,jdbc.update("""
+                INSERT INTO crm.int_fact_consumer_receipt(tenant_id,consumer_code,owner_module,source_kind,
+                    source_id,digest,schema_version,disposition)
+                SELECT tenant_id,?,owner_module,source_kind,source_id,digest,schema_version,'OUTSIDE_COVERAGE'
+                FROM crm.int_canonical_fact WHERE tenant_id=? AND source_id=?
+                """,EventDispatcher.CONSUMER,tenant,a.source().event()));
+            jdbc.update("INSERT INTO crm.evt_event_candidate(tenant_id,source_id) VALUES(?,?)",tenant,a.source().event());
+            jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
+            return null;
+        }));
+        assertTrue(rejected.getMostSpecificCause().getMessage().contains("EVT_CANDIDATE_RECEIPT_NOT_APPLIED"));
+        assertEquals(0L,candidates(a));
+        assertEquals(0L,receipts(a));
+        dispatcher.step(tenant).orElseThrow();
+        assertEquals(1L,candidates(a));
+    }
+
+    private static final List<String> EVT_TABLES=List.of("evt_rule","evt_rule_revision","evt_template_revision",
+        "evt_rule_recipient","evt_policy_event","evt_delivery_intent","evt_delivery_attempt",
+        "evt_event_candidate","evt_notification");
+
+    private void populateAllEvtTables(InappFixture x) {
+        var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        materialize(x).orElseThrow();
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_SIMULATE);
+        simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,x.source().event(),f.recipient()).orElseThrow();
+        var lease=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertTrue(simulation.complete(f.operator(),f.tenant(),lease,EvtSimulationService.Result.ACCEPTED));
+    }
+    private static long countSql(java.sql.Statement st,String sql) throws Exception {
+        try(var rs=st.executeQuery(sql)){assertTrue(rs.next());return rs.getLong(1);}
+    }
+    private static void denySql(java.sql.Connection c,java.sql.Statement st,String sql) throws Exception {
+        var save=c.setSavepoint();
+        try {
+            var error=assertThrows(java.sql.SQLException.class,()->st.execute(sql));
+            assertEquals("42501",error.getSQLState());
+        } finally {c.rollback(save);c.releaseSavepoint(save);}
+    }
+
+    @Test void restrictedRoleTenantRlsAndContextResetPg() throws Exception {
+        pgOnly();
+        var a=inappFixture();var b=inappFixture();
+        populateAllEvtTables(a);populateAllEvtTables(b);
+        UUID ta=a.f().tenant(),tb=b.f().tenant();
+        // Synthetic NOLOGIN roles, rollback all grants and RLS DDL. No shared datasource deployment.
+        String suffix=UUID.randomUUID().toString().replace("-","");
+        String ra="evt_a_"+suffix,rb="evt_b_"+suffix;
+        try(var c=dataSource.getConnection()){
+            c.setAutoCommit(false);
+            try(var st=c.createStatement()){
+                for(String role:List.of(ra,rb)){
+                    st.execute("CREATE ROLE "+role+" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
+                    st.execute("GRANT USAGE ON SCHEMA crm TO "+role);
+                }
+                for(String table:EVT_TABLES){
+                    String q="crm."+table;
+                    st.execute("ALTER TABLE "+q+" ENABLE ROW LEVEL SECURITY");
+                    st.execute("GRANT SELECT ON "+q+" TO "+ra+","+rb);
+                    st.execute("CREATE POLICY evt_gate_a ON "+q+" FOR SELECT TO "+ra+" USING(tenant_id='"+ta+"'::uuid)");
+                    st.execute("CREATE POLICY evt_gate_b ON "+q+" FOR SELECT TO "+rb+" USING(tenant_id='"+tb+"'::uuid)");
+                }
+                for(int i=0;i<2;i++){
+                    String role=i==0?ra:rb;UUID mine=i==0?ta:tb,other=i==0?tb:ta;
+                    st.execute("SET LOCAL ROLE "+role);
+                    st.execute("SET LOCAL rm.tenant_id = '"+other+"'");
+                    for(String table:EVT_TABLES){
+                        String q="crm."+table;
+                        assertTrue(countSql(st,"SELECT count(*) FROM "+q)>0,table);
+                        assertEquals(0L,countSql(st,"SELECT count(*) FROM "+q+" WHERE tenant_id<>'"+mine+"'::uuid"),table);
+                        assertEquals(0L,countSql(st,"SELECT count(*) FROM "+q+" WHERE tenant_id='"+other+"'::uuid"),table);
+                        denySql(c,st,"DELETE FROM "+q);
+                        denySql(c,st,"TRUNCATE "+q);
+                    }
+                    denySql(c,st,"UPDATE crm.evt_notification SET read_at=clock_timestamp()");
+                    denySql(c,st,"INSERT INTO crm.evt_rule(tenant_id,id,current_revision,row_version,state) VALUES('"+other+"',gen_random_uuid(),1,0,'DRAFT')");
+                    st.execute("SET LOCAL ROLE NONE");
+                }
+            }finally{c.rollback();c.setAutoCommit(true);}
+            try(var st=c.createStatement()){
+                assertEquals(0L,countSql(st,"SELECT count(*) FROM pg_roles WHERE rolname IN ('"+ra+"','"+rb+"')"));
+                assertEquals(0L,countSql(st,"SELECT count(*) FROM pg_policies WHERE schemaname='crm' AND policyname IN ('evt_gate_a','evt_gate_b')"));
+                assertTrue(countSql(st,"SELECT count(*) FROM crm.evt_rule WHERE tenant_id IN ('"+ta+"','"+tb+"')")>=2);
+            }
+        }
+    }
+
+    @Test void concurrentTenantExecutionDoesNotMixCandidatesOrInboxPg() throws Exception {
+        pgOnly();
+        var a=inappFixture();var b=inappFixture();
+        var start=new CountDownLatch(1);
+        java.util.function.Function<InappFixture,Callable<UUID>> work=x->()->{
+            await(start);
+            dispatcher.open(x.f().tenant());dispatcher.step(x.f().tenant()).orElseThrow();
+            return materialize(x).orElseThrow();
+        };
+        UUID first,second;
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var left=pool.submit(work.apply(a));var right=pool.submit(work.apply(b));start.countDown();
+            first=left.get(20,TimeUnit.SECONDS);second=right.get(20,TimeUnit.SECONDS);
+        }
+        assertNotEquals(first,second);
+        assertEquals(1L,candidates(a));assertEquals(1L,candidates(b));
+        assertEquals(1L,receipts(a));assertEquals(1L,receipts(b));
+        assertEquals(first,inbox.list(a.recipient(),a.f().tenant(),10).getFirst().id());
+        assertEquals(second,inbox.list(b.recipient(),b.f().tenant(),10).getFirst().id());
+        assertFalse(inbox.markRead(a.recipient(),a.f().tenant(),second));
+        assertFalse(inbox.markRead(b.recipient(),b.f().tenant(),first));
+        assertThrows(SecurityException.class,()->materializer.materialize(a.f().operator(),a.f().tenant(),
+            a.rule(),1,b.source().event(),a.f().recipient()));
+    }
+
 }
