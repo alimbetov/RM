@@ -23,6 +23,9 @@ import static org.assertj.core.api.Assertions.*;
 })
 class R4FirstTenantOnboardingQualificationTest {
     @Autowired SelfServiceTenantOnboardingService onboarding;
+    @Autowired TenantMemberEnrollmentService enrollment;
+    @Autowired GlobalAccountStatusService accountStatus;
+    @Autowired GlobalAccountDeletionService deletion;
     @Autowired EmailIdentityService emails;
     @Autowired EmailIdentityCrypto crypto;
     @Autowired UserAccountRepository users;
@@ -371,5 +374,195 @@ class R4FirstTenantOnboardingQualificationTest {
                     OR (t.tgrelid='public.iam_tenant_rbac_event'::regclass
                        AND t.tgname='trg_iam_rbac_event_immutable'))
                 """)).isEqualTo(2);
+    }
+
+    @Test void exactFirstTenantReplaySurvivesLaterInvitationAndAcceptedMembership() throws Exception {
+        UUID owner=account(),other=account(),tenant=UUID.randomUUID(),otherTenant=UUID.randomUUID();
+        String legal="Replay-"+UUID.randomUUID(),otherLegal="Other-"+UUID.randomUUID();
+        try(var issuer=new JourneySignedActorFixture()) {
+            var a=issuer.resolve(jdbc,users,owner);
+            var b=issuer.resolve(jdbc,users,other);
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,a,"replay-"+UUID.randomUUID()+"@example.kz");
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,b,"replay-"+UUID.randomUUID()+"@example.kz");
+            var initial=onboarding.createFirstTenant(a,tenant,legal,legal,"KZ");
+            onboarding.createFirstTenant(b,otherTenant,otherLegal,otherLegal,"KZ");
+            enrollment.invite(b,otherTenant,owner);
+            assertThat(onboarding.createFirstTenant(a,tenant,legal,legal,"KZ")).isEqualTo(initial);
+            enrollment.accept(a,otherTenant);
+            assertThat(onboarding.createFirstTenant(issuer.resolve(jdbc,users,owner),tenant,legal,legal,"KZ"))
+                    .isEqualTo(initial);
+            assertThat(footprint(owner,tenant,legal)).isEqualTo(new Footprint(1,1,2,1,1,postgres()?1:0));
+            UUID denied=UUID.randomUUID();
+            String rejected="Denied-"+UUID.randomUUID();
+            assertThatThrownBy(()->onboarding.createFirstTenant(a,denied,rejected,rejected,"KZ"))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(footprint(owner,denied,rejected)).isEqualTo(new Footprint(0,0,2,0,0,0));
+            assertThatThrownBy(()->onboarding.createFirstTenant(a,tenant,legal+"changed",legal,"KZ"))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(events(tenant)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM public.iam_tenant_user_role WHERE user_id=?",owner)).isZero();
+        }
+    }
+
+    @Test void postgresInvitationVersusFirstTenantBothCommitOrders() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(postgres(),"POSTGRESQL_REQUIRED");
+        try(var issuer=new JourneySignedActorFixture()) {
+            for(boolean inviteFirst:java.util.List.of(true,false)){
+                UUID owner=account(),staff=account(),existing=UUID.randomUUID(),candidate=UUID.randomUUID();
+                String legal="Candidate-"+UUID.randomUUID(), existingLegal="Existing-"+UUID.randomUUID();
+                var a=issuer.resolve(jdbc,users,owner);
+                var b=issuer.resolve(jdbc,users,staff);
+                VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,a,"owner-"+UUID.randomUUID()+"@example.kz");
+                VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,b,"staff-"+UUID.randomUUID()+"@example.kz");
+                onboarding.createFirstTenant(a,existing,existingLegal,existingLegal,"KZ");
+                Runnable invite=()->assertThat(enrollment.invite(a,existing,staff).status()).isEqualTo("INVITED");
+                Runnable provision=()->onboarding.createFirstTenant(b,candidate,legal,legal,"KZ");
+                assertPgCommitOrder(inviteFirst?invite:provision,inviteFirst?provision:invite,
+                        inviteFirst?SecurityException.class:null,inviteFirst?"First tenant already exists":null);
+                assertThat(footprint(staff,candidate,legal)).isEqualTo(inviteFirst?
+                        new Footprint(0,0,1,0,0,0):new Footprint(1,1,2,1,1,1));
+                assertThat(count("""
+                        SELECT count(*) FROM public.iam_org_membership m
+                        JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                        WHERE w.id=? AND m.user_id=? AND m.role='MEMBER' AND m.status='INVITED'
+                        """,existing,staff)).isEqualTo(1);
+                assertThat(count("""
+                        SELECT count(*) FROM public.iam_tenant_rbac_event
+                        WHERE tenant_id=? AND target_user_id=? AND action_code='MEMBER_INVITED'
+                        """,existing,staff)).isEqualTo(1);
+                if(!inviteFirst)assertThat(onboarding.createFirstTenant(b,candidate,legal,legal,"KZ").tenantId())
+                        .isEqualTo(candidate);
+                assertThat(count("SELECT count(*) FROM public.iam_tenant_user_role WHERE user_id=?",staff)).isZero();
+            }
+        }
+    }
+
+    @Test void postgresInvitationVersusGlobalSuspendAndDeleteBothCommitOrders() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(postgres(),"POSTGRESQL_REQUIRED");
+        try(var issuer=new JourneySignedActorFixture()) {
+            for(boolean delete:java.util.List.of(false,true)){
+                for(boolean revokeFirst:java.util.List.of(false,true)){
+                    UUID admin=account(),owner=account(),staff=account(),tenant=UUID.randomUUID();
+                    jdbc.update("""
+                            INSERT INTO public.iam_global_role_assignment(id,user_id,role,granted_at)
+                            VALUES (?,?,'PLATFORM_ADMIN',?)
+                            """,UUID.randomUUID(),admin,Timestamp.from(Instant.now()));
+                    var adminActor=issuer.resolve(jdbc,users,admin);
+                    var ownerActor=issuer.resolve(jdbc,users,owner);
+                    var staffActor=issuer.resolve(jdbc,users,staff);
+                    String legal="Invite revoke-"+UUID.randomUUID(),key=UUID.randomUUID().toString();
+                    VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,ownerActor,"owner-"+UUID.randomUUID()+"@example.kz");
+                    onboarding.createFirstTenant(ownerActor,tenant,legal,legal,"KZ");
+                    Runnable invite=()->assertThat(enrollment.invite(ownerActor,tenant,staff).status()).isEqualTo("INVITED");
+                    Runnable revoke=()->{
+                        if(delete)deletion.deleteAccount(adminActor,staff,key);
+                        else accountStatus.suspendAccount(adminActor,staff);
+                    };
+                    assertPgCommitOrder(revokeFirst?revoke:invite,revokeFirst?invite:revoke,
+                            revokeFirst?SecurityException.class:null,revokeFirst?"Employee account must be active":null);
+                    assertThat(jdbc.queryForObject("SELECT status FROM public.iam_user_account WHERE id=?",String.class,staff))
+                            .isEqualTo(delete?"DELETED":"SUSPENDED");
+                    int invited=revokeFirst?0:1;
+                    assertThat(count("""
+                            SELECT count(*) FROM public.iam_org_membership m
+                            JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                            WHERE w.id=? AND m.user_id=? AND m.status='INVITED'
+                            """,tenant,staff)).isEqualTo(invited);
+                    assertThat(count("""
+                            SELECT count(*) FROM public.iam_tenant_rbac_event
+                            WHERE tenant_id=? AND target_user_id=? AND action_code='MEMBER_INVITED'
+                            """,tenant,staff)).isEqualTo(invited);
+                    assertThatThrownBy(()->enrollment.accept(staffActor,tenant)).isInstanceOf(SecurityException.class);
+                    assertThatThrownBy(invite::run).isInstanceOf(SecurityException.class);
+                    assertThat(count("SELECT count(*) FROM public.iam_tenant_user_role WHERE user_id=?",staff)).isZero();
+                    if(delete){
+                        assertThat(count("""
+                                SELECT count(*) FROM public.iam_account_deletion_event
+                                WHERE actor_user_id=? AND target_user_id=? AND request_key=?
+                                """,admin,staff,key)).isEqualTo(1);
+                        assertThat(count("""
+                                SELECT count(*) FROM public.iam_deletion_oidc_revocation_outbox
+                                WHERE target_user_id=? AND state='PENDING'
+                                """,staff)).isEqualTo(1);
+                    }else{
+                        assertThat(count("""
+                                SELECT count(*) FROM public.iam_account_status_event
+                                WHERE actor_user_id=? AND target_user_id=? AND to_status='SUSPENDED'
+                                """,admin,staff)).isEqualTo(1);
+                    }
+                    assertThat(footprint(owner,tenant,legal)).isEqualTo(new Footprint(1,1,1,1,1+invited,1));
+                }
+            }
+        }
+    }
+
+    @Test void postgresWorkspaceKeyCollisionRollsBackOrganizationInsertAndAllowsRetry() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(postgres(),"POSTGRESQL_REQUIRED");
+        UUID a=account(),b=account(),tenant=UUID.randomUUID();
+        String legalA="Winner-"+UUID.randomUUID(),legalB="Loser-"+UUID.randomUUID();
+        try(var issuer=new JourneySignedActorFixture()){
+            var first=issuer.resolve(jdbc,users,a);
+            var second=issuer.resolve(jdbc,users,b);
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,first,"winner-"+UUID.randomUUID()+"@example.kz");
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,second,"loser-"+UUID.randomUUID()+"@example.kz");
+            // First inserts an uncommitted workspace. Second cannot see it in
+            // its initial SELECT, inserts its own org, then waits on the PK.
+            assertPgCommitOrder(()->onboarding.createFirstTenant(first,tenant,legalA,legalA,"KZ"),
+                    ()->onboarding.createFirstTenant(second,tenant,legalB,legalB,"KZ"),
+                    org.springframework.dao.DataIntegrityViolationException.class,null);
+            assertThat(count("SELECT count(*) FROM public.org_organization WHERE legal_name=?",legalB)).isZero();
+            assertThat(count("SELECT count(*) FROM public.iam_org_membership WHERE user_id=?",b)).isZero();
+            assertProvisioned(a,tenant,jdbc.queryForObject(
+                    "SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,tenant),legalA);
+            UUID retry=UUID.randomUUID();
+            var created=onboarding.createFirstTenant(second,retry,legalB,legalB,"KZ");
+            assertProvisioned(b,retry,created.organizationId(),legalB);
+        }
+    }
+
+    private void assertPgCommitOrder(Runnable first,Runnable second,
+                                      Class<? extends RuntimeException> denial,String message) throws Exception {
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var applied=new java.util.concurrent.CompletableFuture<Integer>();
+        var started=new java.util.concurrent.CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(()->tx.executeWithoutResult(status->{
+                int pid=jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class);
+                first.run();
+                applied.complete(pid);
+                try {
+                    if(!release.await(30,TimeUnit.SECONDS))throw new AssertionError("release timeout");
+                }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new AssertionError(ex);}
+            }));
+            try {
+                int blocker=applied.get(10,TimeUnit.SECONDS);
+                var b=pool.submit(()->{
+                    try{
+                        tx.executeWithoutResult(status->{
+                            started.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                            second.run();
+                        });
+                        if(denial!=null)throw new AssertionError("Expected denial");
+                    }catch(RuntimeException ex){
+                        if(denial==null||!denial.isInstance(ex))throw ex;
+                        if(message!=null)assertThat(ex).hasMessage(message);
+                    }
+                });
+                int waiter=started.get(10,TimeUnit.SECONDS);
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                boolean blocked=false;
+                do{
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT ? = ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiter));
+                    if(blocked||b.isDone())break;
+                    Thread.sleep(25);
+                }while(System.nanoTime()<deadline);
+                assertThat(blocked).as("first transaction actually blocks second").isTrue();
+                release.countDown();
+                a.get(20,TimeUnit.SECONDS);
+                b.get(20,TimeUnit.SECONDS);
+            }finally{release.countDown();}
+        }
     }
 }
