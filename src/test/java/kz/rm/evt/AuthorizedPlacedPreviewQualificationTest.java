@@ -103,15 +103,18 @@ class AuthorizedPlacedPreviewQualificationTest {
     private record Source(UUID event, UUID order) {}
     private Source placed(Fixture f) {
         UUID item=UUID.randomUUID(), offer=UUID.randomUUID();
-        String slug="evt-"+UUID.randomUUID();
+        String slug=jdbc.query("SELECT slug FROM crm.store_front WHERE tenant_id=?",rs->rs.next()?rs.getString(1):null,f.tenant());
+        if(slug==null){
+            slug="evt-"+UUID.randomUUID();
+            jdbc.update("""
+                INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at)
+                VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)
+                """,f.tenant(),UUID.randomUUID(),slug);
+        }
         jdbc.update("""
             INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
             VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
             """,f.tenant(),item,"evt-"+UUID.randomUUID());
-        jdbc.update("""
-            INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at)
-            VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)
-            """,f.tenant(),UUID.randomUUID(),slug);
         jdbc.update("""
             INSERT INTO crm.store_offer(tenant_id,id,title,unit_price,currency,state,catalog_item_id)
             VALUES (?,?,?,?,'KZT','PUBLISHED',?)
