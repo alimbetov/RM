@@ -528,4 +528,85 @@ class OrganizationLocationR11ConcurrencyQualificationTest {
                 .isInstanceOf(SecurityException.class);
         assertThat(auditActions(f,f.second(),"ORG_LOCATION_UPDATED")).isZero();
     }
+    @Test
+    void postgresCloseWinsAgainstConcurrentReactivation() throws Exception {
+        postgresCloseVersusReactivate(true);
+    }
+
+    @Test
+    void postgresReactivationWinsAgainstConcurrentClose() throws Exception {
+        postgresCloseVersusReactivate(false);
+    }
+
+    private void postgresCloseVersusReactivate(boolean closeWins) throws Exception {
+        postgresOnly();
+        var f=fixture();
+        var who=verified(f.staff());
+        var paused=locations.deactivate(who,f.tenant(),f.second(),0);
+        long version=paused.rowVersion();
+        var held=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var started=new CountDownLatch(1);
+        var tx=new TransactionTemplate(transactions);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var winner=pool.submit(()->tx.execute(s->{
+                var result=closeWins
+                        ? locations.close(verified(f.staff()),f.tenant(),f.second(),version)
+                        : locations.reactivate(verified(f.staff()),f.tenant(),f.second(),version);
+                held.countDown();
+                await(release);
+                return result.status();
+            }));
+            try {
+                await(held);
+                var loser=pool.submit(()->{
+                    started.countDown();
+                    return closeWins
+                            ? locations.reactivate(verified(f.staff()),f.tenant(),f.second(),version)
+                            : locations.close(verified(f.staff()),f.tenant(),f.second(),version);
+                });
+                await(started);
+                assertThatThrownBy(()->loser.get(300,TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+                release.countDown();
+                assertThat(winner.get(20,TimeUnit.SECONDS)).isEqualTo(closeWins
+                        ? OrganizationLocationEntity.Status.CLOSED
+                        : OrganizationLocationEntity.Status.ACTIVE);
+                assertThatThrownBy(()->loser.get(20,TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCauseInstanceOf(IllegalStateException.class)
+                        .hasRootCauseMessage("STALE_LOCATION_VERSION");
+            } finally {
+                release.countDown();
+            }
+        }
+        var current=locations.get(who,f.tenant(),f.second());
+        assertThat(current.rowVersion()).isEqualTo(version+1);
+        assertThat(current.status()).isEqualTo(closeWins
+                ? OrganizationLocationEntity.Status.CLOSED
+                : OrganizationLocationEntity.Status.ACTIVE);
+        assertThat(auditActions(f,f.second(),"ORG_LOCATION_CLOSED")).isEqualTo(closeWins?1:0);
+        assertThat(auditActions(f,f.second(),"ORG_LOCATION_REACTIVATED")).isEqualTo(closeWins?0:1);
+        if(closeWins) {
+            assertThatThrownBy(()->locations.reactivate(who,f.tenant(),f.second(),current.rowVersion()))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("CLOSED is terminal");
+            assertThatThrownBy(()->inventory.receive(who,f.tenant(),f.second(),f.item(),
+                    "orgSfcClosedReceipt",BigDecimal.ONE)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->inventory.transfer(who,f.tenant(),f.first(),f.second(),f.item(),
+                    BigDecimal.ONE,"orgSfcClosedTransfer")).isInstanceOf(IllegalArgumentException.class);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_balance
+                    WHERE tenant_id=? AND location_id=?
+                    """,Long.class,f.tenant(),f.second())).isZero();
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_movement
+                    WHERE tenant_id=? AND location_id=?
+                    """,Long.class,f.tenant(),f.second())).isZero();
+            assertThat(balance(f,f.first(),"on_hand")).isEqualByComparingTo("10");
+        } else {
+            inventory.receive(who,f.tenant(),f.second(),f.item(),"orgSfcReactivatedReceipt",BigDecimal.ONE);
+            assertThat(balance(f,f.second(),"on_hand")).isEqualByComparingTo("1");
+            assertThat(balance(f,f.first(),"on_hand")).isEqualByComparingTo("10");
+        }
+    }
 }
