@@ -326,14 +326,15 @@
     },
     {
       "path": ".github/workflows/rm-qr06b-pg.yml",
-      "reviewedBlob": "45a43f1b4b9bb2c99f7db0d2eb5fb7a20ff09b67",
+      "reviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": false,
       "directReview": [
         "TREE_INVENTORY_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preXdR10C3Q2ReviewedBlob": "45a43f1b4b9bb2c99f7db0d2eb5fb7a20ff09b67"
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",

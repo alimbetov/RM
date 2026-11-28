@@ -282,6 +282,26 @@ public final class QrHandoverProcessWorker {
                 System.exit(0);
             }
             switch(mode) {
+                case "NO_SHOW_HALT_BEFORE" -> {
+                    UUID order=UUID.fromString(proof);
+                    new TransactionTemplate(context.getBean(PlatformTransactionManager.class))
+                            .execute(tx->{
+                                var done=pickup.completePickupNoShowRecovery(staff,tenant,order,warehouse,version,requestKey);
+                                if(!"CANCELLED".equals(done.status())||done.rowVersion()!=version+1)
+                                    throw new IllegalStateException("NO_SHOW_CRASH_RESULT_INVALID");
+                                Runtime.getRuntime().halt(86);
+                                return null;
+                            });
+                    throw new IllegalStateException("hard exit did not occur");
+                }
+                case "NO_SHOW_HALT_AFTER","NO_SHOW_REPLAY" -> {
+                    var done=pickup.completePickupNoShowRecovery(staff,tenant,UUID.fromString(proof),
+                            warehouse,version,requestKey);
+                    if(!"CANCELLED".equals(done.status())||done.rowVersion()!=version+1)
+                        throw new IllegalStateException("NO_SHOW_CRASH_RESULT_INVALID");
+                    if("NO_SHOW_HALT_AFTER".equals(mode))Runtime.getRuntime().halt(87);
+                    System.exit(0);
+                }
                 case "HALT_BEFORE_COMMIT" -> {
                     new TransactionTemplate(context.getBean(PlatformTransactionManager.class))
                             .execute(tx->{
