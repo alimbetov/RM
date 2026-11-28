@@ -8927,3 +8927,76 @@ CREATE TRIGGER trg_evt_evaluation_no_truncate BEFORE TRUNCATE ON crm.evt_evaluat
 REVOKE ALL ON crm.evt_evaluation_receipt FROM PUBLIC;
 REVOKE ALL ON FUNCTION crm.evt_evaluation_binding_guard() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_EVALUATION_RECEIPT_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0247-inventory-i01-qualification-foundation dbms:postgresql splitStatements:false
+-- Internal manual qualification only. No implicit units for populated stock, no event delivery.
+CREATE TABLE crm.inv_quantity_basis (
+ tenant_id uuid NOT NULL,item_id uuid NOT NULL,revision bigint NOT NULL CHECK(revision=1),
+ unit_code varchar(32) NOT NULL CHECK(unit_code ~ '^[A-Z][A-Z0-9_]{0,31}$'),
+ approved_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,item_id),
+ UNIQUE(tenant_id,item_id,revision),
+ FOREIGN KEY(tenant_id,item_id) REFERENCES crm.cat_item(tenant_id,id)
+);
+CREATE TABLE crm.inv_i01_policy_revision (
+ tenant_id uuid NOT NULL,location_id uuid NOT NULL,item_id uuid NOT NULL,revision bigint NOT NULL CHECK(revision>0),
+ basis_revision bigint NOT NULL,enabled boolean NOT NULL,
+ critical_qty numeric(19,4) NOT NULL,warning_qty numeric(19,4) NOT NULL,recovery_qty numeric(19,4) NOT NULL,
+ approved_by uuid NOT NULL REFERENCES public.iam_user_account(id),approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,location_id,item_id,revision),
+ FOREIGN KEY(tenant_id,location_id,item_id) REFERENCES crm.inv_stock_balance(tenant_id,location_id,item_id),
+ FOREIGN KEY(tenant_id,item_id,basis_revision) REFERENCES crm.inv_quantity_basis(tenant_id,item_id,revision),
+ CHECK(critical_qty>=0 AND critical_qty<warning_qty AND warning_qty<recovery_qty)
+);
+CREATE TABLE crm.inv_i01_signal_state (
+ tenant_id uuid NOT NULL,location_id uuid NOT NULL,item_id uuid NOT NULL,
+ policy_revision bigint NOT NULL,source_version bigint NOT NULL CHECK(source_version>=0),
+ transition_revision bigint NOT NULL CHECK(transition_revision>=0),
+ severity varchar(12) CHECK(severity IN ('NORMAL','WARNING','CRITICAL')),
+ quality varchar(16) NOT NULL CHECK(quality IN ('READY','UNKNOWN','STALE','NOT_CONFIGURED','OUT_OF_SCOPE')),
+ available_qty numeric(19,4) CHECK(available_qty>=0),evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,location_id,item_id),
+ FOREIGN KEY(tenant_id,location_id,item_id,policy_revision) REFERENCES crm.inv_i01_policy_revision(tenant_id,location_id,item_id,revision),
+ CHECK((quality='READY' AND severity IS NOT NULL AND available_qty IS NOT NULL) OR (quality<>'READY' AND available_qty IS NULL))
+);
+CREATE TABLE crm.inv_i01_signal_transition (
+ tenant_id uuid NOT NULL,location_id uuid NOT NULL,item_id uuid NOT NULL,
+ revision bigint NOT NULL CHECK(revision>0),id uuid NOT NULL,policy_revision bigint NOT NULL,
+ source_version bigint NOT NULL CHECK(source_version>=0),
+ previous_severity varchar(12) CHECK(previous_severity IN ('NORMAL','WARNING','CRITICAL')),
+ current_severity varchar(12) NOT NULL CHECK(current_severity IN ('NORMAL','WARNING','CRITICAL')),
+ on_hand numeric(19,4) NOT NULL,reserved numeric(19,4) NOT NULL,available_qty numeric(19,4) NOT NULL,
+ evaluated_by uuid NOT NULL REFERENCES public.iam_user_account(id),evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,location_id,item_id,revision),
+ UNIQUE(tenant_id,id),UNIQUE(tenant_id,location_id,item_id,policy_revision,source_version),
+ FOREIGN KEY(tenant_id,location_id,item_id) REFERENCES crm.inv_i01_signal_state(tenant_id,location_id,item_id),
+ FOREIGN KEY(tenant_id,location_id,item_id,policy_revision) REFERENCES crm.inv_i01_policy_revision(tenant_id,location_id,item_id,revision),
+ CHECK(previous_severity IS DISTINCT FROM current_severity),
+ CHECK(previous_severity IS NOT NULL OR current_severity<>'NORMAL'),
+ CHECK(on_hand>=reserved AND reserved>=0 AND available_qty=on_hand-reserved)
+);
+CREATE FUNCTION crm.inv_i01_reject_mutation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN RAISE EXCEPTION 'INV_I01_IMMUTABLE'; END $$;
+-- Prevent direct binding of an already-populated SKU, as well as the service path.
+CREATE FUNCTION crm.inv_i01_basis_insert_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $
+BEGIN
+ PERFORM 1 FROM crm.cat_item WHERE tenant_id=NEW.tenant_id AND id=NEW.item_id AND kind='PRODUCT' AND state<>'ARCHIVED' FOR UPDATE;
+ IF NOT FOUND OR EXISTS(SELECT 1 FROM crm.inv_stock_balance WHERE tenant_id=NEW.tenant_id AND item_id=NEW.item_id)
+     OR EXISTS(SELECT 1 FROM crm.inv_stock_movement WHERE tenant_id=NEW.tenant_id AND item_id=NEW.item_id)
+ THEN RAISE EXCEPTION 'INV_I01_OWNER_BASIS_DENIED'; END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_inv_basis_insert_guard BEFORE INSERT ON crm.inv_quantity_basis FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_basis_insert_guard();
+REVOKE ALL ON FUNCTION crm.inv_i01_basis_insert_guard() FROM PUBLIC;
+CREATE TRIGGER trg_inv_i01_state_no_delete BEFORE DELETE ON crm.inv_i01_signal_state FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_state_no_truncate BEFORE TRUNCATE ON crm.inv_i01_signal_state FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_basis_immutable BEFORE UPDATE OR DELETE ON crm.inv_quantity_basis FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_basis_no_truncate BEFORE TRUNCATE ON crm.inv_quantity_basis FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_policy_immutable BEFORE UPDATE OR DELETE ON crm.inv_i01_policy_revision FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_policy_no_truncate BEFORE TRUNCATE ON crm.inv_i01_policy_revision FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_transition_immutable BEFORE UPDATE OR DELETE ON crm.inv_i01_signal_transition FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_transition_no_truncate BEFORE TRUNCATE ON crm.inv_i01_signal_transition FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+REVOKE ALL ON crm.inv_quantity_basis,crm.inv_i01_policy_revision,crm.inv_i01_signal_state,crm.inv_i01_signal_transition FROM PUBLIC;
+REVOKE ALL ON FUNCTION crm.inv_i01_reject_mutation() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $$;
