@@ -8705,3 +8705,54 @@ CREATE TRIGGER trg_evt_attempt_no_truncate BEFORE TRUNCATE ON crm.evt_delivery_a
  FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
 REVOKE ALL ON crm.evt_delivery_intent,crm.evt_delivery_attempt FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_SIMULATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0239-evt-qualification-inapp dbms:postgresql splitStatements:false
+-- Canonical receipt and candidate commit together. No autonomous delivery or ACTIVE rules.
+CREATE TABLE crm.evt_event_candidate (
+ tenant_id uuid NOT NULL, source_id uuid NOT NULL,
+ consumer_code varchar(96) NOT NULL DEFAULT 'evt:placed:qualification:v1'
+    CHECK(consumer_code='evt:placed:qualification:v1'),
+ owner_module varchar(16) NOT NULL DEFAULT 'SALES' CHECK(owner_module='SALES'),
+ source_kind varchar(32) NOT NULL DEFAULT 'ORDER_PLACED' CHECK(source_kind='ORDER_PLACED'),
+ PRIMARY KEY(tenant_id,source_id),
+ FOREIGN KEY(tenant_id,consumer_code,owner_module,source_kind,source_id)
+   REFERENCES crm.int_fact_consumer_receipt(tenant_id,consumer_code,owner_module,source_kind,source_id)
+   DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE crm.evt_notification (
+ tenant_id uuid NOT NULL, id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL,
+ recipient_id uuid NOT NULL, source_id uuid NOT NULL,
+ mode varchar(16) NOT NULL DEFAULT 'QUALIFICATION' CHECK(mode='QUALIFICATION'),
+ plain_text text NOT NULL CHECK(octet_length(plain_text) BETWEEN 1 AND 8192),
+ created_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), read_at timestamptz,
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,rule_id,revision,recipient_id,source_id),
+ FOREIGN KEY(tenant_id,rule_id,revision,recipient_id)
+   REFERENCES crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id),
+ FOREIGN KEY(tenant_id,source_id) REFERENCES crm.evt_event_candidate(tenant_id,source_id),
+ CHECK(read_at IS NULL OR read_at>=created_at)
+);
+CREATE INDEX idx_evt_inbox_recipient ON crm.evt_notification(tenant_id,recipient_id,created_at DESC,id);
+CREATE FUNCTION crm.evt_notification_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_NOTIFICATION_IMMUTABLE'; END IF;
+ IF (NEW.tenant_id,NEW.id,NEW.rule_id,NEW.revision,NEW.recipient_id,NEW.source_id,NEW.mode,
+     NEW.plain_text,NEW.created_by,NEW.created_at)
+    IS DISTINCT FROM
+    (OLD.tenant_id,OLD.id,OLD.rule_id,OLD.revision,OLD.recipient_id,OLD.source_id,OLD.mode,
+     OLD.plain_text,OLD.created_by,OLD.created_at)
+    OR OLD.read_at IS NOT NULL OR NEW.read_at IS NULL
+ THEN RAISE EXCEPTION 'EVT_NOTIFICATION_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_candidate_immutable BEFORE UPDATE OR DELETE ON crm.evt_event_candidate
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_candidate_no_truncate BEFORE TRUNCATE ON crm.evt_event_candidate
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_notification_guard BEFORE UPDATE OR DELETE ON crm.evt_notification
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_notification_guard();
+CREATE TRIGGER trg_evt_notification_no_truncate BEFORE TRUNCATE ON crm.evt_notification
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_event_candidate,crm.evt_notification FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_INAPP_QUALIFICATION_FORWARD_ONLY'; END; $$;
