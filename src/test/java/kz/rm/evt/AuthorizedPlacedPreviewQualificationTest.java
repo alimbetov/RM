@@ -1169,4 +1169,37 @@ class AuthorizedPlacedPreviewQualificationTest {
         var last=salesKey(f,completed,"COMPLETED");
         assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,first.ruleId(),4,last.sourceId(),f.recipient()));
     }
+    @Test void persistedInventoryRuleUsesOwnerProjectionAndCannotDeliverPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        var source=placed(f);UUID item=evtOrderItem(f,source);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_ADJUST,DomainPermission.INVENTORY_STOCK_READ,
+            DomainPermission.EVT_SIMULATE,DomainPermission.EVT_INAPP_QUALIFY);
+        roles.grant(f.owner(),tenant,f.recipientRole(),DomainPermission.INVENTORY_STOCK_READ);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        var in=inventoryCommands.receive(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("10"));
+        var out=inventoryCommands.correct(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("-2"));
+        var kind=kz.rm.intelligence.CanonicalFactKey.Kind.STOCK_MOVEMENT;
+        var draft=new EventPolicyService.DraftInput(null,"{{movement.direction}} {{movement.item_id}}",Set.of(f.recipient()),
+            "AND EQ movement.warehouse_id "+warehouse+" EQ movement.direction IN",kind);
+        var saved=eventPolicies.create(f.operator(),tenant,draft);
+        assertEquals(draft,eventPolicies.get(f.operator(),tenant,saved.ruleId(),1).draft());
+        assertEquals("IN "+item,previews.previewStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()).orElseThrow().plainText());
+        assertTrue(previews.previewStored(f.operator(),tenant,saved.ruleId(),1,out.id(),f.recipient()).isEmpty());
+        assertThrows(SecurityException.class,()->simulation.enqueue(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
+        assertThrows(SecurityException.class,()->materializer.materialize(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
+        var denied=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            INSERT INTO crm.evt_delivery_intent(tenant_id,id,rule_id,revision,recipient_id,source_id) VALUES(?,?,?,?,?,?)
+            """,tenant,UUID.randomUUID(),saved.ruleId(),1,f.recipient(),source.event()));
+        assertTrue(denied.getMostSpecificCause().getMessage().contains("EVT_DELIVERY_SOURCE_NOT_ADMITTED"));
+        var inboxDenied=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            INSERT INTO crm.evt_notification(tenant_id,id,rule_id,revision,recipient_id,source_id,plain_text,created_by)
+            VALUES(?,?,?,?,?,?,'probe',?)
+            """,tenant,UUID.randomUUID(),saved.ruleId(),1,f.recipient(),source.event(),f.operator().userId()));
+        assertTrue(inboxDenied.getMostSpecificCause().getMessage().contains("EVT_DELIVERY_SOURCE_NOT_ADMITTED"));
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.recipient());
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+    }
 }

@@ -18,7 +18,7 @@ final class PlacedNotificationTemplate {
     static final int MAX_PLACEHOLDERS = 32;
     static final int MAX_OUTPUT_BYTES = 8192;
 
-    private enum Field { ORDER_ID, ORDER_STATUS }
+    private enum Field { ORDER_ID, ORDER_STATUS, MOVEMENT_WAREHOUSE, MOVEMENT_ITEM, MOVEMENT_DIRECTION, MOVEMENT_POSTING_VERSION }
     private sealed interface Token permits Literal, Placeholder {}
     private record Literal(String value) implements Token {}
     private record Placeholder(Field field) implements Token {}
@@ -35,7 +35,8 @@ final class PlacedNotificationTemplate {
         this.tokens = List.copyOf(tokens);
     }
 
-    static PlacedNotificationTemplate compile(UUID templateId, long revision, String body) {
+    static PlacedNotificationTemplate compile(UUID templateId,long revision,String body){return compile(templateId,revision,body,false);}
+    static PlacedNotificationTemplate compile(UUID templateId, long revision, String body,boolean inventory) {
         Objects.requireNonNull(templateId, "templateId");
         if (revision < 1) throw new IllegalArgumentException("EVT_TEMPLATE_REVISION");
         if (body == null || body.isBlank() || body.length() > MAX_TEMPLATE_BYTES
@@ -59,8 +60,13 @@ final class PlacedNotificationTemplate {
                 Field field = switch (key) {
                     case "order.id" -> Field.ORDER_ID;
                     case "order.status" -> Field.ORDER_STATUS;
+                    case "movement.warehouse_id" -> Field.MOVEMENT_WAREHOUSE;
+                    case "movement.item_id" -> Field.MOVEMENT_ITEM;
+                    case "movement.direction" -> Field.MOVEMENT_DIRECTION;
+                    case "movement.posting_version" -> Field.MOVEMENT_POSTING_VERSION;
                     default -> throw new IllegalArgumentException("EVT_TEMPLATE_FIELD_DENIED");
                 };
+                if(inventory!=field.name().startsWith("MOVEMENT_"))throw new IllegalArgumentException("EVT_TEMPLATE_FIELD_DENIED");
                 if (++placeholders > MAX_PLACEHOLDERS)
                     throw new IllegalArgumentException("EVT_TEMPLATE_PLACEHOLDER_LIMIT");
                 tokens.add(new Placeholder(field));
@@ -80,6 +86,10 @@ final class PlacedNotificationTemplate {
         if(eventStatus==null||!java.util.Set.of("PLACED","CONFIRMED","COMPLETED","CANCELLED").contains(eventStatus))
             throw new IllegalArgumentException("EVT_TEMPLATE_STATUS");
         Objects.requireNonNull(orderId, "orderId");
+        return render(orderId,eventStatus,null);
+    }
+    Preview preview(TypedEventCondition.MovementFacts movement){return render(null,null,Objects.requireNonNull(movement));}
+    private Preview render(UUID orderId,String eventStatus,TypedEventCondition.MovementFacts movement){
         StringBuilder out = new StringBuilder();
         for (Token token : tokens) {
             switch (token) {
@@ -87,6 +97,10 @@ final class PlacedNotificationTemplate {
                 case Placeholder placeholder -> out.append(switch (placeholder.field()) {
                     case ORDER_ID -> orderId.toString();
                     case ORDER_STATUS -> eventStatus;
+                    case MOVEMENT_WAREHOUSE -> movement.warehouse().toString();
+                    case MOVEMENT_ITEM -> movement.item().toString();
+                    case MOVEMENT_DIRECTION -> movement.direction();
+                    case MOVEMENT_POSTING_VERSION -> Long.toString(movement.postingVersion());
                 });
             }
         }

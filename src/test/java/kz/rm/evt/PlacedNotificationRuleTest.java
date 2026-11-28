@@ -71,13 +71,13 @@ class PlacedNotificationRuleTest {
     @Test void typedCatalogMatchesCanonicalOwnerAndAdmitsSalesDrafts(){
         var catalog=EventFieldCatalog.events();
         assertEquals(CanonicalFactKey.Kind.values().length,catalog.size());
-        assertEquals(4L,catalog.stream().filter(EventFieldCatalog.Event::ruleSupported).count());
+        assertEquals(5L,catalog.stream().filter(EventFieldCatalog.Event::ruleSupported).count());
         for(var event:catalog){
             new CanonicalFactKey(TENANT,event.owner(),event.kind(),id(7));
             if(event.ruleSupported()){
-                assertEquals(CanonicalFactKey.Owner.SALES,event.owner());
+                assertEquals(event.kind()==CanonicalFactKey.Kind.STOCK_MOVEMENT?CanonicalFactKey.Owner.INVENTORY:CanonicalFactKey.Owner.SALES,event.owner());
                 assertEquals(2,event.schemaVersion());
-                assertEquals(5,event.fields().size());
+                assertEquals(event.kind()==CanonicalFactKey.Kind.STOCK_MOVEMENT?4:5,event.fields().size());
             }else assertTrue(event.fields().isEmpty());
         }
     }
@@ -117,5 +117,18 @@ class PlacedNotificationRuleTest {
         assertEquals(RULE_MISMATCH,rule.evaluate(EVENT,List.of(allowed(EVENT,USER))).getFirst().outcome());
         assertThrows(IllegalArgumentException.class,()->new Occurrence(key,ORDER,new TypedEventCondition.Facts(ORDER,
             new java.math.BigDecimal("100"),"KZT",1)));
+    }
+    @Test void inventoryConditionsAndTemplatesAreDomainBound(){
+        var kind=CanonicalFactKey.Kind.STOCK_MOVEMENT;
+        var facts=new TypedEventCondition.MovementFacts(id(1),id(2),"IN",3);
+        assertEquals(TypedEventCondition.Truth.TRUE,TypedEventCondition.compile("AND EQ movement.direction IN GE movement.posting_version 3",kind).evaluate(facts));
+        assertEquals(TypedEventCondition.Truth.FALSE,TypedEventCondition.compile("EQ movement.direction OUT",kind).evaluate(facts));
+        assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("EQ order.status PLACED",kind));
+        assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("EQ movement.direction IN"));
+        assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("GT movement.quantity 1",kind));
+        assertThrows(IllegalArgumentException.class,()->TypedEventCondition.compile("EQ movement.direction SIDEWAYS",kind));
+        assertEquals("IN "+id(1),PlacedNotificationTemplate.compile(id(9),1,"{{movement.direction}} {{movement.warehouse_id}}",true).preview(facts).plainText());
+        assertThrows(IllegalArgumentException.class,()->PlacedNotificationTemplate.compile(id(9),1,"{{order.id}}",true));
+        assertThrows(IllegalArgumentException.class,()->PlacedNotificationTemplate.compile(id(9),1,"{{movement.item_id}}"));
     }
 }

@@ -8885,3 +8885,12 @@ CREATE TRIGGER trg_evt_notification_placed_revision BEFORE INSERT ON crm.evt_not
  FOR EACH ROW EXECUTE FUNCTION crm.evt_placed_effect_revision_guard();
 REVOKE ALL ON FUNCTION crm.evt_placed_effect_revision_guard() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_SALES_DRAFT_BINDING_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0245-evt-inventory-draft-source-binding dbms:postgresql splitStatements:false
+ALTER TABLE crm.evt_rule_revision DROP CONSTRAINT evt_rule_revision_event_owner_check;
+ALTER TABLE crm.evt_rule_revision DROP CONSTRAINT ck_evt_sales_rule_kind;
+ALTER TABLE crm.evt_rule_revision ADD CONSTRAINT ck_evt_rule_owner_kind CHECK (
+ (event_owner='SALES' AND event_kind IN ('ORDER_PLACED','ORDER_CONFIRMED','ORDER_COMPLETED','ORDER_CANCELLED'))
+ OR (event_owner='INVENTORY' AND event_kind='STOCK_MOVEMENT' AND condition_schema_version=2 AND exact_order_id IS NULL));
+-- Preserve 0244 PLACED-only effect triggers.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_INVENTORY_DRAFT_BINDING_FORWARD_ONLY'; END; $$;

@@ -23,16 +23,23 @@ final class PlacedNotificationRule {
     }
     record Typed(TypedEventCondition compiled) implements Condition {
         Typed { Objects.requireNonNull(compiled); }
-        public boolean matches(Occurrence occurrence){return compiled.evaluate(occurrence.facts())==TypedEventCondition.Truth.TRUE;}
+        public boolean matches(Occurrence occurrence){return compiled.evaluate(occurrence.key().owner()==CanonicalFactKey.Owner.INVENTORY?occurrence.movement():occurrence.facts())==TypedEventCondition.Truth.TRUE;}
     }
-    record Occurrence(CanonicalFactKey key, UUID orderId,TypedEventCondition.Facts facts) {
+    record Occurrence(CanonicalFactKey key, UUID orderId,TypedEventCondition.Facts facts,TypedEventCondition.MovementFacts movement) {
+        Occurrence(CanonicalFactKey key,UUID orderId,TypedEventCondition.Facts facts){this(key,orderId,facts,null);}
         Occurrence(CanonicalFactKey key,UUID orderId){this(key,orderId,null);}
         Occurrence {
-            Objects.requireNonNull(key); Objects.requireNonNull(orderId);
+            Objects.requireNonNull(key);
+            if(key.owner()==CanonicalFactKey.Owner.INVENTORY){
+                if(orderId!=null||facts!=null||movement==null)throw new IllegalArgumentException("EVT_MOVEMENT_FACT_REQUIRED");
+            }else {
+            Objects.requireNonNull(orderId);
             if(facts!=null&&!orderId.equals(facts.orderId()))throw new IllegalArgumentException("EVT_FACT_ORDER_MISMATCH");
             if (key.owner() != CanonicalFactKey.Owner.SALES || key.kind()==CanonicalFactKey.Kind.STOCK_MOVEMENT)
                 throw new IllegalArgumentException("EVT_SALES_REQUIRED");
             if(facts!=null&&!facts.status().equals(key.kind().name().substring(6)))throw new IllegalArgumentException("EVT_FACT_STATUS_MISMATCH");
+            if(movement!=null)throw new IllegalArgumentException("EVT_MOVEMENT_FACT_DENIED");
+            }
         }
     }
     record Evidence(Occurrence occurrence, UUID userId, Access activeHuman,
@@ -54,7 +61,7 @@ final class PlacedNotificationRule {
             this(tenantId,ruleId,revision,condition,audience,CanonicalFactKey.Kind.ORDER_PLACED);
         }
         Draft {
-            if(eventKind==null||eventKind==CanonicalFactKey.Kind.STOCK_MOVEMENT)throw new IllegalArgumentException("EVT_RULE_SOURCE_NOT_ADMITTED");
+            if(eventKind==null||(eventKind==CanonicalFactKey.Kind.STOCK_MOVEMENT&&!(condition instanceof Typed)))throw new IllegalArgumentException("EVT_RULE_SOURCE_NOT_ADMITTED");
             Objects.requireNonNull(tenantId); Objects.requireNonNull(ruleId);
             Objects.requireNonNull(condition); Objects.requireNonNull(audience);
             if (revision < 1 || audience.isEmpty() || audience.size() > MAX_RECIPIENTS)

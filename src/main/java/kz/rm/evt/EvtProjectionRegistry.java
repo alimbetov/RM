@@ -41,6 +41,11 @@ class EvtProjectionRegistry {
         requireScope(tenant,key,CanonicalFactKey.Owner.SALES,schemaVersion);
         return sales.requireLifecycleProjection(permit,tenant,recipient,key);
     }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public InventoryEvtMovementReadPort.Projection requireInventory(EvtPreviewAdmission.InventoryPermit permit,UUID tenant,UUID recipient,CanonicalFactKey key,int schemaVersion){
+        requireScope(tenant,key,CanonicalFactKey.Owner.INVENTORY,schemaVersion);
+        return inventory.requireMovement(permit,tenant,recipient,key);
+    }
     // Independent qualification entry points; not delivery.
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=15)
     public SalesPlacedEventReadPort.LifecycleProjection qualifySales(VerifiedActor actor,UUID tenant,UUID recipient,

@@ -22,8 +22,11 @@ final class PlacedNotificationPolicy {
         }
 
         static TemplateRevision compile(UUID tenantId, UUID templateId, long revision, String body) {
+            return compile(tenantId,templateId,revision,body,false);
+        }
+        static TemplateRevision compile(UUID tenantId,UUID templateId,long revision,String body,boolean inventory){
             return new TemplateRevision(tenantId,
-                    PlacedNotificationTemplate.compile(templateId, revision, body));
+                    PlacedNotificationTemplate.compile(templateId, revision, body,inventory));
         }
     }
 
@@ -55,7 +58,7 @@ final class PlacedNotificationPolicy {
                 .anyMatch(result -> result.userId().equals(evidence.userId())
                         && result.outcome() == PlacedNotificationRule.Outcome.CANDIDATE);
         if (!candidate) return Optional.empty();
-        var rendered = template.compiled.preview(occurrence.orderId(),occurrence.key().kind().name().substring(6));
+        var rendered = occurrence.movement()!=null?template.compiled.preview(occurrence.movement()):template.compiled.preview(occurrence.orderId(),occurrence.key().kind().name().substring(6));
         return Optional.of(new DraftPreview(occurrence.key(), occurrence.orderId(), rule.ruleId(),
                 rule.revision(), evidence.userId(), rendered.templateId(), rendered.revision(),
                 rendered.plainText()));

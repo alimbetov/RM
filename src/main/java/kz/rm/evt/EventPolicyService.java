@@ -24,18 +24,18 @@ public class EventPolicyService {
         public DraftInput(UUID exactOrderId,String body,Set<UUID> recipients,String conditionExpression){this(exactOrderId,body,recipients,conditionExpression,CanonicalFactKey.Kind.ORDER_PLACED);}
         public DraftInput(UUID exactOrderId,String body,Set<UUID> recipients){this(exactOrderId,body,recipients,null);}
         public DraftInput {
-            if(eventKind==null||eventKind==CanonicalFactKey.Kind.STOCK_MOVEMENT)
+            if(eventKind==null||(EventFieldCatalog.inventory(eventKind)&&conditionExpression==null))
                 throw new IllegalArgumentException("EVT_RULE_SOURCE_NOT_ADMITTED");
             if(conditionExpression!=null){
                 if(exactOrderId!=null)throw new IllegalArgumentException("EVT_CONDITION_CONFLICT");
-                TypedEventCondition.compile(conditionExpression);
+                TypedEventCondition.compile(conditionExpression,eventKind);
             }
             Objects.requireNonNull(recipients);
             if(recipients.isEmpty() || recipients.size()>PlacedNotificationRule.MAX_RECIPIENTS)
                 throw new IllegalArgumentException("EVT_DRAFT_LIMIT");
             recipients=Set.copyOf(recipients);
             // Validate the exact existing RM grammar before any SQL write.
-            PlacedNotificationTemplate.compile(new UUID(0,0),1,body);
+            PlacedNotificationTemplate.compile(new UUID(0,0),1,body,EventFieldCatalog.inventory(eventKind));
         }
     }
     public record Snapshot(UUID ruleId,long currentRevision,long rowVersion,State state,
@@ -99,7 +99,7 @@ public class EventPolicyService {
     }
     private static void validateNewCurrencyLiterals(DraftInput draft){
         if(draft.conditionExpression()!=null)
-            TypedEventCondition.compile(draft.conditionExpression()).currencyLiterals()
+            TypedEventCondition.compile(draft.conditionExpression(),draft.eventKind()).currencyLiterals()
                 .forEach(kz.rm.organization.TenantCurrencyPolicyService::requireKnownCurrency);
     }
     private static void requireVersion(Head head,long expected){
