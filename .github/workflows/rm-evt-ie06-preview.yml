@@ -87,6 +87,10 @@ jobs:
               'workerAdmissionFencesConcurrentBindingDisablePg',
               'humanCannotUseWorkerPermissionEvenWhenGrantedPg',
               'independentTenantWorkersDiscoverOnlyOwnFactsPg',
+              'deliveryHealthIsTenantScopedAndReportsCommittedStatesPg',
+              'simulationBudgetPreservesDedupAndOtherTenantCapacityPg',
+              'concurrentEnqueueCannotOverspendTenantOutstandingBudgetPg',
+              'discoveryBudgetCommitsWithReceiptAndIsolatesTenantPg',
           }
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'

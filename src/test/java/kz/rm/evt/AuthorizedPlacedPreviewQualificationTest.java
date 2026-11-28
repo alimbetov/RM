@@ -834,4 +834,119 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertTrue(workerDiscovery.step(b.actor(),tb).isEmpty());
     }
 
+
+    @Autowired EvtDeliveryHealthService deliveryHealth;
+
+    private void grantObserve(Fixture f){
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_OBSERVE);
+    }
+
+    @Test void deliveryHealthIsTenantScopedAndReportsCommittedStatesPg() throws Exception {
+        pgOnly();
+        var a=simulationFixture();var b=simulationFixture();
+        var fa=a.f();var fb=b.f();
+        assertThrows(SecurityException.class,()->deliveryHealth.snapshot(fa.operator(),fa.tenant()));
+        grantObserve(fa);grantObserve(fb);
+        assertThrows(SecurityException.class,()->deliveryHealth.snapshot(fa.operator(),fb.tenant()));
+        var initial=deliveryHealth.snapshot(fa.operator(),fa.tenant());
+        assertEquals(1L,initial.pending());assertEquals(1L,initial.due());
+        assertEquals(0L,initial.liveLeases());assertEquals(0L,initial.attempts());
+        assertEquals(1000,initial.maxOutstanding());assertEquals(16,initial.maxLiveLeases());
+        assertEquals(60,initial.maxDiscoveryPerMinute());
+        var claim=simulation.claim(fa.operator(),fa.tenant()).orElseThrow();
+        var leased=deliveryHealth.snapshot(fa.operator(),fa.tenant());
+        assertEquals(1L,leased.liveLeases());assertEquals(1L,leased.attempts());
+        assertEquals(0L,leased.pending());
+        assertTrue(simulation.complete(fa.operator(),fa.tenant(),claim,EvtSimulationService.Result.RETRYABLE));
+        var retry=deliveryHealth.snapshot(fa.operator(),fa.tenant());
+        assertEquals(1L,retry.pending());assertEquals(0L,retry.due());
+        assertEquals(1L,retry.retryableAttempts());
+        var other=deliveryHealth.snapshot(fb.operator(),fb.tenant());
+        assertEquals(1L,other.pending());assertEquals(1L,other.due());assertEquals(0L,other.attempts());
+        roles.revoke(fa.owner(),fa.tenant(),fa.operatorRole(),DomainPermission.EVT_OBSERVE);
+        assertThrows(SecurityException.class,()->deliveryHealth.snapshot(fa.operator(),fa.tenant()));
+    }
+
+    @Test void simulationBudgetPreservesDedupAndOtherTenantCapacityPg() throws Exception {
+        pgOnly();
+        var a=simulationFixture();var b=simulationFixture();var f=a.f();var other=b.f();
+        jdbc.update("UPDATE crm.evt_tenant_resource_budget SET max_outstanding=1,max_live_leases=1 WHERE tenant_id=?",f.tenant());
+        var duplicate=simulation.enqueue(f.operator(),f.tenant(),a.rule(),1,a.source().event(),f.recipient()).orElseThrow();
+        assertEquals(a.intent(),duplicate);
+        var second=eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"second {{order.id}}",Set.of(f.recipient())));
+        assertThrows(IllegalStateException.class,()->simulation.enqueue(f.operator(),f.tenant(),
+            second.ruleId(),1,a.source().event(),f.recipient()));
+        jdbc.update("UPDATE crm.evt_tenant_resource_budget SET max_outstanding=2 WHERE tenant_id=?",f.tenant());
+        simulation.enqueue(f.operator(),f.tenant(),second.ruleId(),1,a.source().event(),f.recipient()).orElseThrow();
+        var first=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+        var foreignClaim=simulation.claim(other.operator(),other.tenant()).orElseThrow();
+        assertEquals(b.intent(),foreignClaim.intent());
+        assertTrue(simulation.complete(f.operator(),f.tenant(),first,EvtSimulationService.Result.ACCEPTED));
+        var next=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertNotEquals(first.intent(),next.intent());
+        grantObserve(f);grantObserve(other);
+        var sa=deliveryHealth.snapshot(f.operator(),f.tenant());
+        var sb=deliveryHealth.snapshot(other.operator(),other.tenant());
+        assertEquals(1L,sa.simulated());assertEquals(1L,sa.liveLeases());
+        assertEquals(0L,sb.simulated());assertEquals(1L,sb.liveLeases());
+    }
+
+    @Test void concurrentEnqueueCannotOverspendTenantOutstandingBudgetPg() throws Exception {
+        pgOnly();
+        var f=setup();var source=placed(f);
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_SIMULATE);
+        var one=eventPolicies.create(f.operator(),f.tenant(),new EventPolicyService.DraftInput(null,"one",Set.of(f.recipient())));
+        var two=eventPolicies.create(f.operator(),f.tenant(),new EventPolicyService.DraftInput(null,"two",Set.of(f.recipient())));
+        jdbc.update("INSERT INTO crm.evt_tenant_resource_budget(tenant_id,max_outstanding) VALUES(?,1)",f.tenant());
+        var start=new CountDownLatch(1);
+        java.util.function.Function<UUID,Callable<Boolean>> work=rule->()->{
+            await(start);
+            try{
+                simulation.enqueue(f.operator(),f.tenant(),rule,1,source.event(),f.recipient()).orElseThrow();
+                return true;
+            }catch(IllegalStateException ex){
+                assertEquals("EVT_OUTSTANDING_BUDGET_EXHAUSTED",ex.getMessage());
+                return false;
+            }
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(work.apply(one.ruleId()));var b=pool.submit(work.apply(two.ruleId()));start.countDown();
+            assertNotEquals(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,f.tenant()));
+    }
+
+    @Test void discoveryBudgetCommitsWithReceiptAndIsolatesTenantPg() throws Exception {
+        pgOnly();
+        var a=workerFixture();var b=workerFixture();
+        UUID ta=a.x().f().tenant(),tb=b.x().f().tenant();
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id IN (?,?)",a.account(),b.account());
+        workerDiscovery.open(a.actor(),ta);workerDiscovery.open(b.actor(),tb);
+        // Freeze the test window ahead of the current minute to avoid wall-clock boundary flakiness.
+        // A future persisted window never resets early; production windows use the database clock.
+        jdbc.update("""
+            INSERT INTO crm.evt_tenant_resource_budget(tenant_id,max_discovery_per_minute,discovery_window)
+            VALUES(?,1,date_trunc('minute',clock_timestamp())+interval '5 minutes')
+            """,ta);
+        assertThrows(IllegalStateException.class,()->canonicalDelivery.consumeEvtWorkerNext(ta,a.actor(),fact->{
+            EventDispatcher.register(jdbc,ta,fact,()->{});
+            throw new IllegalStateException("EVT_TEST_ROLLBACK");
+        }));
+        assertEquals(0L,candidates(a.x()));assertEquals(0L,receipts(a.x()));
+        assertEquals(0,jdbc.queryForObject("SELECT discovery_count FROM crm.evt_tenant_resource_budget WHERE tenant_id=?",Integer.class,ta));
+        assertTrue(workerDiscovery.step(a.actor(),ta).isPresent());
+        var exhausted=assertThrows(IllegalStateException.class,()->workerDiscovery.step(a.actor(),ta));
+        assertEquals("EVT_DISCOVERY_BUDGET_EXHAUSTED",exhausted.getMessage());
+        assertTrue(workerDiscovery.step(b.actor(),tb).isPresent());
+        assertEquals(1L,candidates(a.x()));assertEquals(1L,candidates(b.x()));
+        assertEquals(1L,receipts(a.x()));assertEquals(1L,receipts(b.x()));
+        // Simulate a completed minute; a successful empty poll is also a committed unit.
+        jdbc.update("UPDATE crm.evt_tenant_resource_budget SET discovery_window=date_trunc('minute',clock_timestamp())-interval '1 minute' WHERE tenant_id=?",ta);
+        assertTrue(workerDiscovery.step(a.actor(),ta).isEmpty());
+        assertEquals(1,jdbc.queryForObject("SELECT discovery_count FROM crm.evt_tenant_resource_budget WHERE tenant_id=?",Integer.class,ta));
+        assertEquals(0L,notifications(a.x()));assertEquals(0L,notifications(b.x()));
+    }
+
 }
