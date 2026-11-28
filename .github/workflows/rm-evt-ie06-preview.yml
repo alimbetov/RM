@@ -11,6 +11,7 @@ on:
       - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
       - 'src/main/java/kz/rm/iam/DomainPermission.java'
       - 'src/main/java/kz/rm/sales/SalesPlacedEventReadPort.java'
+      - 'src/main/java/kz/rm/inventory/InventoryEvtMovementReadPort.java'
       - 'src/main/resources/db/changelog/**'
       - '.github/workflows/rm-evt-ie06-preview.yml'
 
@@ -94,6 +95,8 @@ jobs:
               'typedConditionRevisionUsesSealedOwnerFieldsAndPreservesHistoryPg',
               'typedConditionsFailClosedAcrossCurrencyAndDeliveryPathsPg',
               'newTypedRulesUseSharedCurrencyRegistryWithoutRewritingHistoryPg',
+              'salesLifecycleProjectionUsesActualOwnerTransitionsPg',
+              'inventoryProjectionRequiresBothWarehouseAssignmentsAndGrantsPg',
           }
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'

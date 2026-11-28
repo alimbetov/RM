@@ -1010,4 +1010,108 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertNotNull(previews.previewStored(f.operator(),tenant,x.rule(),1,x.source().event(),f.recipient()).orElseThrow());
     }
 
+
+    @Autowired EvtProjectionRegistry sourceProjections;
+    @Autowired kz.rm.sales.AuthenticatedSalesCommands salesCommands;
+    @Autowired kz.rm.inventory.AuthenticatedInventoryCommands inventoryCommands;
+    @Autowired WarehouseStaffScopeService warehouseScopes;
+
+    private UUID evtWarehouse(Fixture f){
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM public.ref_kato_territory
+            WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        UUID warehouse=UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO public.org_location
+            (id,workspace_id,location_type,name,kato_code,status,created_at,updated_at,row_version)
+            VALUES (?,?,'WAREHOUSE','EVT source warehouse',?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0)
+            """,warehouse,f.tenant(),kato);
+        return warehouse;
+    }
+    private UUID evtOrderItem(Fixture f,Source source){
+        return jdbc.queryForObject("""
+            SELECT catalog_item_id_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?
+            """,UUID.class,f.tenant(),source.order());
+    }
+    private void grantOperator(Fixture f,DomainPermission... permissions){
+        for(var p:permissions)roles.grant(f.owner(),f.tenant(),f.operatorRole(),p);
+    }
+    private kz.rm.intelligence.CanonicalFactKey salesKey(Fixture f,Source source,String state){
+        return new kz.rm.intelligence.CanonicalFactKey(f.tenant(),kz.rm.intelligence.CanonicalFactKey.Owner.SALES,
+            kz.rm.intelligence.CanonicalFactKey.Kind.valueOf("ORDER_"+state),
+            CheckoutCanonicalEvidence.assertStatus(jdbc,f.tenant(),source.order(),state));
+    }
+
+    @Test void salesLifecycleProjectionUsesActualOwnerTransitionsPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_RESERVE,
+            DomainPermission.INVENTORY_RELEASE,DomainPermission.INVENTORY_FULFILL,
+            DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.SALES_ORDER_CANCEL,DomainPermission.SALES_ORDER_FULFILL);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        var cancelled=placed(f);var completed=placed(f);
+        for(var source:List.of(cancelled,completed)){
+            inventoryCommands.receive(f.operator(),tenant,warehouse,evtOrderItem(f,source),
+                "evt-"+UUID.randomUUID(),new BigDecimal("10"));
+            salesCommands.confirm(f.operator(),tenant,source.order(),warehouse);
+        }
+        salesCommands.cancel(f.operator(),tenant,cancelled.order());
+        salesCommands.fulfill(f.operator(),tenant,completed.order());
+        CanonicalProducerEvidence.assertSales(jdbc,tenant);
+        var before=ownerCounts(tenant);
+        for(var state:List.of("PLACED","CONFIRMED","CANCELLED","COMPLETED")){
+            var source=state.equals("COMPLETED")?completed:cancelled;
+            var key=salesKey(f,source,state);
+            var projection=sourceProjections.qualifySales(f.operator(),tenant,f.recipient(),key,2);
+            assertEquals(state,projection.eventStatus());
+            assertEquals(source.order(),projection.booked().orderId());
+            assertEquals(0,new BigDecimal("100").compareTo(projection.booked().total()));
+            assertEquals("KZT",projection.booked().currency());
+            assertEquals(1L,projection.booked().lineCount());
+        }
+        var key=salesKey(f,cancelled,"CANCELLED");
+        assertThrows(SecurityException.class,()->sourceProjections.qualifySales(f.operator(),tenant,f.recipient(),key,1));
+        assertThrows(SecurityException.class,()->sourceProjections.qualifySales(f.operator(),tenant,f.recipient(),
+            new kz.rm.intelligence.CanonicalFactKey(tenant,key.owner(),kz.rm.intelligence.CanonicalFactKey.Kind.ORDER_COMPLETED,key.sourceId()),2));
+        var foreign=setup();
+        assertThrows(SecurityException.class,()->sourceProjections.qualifySales(foreign.operator(),foreign.tenant(),foreign.recipient(),key,2));
+        assertEquals(before,ownerCounts(tenant));
+        roles.revoke(f.owner(),tenant,f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->sourceProjections.qualifySales(f.operator(),tenant,f.recipient(),key,2));
+    }
+
+    @Test void inventoryProjectionRequiresBothWarehouseAssignmentsAndGrantsPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        var source=placed(f);UUID item=evtOrderItem(f,source);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_STOCK_READ,DomainPermission.INVENTORY_ADJUST);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        var movement=inventoryCommands.receive(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("10"));
+        var key=new kz.rm.intelligence.CanonicalFactKey(tenant,kz.rm.intelligence.CanonicalFactKey.Owner.INVENTORY,
+            kz.rm.intelligence.CanonicalFactKey.Kind.STOCK_MOVEMENT,movement.id());
+        CanonicalProducerEvidence.assertMovement(jdbc,tenant,movement.id());
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2));
+        roles.grant(f.owner(),tenant,f.recipientRole(),DomainPermission.INVENTORY_STOCK_READ);
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2));
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        var projection=sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2);
+        assertEquals(warehouse,projection.warehouse());assertEquals(item,projection.item());assertEquals("IN",projection.direction());
+        assertTrue(projection.postingVersion()>0);
+        var out=inventoryCommands.correct(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("-2"));
+        var outKey=new kz.rm.intelligence.CanonicalFactKey(tenant,key.owner(),key.kind(),out.id());
+        assertEquals("OUT",sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),outKey,2).direction());
+        assertEquals(projection,sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2));
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,1));
+        var foreign=setup();
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(foreign.operator(),foreign.tenant(),foreign.recipient(),key,2));
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.recipient());
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2));
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.operator().userId());
+        assertThrows(SecurityException.class,()->sourceProjections.qualifyInventory(f.operator(),tenant,f.recipient(),key,2));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_event_candidate WHERE tenant_id=?",Long.class,tenant));
+    }
+
 }
