@@ -72,9 +72,11 @@ public class TenantRoleService {
 
     @Transactional
     void assign(UUID actorId,UUID tenantId,UUID userId,UUID roleId) {
-        lockAndAuthorize(actorId,tenantId);
+        if(actorId==null||tenantId==null)
+            throw new SecurityException("Verified owner and tenant required");
         if(userId==null || userId.equals(actorId))
             throw new SecurityException("Role self-assignment prohibited");
+        lockAndAuthorizeWithTarget(actorId,tenantId,userId);
         requireActiveRole(tenantId,roleId);
         requireActiveMember(tenantId,userId);
         int exists=jdbc.queryForObject("""
@@ -190,6 +192,12 @@ public class TenantRoleService {
             WHERE tenant_id=? ORDER BY role_code
             """,(rs,i)->new TenantRole(rs.getObject(1,UUID.class),rs.getString(2),
                  rs.getString(3),rs.getBoolean(4)),tenantId);
+    }
+
+    void lockAndAuthorizeWithTarget(UUID actorId,UUID tenantId,UUID targetId) {
+        if(tenantId==null)throw new SecurityException("Verified owner and tenant required");
+        authorization.lockAccountsForWrite(actorId,targetId);
+        lockAndAuthorize(actorId,tenantId);
     }
 
     void lockAndAuthorize(UUID actorId,UUID tenantId) {

@@ -72,9 +72,13 @@ public class WarehouseStaffScopeService {
 
     @Transactional
     public void assign(VerifiedActor owner,UUID tenant,UUID warehouse,UUID staff) {
-        ownerPermit(owner,tenant);
+        if(owner==null||tenant==null)throw new SecurityException("OWNER_REQUIRED");
         if(warehouse==null||staff==null)
             throw new IllegalArgumentException("Warehouse and staff required");
+        // Scope INSERT references both grantor and staff. Fence the accounts
+        // before the workspace/location/scope locks, not under workspace.
+        authorization.lockAccountsForWrite(owner.userId(),staff);
+        ownerPermit(owner,tenant);
         String type=jdbc.query("""
                 SELECT location_type||':'||status FROM public.org_location
                 WHERE workspace_id=? AND id=? FOR UPDATE

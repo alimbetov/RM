@@ -43,6 +43,26 @@ public class TenantAuthorization {
     }
 
     /**
+     * Account FK writers must lock every participating account before workspace
+     * admission. Use Java UUID order consistently with member restoration.
+     * This is a lock primitive, not authorization; caller must still check
+     * actor, tenant, target eligibility and object ownership in the same tx.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    void lockAccountsForWrite(UUID a,UUID b) {
+        if(a==null||b==null)throw new SecurityException("Actor and target account required");
+        UUID first=a.compareTo(b)<=0?a:b;
+        UUID second=first.equals(a)?b:a;
+        lockAccountRow(first);
+        if(!first.equals(second))lockAccountRow(second);
+    }
+
+    private void lockAccountRow(UUID id) {
+        jdbc.query("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",
+                (org.springframework.jdbc.core.ResultSetExtractor<Boolean>) rs->rs.next(),id);
+    }
+
+    /**
      * Unforgeable inside application Java code: only TenantAuthorization can
      * create a permission decision. It is not an authentication credential.
      */

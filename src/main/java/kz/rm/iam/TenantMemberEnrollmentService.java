@@ -34,13 +34,7 @@ public class TenantMemberEnrollmentService {
         if (ownerId.equals(employeeUserId))
             throw new SecurityException("Cannot invite own identity");
         // Membership INSERT takes an implicit FK lock on the employee account.
-        // Acquire both account rows in the same UUID order as member restoration,
-        // before workspace admission; never wait for the employee under workspace.
-        UUID first = ownerId.compareTo(employeeUserId) < 0 ? ownerId : employeeUserId;
-        UUID second = first.equals(ownerId) ? employeeUserId : ownerId;
-        lockAccount(first);
-        lockAccount(second);
-        roleService.lockAndAuthorize(ownerId,tenantId);
+        roleService.lockAndAuthorizeWithTarget(ownerId,tenantId,employeeUserId);
         owner.userId();
         assertEnforced(tenantId);
         String accountStatus = jdbc.query("""
@@ -123,11 +117,6 @@ public class TenantMemberEnrollmentService {
                 ORDER BY m.user_id
                 """,(rs,row)->new Member(rs.getObject(1,UUID.class),
                      rs.getString(2),rs.getString(3)),tenantId);
-    }
-
-    private void lockAccount(UUID userId) {
-        jdbc.query("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",
-                (org.springframework.jdbc.core.ResultSetExtractor<Boolean>) rs -> rs.next(),userId);
     }
 
     private UUID organization(UUID tenantId) {

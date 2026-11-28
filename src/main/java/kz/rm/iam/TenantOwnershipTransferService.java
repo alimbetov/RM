@@ -34,7 +34,9 @@ public class TenantOwnershipTransferService {
         if(owner==null || successorId==null)throw new SecurityException("Verified owner and successor required");
         UUID from=owner.userId();
         if(from.equals(successorId))throw new SecurityException("Self ownership transfer prohibited");
-        roles.lockAndAuthorize(from,tenantId);
+        // The request row references both accounts by FK.
+        roles.lockAndAuthorizeWithTarget(from,tenantId,successorId);
+        owner.userId();
         requireEligibleSuccessor(tenantId,successorId);
         State state=currentRequest(tenantId);
         Instant now=Instant.now();

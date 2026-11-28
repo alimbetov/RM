@@ -23,6 +23,8 @@ class IamUserOnboardingProcessQualificationTest {
     @Autowired TenantAuthorization authorization;
     @Autowired GlobalAccountStatusService accounts;
     @Autowired TenantAccessStatusService access;
+    @Autowired TenantOwnershipTransferService transfers;
+    @Autowired WarehouseStaffScopeService warehouseScopes;
     @Autowired UserAccountRepository users;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -360,6 +362,106 @@ class IamUserOnboardingProcessQualificationTest {
                     """,Integer.class,tenant,staff)).isEqualTo(1);
             assertThatThrownBy(()->authorization.require(staff,tenant,DomainPermission.CRM_READ))
                     .isInstanceOf(SecurityException.class);
+        }
+    }
+
+    @Test void postgresRoleTransferAndWarehouseGrantWaitBeforeWorkspace() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.execute(
+                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                        "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName()))));
+        UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        provisioning.provision(actor(admin),tenant,owner,"Writer fence LLP","Writer fence","KZ");
+        try(var issuer=new JourneySignedActorFixture()) {
+            var ownerActor=issuer.resolve(jdbc,users,owner);
+            var staffActor=issuer.resolve(jdbc,users,staff);
+            enrollment.invite(ownerActor,tenant,staff);
+            enrollment.accept(staffActor,tenant);
+            var role=roleCommands.createRole(ownerActor,tenant,"FENCE_READER","Fence reader");
+            roleCommands.grant(ownerActor,tenant,role.id(),DomainPermission.CRM_READ);
+            assertThatThrownBy(()->authorization.require(staff,tenant,DomainPermission.CRM_READ))
+                    .isInstanceOf(SecurityException.class);
+            assertWriterWaitsBeforeWorkspace(staff,tenant,staffActor,
+                    ()->roleCommands.assign(ownerActor,tenant,staff,role.id()));
+            authorization.require(staff,tenant,DomainPermission.CRM_READ);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_tenant_user_role
+                    WHERE tenant_id=? AND user_id=? AND role_id=?
+                    """,Integer.class,tenant,staff,role.id())).isEqualTo(1);
+            assertWriterWaitsBeforeWorkspace(staff,tenant,staffActor,
+                    ()->assertThat(transfers.requestTransfer(ownerActor,tenant,staff).state()).isEqualTo("PENDING"));
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_owner_transfer_request
+                    WHERE tenant_id=? AND from_user_id=? AND to_user_id=? AND state='PENDING'
+                    """,Integer.class,tenant,owner,staff)).isEqualTo(1);
+            UUID warehouse=UUID.randomUUID();
+            String kato=jdbc.queryForObject("""
+                    SELECT code FROM public.ref_kato_territory
+                    WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+                    """,String.class);
+            Timestamp now=Timestamp.from(Instant.now());
+            jdbc.update("""
+                    INSERT INTO public.org_location
+                     (id,workspace_id,location_type,name,kato_code,status,created_at,updated_at,row_version)
+                    VALUES (?,?,'WAREHOUSE','Fence warehouse',?,'ACTIVE',?,?,0)
+                    """,warehouse,tenant,kato,now,now);
+            assertWriterWaitsBeforeWorkspace(staff,tenant,staffActor,
+                    ()->warehouseScopes.assign(ownerActor,tenant,warehouse,staff));
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_warehouse_staff_scope
+                    WHERE tenant_id=? AND warehouse_id=? AND actor_user_id=? AND state='ACTIVE'
+                    """,Integer.class,tenant,warehouse,staff)).isEqualTo(1);
+            for(String action:java.util.List.of("MEMBER_JOINED","ROLE_ASSIGNED","OWNER_TRANSFER_REQUESTED")){
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM public.iam_tenant_rbac_event
+                        WHERE tenant_id=? AND target_user_id=? AND action_code=?
+                        """,Integer.class,tenant,staff,action)).isEqualTo(1);
+            }
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.audit_event
+                    WHERE tenant_id=? AND actor_user_id=? AND entity_id=? AND action_code='WAREHOUSE_SCOPE_ASSIGNED'
+                    """,Integer.class,tenant,owner,warehouse)).isEqualTo(1);
+        }
+    }
+
+    private void assertWriterWaitsBeforeWorkspace(UUID staff,UUID tenant,VerifiedActor staffActor,
+                                                  Runnable writer) throws Exception {
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var holder=new java.util.concurrent.CompletableFuture<Integer>();
+        var waiter=new java.util.concurrent.CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->tx.execute(status->{
+                jdbc.queryForObject("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",UUID.class,staff);
+                holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                try {
+                    if(!release.await(20,TimeUnit.SECONDS))throw new AssertionError("release timeout");
+                } catch(InterruptedException ex){Thread.currentThread().interrupt();throw new AssertionError(ex);}
+                // Existing member can replay accept while the other writer waits.
+                assertThat(enrollment.accept(staffActor,tenant).status()).isEqualTo("ACTIVE");
+                return true;
+            }));
+            try {
+                int blocker=holder.get(10,TimeUnit.SECONDS);
+                var second=pool.submit(()->tx.executeWithoutResult(status->{
+                    waiter.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    writer.run();
+                }));
+                int waiting=waiter.get(10,TimeUnit.SECONDS);
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                boolean blocked=false;
+                do {
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT ? = ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiting));
+                    if(blocked||second.isDone())break;
+                    Thread.sleep(25);
+                } while(System.nanoTime()<deadline);
+                assertThat(blocked).as("writer waits on target before workspace").isTrue();
+                tx.executeWithoutResult(status->jdbc.queryForObject(
+                        "SELECT id FROM public.iam_workspace WHERE id=? FOR UPDATE NOWAIT",UUID.class,tenant));
+                release.countDown();
+                assertThat(first.get(20,TimeUnit.SECONDS)).isTrue();
+                second.get(20,TimeUnit.SECONDS);
+            } finally {release.countDown();}
         }
     }
 }
