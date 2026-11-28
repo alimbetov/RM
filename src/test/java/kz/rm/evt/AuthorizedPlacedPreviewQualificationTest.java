@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 class AuthorizedPlacedPreviewQualificationTest {
     @Autowired EvtPreviewAdmission admission;
+    @Autowired EventPolicyService eventPolicies;
     @Autowired AutoOrderService checkout;
     @Autowired AuthorizedPlacedPreviewService previews;
     @Autowired OrganizationRepository organizations;
@@ -53,6 +54,7 @@ class AuthorizedPlacedPreviewQualificationTest {
             UUID opRole = roles.createRole(owner, tenant, "EVT_OPERATOR", "EVT operator").id();
             UUID recipientRole = roles.createRole(owner, tenant, "EVT_RECIPIENT", "EVT recipient").id();
             roles.grant(owner, tenant, opRole, DomainPermission.EVT_PREVIEW);
+            roles.grant(owner, tenant, opRole, DomainPermission.EVT_POLICY_MANAGE);
             roles.grant(owner, tenant, opRole, DomainPermission.SALES_ORDER_READ);
             roles.grant(owner, tenant, recipientRole, DomainPermission.SALES_ORDER_READ);
             roles.assign(owner, tenant, operatorId, opRole);
@@ -136,6 +138,107 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(before,ownerCounts(f.tenant()));
         roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
         assertThrows(SecurityException.class,()->previews.preview(f.operator(),f.tenant(),policy,source.event(),f.recipient()));
+    }
+
+
+    @Test void storedPolicyRevisionsArePinnedAndPreviewUsesPersistedAudiencePg() throws Exception {
+        pgOnly();
+        Fixture f=setup(), foreign=setup();
+        Source source=placed(f), other=placed(foreign);
+        var a=new EventPolicyService.DraftInput(null,"Old {{order.id}}",Set.of(f.recipient()));
+        var created=eventPolicies.create(f.operator(),f.tenant(),a);
+        assertEquals(1L,created.currentRevision());
+        assertEquals(0L,created.rowVersion());
+        var b=new EventPolicyService.DraftInput(source.order(),"New {{order.status}}",Set.of(f.recipient()));
+        var changed=eventPolicies.revise(f.operator(),f.tenant(),created.ruleId(),0,b);
+        assertEquals(2L,changed.currentRevision());
+        assertEquals(1L,changed.rowVersion());
+        assertEquals(a,eventPolicies.get(f.operator(),f.tenant(),created.ruleId(),1).draft());
+        assertEquals(b,eventPolicies.get(f.operator(),f.tenant(),created.ruleId(),2).draft());
+        assertEquals("Old "+source.order(),previews.previewStored(f.operator(),f.tenant(),created.ruleId(),
+            1,source.event(),f.recipient()).orElseThrow().plainText());
+        assertEquals("New PLACED",previews.previewStored(f.operator(),f.tenant(),created.ruleId(),
+            2,source.event(),f.recipient()).orElseThrow().plainText());
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),f.tenant(),created.ruleId(),
+            2,other.event(),f.recipient()));
+        assertThrows(SecurityException.class,()->eventPolicies.get(foreign.operator(),foreign.tenant(),created.ruleId(),1));
+        assertThrows(SecurityException.class,()->eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"foreign",Set.of(foreign.recipient()))));
+        assertThrows(SecurityException.class,()->eventPolicies.create(f.owner(),f.tenant(),a));
+        assertThrows(IllegalStateException.class,()->eventPolicies.revise(f.operator(),f.tenant(),created.ruleId(),0,b));
+        assertThrows(IllegalArgumentException.class,()->new EventPolicyService.DraftInput(null,"{{buyer.email}}",Set.of(f.recipient())));
+        assertEquals(2L,policyCount("evt_policy_event",f.tenant(),created.ruleId()));
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
+        assertThrows(SecurityException.class,()->eventPolicies.get(f.operator(),f.tenant(),created.ruleId(),1));
+        // Preview permission is separate from mutation permission.
+        assertTrue(previews.previewStored(f.operator(),f.tenant(),created.ruleId(),1,source.event(),f.recipient()).isPresent());
+    }
+
+    private long policyCount(String table,UUID tenant,UUID rule){
+        // Internal test helper, table names are constants at call sites.
+        return jdbc.queryForObject("SELECT count(*) FROM crm."+table+" WHERE tenant_id=? AND rule_id=?",
+            Long.class,tenant,rule);
+    }
+
+    @Test void policyLifecycleAndHistoryAreDatabaseFencedPg() throws Exception {
+        pgOnly();
+        Fixture f=setup();
+        var draft=new EventPolicyService.DraftInput(null,"{{order.status}}",Set.of(f.recipient()));
+        var s=eventPolicies.create(f.operator(),f.tenant(),draft);
+        UUID rule=s.ruleId(),tenant=f.tenant();
+        var paused=eventPolicies.transition(f.operator(),tenant,rule,0,EventPolicyService.State.PAUSED);
+        assertEquals(EventPolicyService.State.PAUSED,paused.state());
+        assertThrows(IllegalStateException.class,()->eventPolicies.revise(f.operator(),tenant,rule,1,draft));
+        var reopened=eventPolicies.transition(f.operator(),tenant,rule,1,EventPolicyService.State.DRAFT);
+        assertEquals(2L,reopened.rowVersion());
+        var archived=eventPolicies.transition(f.operator(),tenant,rule,2,EventPolicyService.State.ARCHIVED);
+        assertEquals(EventPolicyService.State.ARCHIVED,archived.state());
+        assertEquals(1L,archived.currentRevision());
+        assertThrows(IllegalStateException.class,()->eventPolicies.transition(f.operator(),tenant,rule,3,EventPolicyService.State.DRAFT));
+        assertEquals(4L,policyCount("evt_policy_event",tenant,rule));
+        assertEquals(1L,policyCount("evt_rule_revision",tenant,rule));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE crm.evt_template_revision SET body='changed' WHERE tenant_id=? AND rule_id=?",tenant,rule));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "DELETE FROM crm.evt_rule_recipient WHERE tenant_id=? AND rule_id=?",tenant,rule));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "INSERT INTO crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id) VALUES(?,?,1,?)",
+            tenant,rule,f.operator().userId()));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE crm.evt_rule SET state='ACTIVE',row_version=4 WHERE tenant_id=? AND id=?",tenant,rule));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "DELETE FROM crm.evt_policy_event WHERE tenant_id=? AND rule_id=?",tenant,rule));
+        assertEquals(4L,policyCount("evt_policy_event",tenant,rule));
+    }
+
+    @Test void concurrentPolicyRevisionHasOneWinnerPg() throws Exception {
+        pgOnly();
+        Fixture f=setup();
+        var draft=new EventPolicyService.DraftInput(null,"First",Set.of(f.recipient()));
+        var initial=eventPolicies.create(f.operator(),f.tenant(),draft);
+        var start=new CountDownLatch(1);
+        java.util.function.Function<String,Callable<Boolean>> edit=body->()->{
+            await(start);
+            try{
+                eventPolicies.revise(f.operator(),f.tenant(),initial.ruleId(),0,
+                    new EventPolicyService.DraftInput(null,body,Set.of(f.recipient())));
+                return true;
+            }catch(IllegalStateException e){
+                assertEquals("EVT_VERSION_CONFLICT",e.getMessage());return false;
+            }
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(edit.apply("Second A"));var b=pool.submit(edit.apply("Second B"));
+            start.countDown();
+            assertNotEquals(a.get(20,TimeUnit.SECONDS),b.get(20,TimeUnit.SECONDS));
+        }
+        var latest=eventPolicies.get(f.operator(),f.tenant(),initial.ruleId(),2);
+        assertEquals(1L,latest.rowVersion());
+        assertEquals(2L,latest.currentRevision());
+        assertEquals(2L,policyCount("evt_rule_revision",f.tenant(),initial.ruleId()));
+        assertEquals(2L,policyCount("evt_template_revision",f.tenant(),initial.ruleId()));
+        assertEquals(2L,policyCount("evt_rule_recipient",f.tenant(),initial.ruleId()));
+        assertEquals(2L,policyCount("evt_policy_event",f.tenant(),initial.ruleId()));
     }
 
     private static void await(CountDownLatch latch) {

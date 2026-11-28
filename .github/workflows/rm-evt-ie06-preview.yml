@@ -67,6 +67,9 @@ jobs:
               'recipientGrantRevocationBeforeAdmissionPg',
               'recipientSuspensionAfterAdmissionPg',
               'recipientSuspensionBeforeAdmissionPg',
+              'storedPolicyRevisionsArePinnedAndPreviewUsesPersistedAudiencePg',
+              'policyLifecycleAndHistoryAreDatabaseFencedPg',
+              'concurrentPolicyRevisionHasOneWinnerPg',
           }
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'
