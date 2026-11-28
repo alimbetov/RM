@@ -442,6 +442,43 @@ public class TaskService {
         return new QueuePage(page,hasMore?page.getLast().id():null);
     }
 
+    /**
+     * Manager's read-only responsibility review after membership/account disablement.
+     * The canonical task and its previous assignee remain unchanged. A fresh
+     * scoped read excludes terminal/queued tasks and reactivated assignees.
+     * Keyset pages are live, not a frozen snapshot.
+     */
+    @Transactional
+    public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
+                                                      int limit,UUID afterId) {
+        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
+        if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
+        String sql="""
+            SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,
+                   t.status,t.due_at,t.row_version
+            FROM crm.task_item t
+            WHERE t.tenant_id=? AND t.assignee_user_id IS NOT NULL
+              AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED')
+              AND NOT EXISTS (
+                SELECT 1 FROM public.iam_workspace w
+                JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
+                JOIN public.iam_user_account u ON u.id=m.user_id
+                WHERE w.id=t.tenant_id AND m.user_id=t.assignee_user_id
+                  AND m.status='ACTIVE' AND u.status='ACTIVE'
+              )
+            """+(afterId==null?"":" AND t.id>? ")
+            +" ORDER BY t.id ASC LIMIT ?";
+        var args=new ArrayList<Object>();
+        args.add(tenant);
+        if(afterId!=null)args.add(afterId);
+        args.add(limit+1);
+        List<Task> rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
+        boolean hasMore=rows.size()>limit;
+        List<Task> page=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
+        return new QueuePage(page,hasMore?page.getLast().id():null);
+    }
+
     @Transactional
     public List<Task> listMine(VerifiedActor actor,UUID tenant,TaskState state,
                                int limit,int offset) {

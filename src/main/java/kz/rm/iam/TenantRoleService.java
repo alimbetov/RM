@@ -77,6 +77,21 @@ public class TenantRoleService {
         if(userId==null || userId.equals(actorId))
             throw new SecurityException("Role self-assignment prohibited");
         lockAndAuthorizeWithTarget(actorId,tenantId,userId);
+        assignAdmitted(actorId,tenantId,userId,roleId);
+    }
+
+    /**
+     * XD owner working-role opt-in. The ordinary employee assignment path
+     * still rejects self-assignment. Ownership authorizes administration,
+     * not operational commands; those still need explicit role grants.
+     */
+    @Transactional
+    void assignOwnWorkingRole(UUID actorId,UUID tenantId,UUID roleId) {
+        lockAndAuthorize(actorId,tenantId);
+        assignAdmitted(actorId,tenantId,actorId,roleId);
+    }
+
+    private void assignAdmitted(UUID actorId,UUID tenantId,UUID userId,UUID roleId) {
         requireActiveRole(tenantId,roleId);
         requireActiveMember(tenantId,userId);
         int exists=jdbc.queryForObject("""
@@ -96,6 +111,17 @@ public class TenantRoleService {
         lockAndAuthorize(actorId,tenantId);
         if(userId==null || userId.equals(actorId))
             throw new SecurityException("Role self-revocation prohibited");
+        unassignAdmitted(actorId,tenantId,userId,roleId);
+    }
+
+    @Transactional
+    void unassignOwnWorkingRole(UUID actorId,UUID tenantId,UUID roleId) {
+        lockAndAuthorize(actorId,tenantId);
+        requireRole(tenantId,roleId);
+        unassignAdmitted(actorId,tenantId,actorId,roleId);
+    }
+
+    private void unassignAdmitted(UUID actorId,UUID tenantId,UUID userId,UUID roleId) {
         if(jdbc.update("""
             DELETE FROM public.iam_tenant_user_role
             WHERE tenant_id=? AND user_id=? AND role_id=?

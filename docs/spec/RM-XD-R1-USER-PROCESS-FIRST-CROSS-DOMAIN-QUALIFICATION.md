@@ -196,3 +196,8 @@ Service-first. Ветка base_dev. Без новых контроллеров/�
 ## R1.0A.2 — documentary depth checkpoint (2026-11-29)
 
 [Documentary review](../reviews/RM-XD-R1.0A.2-DOCUMENTARY-RECONCILIATION.md) · [30 user process cards](../reviews/RM-XD-R1.0A.2-USER-PROCESS-CARDS.md). All 118 queued documents fetched/indexed; 30 candidate process cards and 180 local steps, 17 normative reconciliation points. Semantic atomic obligation/variant adjudication and actual source graph remain OPEN; no new PASS or scope. R1.0B read-only source inventory next, semantic remainder explicit prerequisite to functional closure. Production HOLD.
+
+
+## Owner decisions — solo owner, employee disablement, pickup no-show
+
+[RM-XD-R1.0C](RM-XD-R1.0C-OWNER-SOLO-STAFF-RECOVERY-PICKUP-NOSHOW-R1.md) records owner-approved outcomes and a bounded IAM/TASK development candidate with executable tests. Ordinary self-assignment and READY cancellation fences unchanged. IN_PROGRESS recovery and reverse-pick implementation remain open; no new production admission. Existing XD scope/traceability and exact-SHA evidence rules unchanged.

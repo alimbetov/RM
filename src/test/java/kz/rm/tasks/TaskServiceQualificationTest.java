@@ -28,6 +28,7 @@ class TaskServiceQualificationTest {
     @Autowired WorkspaceRepository workspaces;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired TenantAccessStatusService tenantAccessStatus;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
@@ -1164,6 +1165,65 @@ class TaskServiceQualificationTest {
             .extracting(TaskService.Task::id).contains(task.id());
         assertThatThrownBy(()->tasks.managerQueue(b.staff(),a.id(),20,null))
             .isInstanceOf(SecurityException.class);
+    }
+
+    @Test void xdDisabledEmployeeLosesAccessButManagerCanReviewAndTransferOpenWork() {
+        var a=tenant();
+        var b=tenant();
+        var open=tasks.create(a.manager(),a.id(),"Review open work",a.staff().userId(),
+                DUE,"xd-open-work-001");
+        var running=tasks.create(a.manager(),a.id(),"Review running work",a.staff().userId(),
+                DUE,"xd-running-work-001");
+        tasks.start(a.staff(),a.id(),running.id(),running.version());
+        var finished=tasks.create(a.manager(),a.id(),"Review finished work",a.staff().userId(),
+                DUE,"xd-finished-work-001");
+        var started=tasks.start(a.staff(),a.id(),finished.id(),finished.version());
+        tasks.complete(a.staff(),a.id(),finished.id(),started.version());
+        assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items()).isEmpty();
+
+        tenantAccessStatus.suspendMember(a.owner(),a.id(),a.staff().userId());
+        assertThatThrownBy(()->tasks.getMine(a.staff(),a.id(),open.id()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.complete(a.staff(),a.id(),running.id(),running.version()+1))
+                .isInstanceOf(SecurityException.class);
+        var first=tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),1,null);
+        assertThat(first.items()).hasSize(1);
+        assertThat(first.nextAfterId()).isNotNull();
+        var second=tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),1,first.nextAfterId());
+        assertThat(second.items()).hasSize(1);
+        assertThat(second.nextAfterId()).isNull();
+        assertThat(java.util.List.of(first.items().getFirst().id(),second.items().getFirst().id()))
+                .containsExactlyInAnyOrder(open.id(),running.id());
+        assertThat(tasks.managerUnavailableAssigneeTasks(b.manager(),b.id(),10,null).items()).isEmpty();
+        assertThatThrownBy(()->tasks.managerUnavailableAssigneeTasks(b.manager(),a.id(),10,null))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerUnavailableAssigneeTasks(a.staff(),a.id(),10,null))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),101,null))
+                .hasMessage("TASK_QUEUE_PAGE_INVALID");
+
+        UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+                "xd-successor-"+UUID.randomUUID(),"Successor")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+                UUID.randomUUID(),a.orgId(),successor,OrganizationMembershipEntity.Role.MEMBER));
+        roles.assign(a.owner(),a.id(),successor,staffExecuteRole(a));
+        var assigned=tasks.assign(a.manager(),a.id(),open.id(),successor,open.version(),
+                "xd-transfer-work-001");
+        assertThat(tasks.getMine(verified(successor),a.id(),open.id()).assigneeUserId())
+                .isEqualTo(successor);
+        assertThat(assigned.version()).isEqualTo(open.version()+1);
+        assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items())
+                .extracting(TaskService.Task::id).containsExactly(running.id());
+        // IN_PROGRESS recovery must not bypass its existing stop-work transition.
+        assertThatThrownBy(()->tasks.assign(a.manager(),a.id(),running.id(),successor,
+                running.version()+1,"xd-running-transfer-001"))
+                .hasMessage("TASK_REASSIGN_STATE_INVALID");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?
+                """,Integer.class,a.id(),running.id())).isEqualTo(2);
+        tenantAccessStatus.restoreMember(a.owner(),a.id(),a.staff().userId());
+        assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items()).isEmpty();
+        assertThat(tasks.getMine(a.staff(),a.id(),running.id()).state()).isEqualTo(TaskState.IN_PROGRESS);
     }
 
     @Test void t41CancelledCrmReconciliationPageAdvancesWithoutRepeatingTasks() {

@@ -38,6 +38,15 @@ public class VerifiedTenantRoleCommands {
         roles.unassign(actor(owner),tenantId,employeeId,roleId);
     }
 
+    /** Explicit opt-in for an active owner acting as an operational employee. */
+    public void assignOwnWorkingRole(VerifiedActor owner, UUID tenantId, UUID roleId) {
+        roles.assignOwnWorkingRole(actor(owner),tenantId,roleId);
+    }
+
+    public void unassignOwnWorkingRole(VerifiedActor owner, UUID tenantId, UUID roleId) {
+        roles.unassignOwnWorkingRole(actor(owner),tenantId,roleId);
+    }
+
     public void activateRole(VerifiedActor owner, UUID tenantId, UUID roleId, boolean active) {
         roles.setRoleActive(actor(owner),tenantId,roleId,active);
     }

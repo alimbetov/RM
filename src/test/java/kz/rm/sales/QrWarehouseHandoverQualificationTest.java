@@ -119,20 +119,22 @@ class QrWarehouseHandoverQualificationTest {
     // a seeded CURRENT/verified_at row. Legacy compatibility fixtures stay separate.
     private Context strictRet04Context(){return context(true);}
 
-    private Context context(boolean strictEmail){
+    private Context context(boolean strictEmail){return context(strictEmail,false);}
+
+    private Context context(boolean strictEmail,boolean soloOwner){
         var org=organizations.saveAndFlush(new OrganizationEntity(UUID.randomUUID(),
                 "QR Warehouse Company","Warehouse","KZ"));
         UUID tenant=workspaces.saveAndFlush(WorkspaceEntity.organization(
                 UUID.randomUUID(),org.getId())).getId();
         UUID owner=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
                 "warehouse-owner-"+UUID.randomUUID(),"Owner")).getId();
-        UUID staff=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+        UUID staff=soloOwner?owner:users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
                 "warehouse-staff-"+UUID.randomUUID(),"Staff")).getId();
         UUID buyer=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
                 "warehouse-buyer-"+UUID.randomUUID(),"Buyer")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
                 UUID.randomUUID(),org.getId(),owner,OrganizationMembershipEntity.Role.OWNER));
-        memberships.saveAndFlush(new OrganizationMembershipEntity(
+        if(!soloOwner)memberships.saveAndFlush(new OrganizationMembershipEntity(
                 UUID.randomUUID(),org.getId(),staff,OrganizationMembershipEntity.Role.MEMBER));
         jdbc.update("UPDATE public.iam_workspace SET status='ACTIVE' WHERE id=?",tenant);
         String buyerEmail="qr-pick-"+UUID.randomUUID()+"@example.kz";
@@ -170,7 +172,12 @@ class QrWarehouseHandoverQualificationTest {
                     DomainPermission.STOREFRONT_OFFER_PUBLISH,DomainPermission.INVENTORY_RECEIVE))
                 roles.grant(ownerActor,tenant,role.id(),permission);
         }
-        roles.assign(ownerActor,tenant,staff,role.id());
+        if(soloOwner){
+            assertThatThrownBy(()->roles.assign(ownerActor,tenant,owner,role.id()))
+                    .isInstanceOf(SecurityException.class);
+            roles.assignOwnWorkingRole(ownerActor,tenant,role.id());
+            roles.assignOwnWorkingRole(ownerActor,tenant,role.id());
+        }else roles.assign(ownerActor,tenant,staff,role.id());
         roles.enable(ownerActor,tenant);
         String kato=jdbc.queryForObject("""
                 SELECT code FROM public.ref_kato_territory
@@ -417,6 +424,58 @@ class QrWarehouseHandoverQualificationTest {
                 .hasMessage("WAREHOUSE_SCOPE_REQUIRED");
         assertThat(status(c,o)).isEqualTo("CONFIRMED");
         assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+    }
+
+    @Test void xdSoloOwnerCatalogReceiptVerifiedCheckoutAndPhysicalHandover(){
+        var c=context(true,true);
+        assertThat(c.staff().userId()).isEqualTo(c.owner().userId());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_org_membership m
+                JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                WHERE w.id=? AND m.status='ACTIVE'
+                """,Integer.class,c.tenant())).isEqualTo(1);
+        UUID role=assignedRole(c);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_tenant_rbac_event
+                WHERE tenant_id=? AND actor_user_id=? AND target_user_id=?
+                  AND role_id=? AND action_code='ROLE_ASSIGNED'
+                """,Integer.class,c.tenant(),c.owner().userId(),c.owner().userId(),role)).isEqualTo(1);
+        var foreign=context();
+        assertThatThrownBy(()->roles.assignOwnWorkingRole(foreign.owner(),c.tenant(),role))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->roles.assignOwnWorkingRole(foreign.staff(),foreign.tenant(),role))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->roles.grant(c.owner(),c.tenant(),role,DomainPermission.TENANT_RBAC_MANAGE))
+                .isInstanceOf(SecurityException.class);
+        var o=ready(c,false);
+        var proof=pickup.issue(c.buyer(),o.publicRef(),key());
+        // Existing cancellation guard must survive the new owner grant path.
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.SALES_ORDER_CANCEL);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.INVENTORY_RELEASE);
+        assertThatThrownBy(()->authenticatedSales.cancel(c.owner(),c.tenant(),o.id()))
+                .hasMessage("Order cannot be cancelled");
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+        assertThat(pickup.preview(c.owner(),c.tenant(),c.warehouse(),proof.rawProof()).status())
+                .isEqualTo("READY_FOR_PICKUP");
+        long v=version(c,o);
+        String request=key();
+        var done=pickup.complete(c.owner(),c.tenant(),c.warehouse(),proof.rawProof(),true,v,request);
+        assertThat(done.status()).isEqualTo("COMPLETED");
+        assertThat(pickup.complete(c.owner(),c.tenant(),c.warehouse(),proof.rawProof(),true,v,request))
+                .isEqualTo(done);
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("15");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
+        roles.unassignOwnWorkingRole(c.owner(),c.tenant(),role);
+        roles.unassignOwnWorkingRole(c.owner(),c.tenant(),role);
+        assertThat(roles.listAssignments(c.owner(),c.tenant())).isEmpty();
+        assertThatThrownBy(()->pickup.complete(c.owner(),c.tenant(),c.warehouse(),
+                proof.rawProof(),true,v,request)).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_tenant_rbac_event
+                WHERE tenant_id=? AND actor_user_id=? AND target_user_id=?
+                  AND role_id=? AND action_code='ROLE_UNASSIGNED'
+                """,Integer.class,c.tenant(),c.owner().userId(),c.owner().userId(),role)).isEqualTo(1);
     }
 
     @Test void qr06CredentialRequiresVerifiedBuyerAndReadyState(){
