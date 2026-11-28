@@ -462,8 +462,8 @@
         "CORE-XD-05"
       ],
       "ownerGroupReferencesResolved": 59,
-      "bodyReviewStarted": 2,
-      "bodyReviewPending": 57,
+      "bodyReviewStarted": 6,
+      "bodyReviewPending": 53,
       "fullyReviewed": 0,
       "newQualified": 0
     },
@@ -551,6 +551,97 @@
       "BSR old openRequirement signed route refined: existing R4LocalJwksIntegrationQualificationTest.localJwksFetchVerifiesSignatureIssuerAudienceExpirySubjectAndRejectsForeignKey covers local signed path; remaining issue is combined oracle/replay/negative/recovery and external admission, not absence of route.",
       "Keep CORE-XD-04/05 missing candidate test mappings open; not established missing implementation."
     ],
-    "next": "Complete IAM-01/02 DDL and competing writers/test oracle, then IAM-03/04/05/06. Keep 12-pass open; semantic global HOLD; P4.1A.5-Q independent."
+    "next": "Complete IAM-01/02 DDL and competing writers/test oracle, then IAM-03/04/05/06. Keep 12-pass open; semantic global HOLD; P4.1A.5-Q independent.",
+    "increments": [
+      {
+        "id": "SFC-R1.1A.2",
+        "reviewedSha": "53926594c18489e7d95b710a2f777a2eb71cd307",
+        "testChangeSha": "91875ccdd972a0d48e15bf063960042179c98c70",
+        "status": "PARTIAL_SOURCE_REVIEW_TESTS_ADDED_NOT_RUN",
+        "schema": {
+          "path": "src/main/resources/db/changelog/db.changelog-master.sql",
+          "blob": "b313831228d1f482d8b8cf80219fa95bb0b6f655",
+          "anchors": [
+            "0008 lines 140-210: workspace PK, UNIQUE organization, FK organization/account, membership UNIQUE(org,user) and FKs; role/status checks",
+            "lines 1309-1379: RBAC config tenant PK/FK; tenant composite role/grant/event keys; PG immutable event trigger",
+            "0223 lines 8300-8320: PG workspace INSERT creates inactive native capture guard row (sixth effect)"
+          ],
+          "boundary": "DDL source inspected, not pg_catalog on a running database; first-membership rule is service-level, not global UNIQUE(user)."
+        },
+        "writers": [
+          {
+            "method": "PlatformTenantBootstrapService.provision",
+            "finding": "locks target account; privileged multi-tenant provisioning is distinct from first-tenant rule; current verified email not checked by this method despite comment, scope decision/review required, not classified bypass without normative review"
+          },
+          {
+            "method": "TenantMemberEnrollmentService.invite/accept",
+            "finding": "invite owner then workspace, nonlocking target status check and membership insert; accept target then workspace; FK implicit locks and invite vs first tenant need actual contention qualification; existing membership count includes INVITED, clarify normative eligibility"
+          },
+          {
+            "method": "GlobalAccountStatusService.suspendAccount / GlobalAccountDeletionService.deleteAccount",
+            "finding": "target FOR UPDATE, active-owner check, no new owner after committed suspend/delete through checked route; deletion retains references, scrubs live IAM, queues provider revocation (not ACK)"
+          },
+          {
+            "method": "TenantOwnershipTransferService.acceptTransfer / PlatformTenantRecoveryService.recoverOwner",
+            "finding": "successor account then workspace, membership promotion/demotion; reviewed selected writers only, repository-wide import/admin/direct SQL inventory not established"
+          }
+        ],
+        "tests": {
+          "path": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "added": [
+            "independentFootprintRejectsForeignAndUnverifiedRequestsAndPreservesReplay",
+            "ambientTransactionRollbackRemovesAllProvisioningRowsAndAllowsExactRetry",
+            "twoVerifiedPrincipalsCompetingForSameTenantKeyLeaveOnlyOneOrganization"
+          ],
+          "oracle": "fixture-unique organization legal name, membership by actor, tenant-key workspace/config/event/native capture plus joined identity/state, no functional roles; PG-only guard. Ambient rollback after service success, not injected mid-command crash; shared-key race accepts SecurityException or DataIntegrityViolationException with winner and no loser membership/orphan; NOT_RUN"
+        },
+        "scenarios": [
+          {
+            "key": "BSR:CORE-IAM-01",
+            "review": "BODY_REVIEW_PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "open": "signed replay/restart, PG actual constraints, mid-command injection and all competing writers"
+          },
+          {
+            "key": "BSR:CORE-IAM-02",
+            "review": "BODY_REVIEW_PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "open": "signed negative matrix, invite race and external admission"
+          },
+          {
+            "key": "BSR:CORE-IAM-03",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "TenantMemberEnrollmentService.invite/accept; VerifiedTenantRoleCommands.grant/assign; TenantRoleService grant/assign/lockAndAuthorize",
+            "observed": "owner/workspace fence, enforced RBAC, invited->active CAS, tenant role keys and explicit grants; no self-assignment; owner-only management",
+            "candidate": "UserRoleMatrixR31QualificationTest.urR31DualTenantMemberHasDifferentPermissionsAndRevocationIsLocal; BusMvpServiceJourneyQualificationTest",
+            "open": "signed combined journey, membership target account race, test-body and PG evidence"
+          },
+          {
+            "key": "BSR:CORE-IAM-04",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "TenantRoleService.revoke/unassign; TenantAuthorization.requireForCommand; SalesInventoryCommandService.confirm",
+            "observed": "exclusive workspace revoke vs shared command fence; fresh membership/grants; transactional confirmation + reserve + event",
+            "open": "member status writers, both commit orders for member suspend AND permission revoke, signed facade, independent ledger/status/event deltas"
+          },
+          {
+            "key": "BSR:CORE-IAM-05",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "GlobalAccountStatusService.suspendAccount; GlobalAccountDeletionService.deleteAccount; CrmBuyerLinkService.confirm/orderHistory; PublishedQrCheckoutService.checkoutVerified -> AutoOrderService.checkoutVerifiedPublishedQr",
+            "observed": "target-account lock, CRM buyer lock and dual seller grants, retained references; legacy email-first QR denied; checkout buyer-lock anchor found, full downstream body review pending",
+            "candidate": "PublishedQrCheckoutQualificationTest.qrMvpSuspendOrDeleteVersusCheckoutBothCommitOrders; CrmBuyerLinkQualificationTest.postgresBothCommitOrdersForDeleteVersusConfirm",
+            "open": "checkout full body, cross-domain lock graph, read-vs-delete, signed combined tests and execution"
+          },
+          {
+            "key": "BSR:CORE-IAM-06",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "WarehouseStaffScopeService.assign/revoke/requireAssigned; SalesOrderPreparationService.confirmPicked; SalesPickupHandoverService.preview/complete",
+            "observed": "tenant+warehouse+actor predicate, active location, scope shared lock vs revoke UPDATE; handover permissions + scope before replay/receipt",
+            "candidate": "QrWarehouseHandoverQualificationTest.qr06bPgHandoverCommitPrecedesConcurrentScopeRevocation / qr06bPgScopeRevocationCommitPrecedesHandoverAdmission / qualifyPickScopeBothCommitOrders",
+            "open": "full pick body, both commit-order test bodies and exact PG evidence"
+          }
+        ],
+        "semantic": "No global denominator or alias change. Candidate scope issues recorded only; P4.1A.5-Q independent. No runtime/schema/CI policy changes."
+      }
+    ]
   }
 }
