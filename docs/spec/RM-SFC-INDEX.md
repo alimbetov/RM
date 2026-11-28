@@ -114,3 +114,9 @@ Reviewed 88caefe1a72013801b4c6984d7b0a6dc84d61c2e. Existing [canonical index](RM
 
 ## Модульный процесс R1.1A
 COMMON C1–C9 → IAM → ORG → 12 остальных предметных модулей → Cross-domain → RM-SFC-MVP-R1.md (только при завершении сборки). В каждом ТЗ вести A1–A6 (функции, отсутствующие операции, дефекты, исправления, actual tests, остаток) и M0–M10 (baseline, contracts, BSR coverage, roles, tenant, gaps, missing contracts, COMMON, DoR, dependencies, MVP contribution). Не дублировать общий контракт. PASS/FAIL/NOT PROVEN/GAP; no progress percent. 59 — базовый BSR denominator, не полный expanded MVP: CR-MVP-INTELLIGENCE-EVT-01 и Radar R0.1 остаются в утверждённом scope, KMS/GEO/Audit — необходимые dependencies, Marketing/Subscription/ML и полный Finance — post-MVP. Reporting independent priority preserved. No new controllers before applicable G1/Global DoR; existing gates authoritative.
+
+## RM-DOC-RESET-R1 — Documentation Reconciliation
+
+Baseline `61431ae872cc6e3c4bb64a4738fad1bea18c7726`. **INVENTORY COMPLETE / SEMANTIC RECONCILIATION OPEN / DELETION HOLD.** Единый управляющий реестр — существующий [canonical index](RM-SFC-CANONICAL-INDEX-v1.json), секция `documentationReset` (целевая консолидация, не отмена действующих контрактов).
+
+Зафиксированы 344 docs (path/blob/предварительная классификация), 321 production Java, 147 test Java, 102 Service-suffix классов, 25 модулей + COMMON и 109 кандидатных функциональных групп. Сохранены прежние 383 записи и 59 базовых BSR. Проверены выбранные CI-ссылки: 13 защищённых путей; полный consumer audit ещё не выполнен. Ноль документов разрешено к удалению. Действующие Freeze/CR, Platform Standard, domain DEC, evidence и CI gates не изменены. Следующий шаг: section-level semantic reconciliation и method/SQL mapping в этом же реестре, без новых ТЗ. Статусы реализации и квалификации не повышались.
