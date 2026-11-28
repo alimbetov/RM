@@ -448,5 +448,109 @@
       "qualification": "NOT_ASSERTED"
     }
   ],
-  "scenarioRegistry": "RM-USER-SCENARIO-MASTER-REGISTRY-v1.json"
+  "scenarioRegistry": "RM-USER-SCENARIO-MASTER-REGISTRY-v1.json",
+  "boundedMethodReview": {
+    "id": "SFC-R1.1A.1",
+    "reviewedSha": "8e6aceb559466e5778f88210a509ee594535750a",
+    "scope": "59 explicit base BSR only; source-level first IAM slice; not global R1.1 admission",
+    "baseline": {
+      "required": 59,
+      "candidateTestAnchors": 114,
+      "scenariosWithCandidateTests": 57,
+      "missingCandidateTests": [
+        "CORE-XD-04",
+        "CORE-XD-05"
+      ],
+      "ownerGroupReferencesResolved": 59,
+      "bodyReviewStarted": 2,
+      "bodyReviewPending": 57,
+      "fullyReviewed": 0,
+      "newQualified": 0
+    },
+    "sourceAnchors": [
+      {
+        "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+        "blob": "f49b3306a84488498cc99364c31c0af3924b1432",
+        "lines": "31-141"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+        "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+        "lines": "27-49"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/VerifiedActor.java",
+        "blob": "0dfa128453ae15244343e2c4c5df56181337a033",
+        "lines": "15-26"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "d302237b09a31f3a17a777a3f3d3c464c7adf9b1",
+        "lines": "25-41,74-82"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+        "blob": "e0563786cf6417819dfc0bfb66754a2fd5887a11",
+        "lines": "80-127,204-249"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/OidcJwtConfiguration.java",
+        "blob": "b693676127c18b2fdaa305e253d8e31cc9285040",
+        "lines": "23-62"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "edcfab40e1821644fe6a9501a379be1455a2c8fb",
+        "lines": "63-119,426-497 (selected excerpts)"
+      },
+      {
+        "path": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+        "blob": "b9ef5883eafae6919e951448de2b0d2c12e31b4a",
+        "lines": "33-164"
+      },
+      {
+        "path": "src/test/java/kz/rm/iam/R4LocalJwksIntegrationQualificationTest.java",
+        "blob": "4e40b77bb16229f545ba3fcde13f54e3f7078f7f",
+        "lines": "63-130"
+      }
+    ],
+    "scenarios": [
+      {
+        "key": "BSR:CORE-IAM-01",
+        "scope": "CORE_MVP (explicit base BSR)",
+        "contract": "REVIEWED_BOUNDED",
+        "method": "OidcJwtConfiguration.configureValidation -> OidcActorResolver.resolve -> EmailIdentityService.requestInitialVerification/verifyRegistration -> SelfServiceTenantOnboardingService.createFirstTenant/selectTenant -> MyAccessService.myTenants",
+        "observed": "Active OIDC-linked account row FOR UPDATE, current verified email, membership count under actor lock; replay checks tenant key, exact names/country, active owner and sole membership; five JDBC inserts in one @Transactional command: org, workspace, owner membership, enforced RBAC config, TENANT_PROVISIONED; no automatic CRM_READ grant; select derives tenant from actor membership.",
+        "review": "BODY_REVIEW_PARTIAL",
+        "evidence": "SUPPORTING_PARTIAL_NOT_RUN",
+        "admission": "HOLD",
+        "open": [
+          "Physical PostgreSQL DDL/FK/unique constraints and all competing membership/status writers not reviewed",
+          "Existing local JWKS test covers signed token through real onboarding and selection; replay/concurrency in separate tests use package-local actor fixture",
+          "Independent org/member/config/event delta and orphan oracle, injected rollback after partial writes, restart/replay with signed identity, cross-principal same tenant key contention and external IdP/email qualification not established"
+        ]
+      },
+      {
+        "key": "BSR:CORE-IAM-02",
+        "scope": "CORE_MVP (explicit base BSR)",
+        "contract": "REVIEWED_BOUNDED",
+        "method": "OidcActorResolver.resolve -> VerifiedActor.userId -> SelfServiceTenantOnboardingService.createFirstTenant/selectTenant -> MyAccessService.active/myTenants",
+        "observed": "Token issuer/audience/purpose/expiry validation, HUMAN active linked user; current account and verified email check before inserts, foreign provisioning key owner/payload mismatch denied, membership-scoped selection; negative fixture covers unverified/suspended/foreign and inactive prior membership.",
+        "review": "BODY_REVIEW_PARTIAL",
+        "evidence": "SUPPORTING_PARTIAL_NOT_RUN",
+        "admission": "HOLD",
+        "open": [
+          "Negative test asserts workspace/event counts but not independent full five-table delta and orphan invariant",
+          "Local JWKS negative claims tests are resolver-level; signed unverified/suspended/foreign end-to-end negative matrix and zero owner deltas pending",
+          "Review fresh read semantics vs concurrent revocation and org status policy; do not assert defect without normative and writer review"
+        ]
+      }
+    ],
+    "semanticReconciliation": [
+      "CORE-IAM-01/02 canonical scope REVIEW_REQUIRED is historical generic classification; explicit 59-case BSR denominator fixes these two as CORE_MVP for bounded audit only, no expansion or alias merge.",
+      "BSR old openRequirement signed route refined: existing R4LocalJwksIntegrationQualificationTest.localJwksFetchVerifiesSignatureIssuerAudienceExpirySubjectAndRejectsForeignKey covers local signed path; remaining issue is combined oracle/replay/negative/recovery and external admission, not absence of route.",
+      "Keep CORE-XD-04/05 missing candidate test mappings open; not established missing implementation."
+    ],
+    "next": "Complete IAM-01/02 DDL and competing writers/test oracle, then IAM-03/04/05/06. Keep 12-pass open; semantic global HOLD; P4.1A.5-Q independent."
+  }
 }
