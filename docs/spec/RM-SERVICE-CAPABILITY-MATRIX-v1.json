@@ -713,6 +713,18 @@
         ],
         "writerRisk": "Invite currently owner/workspace then target membership insert (implicit FK key-share) while accept target FOR UPDATE then workspace; potential lock cycle for same target/workspace if accept waits before INSERT. Need deterministic PG reproduction and shared writer inventory before lock policy change. Existing privileged provisioning normative audit explicitly requires active OIDC-linked owner; email comment discrepancy not a confirmed functional violation.",
         "next": "Run RM Domain Security and PostgreSQL Qualification on final HEAD, or diagnostic R4-W0.1 PostgreSQL then full existing gates. Check JUnit XML names and no PG skips, both commit orders, fix observed failures. Do not move to ORG."
+      },
+      {
+        "id": "SFC-R1.1A.2-Q.1",
+        "reviewedSha": "5d224cb98d397335bf97fcece1e2bf9a1947d3ec",
+        "status": "SOURCE_FIX_COMMITTED_EXECUTION_BLOCKED",
+        "finding": "invite locks workspace before membership INSERT FK key-share on employee; accept locks employee FOR UPDATE before workspace. Source-level cycle; no observed database deadlock.",
+        "fixSha": "e587373ed6f039504972d36b5facc94d5dbc6a7b",
+        "fix": "Lock owner and employee account rows in UUID order before existing roleService.lockAndAuthorize workspace admission, recheck actor expiry and active linked employee; matches restoreMember order. No schema or permission change.",
+        "testSha": "520f26a98b341800a57c87d09c8a973becd95d99",
+        "test": "IamUserOnboardingProcessQualificationTest.postgresInviteWaitsForEmployeeBeforeWorkspaceAndAcceptCanProceed: signed actors, actual pg_blocking_pids, independent workspace NOWAIT, denied premature accept, invite then accept and replay, exact audit/membership and no implicit CRM grant. NOT_RUN.",
+        "remaining": "Reverse committed ordering, invite vs first-tenant/suspend/delete, full writer inventory and PG runtime; no global deadlock-free claim. Existing privileged admin guard interactions not fully qualified.",
+        "execution": "Current local Java 21 present; Maven/PG/Docker absent; git ls-remote DNS failed. Connector PR-only runs and combined statuses empty; push outcome unknown. No new qualified scenarios."
       }
     ]
   }
