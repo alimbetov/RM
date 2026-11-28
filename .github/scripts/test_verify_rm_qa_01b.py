@@ -138,10 +138,14 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                         "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss",
                         "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture",
                         "t53PostgresqlManagerRevocationRacesWithSnapshotCapture",
+                        "xdDisabledEmployeeLosesAccessButManagerCanReviewAndTransferOpenWork",
+                        "xdUnavailableRecoveryRejectsActiveAssigneeAndRollsBackAtomically",
+                        "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership",
+                        "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore",
                     ]
                     suite_cases={"TaskServiceQualificationTest":names}
                     if artifact_name.startswith("rm-task-h2-"):
-                        skipped={("TaskServiceQualificationTest",n) for n in names if n.startswith(("t04","t05","t08","t14","t15","t21","t27","t28","t35","t36","t38","t42","t46","t47","t48","t51","t52","t53"))}
+                        skipped={("TaskServiceQualificationTest",n) for n in names if n.startswith(("t04","t05","t08","t14","t15","t21","t27","t28","t35","t36","t38","t42","t46","t47","t48","t51","t52","t53","xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore"))}
                 if artifact == "kms-postgres-surefire":
                     suite_cases = {
                         "CommercialCoreE2EQualificationTest": [
@@ -519,6 +523,39 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         self.artifact_bytes[artifact_id] = self.make_zip(cases, missing)
         self.assertEqual(self.verify_fixture(), 1)
         self.assertIn("missing/skipped", json.loads(self.manifest_path.read_text())["evidenceErrors"][0])
+
+    def test_task_evidence_requires_exact_methods_and_exact_h2_skips(self):
+        suite = "TaskServiceQualificationTest"
+        for prefix in ("rm-task-h2-", "rm-task-postgresql-", "rm-task-r32a-populated-pg-"):
+            artifact_id = next(a["id"] for g in self.manifest["required"]
+                               for a in g["artifacts"] if a["name"].startswith(prefix))
+            original = self.artifact_bytes[artifact_id]
+            with zipfile.ZipFile(io.BytesIO(original)) as archive:
+                root = ET.fromstring(archive.read(archive.namelist()[0]))
+                names = [c.get("name") for c in root.findall("testcase")]
+                skips = {(suite, c.get("name")) for c in root.findall("testcase")
+                         if c.find("skipped") is not None}
+            with self.subTest(artifact=prefix):
+                try:
+                    self.assertEqual(len(names), 57)
+                    self.assertEqual(len(skips), 19 if prefix == "rm-task-h2-" else 0)
+                    # Preserve the count but substitute a fake successful case.
+                    altered = ["unrelatedReplacement" if n == "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership"
+                               else n for n in names]
+                    self.artifact_bytes[artifact_id] = self.make_zip({suite: altered}, skips)
+                    self.assertEqual(self.verify_fixture(), 1)
+                    self.assertTrue(any("TASK exact method mismatch" in e and e.startswith(prefix)
+                                        for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
+                    if prefix == "rm-task-h2-":
+                        # Same counts, wrong skip identities: a portable case must not disappear.
+                        swapped = (skips - {(suite, "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore")}) | {
+                            (suite, "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership")}
+                        self.artifact_bytes[artifact_id] = self.make_zip({suite: names}, swapped)
+                        self.assertEqual(self.verify_fixture(), 1)
+                        self.assertTrue(any("TASK exact skip mismatch" in e and e.startswith(prefix)
+                                            for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
+                finally:
+                    self.artifact_bytes[artifact_id] = original
 
     def test_r2c_missing_artifact_fails_closed(self):
         group = next(g for g in self.manifest["required"] if g["name"] ==

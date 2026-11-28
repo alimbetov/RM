@@ -67,6 +67,109 @@ SUITES = {
     "RM MVP W2-W5 Service Journeys PostgreSQL Qualification": ("BusMvpServiceJourneyQualificationTest", "QrMvpServiceJourneyQualificationTest", "MvpServiceWarehouseAdmissionQualificationTest", "MvpServiceCurrencyStartupQualificationTest"),
 }
 
+# Exact TASK contract: all legacy 53 methods plus four XD recovery cases.
+# Keep explicit method identities and exact H2 omission set, not a lower bound
+# on counts or an inference from whatever tests happen to exist in the source.
+TASK_SUITE = "TaskServiceQualificationTest"
+TASK_METHODS = frozenset({
+    "t01ManagerCreatesAssignedTaskAndEmployeeCompletesHistory",
+    "t02TenantIsolationAndEmployeeCannotManageOrArchive",
+    "t03StaleVersionAndInvalidTransitionLeaveNoEvent",
+    "t04PostgresqlConcurrentStartAllowsExactlyOneTransition",
+    "t05PostgresqlImmutableTaskHistoryRejectsTampering",
+    "t06ReassignmentHistoryCapturesBothEmployeesAndRevokesOldVisibility",
+    "t07SuspendedAssigneeCannotReceiveNewTaskOrReassignment",
+    "t08PostgresqlSuspensionWaitsUntilAdmittedCreationCommits",
+    "t09LegacyNullAssigneeCanBeAssignedWithoutLosingAudit",
+    "t10TitleVocabularyRejectsSensitiveFreeTextWithoutWrites",
+    "t11LostResponseRetryReturnsSameTaskWithoutDuplicateTransition",
+    "t12EarlierTaskPermissionRevocationDeniesExecutionWithoutWrites",
+    "t13EarlierMembershipRevocationDeniesAssigneeCreation",
+    "t14PostgresqlRoleRevocationWaitsForAdmittedExecutionCommit",
+    "t15PostgresqlMembershipRevocationWaitsForTaskAssignmentCommit",
+    "t16LostResponseAssignmentRetryUsesOneImmutableEvent",
+    "t17ArchiveRetryAndCrossTaskKeyCollisionFailClosed",
+    "t18CrmFollowupCreationRetryAndScopedLinkRead",
+    "t19CrmFollowupRejectsForeignAndClosedInteractionWithNoTasks",
+    "t20CrmFollowupCannotReuseTaskRequestForAnotherInteraction",
+    "t21PostgresqlCrmLinkIsImmutableAndCompositeTenantFkIsEnforced",
+    "t22CrmFollowupRetryAfterSourceClosureReturnsOriginalTask",
+    "t23ManagerReschedulePreservesDueEvidenceAndKeyedReplay",
+    "t24TerminalTaskCannotRescheduleAndReplayedOldDueReceiptIsSuperseded",
+    "t25ClosedCrmSourcePreservesLinkedTaskAndHistoryButRejectsNewLink",
+    "t26RollbackBeforeFollowupCommitAllowsExactRequestRetry",
+    "t27PostgresqlConcurrentRescheduleAndReassignmentHaveSingleWinner",
+    "t28PostgresqlTwoManagersConcurrentReassignmentExactlyOneWins",
+    "t29ManagerCancellationIsIdempotentAndNotArchival",
+    "t30InProgressCancellationForbidsCompletionAndPreservesEvidence",
+    "t31RequeueRemovesAssignmentAndManagerMayClaimForNewStaff",
+    "t32RequeueRequiresStoppedWorkAndCannotBeStartedUnassigned",
+    "t33CancelledCrmInteractionRequiresExplicitScopedReconciliation",
+    "t34ReconciliationAndQueueRollbackLeaveNoPartialEvents",
+    "t35PostgresqlCancelRacesWithEmployeeCompletionExactlyOneWins",
+    "t36PostgresqlRequeueRacesWithReassignmentExactlyOneWins",
+    "t37ReconciliationRejectsUnrelatedSourceAndForeignTenantWithoutTaskMutation",
+    "t38PostgresqlSourceCancellationSerializesAgainstFollowupCreation",
+    "t39ManagerQueuePaginatesAndHidesUnassignedTasksFromEmployee",
+    "t40ManagerQueueCannotExposeAnotherTenantOrUnauthorizedRole",
+    "xdDisabledEmployeeLosesAccessButManagerCanReviewAndTransferOpenWork",
+    "xdUnavailableRecoveryRejectsActiveAssigneeAndRollsBackAtomically",
+    "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership",
+    "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore",
+    "t41CancelledCrmReconciliationPageAdvancesWithoutRepeatingTasks",
+    "t42PostgresqlQueuePageDoesNotResurrectConcurrentlyClaimedTask",
+    "t43FrozenReconciliationTraversalSurvivesConcurrentTaskCancellation",
+    "t44SnapshotTenantAndActorPrivacyRequestReplayAndInvalidSource",
+    "t45SnapshotRollbackBeforeCommitKeepsNoManifestAndRetryWorks",
+    "t46PostgresqlSnapshotManifestAndEntriesAreImmutable",
+    "t47PostgresqlConcurrentSnapshotSameRequestCommitsSingleSealedManifest",
+    "t48PostgresqlSnapshotOverCapacityRejectsWithoutPartialManifest",
+    "t49CommittedSnapshotReplaysAfterStatusChangeAndLostResponse",
+    "t50SnapshotIntegrityVerifiesPersistedRowsAndDeniesForeignActor",
+    "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss",
+    "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture",
+    "t53PostgresqlManagerRevocationRacesWithSnapshotCapture",
+})
+TASK_PG_ONLY = frozenset({
+    "t04PostgresqlConcurrentStartAllowsExactlyOneTransition",
+    "t05PostgresqlImmutableTaskHistoryRejectsTampering",
+    "t08PostgresqlSuspensionWaitsUntilAdmittedCreationCommits",
+    "t14PostgresqlRoleRevocationWaitsForAdmittedExecutionCommit",
+    "t15PostgresqlMembershipRevocationWaitsForTaskAssignmentCommit",
+    "t21PostgresqlCrmLinkIsImmutableAndCompositeTenantFkIsEnforced",
+    "t27PostgresqlConcurrentRescheduleAndReassignmentHaveSingleWinner",
+    "t28PostgresqlTwoManagersConcurrentReassignmentExactlyOneWins",
+    "t35PostgresqlCancelRacesWithEmployeeCompletionExactlyOneWins",
+    "t36PostgresqlRequeueRacesWithReassignmentExactlyOneWins",
+    "t38PostgresqlSourceCancellationSerializesAgainstFollowupCreation",
+    "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore",
+    "t42PostgresqlQueuePageDoesNotResurrectConcurrentlyClaimedTask",
+    "t46PostgresqlSnapshotManifestAndEntriesAreImmutable",
+    "t47PostgresqlConcurrentSnapshotSameRequestCommitsSingleSealedManifest",
+    "t48PostgresqlSnapshotOverCapacityRejectsWithoutPartialManifest",
+    "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss",
+    "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture",
+    "t53PostgresqlManagerRevocationRacesWithSnapshotCapture",
+})
+
+
+def task_evidence_errors(artifact_name, counts, executed_cases, skipped_cases):
+    h2 = artifact_name.startswith("rm-task-h2-")
+    expected_skips = {(TASK_SUITE, n) for n in TASK_PG_ONLY} if h2 else set()
+    expected_passes = {(TASK_SUITE, n) for n in TASK_METHODS} - expected_skips
+    actual_skips = {(row["suite"], row["test"]) for row in skipped_cases}
+    expected_counts = {"tests": len(TASK_METHODS), "failures": 0, "errors": 0,
+                       "skipped": len(expected_skips)}
+    errors = []
+    if counts != expected_counts:
+        errors.append(f"{artifact_name}: TASK exact counters expected {expected_counts}; actual {counts}")
+    if executed_cases != expected_passes:
+        errors.append(f"{artifact_name}: TASK exact method mismatch; missing {sorted(expected_passes-executed_cases)}; unexpected {sorted(executed_cases-expected_passes)}")
+    if actual_skips != expected_skips:
+        errors.append(f"{artifact_name}: TASK exact skip mismatch; missing {sorted(expected_skips-actual_skips)}; unexpected {sorted(actual_skips-expected_skips)}")
+    return errors
+
+
 # These PostgreSQL interleavings must execute, not merely appear as skipped classes.
 REQUIRED_CASES = {
     "rm-intelligence-a1-schema-{sha}": {
@@ -411,71 +514,8 @@ def verify():
                 required_cases = REQUIRED_CASES.get(artifact_name, REQUIRED_CASES.get(artifact_name.replace(sha, "{sha}"), set()))
                 if artifact_name.startswith(("rm-intelligence-", "rm-mvp-w25-strict-pg-")) and counts["skipped"]:
                     problems.append(f"{artifact_name}: canonical qualification may not skip cases")
-                if artifact_name.startswith("rm-task-postgresql-"):
-                    required_cases = {
-                        ("TaskServiceQualificationTest", "t04PostgresqlConcurrentStartAllowsExactlyOneTransition"),
-                        ("TaskServiceQualificationTest", "t05PostgresqlImmutableTaskHistoryRejectsTampering"),
-                        ("TaskServiceQualificationTest", "t08PostgresqlSuspensionWaitsUntilAdmittedCreationCommits"),
-                        ("TaskServiceQualificationTest", "t09LegacyNullAssigneeCanBeAssignedWithoutLosingAudit"),
-                        ("TaskServiceQualificationTest", "t11LostResponseRetryReturnsSameTaskWithoutDuplicateTransition"),
-                        ("TaskServiceQualificationTest", "t12EarlierTaskPermissionRevocationDeniesExecutionWithoutWrites"),
-                        ("TaskServiceQualificationTest", "t13EarlierMembershipRevocationDeniesAssigneeCreation"),
-                        ("TaskServiceQualificationTest", "t14PostgresqlRoleRevocationWaitsForAdmittedExecutionCommit"),
-                        ("TaskServiceQualificationTest", "t15PostgresqlMembershipRevocationWaitsForTaskAssignmentCommit"),
-                        ("TaskServiceQualificationTest", "t16LostResponseAssignmentRetryUsesOneImmutableEvent"),
-                        ("TaskServiceQualificationTest", "t17ArchiveRetryAndCrossTaskKeyCollisionFailClosed"),
-                        ("TaskServiceQualificationTest", "t18CrmFollowupCreationRetryAndScopedLinkRead"),
-                        ("TaskServiceQualificationTest", "t19CrmFollowupRejectsForeignAndClosedInteractionWithNoTasks"),
-                        ("TaskServiceQualificationTest", "t20CrmFollowupCannotReuseTaskRequestForAnotherInteraction"),
-                        ("TaskServiceQualificationTest", "t21PostgresqlCrmLinkIsImmutableAndCompositeTenantFkIsEnforced"),
-                        ("TaskServiceQualificationTest", "t22CrmFollowupRetryAfterSourceClosureReturnsOriginalTask"),
-                        ("TaskServiceQualificationTest", "t23ManagerReschedulePreservesDueEvidenceAndKeyedReplay"),
-                        ("TaskServiceQualificationTest", "t24TerminalTaskCannotRescheduleAndReplayedOldDueReceiptIsSuperseded"),
-                        ("TaskServiceQualificationTest", "t25ClosedCrmSourcePreservesLinkedTaskAndHistoryButRejectsNewLink"),
-                        ("TaskServiceQualificationTest", "t26RollbackBeforeFollowupCommitAllowsExactRequestRetry"),
-                        ("TaskServiceQualificationTest", "t27PostgresqlConcurrentRescheduleAndReassignmentHaveSingleWinner"),
-                        ("TaskServiceQualificationTest", "t28PostgresqlTwoManagersConcurrentReassignmentExactlyOneWins"),
-                        ("TaskServiceQualificationTest", "t29ManagerCancellationIsIdempotentAndNotArchival"),
-                        ("TaskServiceQualificationTest", "t30InProgressCancellationForbidsCompletionAndPreservesEvidence"),
-                        ("TaskServiceQualificationTest", "t31RequeueRemovesAssignmentAndManagerMayClaimForNewStaff"),
-                        ("TaskServiceQualificationTest", "t32RequeueRequiresStoppedWorkAndCannotBeStartedUnassigned"),
-                        ("TaskServiceQualificationTest", "t33CancelledCrmInteractionRequiresExplicitScopedReconciliation"),
-                        ("TaskServiceQualificationTest", "t34ReconciliationAndQueueRollbackLeaveNoPartialEvents"),
-                        ("TaskServiceQualificationTest", "t35PostgresqlCancelRacesWithEmployeeCompletionExactlyOneWins"),
-                        ("TaskServiceQualificationTest", "t36PostgresqlRequeueRacesWithReassignmentExactlyOneWins"),
-                        ("TaskServiceQualificationTest", "t37ReconciliationRejectsUnrelatedSourceAndForeignTenantWithoutTaskMutation"),
-                        ("TaskServiceQualificationTest", "t38PostgresqlSourceCancellationSerializesAgainstFollowupCreation"),
-                        ("TaskServiceQualificationTest", "t39ManagerQueuePaginatesAndHidesUnassignedTasksFromEmployee"),
-                        ("TaskServiceQualificationTest", "t40ManagerQueueCannotExposeAnotherTenantOrUnauthorizedRole"),
-                        ("TaskServiceQualificationTest", "t41CancelledCrmReconciliationPageAdvancesWithoutRepeatingTasks"),
-                        ("TaskServiceQualificationTest", "t42PostgresqlQueuePageDoesNotResurrectConcurrentlyClaimedTask"),
-                        ("TaskServiceQualificationTest", "t43FrozenReconciliationTraversalSurvivesConcurrentTaskCancellation"),
-                        ("TaskServiceQualificationTest", "t44SnapshotTenantAndActorPrivacyRequestReplayAndInvalidSource"),
-                        ("TaskServiceQualificationTest", "t45SnapshotRollbackBeforeCommitKeepsNoManifestAndRetryWorks"),
-                        ("TaskServiceQualificationTest", "t46PostgresqlSnapshotManifestAndEntriesAreImmutable"),
-                        ("TaskServiceQualificationTest", "t47PostgresqlConcurrentSnapshotSameRequestCommitsSingleSealedManifest"),
-                        ("TaskServiceQualificationTest", "t48PostgresqlSnapshotOverCapacityRejectsWithoutPartialManifest"),
-                        ("TaskServiceQualificationTest", "t49CommittedSnapshotReplaysAfterStatusChangeAndLostResponse"),
-                        ("TaskServiceQualificationTest", "t50SnapshotIntegrityVerifiesPersistedRowsAndDeniesForeignActor"),
-                        ("TaskServiceQualificationTest", "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss"),
-                        ("TaskServiceQualificationTest", "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture"),
-                        ("TaskServiceQualificationTest", "t53PostgresqlManagerRevocationRacesWithSnapshotCapture"),
-                    }
-                    if counts["tests"] != 53 or counts["skipped"] != 0:
-                        problems.append(f"{artifact_name}: expected 53 executed cases without skips")
-                if artifact_name.startswith("rm-task-h2-") and (counts["tests"] != 53 or counts["skipped"] != 18):
-                    problems.append(f"{artifact_name}: expected 53 discovered cases with 18 PG-only skips")
-                if artifact_name.startswith("rm-task-r32a-populated-pg-"):
-                    if counts["tests"] != 53 or counts["skipped"] != 0:
-                        problems.append(f"{artifact_name}: populated migration must execute 53 PostgreSQL cases without skips")
-                    required_cases = {
-                        ("TaskServiceQualificationTest", "t46PostgresqlSnapshotManifestAndEntriesAreImmutable"),
-                        ("TaskServiceQualificationTest", "t49CommittedSnapshotReplaysAfterStatusChangeAndLostResponse"),
-                        ("TaskServiceQualificationTest", "t50SnapshotIntegrityVerifiesPersistedRowsAndDeniesForeignActor"),
-                        ("TaskServiceQualificationTest", "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss"),
-                        ("TaskServiceQualificationTest", "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture"),
-                        ("TaskServiceQualificationTest", "t53PostgresqlManagerRevocationRacesWithSnapshotCapture"),
-                    }
+                if artifact_name.startswith(("rm-task-h2-", "rm-task-postgresql-", "rm-task-r32a-populated-pg-")):
+                    problems.extend(task_evidence_errors(artifact_name, counts, executed_cases, skipped_cases))
                 if artifact_name.startswith("rm-task-t00-postgresql-"):
                     required_cases = {
                         ("CrmInteractionQualificationTest", name) for name in (
@@ -557,9 +597,6 @@ def verify():
 
     # A skip is not approved by a generic reason or an arbitrary alternate pass.
     # Exact TASK H2 omissions are explicitly mandated by the existing gate.
-    task_pg_only_prefixes = ("t04", "t05", "t08", "t14", "t15", "t21", "t27",
-                             "t28", "t35", "t36", "t38", "t42", "t46", "t47",
-                             "t48", "t51", "t52", "t53")
     skip_inventory = []
     for artifact_name, cls, method, reason in sorted(full_skips):
         environment = evidence_environment(artifact_name)
@@ -571,7 +608,7 @@ def verify():
         policy = "REVIEW_REQUIRED"
         if (artifact_name.startswith("rm-task-h2-") and
                 cls.rsplit(".", 1)[-1] == "TaskServiceQualificationTest" and
-                method.startswith(task_pg_only_prefixes) and
+                method in TASK_PG_ONLY and
                 "rm-task-postgresql-" + sha in alternatives):
             policy = "EXPECTED_SKIP_CONFIRMED"
         if (artifact_name == "kms-h2-surefire" and
