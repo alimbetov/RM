@@ -81,6 +81,26 @@ class TaskTimingProjectionPgQualificationTest {
     @Autowired TaskTimingQueryService timing;
     @Autowired TaskTimingProjectionBackfill backfill;
     @Autowired TaskTimingProjectionReconciliation reconciliation;
+    @Test void qualificationLifecycleAndRecovery(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-fence-001");
+        assertThatThrownBy(()->reconciliation.qualify(t.id(),1)).hasMessage("TASK_PROJECTION_QUALIFICATION_FENCE");
+        var progress=reconciliation.advance(t.id(),10);
+        assertThat(progress.scanComplete()).isTrue();
+        var proof=reconciliation.qualify(t.id(),progress.epoch());
+        assertThat(proof.completeAtObservation()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("QUALIFIED");
+        assertThatThrownBy(()->jdbc.update("DELETE FROM crm.task_timing_reconciliation WHERE tenant_id=? AND observation_id=?",t.id(),proof.observationId())).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        reconciliation.revokeQualification(t.id(),progress.epoch());
+        assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("RECONCILING");
+        jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=TRUE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(reconciliation.qualify(t.id(),progress.epoch()).drift()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("RECONCILING");
+        var next=reconciliation.restart(t.id());
+        assertThat(next.epoch()).isEqualTo(progress.epoch()+1);
+        assertThatThrownBy(()->reconciliation.qualify(t.id(),progress.epoch())).hasMessage("TASK_PROJECTION_QUALIFICATION_FENCE");
+    }
+
     @Test void generationCheckpointAndSemanticDrift(){
         var t=tenant();var other=tenant();
         var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-gen-001");

@@ -50,9 +50,10 @@ class TaskTimingProjectionReconciliation {
         long count=Math.addExact(old.processed(),batch.processed());
         boolean done=batch.processed()<limit;
         jdbc.update("""
-            UPDATE crm.task_timing_generation SET checkpoint=?,processed=?,scan_complete=?
+            UPDATE crm.task_timing_generation SET checkpoint=?,processed=?,scan_complete=?,
+                lifecycle=CASE WHEN ? THEN 'RECONCILING' ELSE 'BUILDING' END
             WHERE tenant_id=? AND generation=1
-            """,next,count,done,tenant);
+            """,next,count,done,done,tenant);
         return new Progress(old.epoch(),next,count,done);
     }
     @Transactional(propagation=Propagation.REQUIRES_NEW)
@@ -60,14 +61,47 @@ class TaskTimingProjectionReconciliation {
         Progress old=lock(tenant);
         long epoch=Math.addExact(old.epoch(),1);
         jdbc.update("""
-            UPDATE crm.task_timing_generation SET checkpoint=NULL,processed=0,scan_complete=FALSE,scan_epoch=?
+            UPDATE crm.task_timing_generation SET checkpoint=NULL,processed=0,scan_complete=FALSE,scan_epoch=?,
+                lifecycle='BUILDING',qualified_observation_id=NULL
             WHERE tenant_id=? AND generation=1
             """,epoch,tenant);
         return new Progress(epoch,null,0,false);
     }
     @Transactional(propagation=Propagation.REQUIRES_NEW)
     public Coverage observe(UUID tenant){
+        return observeLocked(tenant,lock(tenant));
+    }
+
+    // Qualification proof and lifecycle change share one registry lock/transaction.
+    // This records a snapshot proof, never permission to serve a projection.
+    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    public Coverage qualify(UUID tenant,long expectedEpoch){
         Progress progress=lock(tenant);
+        if(progress.epoch()!=expectedEpoch||!progress.scanComplete())
+            throw new IllegalStateException("TASK_PROJECTION_QUALIFICATION_FENCE");
+        Coverage proof=observeLocked(tenant,progress);
+        boolean qualified=proof.total()>0&&proof.completeAtObservation();
+        int n=jdbc.update("""
+            UPDATE crm.task_timing_generation SET lifecycle=?,qualified_observation_id=?
+            WHERE tenant_id=? AND generation=1 AND scan_epoch=? AND scan_complete
+            """,qualified?"QUALIFIED":"RECONCILING",qualified?proof.observationId():null,tenant,expectedEpoch);
+        if(n!=1)throw new IllegalStateException("TASK_PROJECTION_QUALIFICATION_FENCE");
+        return proof;
+    }
+
+    @Transactional(propagation=Propagation.REQUIRES_NEW)
+    public void revokeQualification(UUID tenant,long expectedEpoch){
+        Progress progress=lock(tenant);
+        if(progress.epoch()!=expectedEpoch)throw new IllegalStateException("TASK_PROJECTION_QUALIFICATION_FENCE");
+        jdbc.update("""
+            UPDATE crm.task_timing_generation
+            SET lifecycle=CASE WHEN scan_complete THEN 'RECONCILING' ELSE 'BUILDING' END,
+                qualified_observation_id=NULL
+            WHERE tenant_id=? AND generation=1 AND scan_epoch=?
+            """,tenant,expectedEpoch);
+    }
+
+    private Coverage observeLocked(UUID tenant,Progress progress){
         UUID observation=UUID.randomUUID();
         // Exact partition of source tasks, with semantic recomputation. All
         // counts and evidence share one statement snapshot; no row-count-only admission.

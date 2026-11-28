@@ -9071,3 +9071,39 @@ CREATE INDEX idx_task_timing_projection_completed
  ON crm.task_timing_projection(tenant_id,generation,completion_candidate_at,task_id)
  WHERE completion_structural_code='VALID';
 --rollback DROP INDEX crm.idx_task_timing_projection_completed;
+
+--changeset rm:0251-task-timing-qualification-lifecycle dbms:postgresql splitStatements:false
+ALTER TABLE crm.task_timing_generation ADD COLUMN lifecycle VARCHAR(16) NOT NULL DEFAULT 'BUILDING';
+ALTER TABLE crm.task_timing_generation ADD COLUMN qualified_observation_id UUID;
+UPDATE crm.task_timing_generation SET lifecycle='RECONCILING' WHERE scan_complete;
+ALTER TABLE crm.task_timing_generation ADD CONSTRAINT ck_task_timing_generation_lifecycle
+ CHECK((lifecycle='BUILDING' AND NOT scan_complete AND qualified_observation_id IS NULL)
+    OR (lifecycle='RECONCILING' AND scan_complete AND qualified_observation_id IS NULL)
+    OR (lifecycle='QUALIFIED' AND scan_complete AND qualified_observation_id IS NOT NULL));
+ALTER TABLE crm.task_timing_reconciliation ADD CONSTRAINT uq_task_timing_observation_epoch
+ UNIQUE(tenant_id,generation,observation_id,scan_epoch);
+ALTER TABLE crm.task_timing_generation ADD CONSTRAINT fk_task_timing_generation_proof
+ FOREIGN KEY(tenant_id,generation,qualified_observation_id,scan_epoch)
+ REFERENCES crm.task_timing_reconciliation(tenant_id,generation,observation_id,scan_epoch);
+CREATE FUNCTION crm.task_timing_reject_observation_mutation() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN RAISE EXCEPTION 'TASK_TIMING_OBSERVATION_IMMUTABLE'; END $$;
+CREATE TRIGGER trg_task_timing_observation_immutable BEFORE UPDATE OR DELETE ON crm.task_timing_reconciliation
+ FOR EACH ROW EXECUTE FUNCTION crm.task_timing_reject_observation_mutation();
+CREATE TRIGGER trg_task_timing_observation_no_truncate BEFORE TRUNCATE ON crm.task_timing_reconciliation
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.task_timing_reject_observation_mutation();
+CREATE FUNCTION crm.task_timing_qualification_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.lifecycle='QUALIFIED' AND NOT EXISTS(
+   SELECT 1 FROM crm.task_timing_reconciliation r
+   WHERE (r.tenant_id,r.generation,r.observation_id,r.scan_epoch)=
+         (NEW.tenant_id,NEW.generation,NEW.qualified_observation_id,NEW.scan_epoch)
+     AND r.total>0 AND r.total=r.matched AND r.missing=0 AND r.stale=0 AND r.drift=0 AND r.source_gap=0)
+ THEN RAISE EXCEPTION 'TASK_TIMING_QUALIFICATION_PROOF_INVALID'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_task_timing_qualification_guard BEFORE INSERT OR UPDATE ON crm.task_timing_generation
+ FOR EACH ROW EXECUTE FUNCTION crm.task_timing_qualification_guard();
+REVOKE ALL ON FUNCTION crm.task_timing_reject_observation_mutation(),crm.task_timing_qualification_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'TASK_TIMING_QUALIFICATION_FORWARD_ONLY'; END; $$;
