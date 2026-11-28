@@ -641,6 +641,78 @@
           }
         ],
         "semantic": "No global denominator or alias change. Candidate scope issues recorded only; P4.1A.5-Q independent. No runtime/schema/CI policy changes."
+      },
+      {
+        "id": "SFC-R1.1A.2-Q",
+        "reviewedSha": "097e80db5492d0dc4deee2264d60f55842a1125a",
+        "status": "QUALIFICATION_BLOCKED_EXECUTION_NOT_OBSERVED",
+        "execution": {
+          "combinedStatus": [],
+          "prWorkflowRuns": [],
+          "meaning": "connector PR-only run lookup and combined commit statuses do not establish push Actions status",
+          "local": "GitHub DNS inaccessible; Maven, PostgreSQL and Docker not present; no local execution",
+          "newPass": 0
+        },
+        "changes": [
+          {
+            "sha": "3821597b91d30eda4e4e893df6128b467c274849",
+            "path": ".github/workflows/rm-manual-module-tests.yml",
+            "finding": "R4-W0.1 listed as selectable but missing PG case; added existing four-suite parity only; no mandatory gate modification"
+          },
+          {
+            "sha": "7521aaf80f743bd6c5aab64c7c849e81c2b635ba",
+            "path": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+            "tests": [
+              "signedOnboardingDenialsAndReplayPreserveIndependentFootprint",
+              "postgresProvisioningConstraintsAndCaptureTriggerAreInstalledAndValidated"
+            ],
+            "status": "NOT_RUN"
+          },
+          {
+            "sha": "4c9ec98e5d6f0249a3dd4978f59e67ca78d79d04",
+            "path": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+            "tests": [
+              "postgresSalesConfirmationFencesActualMembershipSuspension"
+            ],
+            "status": "NOT_RUN"
+          }
+        ],
+        "scenarios": [
+          {
+            "key": "BSR:CORE-IAM-01",
+            "review": "PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "finding": "signed fixture and catalog probe added; physical catalog execution, restart and writer race pending"
+          },
+          {
+            "key": "BSR:CORE-IAM-02",
+            "review": "PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "finding": "signed invalid tokens, foreign and suspended old actor, SQL footprint; suspension fixture is direct SQL, actual admin races separate"
+          },
+          {
+            "key": "BSR:CORE-IAM-03",
+            "review": "PARTIAL",
+            "finding": "BusMvpServiceJourneyQualificationTest already uses JourneySignedActorFixture (81–84), invite/accept/role/command (150–205); UserRoleMatrixR31QualificationTest 168–187 seeds second membership and shows A/B isolation; combined signed AB journey remains open"
+          },
+          {
+            "key": "BSR:CORE-IAM-04",
+            "review": "PARTIAL",
+            "finding": "TenantAccessStatusService.suspendMember locks owner then workspace and changes membership CAS with audit; restore locks accounts in UUID order then workspace; existing SalesInventoryRbacQualificationTest 582–617 already checks signed grant revoke both real PG commit orders using pg_blocking_pids and stock oracle; added actual member suspension variant, NOT_RUN"
+          },
+          {
+            "key": "BSR:CORE-IAM-05",
+            "review": "PARTIAL",
+            "finding": "AutoOrderService 100–108, 165–188, 310–340: checkout stripe -> buyer account share -> CURRENT verified email update lock -> seller workspace; existing PublishedQrCheckoutQualificationTest 331–390 uses actual admin commands, four orderings and SQL effect checks; full read/deletion cross-domain evidence remains open"
+          },
+          {
+            "key": "BSR:CORE-IAM-06",
+            "review": "PARTIAL",
+            "finding": "SalesOrderPreparationService 51–145 verifies grants, order, scope before replay; QrWarehouseHandoverQualificationTest 801–830 calls signed both-order pick helper with real PG blocking and SQL receipt/stock checks; execution and remaining scope variants unverified"
+          }
+        ],
+        "writerRisk": "Invite currently owner/workspace then target membership insert (implicit FK key-share) while accept target FOR UPDATE then workspace; potential lock cycle for same target/workspace if accept waits before INSERT. Need deterministic PG reproduction and shared writer inventory before lock policy change. Existing privileged provisioning normative audit explicitly requires active OIDC-linked owner; email comment discrepancy not a confirmed functional violation.",
+        "next": "Run RM Domain Security and PostgreSQL Qualification on final HEAD, or diagnostic R4-W0.1 PostgreSQL then full existing gates. Check JUnit XML names and no PG skips, both commit orders, fix observed failures. Do not move to ORG."
       }
     ]
   }
