@@ -8756,3 +8756,50 @@ CREATE TRIGGER trg_evt_notification_no_truncate BEFORE TRUNCATE ON crm.evt_notif
  FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
 REVOKE ALL ON crm.evt_event_candidate,crm.evt_notification FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_INAPP_QUALIFICATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0240-evt-tenant-relational-hardening dbms:postgresql splitStatements:false
+-- Current membership admission for NEW recipients only; historical revisions
+-- remain immutable when membership later changes. Account -> workspace -> head.
+CREATE FUNCTION crm.evt_recipient_tenant_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE org uuid;
+BEGIN
+ PERFORM 1 FROM public.iam_user_account u
+ WHERE u.id=NEW.user_id AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+ FOR SHARE OF u;
+ IF NOT FOUND THEN RAISE EXCEPTION 'EVT_RECIPIENT_ACCOUNT_DENIED'; END IF;
+ SELECT w.organization_id INTO org FROM public.iam_workspace w
+ WHERE w.id=NEW.tenant_id AND w.kind='ORGANIZATION' AND w.status='ACTIVE' FOR SHARE OF w;
+ IF org IS NULL OR NOT EXISTS(SELECT 1 FROM public.iam_org_membership m
+      WHERE m.organization_id=org AND m.user_id=NEW.user_id AND m.status='ACTIVE')
+ THEN RAISE EXCEPTION 'EVT_RECIPIENT_TENANT_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_00_recipient_tenant_guard BEFORE INSERT ON crm.evt_rule_recipient
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_recipient_tenant_guard();
+-- A canonical callback inserts candidate before receipt; validate at COMMIT.
+CREATE FUNCTION crm.evt_candidate_applied_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.int_fact_consumer_receipt r
+      WHERE (r.tenant_id,r.consumer_code,r.owner_module,r.source_kind,r.source_id)=
+            (NEW.tenant_id,NEW.consumer_code,NEW.owner_module,NEW.source_kind,NEW.source_id)
+        AND r.disposition='APPLIED' AND r.schema_version=2)
+ THEN RAISE EXCEPTION 'EVT_CANDIDATE_RECEIPT_NOT_APPLIED'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_evt_candidate_applied AFTER INSERT ON crm.evt_event_candidate
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.evt_candidate_applied_guard();
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM crm.evt_event_candidate c
+ LEFT JOIN crm.int_fact_consumer_receipt r
+ ON (r.tenant_id,r.consumer_code,r.owner_module,r.source_kind,r.source_id)=
+    (c.tenant_id,c.consumer_code,c.owner_module,c.source_kind,c.source_id)
+ WHERE r.disposition IS DISTINCT FROM 'APPLIED' OR r.schema_version IS DISTINCT FROM 2)
+ THEN RAISE EXCEPTION 'EVT_EXISTING_CANDIDATE_INVALID'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION crm.evt_recipient_tenant_guard(),crm.evt_candidate_applied_guard() FROM PUBLIC;
+--rollback DROP TRIGGER trg_evt_candidate_applied ON crm.evt_event_candidate;
+--rollback DROP FUNCTION crm.evt_candidate_applied_guard();
+--rollback DROP TRIGGER trg_evt_00_recipient_tenant_guard ON crm.evt_rule_recipient;
+--rollback DROP FUNCTION crm.evt_recipient_tenant_guard();
