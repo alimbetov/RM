@@ -90,3 +90,32 @@ Snapshot 0cae504294a810363dd8396bd164d314b8c51c77: 298 tracked Markdown/JSON doc
 
 ## SFC-R1.0B.2B.5-Q — structural closure and bounded method-review baseline
 Reviewed 88caefe1a72013801b4c6984d7b0a6dc84d61c2e. Existing [canonical index](RM-SFC-CANONICAL-INDEX-v1.json) updated in place. All 383 keys, 437 source selectors across seven sources, 36 explicit source-identity aliases and 797 prior registry links validated; 16 related/source-declared links added for the remaining ten IDs (no inferred equivalence). Base BSR source denominator 59 REQUIRED_FOR_MVP / 64 total (2 regression, 3 historical POST_MVP); preserve two BUS-TASK addendum variants. 308-doc tree snapshot, three changed blobs and one added registry relative to the prior snapshot; path coverage not section coverage. Full semantic and unique atomic denominator NOT_MEASURED; global SFC-R1.1 admission HOLD. The 59 explicit BSR cases are ready for bounded method review without claiming global closure. Reconcile outstanding sections and scope/variant decisions in existing index, not new layers. Reporting C02/C06 OPEN; P4.1A.5-Q -> P4.2 after actual GREEN independent. Radar F2H deferred, FX_AUTO/external sends/P6 not activated. No runtime, migration, CI or release-policy changes.
+
+
+## SFC-R1.1A.1 — bounded BSR method review started: IAM onboarding (2026-11-28)
+**Reviewed source:** `8e6aceb559466e5778f88210a509ee594535750a`. **Status:** BOUNDED SOURCE REVIEW PARTIAL / QUALIFICATION NOT RUN / GLOBAL SEMANTIC AND PRODUCTION HOLD.
+Use the existing [Service Capability Matrix](RM-SERVICE-CAPABILITY-MATRIX-v1.json), `boundedMethodReview` section (matrix commit `8b4b41f8ba71a894ed115728091ecbd5148cac88`), for method anchors, source blob hashes and findings. No new registry. Existing inventory baseline and historical BSR CI inputs unchanged. Existing 12-pass protocol remains authoritative for full domain closure.
+
+| Measure | Actual |
+|---|---:|
+| Explicit required base BSR scenarios | 59 |
+| Scenarios with resolvable static owner-group references | 59 |
+| Historical candidate test anchors | 114 across 57 scenarios |
+| Missing candidate test mappings | 2: CORE-XD-04/05 |
+| Scenarios with partial body-level review this increment | 2 (CORE-IAM-01/02) |
+| Remaining body-review queue | 57 |
+| Full 12-pass scenarios / new exact-SHA PASS | 0 / 0 |
+
+The counts describe static mappings, not unique tests, complete behavior or execution. No denominator change. BUS-TASK addendum variants preserved separately.
+
+### First source-level results
+| Scenario | Verified source behavior | Open evidence/contract |
+|---|---|---|
+| CORE-IAM-01 | OidcJwtConfiguration.configureValidation → OidcActorResolver.resolve → EmailIdentityService.requestInitialVerification/verifyRegistration → SelfServiceTenantOnboardingService.createFirstTenant/selectTenant → MyAccessService.myTenants. VerifiedActor enforces expiry; user row FOR UPDATE; current verified email; sole membership check under lock; exact tenant-key/payload/active owner replay; one @Transactional command inserts org, workspace, membership, enforced RBAC config and TENANT_PROVISIONED. No automatic CRM_READ. | Independent five-table delta/orphan oracle, physical constraints, all competing writers, fault injection, signed replay/restart and cross-principal same-key contention remain open. |
+| CORE-IAM-02 | JWT issuer/audience/purpose/expiry, HUMAN active linked principal; unverified/suspended denied before inserts; foreign key owner/payload mismatch denied; selection membership-scoped with fresh account check. | Existing negative tests assert workspace/event counts, not independent complete owner deltas; combined signed negative matrix, read-vs-revocation/organization status semantics and actual PostgreSQL evidence remain open. |
+
+**Semantic reconciliation:** the historical BSR openRequirement for signed onboarding must not be interpreted as missing implementation. Existing `R4LocalJwksIntegrationQualificationTest.localJwksFetchVerifiesSignatureIssuerAudienceExpirySubjectAndRejectsForeignKey` (lines 63–130 at reviewed SHA) already feeds a locally cryptographically signed access token through the resolver, registration proof, actual tenant creation and selection. `R4FirstTenantOnboardingQualificationTest` (66–164) contains separate replay, denied requests, inactive prior membership and concurrent first-tenant cases using a package-local actor fixture. Local JWKS is not external IdP/HTTPS/email qualification. Remaining gap is complete combined oracle, negative/replay/recovery variants and execution, not absence of the route. Canonical generic REVIEW_REQUIRED scope is reconciled for these two explicit base BSR IDs as CORE_MVP for this bounded audit only; no alias merge or global scope decision.
+
+**12-pass state:** passes 01/02/04/05/06/08/09 reviewed in part on selected bodies; physical schema, full settings/consumer review, contention/recovery, legal/retention applicability and final acceptance remain open. No confirmed runtime defect from this slice; do not change implementation speculatively. Verify all relevant membership/account/email writers and FK/unique constraints before claiming concurrency closure. CORE-XD-04/05 lack historical candidate tests, not proof of missing implementation.
+
+**Next:** finish IAM-01/02 schema/writer/independent oracle review and minimally strengthen existing tests if required, then IAM-03/04/05/06 (invite/grant, revoke vs confirm, suspend/delete vs checkout/link, warehouse revoke vs pick/handover). Keep 59-case queue and global section/variant adjudication in existing documents. No controller, runtime, migration, CI policy or admission change. Reporting P4.1A.5-Q → P4.2 after actual GREEN independent; Radar F2H deferred. Tests not executed in this increment.
