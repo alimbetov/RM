@@ -11,19 +11,25 @@ final class PlacedNotificationRule {
     static final int MAX_RECIPIENTS = 100;
     enum Access { ALLOWED, DENIED, UNKNOWN }
     enum Outcome { CANDIDATE, RULE_MISMATCH, EVIDENCE_MISSING, INELIGIBLE }
-    sealed interface Condition permits AllPlaced, ExactOrder {
-        boolean matches(UUID orderId);
+    sealed interface Condition permits AllPlaced, ExactOrder, Typed {
+        boolean matches(Occurrence occurrence);
     }
     record AllPlaced() implements Condition {
-        public boolean matches(UUID orderId) { return true; }
+        public boolean matches(Occurrence occurrence) { return true; }
     }
     record ExactOrder(UUID id) implements Condition {
         ExactOrder { Objects.requireNonNull(id); }
-        public boolean matches(UUID orderId) { return id.equals(orderId); }
+        public boolean matches(Occurrence occurrence) { return id.equals(occurrence.orderId()); }
     }
-    record Occurrence(CanonicalFactKey key, UUID orderId) {
+    record Typed(TypedEventCondition compiled) implements Condition {
+        Typed { Objects.requireNonNull(compiled); }
+        public boolean matches(Occurrence occurrence){return compiled.evaluate(occurrence.facts())==TypedEventCondition.Truth.TRUE;}
+    }
+    record Occurrence(CanonicalFactKey key, UUID orderId,TypedEventCondition.Facts facts) {
+        Occurrence(CanonicalFactKey key,UUID orderId){this(key,orderId,null);}
         Occurrence {
             Objects.requireNonNull(key); Objects.requireNonNull(orderId);
+            if(facts!=null&&!orderId.equals(facts.orderId()))throw new IllegalArgumentException("EVT_FACT_ORDER_MISMATCH");
             if (key.owner() != CanonicalFactKey.Owner.SALES ||
                     key.kind() != CanonicalFactKey.Kind.ORDER_PLACED)
                 throw new IllegalArgumentException("EVT_PLACED_REQUIRED");
@@ -65,7 +71,7 @@ final class PlacedNotificationRule {
                 if (byUser.putIfAbsent(entry.userId(), entry) != null)
                     throw new IllegalArgumentException("EVT_DUPLICATE_EVIDENCE");
             }
-            boolean matches = condition.matches(occurrence.orderId());
+            boolean matches = condition.matches(occurrence);
             return audience.stream().sorted().map(user -> {
                 Evidence entry = byUser.get(user);
                 Outcome outcome = !matches ? Outcome.RULE_MISMATCH : entry == null

@@ -8849,3 +8849,18 @@ REVOKE ALL ON crm.evt_tenant_resource_budget FROM PUBLIC;
 --rollback DROP INDEX crm.idx_evt_attempt_started;
 --rollback DROP INDEX crm.idx_evt_outstanding;
 --rollback DROP TABLE crm.evt_tenant_resource_budget;
+
+--changeset rm:0243-evt-typed-condition-revision dbms:postgresql splitStatements:false
+-- Existing revisions keep exactly their legacy AllPlaced/ExactOrder semantics.
+ALTER TABLE crm.evt_rule_revision
+ ADD COLUMN event_owner varchar(16) NOT NULL DEFAULT 'SALES' CHECK(event_owner='SALES'),
+ ADD COLUMN event_kind varchar(32) NOT NULL DEFAULT 'ORDER_PLACED' CHECK(event_kind='ORDER_PLACED'),
+ ADD COLUMN event_schema_version integer NOT NULL DEFAULT 2 CHECK(event_schema_version=2),
+ ADD COLUMN condition_schema_version integer NOT NULL DEFAULT 1 CHECK(condition_schema_version IN (1,2)),
+ ADD COLUMN condition_expression text,
+ ADD CONSTRAINT ck_evt_condition_contract CHECK(
+    (condition_schema_version=1 AND condition_expression IS NULL)
+    OR (condition_schema_version=2 AND exact_order_id IS NULL AND condition_expression IS NOT NULL
+        AND octet_length(condition_expression) BETWEEN 1 AND 4096));
+-- Existing immutable-revision trigger also protects the new columns.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_TYPED_REVISION_FORWARD_ONLY'; END; $$;

@@ -36,4 +36,21 @@ public class SalesPlacedEventReadPort {
         permit.assertCurrent(tenant, recipient);
         return order;
     }
+    public record BookedProjection(UUID orderId,java.math.BigDecimal total,String currency,long lineCount){}
+    @Transactional(propagation=Propagation.MANDATORY)
+    public BookedProjection requireBookedProjection(EvtPreviewAdmission.Permit permit,UUID tenant,UUID recipient,UUID eventId){
+        UUID order=requireOrder(permit,tenant,recipient,eventId);
+        var result=jdbc.query("""
+            SELECT o.id,o.total_amount,o.currency,count(l.id)
+            FROM crm.sales_order o JOIN crm.sales_order_line l ON l.tenant_id=o.tenant_id AND l.order_id=o.id
+            WHERE o.tenant_id=? AND o.id=? AND o.booked_snapshot_sealed
+            GROUP BY o.id,o.total_amount,o.currency
+            HAVING bool_and(l.quantity>0 AND l.unit_price_snapshot>=0 AND l.currency=o.currency)
+               AND sum(l.quantity*l.unit_price_snapshot)=o.total_amount
+            """,rs->rs.next()?new BookedProjection(rs.getObject(1,UUID.class),rs.getBigDecimal(2),
+                rs.getString(3).trim(),rs.getLong(4)):null,tenant,order);
+        if(result==null)throw new SecurityException("EVT_BOOKED_SOURCE_DENIED");
+        permit.assertCurrent(tenant,recipient);
+        return result;
+    }
 }

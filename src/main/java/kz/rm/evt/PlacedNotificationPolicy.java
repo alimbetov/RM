@@ -40,6 +40,7 @@ final class PlacedNotificationPolicy {
             throw new SecurityException("EVT_SCOPE_DENIED");
     }
 
+    boolean requiresTypedFields(){return rule.condition() instanceof PlacedNotificationRule.Typed;}
     UUID tenantId() { return rule.tenantId(); }
     boolean includesRecipient(UUID userId) { return rule.audience().contains(userId); }
 

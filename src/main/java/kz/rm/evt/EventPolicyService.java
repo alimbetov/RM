@@ -19,8 +19,13 @@ import static kz.rm.evt.EventPolicyRepository.Head;
 @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
 public class EventPolicyService {
     public enum State { DRAFT, PAUSED, ARCHIVED }
-    public record DraftInput(UUID exactOrderId,String body,Set<UUID> recipients) {
+    public record DraftInput(UUID exactOrderId,String body,Set<UUID> recipients,String conditionExpression) {
+        public DraftInput(UUID exactOrderId,String body,Set<UUID> recipients){this(exactOrderId,body,recipients,null);}
         public DraftInput {
+            if(conditionExpression!=null){
+                if(exactOrderId!=null)throw new IllegalArgumentException("EVT_CONDITION_CONFLICT");
+                TypedEventCondition.compile(conditionExpression);
+            }
             Objects.requireNonNull(recipients);
             if(recipients.isEmpty() || recipients.size()>PlacedNotificationRule.MAX_RECIPIENTS)
                 throw new IllegalArgumentException("EVT_DRAFT_LIMIT");

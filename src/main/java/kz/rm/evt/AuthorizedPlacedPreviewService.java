@@ -60,10 +60,12 @@ class AuthorizedPlacedPreviewService {
 
     private Optional<PlacedNotificationPolicy.DraftPreview> render(UUID tenant,PlacedNotificationPolicy policy,
             UUID eventId,UUID recipient,EvtPreviewAdmission.Permit permit) {
-        UUID order = sales.requireOrder(permit, tenant, recipient, eventId);
+        var projection=policy.requiresTypedFields()?sales.requireBookedProjection(permit,tenant,recipient,eventId):null;
+        UUID order=projection==null?sales.requireOrder(permit,tenant,recipient,eventId):projection.orderId();
+        var facts=projection==null?null:new TypedEventCondition.Facts(order,projection.total(),projection.currency(),projection.lineCount());
         var occurrence = new PlacedNotificationRule.Occurrence(
                 new CanonicalFactKey(tenant, CanonicalFactKey.Owner.SALES,
-                        CanonicalFactKey.Kind.ORDER_PLACED, eventId), order);
+                        CanonicalFactKey.Kind.ORDER_PLACED, eventId), order,facts);
         // Evidence is built here, never accepted from an external caller.
         var evidence = new PlacedNotificationRule.Evidence(occurrence, recipient,
                 ALLOWED, ALLOWED, ALLOWED, ALLOWED);
