@@ -8817,7 +8817,7 @@ CREATE INDEX idx_iam_evt_worker_scope_tenant ON public.iam_evt_worker_scope(tena
 CREATE FUNCTION public.iam_evt_worker_scope_guard() RETURNS trigger LANGUAGE plpgsql
  SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
- IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_DISABLE_ONLY'; END IF;
+ IF TG_OP IN ('DELETE','TRUNCATE') THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_DISABLE_ONLY'; END IF;
  IF (NEW.account_id,NEW.tenant_id,NEW.created_at) IS DISTINCT FROM
     (OLD.account_id,OLD.tenant_id,OLD.created_at)
  THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_IMMUTABLE'; END IF;
@@ -8826,7 +8826,7 @@ END $$;
 CREATE TRIGGER trg_iam_evt_worker_scope_guard BEFORE UPDATE OR DELETE ON public.iam_evt_worker_scope
  FOR EACH ROW EXECUTE FUNCTION public.iam_evt_worker_scope_guard();
 CREATE TRIGGER trg_iam_evt_worker_scope_no_truncate BEFORE TRUNCATE ON public.iam_evt_worker_scope
- FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_evt_worker_scope_guard();
 REVOKE ALL ON public.iam_evt_worker_scope FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.iam_evt_worker_scope_guard() FROM PUBLIC;
 --rollback DROP TABLE public.iam_evt_worker_scope;

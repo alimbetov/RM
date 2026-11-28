@@ -17,7 +17,14 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties="rm.evt.inapp-qualification.enabled=true")
+@SpringBootTest(properties={
+    "rm.evt.inapp-qualification.enabled=true",
+    "rm.evt.worker-discovery.enabled=true",
+    "rm.evt.worker-discovery.jwks-uri=https://evt-qualification.invalid/jwks",
+    "rm.evt.worker-discovery.issuer=https://evt-qualification.invalid",
+    "rm.evt.worker-discovery.audience=rm-evt-service",
+    "rm.evt.worker-discovery.client-id=rm-evt-discovery"
+})
 class AuthorizedPlacedPreviewQualificationTest {
     @Autowired EvtPreviewAdmission admission;
     @Autowired EventPolicyService eventPolicies;
@@ -656,6 +663,132 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertFalse(inbox.markRead(b.recipient(),b.f().tenant(),first));
         assertThrows(SecurityException.class,()->materializer.materialize(a.f().operator(),a.f().tenant(),
             a.rule(),1,b.source().event(),a.f().recipient()));
+    }
+
+
+    @Autowired EvtWorkerDiscoveryService workerDiscovery;
+    @Autowired TenantAuthorization workerAuthorization;
+    @Autowired kz.rm.intelligence.CanonicalFactDeliveryService canonicalDelivery;
+
+    private record WorkerFixture(InappFixture x,UUID account,UUID role,VerifiedServiceActor actor) {}
+    private UUID activateOrg(Fixture f){
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        jdbc.update("UPDATE public.org_organization SET status='ACTIVE' WHERE id=?",org);
+        return org;
+    }
+    private WorkerFixture workerFixture() throws Exception {
+        var x=inappFixture();var f=x.f();UUID org=activateOrg(f);
+        UUID id=user(org,OrganizationMembershipEntity.Role.MEMBER);
+        jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",id);
+        UUID role=roles.createRole(f.owner(),f.tenant(),"EVT_WORKLOAD","EVT discovery").id();
+        roles.grant(f.owner(),f.tenant(),role,DomainPermission.EVT_WORKER_DISCOVER);
+        roles.assign(f.owner(),f.tenant(),id,role);
+        jdbc.update("INSERT INTO public.iam_evt_worker_scope(account_id,tenant_id) VALUES(?,?)",id,f.tenant());
+        try(var issuer=new JourneySignedActorFixture()){
+            return new WorkerFixture(x,id,role,issuer.resolveEvtService(jdbc,users,id,JourneySignedActorFixture.ServiceToken.VALID));
+        }
+    }
+
+    @Test void signedEvtWorkerPurposeAndScopeAreMandatoryPg() throws Exception {
+        pgOnly();
+        var w=workerFixture();var x=w.x();var f=x.f();UUID tenant=f.tenant();
+        assertThrows(SecurityException.class,()->workerDiscovery.open(w.actor(),tenant)); // default disabled binding
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id=?",w.account());
+        try(var issuer=new JourneySignedActorFixture()){
+            for(var variant:JourneySignedActorFixture.ServiceToken.values()){
+                if(variant!=JourneySignedActorFixture.ServiceToken.VALID)
+                    assertThrows(SecurityException.class,()->issuer.resolveEvtService(jdbc,users,w.account(),variant),variant.name());
+            }
+            assertThrows(SecurityException.class,()->issuer.resolveEvtService(jdbc,users,f.recipient(),
+                JourneySignedActorFixture.ServiceToken.VALID));
+            var intelligence=issuer.resolveService(jdbc,users,w.account(),JourneySignedActorFixture.ServiceToken.VALID);
+            assertThrows(SecurityException.class,()->workerDiscovery.open(intelligence,tenant));
+        }
+        var tx=new TransactionTemplate(manager);
+        assertThrows(SecurityException.class,()->tx.execute(s->workerAuthorization.requireIntradayRead(w.actor(),tenant)));
+        var permit=tx.execute(s->{
+            var p=workerAuthorization.requireEvtWorkerDiscovery(w.actor(),tenant);
+            p.assertCurrent(tenant);
+            assertThrows(SecurityException.class,()->p.assertCurrent(UUID.randomUUID()));
+            return p;
+        });
+        assertThrows(SecurityException.class,()->permit.assertCurrent(tenant));
+        assertThrows(IllegalArgumentException.class,()->canonicalDelivery.openConsumer(tenant,EventDispatcher.CONSUMER));
+        assertThrows(IllegalArgumentException.class,()->canonicalDelivery.consumeNext(tenant,EventDispatcher.CONSUMER,
+            fact->kz.rm.intelligence.CanonicalFactDeliveryService.Effect.APPLIED));
+        workerDiscovery.open(w.actor(),tenant);
+        assertEquals(x.source().event(),workerDiscovery.step(w.actor(),tenant).orElseThrow().key().sourceId());
+        assertEquals(1L,candidates(x));assertEquals(1L,receipts(x));assertEquals(0L,notifications(x));
+        assertTrue(workerDiscovery.step(w.actor(),tenant).isEmpty());
+    }
+
+    @Test void workerCannotCrossTenantEvenWithAdditionalMembershipPg() throws Exception {
+        pgOnly();
+        var w=workerFixture();var a=w.x();var b=inappFixture();UUID ta=a.f().tenant(),tb=b.f().tenant();
+        UUID orgB=activateOrg(b.f());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),orgB,w.account(),
+            OrganizationMembershipEntity.Role.MEMBER));
+        UUID foreignRole=roles.createRole(b.f().owner(),tb,"EVT_FOREIGN_WORKLOAD","EVT foreign").id();
+        roles.grant(b.f().owner(),tb,foreignRole,DomainPermission.EVT_WORKER_DISCOVER);
+        roles.assign(b.f().owner(),tb,w.account(),foreignRole);
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id=?",w.account());
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE public.iam_evt_worker_scope SET tenant_id=? WHERE account_id=?",tb,w.account()));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "INSERT INTO public.iam_evt_worker_scope(account_id,tenant_id,enabled) VALUES(?,?,true)",w.account(),tb));
+        assertThrows(SecurityException.class,()->workerDiscovery.open(w.actor(),tb));
+        assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tb));
+        assertEquals(0L,candidates(b));assertEquals(0L,receipts(b));
+        workerDiscovery.open(w.actor(),ta);
+        workerDiscovery.step(w.actor(),ta).orElseThrow();
+        assertEquals(1L,candidates(a));assertEquals(0L,candidates(b));
+    }
+
+    @Test void workerGrantAndBindingRevocationFailClosedPg() throws Exception {
+        pgOnly();
+        var w=workerFixture();var x=w.x();var f=x.f();UUID tenant=f.tenant();
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id=?",w.account());
+        workerDiscovery.open(w.actor(),tenant);
+        roles.grant(f.owner(),tenant,w.role(),DomainPermission.SALES_ORDER_READ);
+        assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tenant)); // overprivileged
+        roles.revoke(f.owner(),tenant,w.role(),DomainPermission.SALES_ORDER_READ);
+        roles.revoke(f.owner(),tenant,w.role(),DomainPermission.EVT_WORKER_DISCOVER);
+        assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tenant));
+        roles.grant(f.owner(),tenant,w.role(),DomainPermission.EVT_WORKER_DISCOVER);
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=false WHERE account_id=?",w.account());
+        assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tenant));
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id=?",w.account());
+        jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",w.account());
+        assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tenant));
+        assertEquals(0L,candidates(x));assertEquals(0L,receipts(x));
+    }
+
+    @Test void workerAdmissionFencesConcurrentBindingDisablePg() throws Exception {
+        pgOnly();
+        var w=workerFixture();var x=w.x();UUID tenant=x.f().tenant();
+        jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=true WHERE account_id=?",w.account());
+        workerDiscovery.open(w.actor(),tenant);
+        var admitted=new CountDownLatch(1);var release=new CountDownLatch(1);var started=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var processing=pool.submit(()->canonicalDelivery.consumeEvtWorkerNext(tenant,w.actor(),fact->{
+                var result=EventDispatcher.register(jdbc,tenant,fact,()->{});
+                admitted.countDown();await(release);return result;
+            }));
+            try{
+                assertTrue(admitted.await(10,TimeUnit.SECONDS));
+                var disable=pool.submit(()->{
+                    started.countDown();
+                    return jdbc.update("UPDATE public.iam_evt_worker_scope SET enabled=false WHERE account_id=?",w.account());
+                });
+                assertTrue(started.await(10,TimeUnit.SECONDS));
+                assertThrows(TimeoutException.class,()->disable.get(250,TimeUnit.MILLISECONDS));
+                release.countDown();
+                assertTrue(processing.get(20,TimeUnit.SECONDS).isPresent());
+                assertEquals(1,disable.get(20,TimeUnit.SECONDS));
+            }finally{release.countDown();}
+        }
+        assertEquals(1L,candidates(x));assertEquals(1L,receipts(x));
+        assertThrows(SecurityException.class,()->workerDiscovery.step(w.actor(),tenant));
     }
 
 }
