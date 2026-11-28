@@ -25,6 +25,7 @@ class IamUserOnboardingProcessQualificationTest {
     @Autowired TenantAccessStatusService access;
     @Autowired UserAccountRepository users;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private UUID user(String name) {
         return users.saveAndFlush(new UserAccountEntity(
@@ -293,4 +294,72 @@ class IamUserOnboardingProcessQualificationTest {
         assertThat(myAccess.myTenants(actor(employee))).hasSize(1);
     }
 
+
+    @Test void postgresInviteWaitsForEmployeeBeforeWorkspaceAndAcceptCanProceed() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.execute(
+                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                        "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName()))));
+        UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        provisioning.provision(actor(admin),tenant,owner,"Fence LLP","Fence","KZ");
+        try(var issuer=new JourneySignedActorFixture();
+            var pool=Executors.newFixedThreadPool(2)) {
+            var ownerActor=issuer.resolve(jdbc,users,owner);
+            var staffActor=issuer.resolve(jdbc,users,staff);
+            var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            var holder=new java.util.concurrent.CompletableFuture<Integer>();
+            var waiter=new java.util.concurrent.CompletableFuture<Integer>();
+            var release=new CountDownLatch(1);
+            var first=pool.submit(()->tx.execute(status->{
+                jdbc.queryForObject("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",UUID.class,staff);
+                holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                try {
+                    if(!release.await(20,TimeUnit.SECONDS))throw new AssertionError("release timeout");
+                } catch(InterruptedException ex){Thread.currentThread().interrupt();throw new AssertionError(ex);}
+                // Acceptance must be able to acquire the workspace while invite waits
+                // for this account. No invitation exists yet, so denial is expected.
+                assertThatThrownBy(()->enrollment.accept(staffActor,tenant))
+                        .isInstanceOf(SecurityException.class).hasMessage("Employee invitation required");
+                status.setRollbackOnly();
+                return true;
+            }));
+            try {
+                int blocker=holder.get(10,TimeUnit.SECONDS);
+                var second=pool.submit(()->tx.execute(status->{
+                    waiter.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    return enrollment.invite(ownerActor,tenant,staff);
+                }));
+                int waiting=waiter.get(10,TimeUnit.SECONDS);
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                boolean blocked=false;
+                do {
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT ? = ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiting));
+                    if(blocked||second.isDone())break;
+                    Thread.sleep(25);
+                } while(System.nanoTime()<deadline);
+                assertThat(blocked).as("invite waits on the employee account").isTrue();
+                // Independent transaction must still acquire the workspace NOWAIT.
+                tx.executeWithoutResult(status->jdbc.queryForObject(
+                        "SELECT id FROM public.iam_workspace WHERE id=? FOR UPDATE NOWAIT",UUID.class,tenant));
+                release.countDown();
+                assertThat(first.get(20,TimeUnit.SECONDS)).isTrue();
+                assertThat(second.get(20,TimeUnit.SECONDS).status()).isEqualTo("INVITED");
+            } finally {release.countDown();}
+            assertThat(enrollment.accept(staffActor,tenant).status()).isEqualTo("ACTIVE");
+            assertThat(enrollment.accept(staffActor,tenant).status()).isEqualTo("ACTIVE");
+            for(String action:java.util.List.of("MEMBER_INVITED","MEMBER_JOINED")){
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM public.iam_tenant_rbac_event
+                        WHERE tenant_id=? AND target_user_id=? AND action_code=?
+                        """,Integer.class,tenant,staff,action)).isEqualTo(1);
+            }
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_org_membership m
+                    JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                    WHERE w.id=? AND m.user_id=? AND m.status='ACTIVE' AND m.role='MEMBER'
+                    """,Integer.class,tenant,staff)).isEqualTo(1);
+            assertThatThrownBy(()->authorization.require(staff,tenant,DomainPermission.CRM_READ))
+                    .isInstanceOf(SecurityException.class);
+        }
+    }
 }
