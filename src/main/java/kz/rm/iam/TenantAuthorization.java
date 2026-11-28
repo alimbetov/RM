@@ -57,6 +57,31 @@ public class TenantAuthorization {
         if(!first.equals(second))lockAccountRow(second);
     }
 
+    /** Draft configuration only. Account FK locks precede workspace admission. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Decision requireEvtPolicyManage(VerifiedActor actor, UUID tenant, java.util.Set<UUID> recipients) {
+        if(actor==null || tenant==null || recipients==null || recipients.size()>100)
+            throw new SecurityException("EVT_POLICY_DENIED");
+        UUID operator=actor.userId();
+        require(operator,tenant,DomainPermission.EVT_POLICY_MANAGE);
+        var accounts=new java.util.TreeSet<UUID>(recipients);
+        accounts.add(operator);
+        accounts.forEach(this::lockAccountRow);
+        Decision permit=requireForCommand(operator,tenant,DomainPermission.EVT_POLICY_MANAGE);
+        for(UUID recipient:recipients) {
+            Boolean active=jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM public.iam_user_account u
+                  JOIN public.iam_org_membership m ON m.user_id=u.id
+                  JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                  WHERE u.id=? AND w.id=? AND u.status='ACTIVE'
+                    AND u.principal_kind='HUMAN' AND m.status='ACTIVE')
+                """,Boolean.class,recipient,tenant);
+            if(!Boolean.TRUE.equals(active))throw new SecurityException("EVT_POLICY_AUDIENCE_DENIED");
+        }
+        actor.userId();
+        return permit;
+    }
+
     private void lockAccountRow(UUID id) {
         jdbc.query("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",
                 (org.springframework.jdbc.core.ResultSetExtractor<Boolean>) rs->rs.next(),id);
@@ -334,7 +359,7 @@ public class TenantAuthorization {
                  CATALOG_PRICE_MANAGE, CATALOG_PUBLISH,
                  STOREFRONT_OFFER_MANAGE, STOREFRONT_OFFER_PUBLISH, TASK_MANAGE, TASK_EXECUTE,
                  REPORT_READ, REPORT_GENERATE, REPORT_AUDIENCE_MANAGE, REPORT_RETENTION_MANAGE,
-                 EVT_PREVIEW -> false;
+                 EVT_PREVIEW, EVT_POLICY_MANAGE -> false;
             case CRM_PII_READ -> role == OrganizationMembershipEntity.Role.OWNER
                 || role == OrganizationMembershipEntity.Role.ADMIN
                 || role == OrganizationMembershipEntity.Role.MANAGER;

@@ -8522,3 +8522,123 @@ CREATE TRIGGER trg_int_report_v1_pointer_guard BEFORE INSERT OR UPDATE OR DELETE
  FOR EACH ROW EXECUTE FUNCTION crm.int_report_v1_pointer_guard();
 REVOKE ALL ON FUNCTION crm.int_report_file_terminal_guard(),crm.int_report_v1_pointer_guard() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_FILE_TERMINAL_FENCE_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0237-evt-versioned-draft-policy dbms:postgresql splitStatements:false
+-- No ACTIVE state or dispatch grants in this development increment.
+CREATE TABLE crm.evt_rule (
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ id uuid NOT NULL,
+ current_revision bigint NOT NULL CHECK(current_revision>0),
+ row_version bigint NOT NULL CHECK(row_version>=0),
+ state varchar(12) NOT NULL CHECK(state IN ('DRAFT','PAUSED','ARCHIVED')),
+ PRIMARY KEY(tenant_id,id)
+);
+-- One stable template identity per rule; revision is pinned, never "latest".
+CREATE TABLE crm.evt_template_revision (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL CHECK(revision>0),
+ body text NOT NULL CHECK(octet_length(body) BETWEEN 1 AND 4096),
+ PRIMARY KEY(tenant_id,rule_id,revision),
+ FOREIGN KEY(tenant_id,rule_id) REFERENCES crm.evt_rule(tenant_id,id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE crm.evt_rule_revision (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL CHECK(revision>0),
+ exact_order_id uuid, audience_count integer NOT NULL CHECK(audience_count BETWEEN 1 AND 100),
+ PRIMARY KEY(tenant_id,rule_id,revision),
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_template_revision(tenant_id,rule_id,revision)
+);
+ALTER TABLE crm.evt_template_revision ADD CONSTRAINT fk_evt_template_rule_revision
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+ DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE crm.evt_rule ADD CONSTRAINT fk_evt_current_revision
+ FOREIGN KEY(tenant_id,id,current_revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+ DEFERRABLE INITIALLY DEFERRED;
+CREATE TABLE crm.evt_rule_recipient (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL,
+ user_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ PRIMARY KEY(tenant_id,rule_id,revision,user_id),
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+);
+CREATE TABLE crm.evt_policy_event (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, row_version bigint NOT NULL CHECK(row_version>=0),
+ revision bigint NOT NULL, actor_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ action_code varchar(16) NOT NULL CHECK(action_code IN ('CREATED','REVISED','PAUSED','REOPENED','ARCHIVED')),
+ state varchar(12) NOT NULL CHECK(state IN ('DRAFT','PAUSED','ARCHIVED')),
+ occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,rule_id,row_version),
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+);
+CREATE FUNCTION crm.evt_revision_insert_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE h crm.evt_rule%ROWTYPE;
+BEGIN
+ SELECT * INTO h FROM crm.evt_rule WHERE tenant_id=NEW.tenant_id AND id=NEW.rule_id FOR UPDATE;
+ IF FOUND THEN
+   IF h.state<>'DRAFT' OR NEW.revision<>h.current_revision+1 THEN
+     RAISE EXCEPTION 'EVT_REVISION_SEALED';
+   END IF;
+ ELSIF NEW.revision<>1 THEN RAISE EXCEPTION 'EVT_REVISION_SEQUENCE';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE FUNCTION crm.evt_head_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE expected_count integer;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_RULE_ARCHIVE_ONLY'; END IF;
+ IF TG_OP='INSERT' THEN
+   IF NEW.current_revision<>1 OR NEW.row_version<>0 OR NEW.state<>'DRAFT' THEN
+     RAISE EXCEPTION 'EVT_RULE_INITIAL_STATE';
+   END IF;
+ ELSE
+   IF (NEW.tenant_id,NEW.id) IS DISTINCT FROM (OLD.tenant_id,OLD.id)
+      OR OLD.state='ARCHIVED' OR NEW.row_version<>OLD.row_version+1
+      OR NOT ((OLD.state='DRAFT' AND NEW.state='DRAFT' AND NEW.current_revision=OLD.current_revision+1)
+        OR (NEW.current_revision=OLD.current_revision AND
+            ((OLD.state='DRAFT' AND NEW.state IN ('PAUSED','ARCHIVED'))
+             OR (OLD.state='PAUSED' AND NEW.state IN ('DRAFT','ARCHIVED')))))
+   THEN RAISE EXCEPTION 'EVT_RULE_TRANSITION'; END IF;
+ END IF;
+ SELECT audience_count INTO STRICT expected_count FROM crm.evt_rule_revision
+   WHERE tenant_id=NEW.tenant_id AND rule_id=NEW.id AND revision=NEW.current_revision;
+ IF expected_count<>(SELECT count(*) FROM crm.evt_rule_recipient
+   WHERE tenant_id=NEW.tenant_id AND rule_id=NEW.id AND revision=NEW.current_revision)
+ THEN RAISE EXCEPTION 'EVT_AUDIENCE_INCOMPLETE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE FUNCTION crm.evt_revision_committed_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.evt_rule WHERE tenant_id=NEW.tenant_id AND id=NEW.rule_id
+               AND current_revision>=NEW.revision)
+ THEN RAISE EXCEPTION 'EVT_UNSEALED_REVISION'; END IF;
+ RETURN NULL;
+END $$;
+CREATE FUNCTION crm.evt_reject_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'EVT_HISTORY_IMMUTABLE'; END $$;
+CREATE TRIGGER trg_evt_template_insert BEFORE INSERT ON crm.evt_template_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_insert_guard();
+CREATE TRIGGER trg_evt_revision_insert BEFORE INSERT ON crm.evt_rule_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_insert_guard();
+CREATE TRIGGER trg_evt_recipient_insert BEFORE INSERT ON crm.evt_rule_recipient
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_insert_guard();
+CREATE TRIGGER trg_evt_head BEFORE INSERT OR UPDATE OR DELETE ON crm.evt_rule
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_head_guard();
+CREATE CONSTRAINT TRIGGER trg_evt_revision_commit AFTER INSERT ON crm.evt_rule_revision
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_committed_guard();
+CREATE TRIGGER trg_evt_template_immutable BEFORE UPDATE OR DELETE ON crm.evt_template_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_revision_immutable BEFORE UPDATE OR DELETE ON crm.evt_rule_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_recipient_immutable BEFORE UPDATE OR DELETE ON crm.evt_rule_recipient
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_policy_event_immutable BEFORE UPDATE OR DELETE ON crm.evt_policy_event
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_head_no_truncate BEFORE TRUNCATE ON crm.evt_rule
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_template_no_truncate BEFORE TRUNCATE ON crm.evt_template_revision
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_revision_no_truncate BEFORE TRUNCATE ON crm.evt_rule_revision
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_recipient_no_truncate BEFORE TRUNCATE ON crm.evt_rule_recipient
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_policy_event_no_truncate BEFORE TRUNCATE ON crm.evt_policy_event
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_rule,crm.evt_rule_revision,crm.evt_template_revision,crm.evt_rule_recipient,crm.evt_policy_event FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_POLICY_FORWARD_ONLY'; END; $$;

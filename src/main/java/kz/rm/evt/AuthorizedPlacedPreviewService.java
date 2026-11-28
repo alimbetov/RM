@@ -20,9 +20,11 @@ import static kz.rm.evt.PlacedNotificationRule.Access.ALLOWED;
 class AuthorizedPlacedPreviewService {
     private final EvtPreviewAdmission admission;
     private final SalesPlacedEventReadPort sales;
-    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales) {
+    private final EventPolicyRepository policies;
+    AuthorizedPlacedPreviewService(EvtPreviewAdmission admission, SalesPlacedEventReadPort sales, EventPolicyRepository policies) {
         this.admission = admission;
         this.sales = sales;
+        this.policies = policies;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
@@ -32,6 +34,26 @@ class AuthorizedPlacedPreviewService {
                 || !tenant.equals(policy.tenantId()) || !policy.includesRecipient(recipient))
             throw new SecurityException("EVT_PREVIEW_DENIED");
         var permit = admission.require(actor, tenant, recipient);
+        return render(tenant,policy,eventId,recipient,permit);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    public Optional<PlacedNotificationPolicy.DraftPreview> previewStored(
+            VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
+        if(actor==null || tenant==null || ruleId==null || revision<1 || eventId==null || recipient==null)
+            throw new SecurityException("EVT_PREVIEW_DENIED");
+        var permit=admission.require(actor,tenant,recipient);
+        var head=policies.lock(tenant,ruleId,false);
+        if(head.state()==EventPolicyService.State.ARCHIVED || revision>head.revision())
+            throw new SecurityException("EVT_PREVIEW_DENIED");
+        var stored=policies.read(tenant,ruleId,revision);
+        var policy=stored.policy();
+        if(!policy.includesRecipient(recipient))throw new SecurityException("EVT_PREVIEW_DENIED");
+        return render(tenant,policy,eventId,recipient,permit);
+    }
+
+    private Optional<PlacedNotificationPolicy.DraftPreview> render(UUID tenant,PlacedNotificationPolicy policy,
+            UUID eventId,UUID recipient,EvtPreviewAdmission.Permit permit) {
         UUID order = sales.requireOrder(permit, tenant, recipient, eventId);
         var occurrence = new PlacedNotificationRule.Occurrence(
                 new CanonicalFactKey(tenant, CanonicalFactKey.Owner.SALES,
