@@ -1,0 +1,896 @@
+{
+  "sourceSha": "a15989cdf0d85eb79b662c0d4ff658b79893fe89",
+  "policy": "Mechanical extraction; source authoritative; no semantic approval.",
+  "entries": [
+    {
+      "id": 106,
+      "path": "docs/spec/RM-TENANT-SERVICES-COMPLETION-R1.md",
+      "blob": "138df83dd1154ac32c978d29d85925a3b4381966",
+      "lines": 345,
+      "processCandidates": [
+        "UP-02",
+        "UP-03",
+        "UP-04"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TENANT-SERVICES-COMPLETION-R1 — согласование и развитие бизнес-сервисов"
+        },
+        {
+          "line": 10,
+          "text": "## 0. Назначение и нормативная иерархия"
+        },
+        {
+          "line": 26,
+          "text": "## 1. Актуальное фактическое состояние (не roadmap)"
+        },
+        {
+          "line": 43,
+          "text": "## 2. Единая модель tenant и бизнес-прав"
+        },
+        {
+          "line": 56,
+          "text": "### 2.1 OWNER bootstrap — блокирующее решение, не разрешение на wildcard"
+        },
+        {
+          "line": 65,
+          "text": "### 2.2 Планируемые DomainPermission (ещё НЕ реализованы)"
+        },
+        {
+          "line": 81,
+          "text": "## 3. Контракт сервисов и persistence"
+        },
+        {
+          "line": 94,
+          "text": "## 4. Матрица согласованности между доменами"
+        },
+        {
+          "line": 114,
+          "text": "## 5. Сервисные задачи R1 — детализированный контракт"
+        },
+        {
+          "line": 116,
+          "text": "### SVC-CRM-01 — завершить существующие CRM read/lifecycle (P1, доработка)"
+        },
+        {
+          "line": 123,
+          "text": "### SVC-CRM-02 — `CrmInteractionService` (P1, новая минимальная вертикаль)"
+        },
+        {
+          "line": 134,
+          "text": "### SVC-TASK-01 — `TaskService` (P1, новая вертикаль)"
+        },
+        {
+          "line": 144,
+          "text": "### SVC-ORG-01 — завершить `OrganizationLocationService` (P1, доработка)"
+        },
+        {
+          "line": 150,
+          "text": "### SVC-CAT-01 — `CatalogItemService` и `CatalogQueryService` (P1, новая вертикаль)"
+        },
+        {
+          "line": 160,
+          "text": "### SVC-STORE-01 — `StorefrontManagementService` (P2, новая tenant-owned management вертикаль)"
+        },
+        {
+          "line": 168,
+          "text": "### SVC-SALES-01 — дополнить SALES staff workflow (P1, доработка)"
+        },
+        {
+          "line": 176,
+          "text": "### SVC-INV-01 — `InventoryTransferService` и `InventoryStocktakeService` (P1, add-on)"
+        },
+        {
+          "line": 184,
+          "text": "### SVC-FILES-01 — расширение owner ACL + media search (P1, доработка)"
+        },
+        {
+          "line": 194,
+          "text": "### SVC-AUD-01 — `AuditQueryService` (P2, новая безопасная read вертикаль)"
+        },
+        {
+          "line": 202,
+          "text": "### SVC-FIN-01 — `FinanceInvoiceService`, `PaymentService`, `PaymentAllocationService` (P2, новая вертикаль)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 8,
+          "text": "**Внешний доступ:** HTTP/REST/OIDC, `main` merge и production **HOLD**. Реализация — внутренние Java service/application facades, Liquibase, PostgreSQL qualification."
+        },
+        {
+          "line": 14,
+          "text": "**Источники, обязательные при реализации:**"
+        },
+        {
+          "line": 17,
+          "text": "3. `docs/spec/RM-SVC-R2-CONSOLIDATED-IMPLEMENTATION-PLAN.md` и `RM-SVC-R2-SERVICE-COMPLETION-CROSS-DOMAIN-CONSISTENCY.md` — hybrid JPA/JDBC и междоменные инварианты;"
+        },
+        {
+          "line": 24,
+          "text": "**Технологии:** Java 21, Spring Boot 4.1.3, PostgreSQL/Liquibase; модульный монолит. JPA для изменяемых агрегатов, если нужен `@Version`, JDBC/native SQL для поиска и критичных транзакционных путей. Не переводить без причины работающий JDBC код в JPA, не создавать микросервисы, R"
+        },
+        {
+          "line": 30,
+          "text": "| IAM / OWNER | `TenantAuthorization`, `TenantRoleService`, `PlatformTenantBootstrapService`, `MyAccessService`, `VerifiedTenantRoleCommands`, status/transfer/recovery | OWNER — неделегируемое RBAC administration, не wildcard бизнес-доступ; self-assignment роли запрещён |"
+        },
+        {
+          "line": 56,
+          "text": "### 2.1 OWNER bootstrap — блокирующее решение, не разрешение на wildcard"
+        },
+        {
+          "line": 58,
+          "text": "`PlatformTenantBootstrapService.provision` создаёт OWNER membership, а `TenantRoleService.assign` запрещает self-assignment. Применить один из вариантов **после** явного продуктового решения:"
+        },
+        {
+          "line": 73,
+          "text": "| AUDIT | `AUDIT_READ` | Только очищенная tenant-история, без системных retention/hold управлений |"
+        },
+        {
+          "line": 89,
+          "text": "- New Liquibase только **additive**, с unique/composite FK, индексами по `(tenant_id, status, created_at, id)` согласно реальным фильтрам. Применённые changesets не изменять. Заполненная база и old-schema migration — отдельный gate."
+        },
+        {
+          "line": 108,
+          "text": "| AUDIT: `event/retention/hold` | все домены | domain audit в owner aggregate; tenant-scoped sanitized query, retention по отдельной системной политике |"
+        }
+      ],
+      "anchorCount": 30
+    },
+    {
+      "id": 107,
+      "path": "docs/spec/RM-UR-R3.1-JUNIT-CASES-v1.json",
+      "blob": "1804d1f5e38bb6b3ab057d9992a2eaa567cdf597",
+      "lines": 165,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [],
+      "anchorExcerpts": [],
+      "anchorCount": 0
+    },
+    {
+      "id": 108,
+      "path": "docs/spec/RM-UR-R3.2-JUNIT-CASES-v1.json",
+      "blob": "1a0d10aee3316d0bf27e37b65a1612971641e002",
+      "lines": 135,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [],
+      "anchorExcerpts": [],
+      "anchorCount": 0
+    },
+    {
+      "id": 109,
+      "path": "docs/spec/RM-UR-R3.3-JUNIT-CASES-v1.json",
+      "blob": "794d7730a8ddbf93343d3eb76c013539005df8ba",
+      "lines": 195,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [],
+      "anchorExcerpts": [],
+      "anchorCount": 0
+    },
+    {
+      "id": 110,
+      "path": "docs/spec/RM-UR-R3.4-PROOF-REVIEW.md",
+      "blob": "de77437d566fb289cd697f7f84100ae986cb1389",
+      "lines": 27,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# UR-R3.4 — Evidence review of five previously unlinked R3-v1 capabilities"
+        },
+        {
+          "line": 15,
+          "text": "## Rules for acceptance"
+        },
+        {
+          "line": 24,
+          "text": "## Future audit triggers"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Admission:** This file documents a source-and-assertion review. The canonical `proof` is **declared** in the catalogue; `VERIFIED_INTERNAL` is only computed by RM-QA-01B from the exact commit's successful, unskipped Surefire XML and matching artifact provenance. A previous succ"
+        },
+        {
+          "line": 19,
+          "text": "3. The crosswalk validator now requires these **exact five reviewed proof keys**; names and test contents must be reviewed before intentional future changes. `qualifed=false` in the crosswalk is static; executed evidence is derived from GitHub Actions, not written into source."
+        },
+        {
+          "line": 22,
+          "text": "6. Real user HTTP/OIDC, production KMS/HSM, distributed key rotation, cross-page tenant-wide inventory snapshot and production admission are not established here. **PRODUCTION HOLD**."
+        }
+      ],
+      "anchorCount": 3
+    },
+    {
+      "id": 111,
+      "path": "docs/spec/RM-UR-R3.5-MATURITY-REPORT-R1.md",
+      "blob": "d46f6c02f5862ff9e628f0d1446984a9514022d4",
+      "lines": 50,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# UR-R3.5 — unified exact-SHA maturity report"
+        },
+        {
+          "line": 5,
+          "text": "## Input contracts"
+        },
+        {
+          "line": 16,
+          "text": "## Artifacts"
+        },
+        {
+          "line": 25,
+          "text": "## Maturity dimensions — do not combine into a weighted score"
+        },
+        {
+          "line": 40,
+          "text": "## Acceptance criteria"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** `base_dev`. **Status:** implemented reporting contract; full admission is established only by a successful current-SHA GitHub Actions execution. **Production HOLD.**"
+        },
+        {
+          "line": 14,
+          "text": "All five sources must match their declared commit/catalogue/crosswalk hashes; the global evidence gate must be `PASS`. Any missing file, wrong SHA, skipped mandatory test, incomplete domain or wrong manifest fingerprint causes a **failed report-generation step**, never a fabricat"
+        },
+        {
+          "line": 34,
+          "text": "| Release | Independent review, real login/E2E, operating evidence | **NOT_ADMITTED / PRODUCTION HOLD**, regardless of internal PASS |"
+        }
+      ],
+      "anchorCount": 3
+    },
+    {
+      "id": 112,
+      "path": "docs/spec/RM-USER-ROLE-BUSINESS-SCENARIO-DIAGNOSTICS-R1.md",
+      "blob": "3338413e3278ced555cdeb54d7ca264bbc3362ed",
+      "lines": 539,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QUAL-USER-R1 — Диагностика бизнес-сценариев по пользователям, ролям и правам"
+        },
+        {
+          "line": 9,
+          "text": "## 1. Цель"
+        },
+        {
+          "line": 17,
+          "text": "## 2. Зафиксированная фактическая модель RM"
+        },
+        {
+          "line": 31,
+          "text": "## 3. Модель участника теста"
+        },
+        {
+          "line": 57,
+          "text": "## 4. Матрица разрешений — базовый исполняемый контракт"
+        },
+        {
+          "line": 85,
+          "text": "## 5. Диагностические бизнес-истории"
+        },
+        {
+          "line": 109,
+          "text": "## 6. Диагностическая матрица исходов и побочных эффектов"
+        },
+        {
+          "line": 126,
+          "text": "## 7. Конкурентные сценарии: обязательные контролируемые порядки"
+        },
+        {
+          "line": 143,
+          "text": "## 8. Протокол диагностического запуска"
+        },
+        {
+          "line": 153,
+          "text": "## 9. Тестовая структура и проверяемость"
+        },
+        {
+          "line": 167,
+          "text": "## 10. Машинный формат строки результата"
+        },
+        {
+          "line": 196,
+          "text": "## 11. Этапы реализации"
+        },
+        {
+          "line": 209,
+          "text": "## 12. Приёмка"
+        },
+        {
+          "line": 227,
+          "text": "## 13. R1.1 — уточнение способа тестирования (нормативно)"
+        },
+        {
+          "line": 243,
+          "text": "### 13.1. Фикстуры пользователей и ролей"
+        },
+        {
+          "line": 265,
+          "text": "### 13.2. Реестр разрешений как тестовые данные"
+        },
+        {
+          "line": 298,
+          "text": "## 14. Матрица тестов бизнес-операций"
+        },
+        {
+          "line": 325,
+          "text": "## 15. Достоверная диагностика изменений и отказов"
+        },
+        {
+          "line": 342,
+          "text": "### 15.1. Конкурентные доказательства PostgreSQL"
+        },
+        {
+          "line": 348,
+          "text": "## 16. Отчёты по функциональному покрытию и готовности"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Статус:** SPECIFIED / JUNIT SERVICE-LEVEL QUALIFICATION ONLY / IMPLEMENTATION PENDING / PRODUCTION HOLD  "
+        },
+        {
+          "line": 13,
+          "text": "Целевое утверждение: **«конкретный субъект с конкретным набором прав может совершить только разрешённое бизнес-действие над принадлежащим ему объектом, а отказ не создаёт запрещённых побочных эффектов»**."
+        },
+        {
+          "line": 87,
+          "text": "Каждая история исполняется минимум с успешным actor и одним запрещённым actor; версии A/B, RBAC on/off и error/rollback не исключаются."
+        },
+        {
+          "line": 89,
+          "text": "| ID | История и исходные условия | Успешный исход | Обязательные отрицательные варианты |"
+        },
+        {
+          "line": 113,
+          "text": "- **ALLOW:** ожидаемый статус/DTO; правильные tenant + object ownership; ровно заявленный delta строк/версий; бизнес-инварианты удовлетворены."
+        },
+        {
+          "line": 115,
+          "text": "- **DENY_AUTHZ:** доверенный VerifiedActor, но нет membership/grant/tenant ACTIVE → SecurityException/доменный отказ без запрещённых изменений; HTTP 403 вне объёма."
+        },
+        {
+          "line": 116,
+          "text": "- **NOT_FOUND_MASKED:** чужой объект внутри доступного tenant — одинаковое внешнее поведение с отсутствующим объектом; запрещено подтверждать существование чужого заказа."
+        },
+        {
+          "line": 126,
+          "text": "## 7. Конкурентные сценарии: обязательные контролируемые порядки"
+        },
+        {
+          "line": 132,
+          "text": "3. `confirm × cancel` — не допускается reservation у terminal/cancelled order."
+        },
+        {
+          "line": 133,
+          "text": "4. `fulfill × cancel` — не допускается двойное списание или неконсистентная state history."
+        }
+      ],
+      "anchorCount": 48
+    },
+    {
+      "id": 113,
+      "path": "docs/strategy/RM-MVP-CLOSURE-FREEZE-R1.md",
+      "blob": "e93590ad5a0d10d49c40c5a15505f1da8c541533",
+      "lines": 144,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-MVP-CLOSURE-FREEZE-R1 — завершение функциональности и выпуск первого MVP"
+        },
+        {
+          "line": 10,
+          "text": "## 0. Решение о прекращении расширения scope"
+        },
+        {
+          "line": 22,
+          "text": "## 0A. Узкое исключение CR-MVP-KF-RADAR-01 (2026-11-24)"
+        },
+        {
+          "line": 30,
+          "text": "## 0B. CR-MVP-INTELLIGENCE-EVT-01 — расширенный MVP Analytics First (2026-11-25)"
+        },
+        {
+          "line": 34,
+          "text": "## 1. Два обязательных пользовательских пути, каждый выполняется без ручного SQL"
+        },
+        {
+          "line": 36,
+          "text": "### BUS-MVP-J1 — RM Business"
+        },
+        {
+          "line": 49,
+          "text": "### QR-MVP-J1 — RM QR Commerce"
+        },
+        {
+          "line": 62,
+          "text": "## 2. В MVP входит / не входит"
+        },
+        {
+          "line": 83,
+          "text": "## 3. Минимальные интерфейсы, ни одной лишней подсистемы"
+        },
+        {
+          "line": 101,
+          "text": "## 4. Реалистичный маршрут завершения — четыре gates вместо бесконечного roadmap"
+        },
+        {
+          "line": 115,
+          "text": "### MVP acceptance fixtures (не throughput benchmark)"
+        },
+        {
+          "line": 119,
+          "text": "## 5. Классификация задач и запрет scope creep"
+        },
+        {
+          "line": 129,
+          "text": "## 6. Test strategy — targeted proof rather than adding hundreds of cases"
+        },
+        {
+          "line": 137,
+          "text": "## 7. Exit: definite MVP state and what happens next"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 16,
+          "text": "**Правило:** новая функция разрешена до MVP только если без неё нельзя безопасно завершить **один из двух описанных пользовательских путей**, пройти обязательную безопасность/регрессию или начать пилот. Желание улучшить архитектурную полноту, количество тестов, UI или коммерчески"
+        },
+        {
+          "line": 18,
+          "text": "**Немедленно PAUSE:** R3.2B B1–B4 SLA Policy/Notification Outbox Foundation и R3.2C external delivery; полная operational notification automation, CRM notes/KMS расширения, продвинутая FX/курсами автоматизация и auto-repricing, packaging consumables, analytics/ML, universal repor"
+        },
+        {
+          "line": 20,
+          "text": "**R3.2A / R32B-T00:** ограничить доказательным закрытием уже введённых canonical CRM cancellation event, snapshot/immutability and PG CI. Поскольку T00-сервисы и mandatory CI уже вошли в HEAD, безопасно завершить/исправить их в текущем объёме; **не переходить к B1**, не создавать"
+        },
+        {
+          "line": 24,
+          "text": "**Owner decision: R0.1 IMPLEMENTATION AUTHORIZED / PRODUCTION HOLD.** Владелец продукта снял freeze исключительно для [RM-KF-RADAR-R0.1 — Overdue Task Signal](../spec/RM-KF-RADAR-R0.1-OVERDUE-TASK-SIGNAL-R1.md), IDEA-16/KF-03. Это отдельный разрешённый read-only service slice, не"
+        },
+        {
+          "line": 26,
+          "text": "Не ослаблять IAM/tenant/PII, BSR, обязательные CI, exact-SHA и G1–G4. Если уже квалифицируется frozen release candidate, сначала завершить или явно пересобрать candidate и повторить обязательные gates. Только base_dev; main и production не открывать. Любое расширение исключения т"
+        },
+        {
+          "line": 28,
+          "text": "**Дополнение CR-MVP-KF-RADAR-01A (2026-11-24):** по запросу владельца в тот же R0.1 включены read-only классификация выполнения EARLY_50/ON_TIME/COMPLETED_LATE, фильтры, keyset и календарная модель (§11 ТЗ R1.1). Это не разрешение новых TASK-команд, схемы, SLA или иных KF. Outloo"
+        },
+        {
+          "line": 32,
+          "text": "**Owner decision: SELECTED FOR MVP / STAGED IMPLEMENTATION AUTHORIZED / PRODUCTION HOLD.** Владелец выбрал TOP-1…4 банка идей: RM Intelligence (IDEA-17 и enabling IDEA-02), Customer 360 (IDEA-01), Warehouse 360 + ABC/XYZ (IDEA-03/04), Event & Notification Builder (IDEA-07). Обяза"
+        },
+        {
+          "line": 34,
+          "text": "## 1. Два обязательных пользовательских пути, каждый выполняется без ручного SQL"
+        },
+        {
+          "line": 58,
+          "text": "8. Отзыв QR, изменение цены, конкурентное сканирование или потерянный ответ не создают второй заказ, второй debit или доступ к чужому заказу."
+        },
+        {
+          "line": 64,
+          "text": "| Область | MVP IN | POST-MVP |"
+        }
+      ],
+      "anchorCount": 17
+    },
+    {
+      "id": 114,
+      "path": "docs/strategy/RM-PRODUCT-STRATEGY-R2-SMB-QR.md",
+      "blob": "dc2a70c0ff01d68960117de003bf6a46e6807774",
+      "lines": 59,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-PRODUCT-STRATEGY-R2 — RM Business + RM QR Commerce"
+        },
+        {
+          "line": 9,
+          "text": "## 1. Продуктовое решение"
+        },
+        {
+          "line": 22,
+          "text": "## 1.1 Исполняемая сервисная основа двух продуктов"
+        },
+        {
+          "line": 30,
+          "text": "## 2. Текущая последовательность"
+        },
+        {
+          "line": 37,
+          "text": "## 3. MVP-границы"
+        },
+        {
+          "line": 45,
+          "text": "## 4. Product gates"
+        },
+        {
+          "line": 52,
+          "text": "## 5. Источники"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Дата:** 2026-11-23. **Ветка:** `base_dev`. **Статус:** ACTIVE PRODUCT SCOPE DECISION / DOCUMENTATION ONLY. **Production:** HOLD."
+        },
+        {
+          "line": 5,
+          "text": "> **MVP SCOPE FREEZE (2026-11-23):** действующее решение о первом выпуске — [RM-MVP-CLOSURE-FREEZE-R1](RM-MVP-CLOSURE-FREEZE-R1.md). TASKS R2/R3/R3.2A уже реализуются и **базовые задачи включены в MVP**; только автоматическая SLA/outbox/notifications (R3.2B B1–B4, R3.2C) перенесе"
+        },
+        {
+          "line": 26,
+          "text": "Машиночитаемая [матрица 19 продуктовых capabilities](RM-DUAL-PRODUCT-CAPABILITIES-R1.json) связывает существующие Java-файлы/методы и тестовые классы с **54 критическими CORE-P0 сценариями**, уже описанными в [RM-CORE-FUNCTIONAL-CLOSURE-R1](../spec/RM-CORE-FUNCTIONAL-CLOSURE-R1.m"
+        },
+        {
+          "line": 35,
+          "text": "4. **Killer Features KF-01..05:** сохраняются как `PROPOSED/PARKED` и нуждаются в отдельном `IMPLEMENTATION APPROVED`; KF-05 Business Network отложен без срока."
+        },
+        {
+          "line": 49,
+          "text": "- **INTEGRATED CORE PASS:** оба набора подтверждены на одном точном release SHA с H2 compatibility, full PostgreSQL regression, миграцией заполненной БД и обязательным manifest/Surefire XML."
+        },
+        {
+          "line": 58,
+          "text": "5. `docs/spec/RM-COMPETE-R1-POST-STABILIZATION-KILLER-FEATURES.md` — исключительно parked future proposals."
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 115,
+      "path": "docs/strategy/RM-PRODUCT-TARGETS-AND-KILLER-FEATURES-R1.md",
+      "blob": "bcf43ba2df28cc6eb33ac0b34d3bf4a35b060ba2",
+      "lines": 100,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM Product Targets & Killer Features — Consolidated Strategy R1"
+        },
+        {
+          "line": 10,
+          "text": "## 1. Purpose, authority, and positioning"
+        },
+        {
+          "line": 18,
+          "text": "## 2. Three segments on the same platform"
+        },
+        {
+          "line": 28,
+          "text": "## 3. One common business journey"
+        },
+        {
+          "line": 34,
+          "text": "## 4. Killer features to segment mapping (all KF-01..05 remain parked)"
+        },
+        {
+          "line": 46,
+          "text": "## 5. Target adoption and sequencing"
+        },
+        {
+          "line": 56,
+          "text": "## 6. Differentiation and validation targets"
+        },
+        {
+          "line": 69,
+          "text": "## 7. Network boundaries requiring decisions"
+        },
+        {
+          "line": 77,
+          "text": "## 8. Gates and non-goals"
+        },
+        {
+          "line": 83,
+          "text": "## 9. Immediate management decisions"
+        },
+        {
+          "line": 91,
+          "text": "## 10. Source index"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "> **SUPERSEDED FOR ACTIVE PRODUCT TARGETS (2026-11-23):** Актуальная стратегия — [RM-PRODUCT-STRATEGY-R2: Business + QR Commerce](RM-PRODUCT-STRATEGY-R2-SMB-QR.md). Направление RM Network больше не активно; TASKS выполняется после P0/P1. Этот документ R1 сохранён как история преж"
+        },
+        {
+          "line": 8,
+          "text": "**Delivery:** service-only; controllers, BFF, UI and production admission remain STOP/HOLD per current development policy. No new killer-feature implementation authorization, schema, API, or branch is granted by this document."
+        },
+        {
+          "line": 16,
+          "text": "Authority precedence: `docs/architecture/RM-PLATFORM-STANDARD-R2.md` remains normative. The service-first backlog and the R3/R4 registries own delivery facts. `docs/spec/RM-COMPETE-R1-POST-STABILIZATION-KILLER-FEATURES.md` remains **PROPOSED/PARKED**, and `docs/spec/RM-QR-R1.4-CA"
+        },
+        {
+          "line": 34,
+          "text": "## 4. Killer features to segment mapping (all KF-01..05 remain parked)"
+        },
+        {
+          "line": 44,
+          "text": "**QR differentiated capabilities** are a distinct existing product vertical, not a fictional KF-06 implemented today: stable QR publication and reprint, public product card, offer negotiation and accepted quote checkout, one-time pickup credential, verified warehouse handover, in"
+        },
+        {
+          "line": 52,
+          "text": "- **Stage S4 — staged KF launch:** independently authorize KF-01/02 on top of proven S1/S2 prerequisites, then KF-03/04, KF-05 last. Their original parked status remains unchanged until gate decisions."
+        },
+        {
+          "line": 54,
+          "text": "Sequencing describes dependencies and focus, **not** a promise that QR implementation is absent or that stages must be implemented strictly serially. Reconcile each stage against the latest exact-SHA QR qualification records before any release decision."
+        },
+        {
+          "line": 58,
+          "text": "| Metric | Hypothesis / measurement plan | Evidence threshold to decide |"
+        },
+        {
+          "line": 71,
+          "text": "- Tenant denotes security/data isolation; a tenant must not be casually equated with legal entity, store or holding. **Proposed mapping requires an explicit architecture ADR**, not a silent tenant schema rewrite."
+        },
+        {
+          "line": 75,
+          "text": "- Business Network KF-05 is partner opt-in exchange between independently isolated organizations; it is not an IAM shortcut for a holding company."
+        }
+      ],
+      "anchorCount": 12
+    },
+    {
+      "id": 116,
+      "path": "docs/strategy/RM-PROJECT-KNOWLEDGE-AND-CRM-SERVICE-ROADMAP-R1.md",
+      "blob": "032450af9adfc655fb084b258f63dd69d9ec18b0",
+      "lines": 127,
+      "processCandidates": [
+        "UP-06",
+        "UP-07",
+        "UP-08",
+        "UP-21",
+        "UP-29"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM — единый технический реестр состояния и программа гарантированного CRM service behavior"
+        },
+        {
+          "line": 5,
+          "text": "## 1. Источники истины и принцип обновления"
+        },
+        {
+          "line": 19,
+          "text": "## 2. Снимок функционального покрытия всех 16 контуров"
+        },
+        {
+          "line": 42,
+          "text": "## 3. Фактически существующие сервисные возможности"
+        },
+        {
+          "line": 56,
+          "text": "## 4. Уровень гарантии 12 пользовательских CRM-сценариев"
+        },
+        {
+          "line": 75,
+          "text": "## 5. Реально добавленные CRM service journey tests"
+        },
+        {
+          "line": 88,
+          "text": "## 6. Договорённость по CRM-SVC-04 — происхождение связи customer ↔ order"
+        },
+        {
+          "line": 101,
+          "text": "## 7. Исполняемая дорожная карта (только сервисы)"
+        },
+        {
+          "line": 115,
+          "text": "## 8. Управление изменениями"
+        },
+        {
+          "line": 124,
+          "text": "## 9. Текущая последовательность действий"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Дата составления:** 2026-11-22 · **Ветка:** `base_dev` · **Режим:** Java/Spring service-only, PostgreSQL evidence. **Контроллеры, REST, BFF, UI: STOP. Production: HOLD.**"
+        },
+        {
+          "line": 13,
+          "text": "- `.github/scripts/verify_rm_qa_01b.py` — обязательные PostgreSQL/real-infra Surefire proof и fail-closed admission."
+        },
+        {
+          "line": 77,
+          "text": "Все методы находятся в `src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java` и включены как обязательные в `.github/scripts/verify_rm_qa_01b.py`:"
+        },
+        {
+          "line": 84,
+          "text": "| `crmSvc05CustomerArchiveContractGuardAndRestorePreserveTimeline` | Active contract запрещает archive без побочных event; разрешённое archive/restore сохраняет contact/history | Не проверены все конкурирующие действия contract×archive |"
+        },
+        {
+          "line": 117,
+          "text": "- Только `base_dev`; `main` не изменять."
+        },
+        {
+          "line": 121,
+          "text": "- Любой следующий рефакторинг сохраняет старые canonical R3 requirements и обязательную роль/конкурентную матрицу."
+        },
+        {
+          "line": 122,
+          "text": "- До отдельного security и operational admission **PRODUCTION HOLD**."
+        }
+      ],
+      "anchorCount": 7
+    },
+    {
+      "id": 117,
+      "path": "docs/strategy/RM-STRATEGY-R4-FUNCTIONAL-GAP-PRIORITIZATION.md",
+      "blob": "70ae5c1de8bee8fdac79608412f0275487391824",
+      "lines": 89,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-STRATEGY-R4 — Functional Gap Prioritization"
+        },
+        {
+          "line": 5,
+          "text": "## Purpose and measurement boundary"
+        },
+        {
+          "line": 11,
+          "text": "## Decision rules"
+        },
+        {
+          "line": 19,
+          "text": "## Five implementation waves"
+        },
+        {
+          "line": 29,
+          "text": "## Complete ordered backlog"
+        },
+        {
+          "line": 65,
+          "text": "## First execution tranche — W0"
+        },
+        {
+          "line": 71,
+          "text": "## Deferrals that are deliberate, not omissions"
+        },
+        {
+          "line": 80,
+          "text": "## DoD for each requirement"
+        },
+        {
+          "line": 84,
+          "text": "## Machine-readable source and gate"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** `base_dev` · **Status:** priority decision proposal, no feature implementation · **Production HOLD**."
+        },
+        {
+          "line": 9,
+          "text": "The objective is to reach one sellable, end-to-end **CRM-first commercial workflow** before adding isolated new subsystems. The existing modular monolith remains the architecture. All scores are **ordinal expert hypotheses** (1–5) and must not be represented as measured ROI, deli"
+        },
+        {
+          "line": 73,
+          "text": "- FINANCE (FIN-01..04 and SAL-07) follows real orders; fulfillment is not payment and financial booking must remain independently owned."
+        },
+        {
+          "line": 76,
+          "text": "- SUBSCRIPTION requires tenant plan and idempotent metering; billing must rely on qualified payment contracts rather than inventing another ledger."
+        },
+        {
+          "line": 82,
+          "text": "The next delivery stage must record a contract/owner, DB migration impact, tenant permissions and negative tests, cross-domain failure semantics, method-level JUnit evidence, exactly matched R3 requirement ID, QA-01B PASS on the new SHA, and UAT browser/provider evidence where re"
+        },
+        {
+          "line": 88,
+          "text": "- This is **prioritization, not execution or production admission**. All 29 rows remain `NOT_STARTED` / `PLANNED`; **PRODUCTION HOLD**."
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 118,
+      "path": "docs/strategy/RM-STRATEGY-R4-GAP-PRIORITY-v1.json",
+      "blob": "11a6ae37d5513b21719b764ffef96c4a6efb3bfd",
+      "lines": 725,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "  \"productionAdmission\": \"HOLD\","
+        },
+        {
+          "line": 45,
+          "text": "    \"releaseAdmission\": \"PRODUCTION_HOLD\","
+        },
+        {
+          "line": 68,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 91,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 115,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 140,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 164,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 187,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 208,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        },
+        {
+          "line": 231,
+          "text": "      \"productionAdmission\": \"HOLD\""
+        }
+      ],
+      "anchorCount": 32
+    }
+  ]
+}

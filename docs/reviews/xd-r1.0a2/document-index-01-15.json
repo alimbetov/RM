@@ -1,0 +1,716 @@
+{
+  "sourceSha": "a15989cdf0d85eb79b662c0d4ff658b79893fe89",
+  "policy": "Mechanical extraction; source authoritative; no semantic approval.",
+  "entries": [
+    {
+      "id": 1,
+      "path": "docs/architecture/IAM-CRM-R22E-DELETION-RETENTION-POLICY.md",
+      "blob": "823b81e415c7a93c70205c6c93cb89e98bc17bb4",
+      "lines": 47,
+      "processCandidates": [
+        "UP-04",
+        "UP-29"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# IAM–CRM-R2.2E — Deletion Security, OIDC Revocation and Data Retention Policy (draft)"
+        },
+        {
+          "line": 5,
+          "text": "## Scope and data ownership"
+        },
+        {
+          "line": 9,
+          "text": "## Lifecycle decisions"
+        },
+        {
+          "line": 19,
+          "text": "## Retention matrix — deadlines require legal and business approval"
+        },
+        {
+          "line": 35,
+          "text": "## Mandatory R2.2E gates"
+        },
+        {
+          "line": 44,
+          "text": "## Operational policy"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 7,
+          "text": "IAM is the sole owner of global user identity and cryptographic email/phone/profile material. CRM owns tenant customer records and buyer-link audits. SALES owns orders and financial/stock evidence. Erasing an IAM account **must not** cascade delete CRM customer, order, immutable "
+        },
+        {
+          "line": 11,
+          "text": "1. Only an ACTIVE, independently authenticated PLATFORM_ADMIN may initiate the current internal deletion command. Separate requester consent, identity proof, legal hold checks, appeal mechanism and authorized approval workflow remain **STOP / unresolved**."
+        },
+        {
+          "line": 12,
+          "text": "2. An active organization OWNER must transfer ownership, and a PLATFORM_ADMIN must relinquish global privileges, before deletion."
+        },
+        {
+          "line": 15,
+          "text": "5. For identities with an OIDC subject, write a durable **encrypted revocation intent** in the same database transaction. This establishes only `PENDING`. A separate trusted provider-specific consumer must execute global session logout/token invalidation, independently prove the "
+        },
+        {
+          "line": 17,
+          "text": "7. No automated restoration from DELETED. A new identity must pass new verification and cannot silently take ownership of historical SALES rows or old CRM links."
+        },
+        {
+          "line": 26,
+          "text": "| Encrypted OIDC revocation subject | Keep while PENDING for trusted external session revocation | Deadline and failure-escalation SLA **TBD**; purge after ACK and approved audit period | IAM Security / provider integration **HOLD** |"
+        },
+        {
+          "line": 33,
+          "text": "**No duration or statutory entitlement is asserted here.** Approve separately for Kazakhstan jurisdiction, contractual obligations, international transfers and any legal holds before operationalizing deletion."
+        },
+        {
+          "line": 39,
+          "text": "- Populated PostgreSQL upgrade from the prior qualified schema: old composite link/event identifiers, versions, actions and SALES order references must survive unchanged."
+        },
+        {
+          "line": 40,
+          "text": "- External OIDC: negative/retry/ACK/duplicate/failure/recovery tests against a real provider or contract-certified environment are required for provider admission; absence of these tests means HOLD."
+        },
+        {
+          "line": 41,
+          "text": "- Backup restore tests must not re-enable a DELETED account or republish old verification challenges without reconciliation; requires a separate disaster-recovery drill."
+        }
+      ],
+      "anchorCount": 11
+    },
+    {
+      "id": 2,
+      "path": "docs/architecture/IAM-CRM-R22F-OIDC-REVOCATION-OUTBOX.md",
+      "blob": "0aa8503fe46f35871cacb38c75d70cf3bd5932ae",
+      "lines": 50,
+      "processCandidates": [
+        "UP-01",
+        "UP-03",
+        "UP-04",
+        "UP-05"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# IAM–CRM-R2.2F — OIDC Revocation Outbox Worker Contract & Security Approval"
+        },
+        {
+          "line": 6,
+          "text": "## Ownership and trust boundary"
+        },
+        {
+          "line": 16,
+          "text": "## State machine"
+        },
+        {
+          "line": 30,
+          "text": "## Mandatory evidence and limitations"
+        },
+        {
+          "line": 38,
+          "text": "## Retention approval register (not approved)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Status:** implementation under exact-SHA PostgreSQL qualification; provider-live E2E and Security/Legal approval **HOLD**."
+        },
+        {
+          "line": 8,
+          "text": "`GlobalAccountDeletionService` persists the account tombstone and encrypted provider subject under a single PostgreSQL transaction. The global account is immediately `DELETED` in local IAM and all guarded application paths must deny it; the separate asynchronous worker is not use"
+        },
+        {
+          "line": 10,
+          "text": "`OidcRevocationOutboxWorker` processes `iam_deletion_oidc_revocation_outbox` with independently committed `claim → provider request → ACK/retry`. It does not emit any HTTP application endpoint or run automatically. A trusted scheduled invoker is needed and must not expose arbitra"
+        },
+        {
+          "line": 12,
+          "text": "`KeycloakOidcSessionRevocationGateway` is **disabled by default** and requires configured HTTPS-only base URL, realm and a provider admin bearer token delivered through secret management. The external subject must already be the actual Keycloak UUID user ID; issuer-qualified or o"
+        },
+        {
+          "line": 26,
+          "text": "**No exactly-once network delivery is claimed.** If Keycloak applied logout but ACK was lost, the worker will retry. Provider logout must be safe to call again; any non-204 including 404 remains unacknowledged until a separately approved policy defines whether a missing user coun"
+        },
+        {
+          "line": 33,
+          "text": "- Exact-SHA JUnit evidence must include CRM Buyer and email regression suites."
+        },
+        {
+          "line": 36,
+          "text": "- Without a configured trusted invoker and provider E2E, this is **not** a complete operational revocation service. Production admission remains HOLD."
+        },
+        {
+          "line": 40,
+          "text": "Security and Legal must explicitly approve the following before release:"
+        },
+        {
+          "line": 43,
+          "text": "- backup/PITR/WAL/log/replica/export expiration, restore-time deletion reconciliation and legal hold treatment;"
+        }
+      ],
+      "anchorCount": 9
+    },
+    {
+      "id": 3,
+      "path": "docs/architecture/RM-B4.7-SAFE-REBUILD.md",
+      "blob": "2618d1d0d6a644df320bd9ad03b2342fb11c8481",
+      "lines": 24,
+      "processCandidates": [
+        "UP-23"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B4.7 — Safe Rebuild & Recovery"
+        },
+        {
+          "line": 17,
+          "text": "## Qualification additions"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "Internal only. Production admission remains HOLD."
+        },
+        {
+          "line": 13,
+          "text": "- Previous active generation remains intact throughout rebuild; after source drift it is STALE, not falsely current. B4.8 must provide authorized L0 fallback; this package does not promise uninterrupted materialized reads."
+        }
+      ],
+      "anchorCount": 2
+    },
+    {
+      "id": 4,
+      "path": "docs/architecture/RM-B4.8-AUTHORIZED-ANALYTICAL-READ.md",
+      "blob": "2ee46ab656b0d1171df78f484289913356089b34",
+      "lines": 20,
+      "processCandidates": [
+        "UP-23"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B4.8 — Authorized Analytical Access & L0 Fallback"
+        },
+        {
+          "line": 14,
+          "text": "## B4.8 final contract"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 12,
+          "text": "- Qualification: L0/L3 parity on the existing populated journey, denied foreign actor and revoked warehouse scope. Further production authorization and workload qualification remain HOLD."
+        }
+      ],
+      "anchorCount": 1
+    },
+    {
+      "id": 5,
+      "path": "docs/architecture/RM-B5-EXECUTION-HANDOFF-R1.md",
+      "blob": "1c457d9ca62a19900eef2ebcc2f2075997ca8498",
+      "lines": 28,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM B5 — business feature handoff R1"
+        },
+        {
+          "line": 5,
+          "text": "## Sources and scope"
+        },
+        {
+          "line": 11,
+          "text": "## Proposed execution order"
+        },
+        {
+          "line": 26,
+          "text": "## Freeze and qualification"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "Status: INVENTORY / IMPLEMENTATION PLAN. Production HOLD. B4 development qualification baseline d71ba3a2dc7c0f114d969cf78147602b316bef80: 23/23 observed workflows GREEN, targeted PostgreSQL 45788122584 and Exact-SHA admission 45788122405. Not a production or historical-coverage a"
+        },
+        {
+          "line": 18,
+          "text": "| FINANCE_FX | 28 | HOLD_FINANCE |"
+        },
+        {
+          "line": 19,
+          "text": "| PROCUREMENT | 15 | HOLD_PROCUREMENT |"
+        },
+        {
+          "line": 20,
+          "text": "| PREDICTIVE_DECISION | 4 | HOLD_PREDICTIVE |"
+        },
+        {
+          "line": 22,
+          "text": "B5.1 first: deterministic descriptive observation and safe interpretation candidates on the existing AuthorizedAnalyticalReadService. Preserve method, period, currency, SKU, warehouse/region/group, source revision and provenance. Compare only compatible closed intervals; separate"
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 6,
+      "path": "docs/architecture/RM-B5.1-BUSINESS-OBSERVATION.md",
+      "blob": "89fd224ec682733e43e88450173206a5f01d1686",
+      "lines": 8,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B5.1 — deterministic observation and safe interpretation"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "Policy v1: absolute AND relative threshold (inclusive), explicit caller-supplied values, no universal defaults. Relative growth undefined for zero baseline; exact difference and DECIMAL128 ratio for descriptive pair only. No sustained trend assertion. All decisions BLOCKED. PARTI"
+        }
+      ],
+      "anchorCount": 1
+    },
+    {
+      "id": 7,
+      "path": "docs/architecture/RM-B5.2-OBSERVED-SERIES-DYNAMICS.md",
+      "blob": "ea7b42eba9a2c6b2fda3e11063fe04cf88f50156",
+      "lines": 10,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B5.2 — observed series dynamics and activity"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "B5.1 initial development package closed at a1260071db5e96402f7c076cec71e45c19df5237: 24/24 workflows, 38 successful checks, one manual-only module-postgresql skip; targeted PostgreSQL 45796875016 (22/22), exact-SHA 45796876098. Production and historical admission remain HOLD."
+        }
+      ],
+      "anchorCount": 1
+    },
+    {
+      "id": 8,
+      "path": "docs/architecture/RM-B5.3-PATTERN-ANOMALY.md",
+      "blob": "b5c7c889658f7b63465159d555eed3d9d4de2a6c",
+      "lines": 10,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B5.3 — observed pattern and anomaly interpretation"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "B5.2 initial development package closed at beaf431a06b83f2210cdde72d8ff04c04f59f629: 24/24 workflows, targeted PostgreSQL 45801910522 (29/29), Exact-SHA 45801910369. Production/historical admission HOLD."
+        },
+        {
+          "line": 7,
+          "text": "Policy v1 has explicit caller-supplied positive sigma multiplier and nonnegative max CV; absolute AND relative materiality from B5.1. No universal production thresholds. Compare absolute deviation from SMA against population SD times multiplier, strictly outside band; equality is"
+        }
+      ],
+      "anchorCount": 2
+    },
+    {
+      "id": 9,
+      "path": "docs/architecture/RM-B5.4-FACTOR-EVIDENCE.md",
+      "blob": "7671021239685ff160ff796c1df67214d84f46f5",
+      "lines": 4,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B5.4 — business factor and evidence interpretation, initial slice"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 2,
+          "text": "B5.3 development package closed at b013b5d13e3fa0bd205503e73b8ec8bc189869c0, 24/24 workflows, 37/37 targeted tests, Exact-SHA 45804378484. Production HOLD."
+        }
+      ],
+      "anchorCount": 1
+    },
+    {
+      "id": 10,
+      "path": "docs/architecture/RM-B5.5-DETERMINISTIC-CONCLUSION.md",
+      "blob": "11bb8488def036c5b483e32cbec4f88fe809f757",
+      "lines": 6,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B5.5 — deterministic conclusion / evidence binding / safe abstention"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 2,
+          "text": "Development candidate; source a6bf99107aa64f4eb255b4997ef9417748b05607; design 17c7878817d24173247d8221063babb7cfa86700. Existing A3-DEV approved; A3-QUAL/G1–G4 pending, production and Radar HOLD."
+        },
+        {
+          "line": 3,
+          "text": "Internal read-only BusinessConclusionService composes B5.1–B5.4 without a new calculation engine, tables, migrations, REST, permissions or dependency. Pattern and factor calls are separate authorized snapshot envelopes and must not be joined as one snapshot. Each result carries t"
+        }
+      ],
+      "anchorCount": 2
+    },
+    {
+      "id": 11,
+      "path": "docs/architecture/RM-B5.5R-CONCLUSION-INTEGRITY.md",
+      "blob": "037c9f4e20a18ad55069db97e4d2982c77e8bdf1",
+      "lines": 13,
+      "processCandidates": [
+        "UP-25"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# B5.5R — Conclusion Integrity & Tenant Isolation"
+        },
+        {
+          "line": 8,
+          "text": "## B5.5R.5C CI stabilization"
+        },
+        {
+          "line": 11,
+          "text": "## B5.5R.5C constrained pool correction"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 2,
+          "text": "Candidate, not admitted. Baseline 7f3ffe1b0395a8687fee79819fb08c498a07abfc; design 17c7878817d24173247d8221063babb7cfa86700. MIC-R1 Q04/Q05/Q07/Q08/Q09/Q10, CC-01/04, UAP-06/08. B4 FREEZE; no new schema, dependencies, service infrastructure, external API, main merge or Radar expa"
+        },
+        {
+          "line": 9,
+          "text": "Exact SHA 0de676afd41c8ed1fd74e6b1bc9cfb7f50644348: targeted PG 57/57 PASS; Domain Security 1085 tests, 1 failure (p3L1ProjectionParityAndLateDuplicatePg: B55_READ_FIRST / B55_LATCH_TIMEOUT), 24 skips; global admission correctly HOLD. Test fixture repair only: reserve JDBC monito"
+        },
+        {
+          "line": 12,
+          "text": "Exact SHA 2f2b6e6998972c1b10d98a8c7e6da60c699a0b79: targeted 57/57 PASS with B55_READ_FIRST_LOCK_PROOF; Domain Security failed again at revokerPid.get (line 121, TimeoutException). Its actual environment sets Hikari maximumPoolSize=4, minimumIdle=1. The previous fixture occupied "
+        }
+      ],
+      "anchorCount": 3
+    },
+    {
+      "id": 12,
+      "path": "docs/architecture/RM-DEC-FUL-01-EXECUTION-CHANNEL-R1.md",
+      "blob": "f38bda21189098e8576fd4c71c0ed56983bef218",
+      "lines": 48,
+      "processCandidates": [
+        "UP-18",
+        "UP-20"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# DEC-FUL-01 — Durable execution-channel admission for RM Business and QR Commerce"
+        },
+        {
+          "line": 6,
+          "text": "## Decision"
+        },
+        {
+          "line": 22,
+          "text": "## Database and migration requirements"
+        },
+        {
+          "line": 30,
+          "text": "## Proof targets"
+        },
+        {
+          "line": 40,
+          "text": "## Remaining decisions and gate status"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23. **Branch:** `base_dev`. **Status:** IMPLEMENTED FOR SERVICE UAT / FINAL EXACT-SHA AND BUSINESS ADMISSION HOLD."
+        },
+        {
+          "line": 27,
+          "text": "- Populated PostgreSQL upgrade must prove Liquibase checksum compatibility and preserve existing SALES/CRM/INVENTORY records. An ordinary green clean-schema test does **not** prove that upgrade."
+        },
+        {
+          "line": 42,
+          "text": "- `DEC-FUL-01`: code implemented; FINAL SERVICE PASS remains HOLD until the above evidence passes at a common exact SHA and historical QR migration classification is reviewed."
+        },
+        {
+          "line": 45,
+          "text": "- External real OIDC, physical scanner, invoices, payment, shipping, QR-08/R1 packaging material consumption, UI and production admission remain separate STOP/HOLD gates."
+        }
+      ],
+      "anchorCount": 4
+    },
+    {
+      "id": 13,
+      "path": "docs/architecture/RM-DOMAIN-LAYER-BASELINE.md",
+      "blob": "8be87a791cc24bb7e980a64afa466668c3502801",
+      "lines": 47,
+      "processCandidates": [
+        "UP-02",
+        "UP-06",
+        "UP-10",
+        "UP-15"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM — Domain Layer Implementation Baseline (post PR #2)"
+        },
+        {
+          "line": 8,
+          "text": "## Actual verified architecture"
+        },
+        {
+          "line": 18,
+          "text": "## Responsibility map"
+        },
+        {
+          "line": 28,
+          "text": "## Security/transaction rules"
+        },
+        {
+          "line": 37,
+          "text": "## Evidence and outstanding gates"
+        },
+        {
+          "line": 41,
+          "text": "## Documentation policy"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 32,
+          "text": "3. Every account suspension, tenant/membership revocation admin operation must implement the same lock ordering **before public exposure**. This is **not** established end-to-end in this SHA; see unmerged PR #4 for proposed account/member/tenant fixes."
+        },
+        {
+          "line": 45,
+          "text": "- `docs/reviews/` records findings tied to historical SHA; do **not** treat earlier HOLD/Draft statements as current Git state."
+        },
+        {
+          "line": 46,
+          "text": "- Superseded claims are removed from active documents; historical evidence remains in Git history and immutable audit trails."
+        }
+      ],
+      "anchorCount": 3
+    },
+    {
+      "id": 14,
+      "path": "docs/architecture/RM-DUAL-PRODUCT-FOUNDATION-R1.md",
+      "blob": "4bab69cf8f7c7b41ebfd870206edbe1a2fdc3dc1",
+      "lines": 187,
+      "processCandidates": [
+        "UP-02",
+        "UP-11",
+        "UP-16",
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-DUAL-PRODUCT-FOUNDATION-R1 — единая сервисная основа RM Business и RM QR Commerce"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Для чего создаётся foundation"
+        },
+        {
+          "line": 19,
+          "text": "## 2. Карта двух продуктов и общий архитектурный путь"
+        },
+        {
+          "line": 49,
+          "text": "## 3. RM Business foundation — what a small company actually needs"
+        },
+        {
+          "line": 51,
+          "text": "### 3.1 Five roles and trust scopes"
+        },
+        {
+          "line": 63,
+          "text": "### 3.2 Minimal coherent Business service journey"
+        },
+        {
+          "line": 79,
+          "text": "### 3.3 TASKS is a planned Business domain, **not an active prerequisite**"
+        },
+        {
+          "line": 90,
+          "text": "## 4. RM QR Commerce foundation — same order, different entry point"
+        },
+        {
+          "line": 92,
+          "text": "### 4.1 Distinct QR purposes and authority"
+        },
+        {
+          "line": 110,
+          "text": "### 4.2 Current high-risk decision: fulfillment-proof boundary"
+        },
+        {
+          "line": 120,
+          "text": "### 4.3 Packaging remains an optional extension"
+        },
+        {
+          "line": 124,
+          "text": "## 5. Explicit shared domain ownership and anti-duplication rules"
+        },
+        {
+          "line": 140,
+          "text": "## 6. Foundation acceptance matrix — eight slices"
+        },
+        {
+          "line": 155,
+          "text": "## 7. Acceptance and test evidence for service-only foundation"
+        },
+        {
+          "line": 171,
+          "text": "## 8. Engineering backlog: first actual foundation work"
+        },
+        {
+          "line": 182,
+          "text": "## 9. Scope and governance rules for future commits"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "**Controllers, UI, real OIDC and production:** HOLD/STOP. `main` без изменений."
+        },
+        {
+          "line": 61,
+          "text": "**Important:** table describes permissions to compose, not hardcoded default roles. No wildcard OWNER grants, no automatic platform ADMIN or tenant membership for buyers. The product foundation must reuse `VerifiedActor`, fresh `TenantAuthorization.requireForCommand` and existing"
+        },
+        {
+          "line": 81,
+          "text": "The product vision includes `TASKS` (employee tasks, assignment, due dates, links to CRM customer and order), but **implementation is deferred until P0/P1 functional core and exact-SHA QA close**. `kz.rm.tasks.TaskState` and existing schema placeholders do not prove TaskService e"
+        },
+        {
+          "line": 87,
+          "text": "- Planned future business examples: create from next customer action; assign to active employee; reassign under revoke; deadline/overdue query; close with outcome; customer/order archive preserve historical task evidence. Must have own PostgreSQL concurrency and PII classificatio"
+        },
+        {
+          "line": 114,
+          "text": "**Mandatory DEC-FUL-01:** choose a durable order-owner enforcement policy before QR core PASS. For pickup-required orders, **all** completion entrypoints must enforce pickup proof; non-pickup (if retained) must be explicitly classified and separately qualified. Avoid a second ord"
+        },
+        {
+          "line": 153,
+          "text": "Accompanying machine-readable **capability/source registry**: `docs/strategy/RM-DUAL-PRODUCT-CAPABILITIES-R1.json`. This is a *planning and traceability* register, **not** a replacement for executed Surefire evidence. Each capability has actual source anchors, planned scenario ID"
+        },
+        {
+          "line": 169,
+          "text": "**Product-independent verdicts:** `RM BUSINESS SERVICE FUNCTIONAL PASS` and `RM QR SERVICE FUNCTIONAL PASS` are separately awarded after their P0 journeys and mandatory test methods PASS; `INTEGRATED CORE PASS` only when full H2 + PG + security + populated migrations and manifest"
+        },
+        {
+          "line": 180,
+          "text": "**Deferred** until current P0/P1: TASKS real implementation, KPI dashboards, advanced notifications, full accounting/payment, optional packaging materials, ML/Killer Features, enterprise holding/network, controllers and UI."
+        },
+        {
+          "line": 184,
+          "text": "Each future implementation ticket must state `HEAD, owner domain, business job, actor+tenant+object scope, methods, schema changes, transaction/lock order, idempotency, positive/negative/race tests, SQL oracle, populated migration, exact SHA run+XML`. No `PASS` from a spec or his"
+        }
+      ],
+      "anchorCount": 9
+    },
+    {
+      "id": 15,
+      "path": "docs/architecture/RM-MATHEMATICAL-INTEGRITY-CONTRACT-R1.md",
+      "blob": "a202d444b8ee52cf20594a9d00d78b9958f4b843",
+      "lines": 35,
+      "processCandidates": [
+        "UP-23",
+        "UP-25",
+        "UP-29"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM Mathematical Integrity Contract R1 (MIC-R1)"
+        },
+        {
+          "line": 5,
+          "text": "## MIC-01 — Паспорт метрики"
+        },
+        {
+          "line": 8,
+          "text": "## MIC-02 — Математика"
+        },
+        {
+          "line": 16,
+          "text": "## MIC-03 — Rollup и безопасность"
+        },
+        {
+          "line": 19,
+          "text": "## MIC-04 — Обязательная приёмка"
+        },
+        {
+          "line": 33,
+          "text": "## MIC-05 — Admission и распространение"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "Дата: 2026-11-26. Требование владельца продукта: обязательное для текущих и будущих аналитических ТЗ RM. P0. Не является доказательством реализации или допуском production."
+        },
+        {
+          "line": 17,
+          "text": "Область КАТО L2 × историческая номенклатурная группа × период; склад сохраняется в grain. Tenant и Warehouse RBAC применяются до агрегации, без утечки через total, denominator, cache или drilldown. Booking без доказанного склада/географии не получает вымышленное распределение. AS"
+        },
+        {
+          "line": 19,
+          "text": "## MIC-04 — Обязательная приёмка"
+        },
+        {
+          "line": 30,
+          "text": "| MIC-Q09 | Независимый owner SQL vs materialized result; mutation of quantity/membership must fail proof; concurrency/rebuild/rollback |"
+        },
+        {
+          "line": 34,
+          "text": "RM Intelligence, Customer 360, Warehouse 360/ABC/XYZ, Radar, Event & Notification Builder (metric predicates) и будущие аналитические ТЗ обязаны ссылаться на MIC-R1 и перечислять применимые MIC-Q IDs. При расхождении исправляется production code/DDL, не ожидаемое значение теста. "
+        }
+      ],
+      "anchorCount": 5
+    }
+  ]
+}

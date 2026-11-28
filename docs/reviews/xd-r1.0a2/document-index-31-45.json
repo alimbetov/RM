@@ -1,0 +1,1375 @@
+{
+  "sourceSha": "a15989cdf0d85eb79b662c0d4ff658b79893fe89",
+  "policy": "Mechanical extraction; source authoritative; no semantic approval.",
+  "entries": [
+    {
+      "id": 31,
+      "path": "docs/spec/RM-CRM-R1.4-CONTACT-CRUD-LIFECYCLE.md",
+      "blob": "044e8fabaf24f254dbf5392cc7ec36e553093559",
+      "lines": 32,
+      "processCandidates": [
+        "UP-06",
+        "UP-07"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM CRM-R1.4 — Contact CRUD & Customer Lifecycle Completion"
+        },
+        {
+          "line": 5,
+          "text": "## Contact lifecycle"
+        },
+        {
+          "line": 13,
+          "text": "## Audit"
+        },
+        {
+          "line": 17,
+          "text": "## Scope boundaries"
+        },
+        {
+          "line": 21,
+          "text": "## Mandatory qualification"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 31,
+          "text": "**Release status:** HOLD until the exact final commit has GREEN evidence for every mandatory gate; production admission remains separate."
+        }
+      ],
+      "anchorCount": 1
+    },
+    {
+      "id": 32,
+      "path": "docs/spec/RM-CUR-R1C-COMMERCE-ADMISSION.md",
+      "blob": "5c28095a6c49c2314415a0154b9036e56bcc3988",
+      "lines": 68,
+      "processCandidates": [
+        "UP-12",
+        "UP-11",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM CUR-R1C — Commerce Currency Admission & Lock Hardening"
+        },
+        {
+          "line": 7,
+          "text": "## 1. Scope and default safety posture"
+        },
+        {
+          "line": 13,
+          "text": "## 2. Service integration"
+        },
+        {
+          "line": 26,
+          "text": "## 3. Required PostgreSQL lock order"
+        },
+        {
+          "line": 37,
+          "text": "## 4. Invariants and regression obligations"
+        },
+        {
+          "line": 46,
+          "text": "## 5. Tests and observed scope"
+        },
+        {
+          "line": 53,
+          "text": "## 6. Gates to activate or graduate"
+        },
+        {
+          "line": 61,
+          "text": "## 7. Residual findings"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 4,
+          "text": "**Branch:** `base_dev` only. **Status:** implementation staged; activation/production HOLD.  "
+        },
+        {
+          "line": 9,
+          "text": "A tenant's currency *configuration* must be checked on every **new public KZ commerce command**, independently of a foreign-currency PURCHASE or SALES_INTERNAL allowance. The first admitted market is KZ with **public KZT prices only**. No implicit conversion, no recalculation of "
+        },
+        {
+          "line": 23,
+          "text": "- `SalesPriceProposalService`: currency lock after workspace and before storefront and offer; new proposal/response validates public KZT. Immutable prior receipts are readable even after market HOLD."
+        },
+        {
+          "line": 41,
+          "text": "- A MARKET policy HOLD blocks new checkout, publication, QR issue and negotiation while never preventing existing receipt replay, administrative QR revoke or normal fulfillment of historically valid orders."
+        },
+        {
+          "line": 42,
+          "text": "- A denied operation must not produce sales-order, order-line, checkout receipt, price revision or stock side effects."
+        },
+        {
+          "line": 48,
+          "text": "- `CommerceCurrencyAdmissionQualificationTest`: strict-on scenarios for missing policy, KZT checkout, foreign/REVIEW_REQUIRED rejection, QR card denial/admission, PG policy-vs-checkout concurrency, foreign drafts, PG three-way checkout/price/policy race, QR revoke and immutable r"
+        },
+        {
+          "line": 58,
+          "text": "4. Upgrade feature flag only after independent legal/security and operational approval; production remains HOLD. For rollout, reject attempts to enable it while a tenant lacks fully initialized policy."
+        },
+        {
+          "line": 65,
+          "text": "- Missing policy and foreign historic data must be classified before flag enablement."
+        }
+      ],
+      "anchorCount": 8
+    },
+    {
+      "id": 33,
+      "path": "docs/spec/RM-CUR-R2A-IMMUTABLE-SKU-FX-APPROVAL.md",
+      "blob": "bf2b990d0b6eeb53c87cb7b9069b34e7108ad92f",
+      "lines": 66,
+      "processCandidates": [
+        "UP-12"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM CUR-R2A — Immutable SKU FX Pricing Policy & Seller Approval Evidence"
+        },
+        {
+          "line": 6,
+          "text": "## 1. Domain contract and invariants"
+        },
+        {
+          "line": 19,
+          "text": "## 2. New schema / reuse"
+        },
+        {
+          "line": 28,
+          "text": "## 3. Transactional and lock considerations"
+        },
+        {
+          "line": 38,
+          "text": "## 4. Qualification"
+        },
+        {
+          "line": 56,
+          "text": "## 5. Unresolved prerequisites for CUR-R2B and production"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23. **Branch:** `base_dev`. **Implementation:** service-only; **production:** HOLD."
+        },
+        {
+          "line": 15,
+          "text": "8. An approval is denied when offer version is stale, the policy version is superseded, the referenced rate revision is superseded, or active negotiations/available accepted quotes exist for that offer. Denial rolls back the attempted price update and does not create a decision o"
+        },
+        {
+          "line": 36,
+          "text": "NBRK source revision consistency: CUR-R2A takes a transaction-scoped shared lock on the provider row (PostgreSQL `FOR SHARE`, H2 `FOR UPDATE`). The trusted import writer uses `FOR UPDATE` on that same row; therefore an official correction cannot commit across a calculator or appr"
+        },
+        {
+          "line": 60,
+          "text": "- Confirm approval freshness threshold and legal holiday policy for NBRK, anomalies/percentage-change guardrails, and KZT min/max price bounds."
+        },
+        {
+          "line": 65,
+          "text": "**Production admission:** HOLD, `main` untouched."
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 34,
+      "path": "docs/spec/RM-CUR-R2B-SELLER-FX-PRICING-GUARDRAILS.md",
+      "blob": "921bc316698721ba8bef7a2851ae6b7e1899d29e",
+      "lines": 147,
+      "processCandidates": [
+        "UP-12",
+        "UP-11",
+        "UP-15"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM CUR-R2B — Seller FX Pricing Guardrails & Lifecycle Hardening"
+        },
+        {
+          "line": 5,
+          "text": "## 1. Baseline and ownership"
+        },
+        {
+          "line": 8,
+          "text": "## 2. Review findings (must address)"
+        },
+        {
+          "line": 16,
+          "text": "## 3. State and contract"
+        },
+        {
+          "line": 19,
+          "text": "## 4. Proposed guardrail model"
+        },
+        {
+          "line": 22,
+          "text": "## 5. Transaction and concurrency requirements"
+        },
+        {
+          "line": 25,
+          "text": "## 6. PostgreSQL qualification matrix"
+        },
+        {
+          "line": 44,
+          "text": "## 7. Delivery and gates"
+        },
+        {
+          "line": 54,
+          "text": "## 8. CUR-R2B Calendar/Clock/Inverse-Race technical review (2026-11-23)"
+        },
+        {
+          "line": 72,
+          "text": "## 9. CUR-R2B.4: calendar evidence and real PostgreSQL inverse safety (2026-11-23)"
+        },
+        {
+          "line": 91,
+          "text": "## 10. CUR-R2B.4A — staged calendar evidence and opt-in approval gate (2026-11-23)"
+        },
+        {
+          "line": 103,
+          "text": "## 11. KASE transport slice and remaining independent source-to-day review"
+        },
+        {
+          "line": 111,
+          "text": "## 12. Inverse PostgreSQL race completion (synthetic UAT)"
+        },
+        {
+          "line": 119,
+          "text": "## 13. Calendar source manifest hardening and exact seller evidence"
+        },
+        {
+          "line": 128,
+          "text": "## 14. Tenant-owner trust boundary (P0 hardening)"
+        },
+        {
+          "line": 136,
+          "text": "## 15. Fail-closed admission if source manifest is missing"
+        },
+        {
+          "line": 142,
+          "text": "## 16. Calendar admission cannot bypass SKU guardrail pricing"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23. **Base:** `base_dev` at `67f6c5981f8ccb6ea2001ccb19bb626ed03fd9a0`. **Implementation scope:** service + DB + PostgreSQL qualification only. **Production:** HOLD."
+        },
+        {
+          "line": 8,
+          "text": "## 2. Review findings (must address)"
+        },
+        {
+          "line": 9,
+          "text": "- **CUR-R2B-P0-01:** `SkuFxSellerApprovalService.calculate` uses SELECT-then-INSERT for semantic SHA idempotency **after acquiring the tenant `store_front FOR UPDATE` lock**. This may already serialize identical calls correctly. Verify in two actual PostgreSQL transactions (and a"
+        },
+        {
+          "line": 13,
+          "text": "- **CUR-R2B-P1-05:** For rejected proposals, capture explicit reason/intent evidence and actor authorization. Expired or denied approvals must leave an auditable terminal result *without* contaminating canonical price history; distinguish decision REJECTED from system refusal EXP"
+        },
+        {
+          "line": 17,
+          "text": "Do not mutate an immutable R2A calculation. Add an optional lifecycle projection of **derived** state (PENDING, EXPIRED, SUPERSEDED, APPROVED, REJECTED, BLOCKED) from immutable events/decision + clock, not mutable evidence rows. A failed validation is a deterministic typed result"
+        },
+        {
+          "line": 52,
+          "text": "**Acceptance:** all R2B PG scenarios and exact-SHA workflow success on same final commit; no controllers, automatic FX repricing, main merge, DEC-FUL-01 mutation. Production admission remains HOLD until distinct decision."
+        },
+        {
+          "line": 65,
+          "text": "- **Production gap:** dedicated authoritative holiday/trading calendar source and publication-delay/late-arrival exceptions have not been implemented. Manual override must not invent official rates. This gap blocks claimed complete NBRK calendar admission."
+        },
+        {
+          "line": 70,
+          "text": "**CI:** final test results must be separately confirmed by exact-SHA action runs. This section does not assert admission."
+        },
+        {
+          "line": 79,
+          "text": "**R2B.4 implementation scope:** `NbrkTradingCalendarPolicy` is an independent pure evaluator of dated, instrument-bound `TRADING`/`CLOSED` evidence. It rejects missing dates, instrument mismatch and disallowed source URL/invalid SHA format. It **does not download KASE sources, ve"
+        },
+        {
+          "line": 82,
+          "text": "- `r2b10`: actual two-transaction quote writer commits `AVAILABLE` quote first; FX approval must fail and append zero price revisions/decisions."
+        }
+      ],
+      "anchorCount": 20
+    },
+    {
+      "id": 35,
+      "path": "docs/spec/RM-CUR-R2C-SMART-FX-SHIELD-CONTROLLED-AUTO-PRICING-R1.md",
+      "blob": "f7581181452f7448ac55947f4963b33f88a2eb5e",
+      "lines": 651,
+      "processCandidates": [
+        "UP-12"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-CUR-R2C — Smart FX Shield: Controlled Auto Pricing"
+        },
+        {
+          "line": 2,
+          "text": "## Техническое задание R1.1 — проверяемые контракты ограниченной автоматической переоценки"
+        },
+        {
+          "line": 21,
+          "text": "## 0. Продуктовое решение и граница работ"
+        },
+        {
+          "line": 33,
+          "text": "## 1. Проверенная исходная реализация"
+        },
+        {
+          "line": 51,
+          "text": "## 2. Архитектурные решения R1.1"
+        },
+        {
+          "line": 68,
+          "text": "## 3. Общий контракт цели, scope и наследование"
+        },
+        {
+          "line": 70,
+          "text": "### 3.1. Типы и владельцы"
+        },
+        {
+          "line": 87,
+          "text": "### 3.2. Поддержанная ценовая семантика"
+        },
+        {
+          "line": 95,
+          "text": "### 3.3. Селекция и согласие"
+        },
+        {
+          "line": 105,
+          "text": "### 3.4. Эффективные правила"
+        },
+        {
+          "line": 113,
+          "text": "## 4. Consent, IAM и жизненный цикл"
+        },
+        {
+          "line": 117,
+          "text": "### 4.1. Кто может разрешить AUTO"
+        },
+        {
+          "line": 125,
+          "text": "### 4.2. Доказательство согласия"
+        },
+        {
+          "line": 135,
+          "text": "### 4.3. Состояния и отзыв"
+        },
+        {
+          "line": 145,
+          "text": "### 4.4. Stop semantics"
+        },
+        {
+          "line": 153,
+          "text": "## 5. Математика и обязательные price guardrails"
+        },
+        {
+          "line": 155,
+          "text": "### 5.1. Единственная формула"
+        },
+        {
+          "line": 171,
+          "text": "### 5.2. Проверки непосредственно перед публикацией"
+        },
+        {
+          "line": 191,
+          "text": "## 6. Накопленные ограничения и совместный бюджет"
+        },
+        {
+          "line": 193,
+          "text": "### 6.1. Точное окно и baseline"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "**Статус:** DESIGN SPEC / POST-MVP PARKED / IMPLEMENTATION NOT AUTHORIZED / PRODUCTION HOLD.  "
+        },
+        {
+          "line": 9,
+          "text": "R1.1 заменяет R1.0 в этом же файле, чтобы сохранить действующие ссылки. Она уточняет общие контракты товаров и услуг, полномочия владельца, математические ограничения, риск устаревшей цены, совместное расходование бюджетов и последовательность допуска. Пороговые значения продавца"
+        },
+        {
+          "line": 29,
+          "text": "**Разрешённая сейчас работа:** анализ и документация. Реализация требует отдельного письменного scope-change после MVP G3. Для реального FX-пилота дополнительно требуется MVP G4 либо явное отдельное решение ответственных о контролируемом пилотном окружении; G3 сам по себе product"
+        },
+        {
+          "line": 31,
+          "text": "Реальные scheduler, tenant AUTO и target AUTO по умолчанию OFF. Существующие MANUAL/FX_SUGGESTED не преобразуются в AUTO. Новые REST/UI и внешняя доставка уведомлений не разрешаются фактом редактирования этого документа. Main не изменять."
+        },
+        {
+          "line": 60,
+          "text": "| DEC-06 | Обязательны rolling risk limits; fixed business-day limits могут только дополнительно ужесточать | Полночь, restart, новый run и новая activation не обнуляют использованный rolling budget |"
+        },
+        {
+          "line": 62,
+          "text": "| DEC-08 | HOLD_NEW_SALES — отдельная отключённая capability | Её нельзя включить без consent, SALES admission contract, независимых тестов и отдельного scope approval |"
+        },
+        {
+          "line": 93,
+          "text": "Если у нескольких позиций есть единая пакетная цена, условие общей скидки либо обязательная согласованная комбинация, они не являются независимыми target transactions. В R1.1 такие связанные цели исключены. Их будущая поддержка требует контракта владельца итоговой цены; не делать"
+        },
+        {
+          "line": 111,
+          "text": "Общий tenant budget действует поверх локальных политик. Разбиение цели между группами/батчами, смена priority или enable/disable не создают новый бюджет."
+        },
+        {
+          "line": 113,
+          "text": "## 4. Consent, IAM и жизненный цикл"
+        },
+        {
+          "line": 123,
+          "text": "Сотрудник с разрешением управления конкретной целью может EXCLUDE/PAUSE её автоматизацию, но не расширить tenant scope, ослабить лимиты, включить AUTO или снять чужой security/source HOLD. Для групповой политики нужны подтверждённые права на каждую включаемую область."
+        }
+      ],
+      "anchorCount": 92
+    },
+    {
+      "id": 36,
+      "path": "docs/spec/RM-CURRENCY-R1-TENANT-MARKET-CURRENCY-POLICY.md",
+      "blob": "7f1c6c9698bfea54c1482e335b2e3730bc32636f",
+      "lines": 160,
+      "processCandidates": [
+        "UP-02",
+        "UP-12"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-CURRENCY-R1 — Tenant & Market Currency Policy"
+        },
+        {
+          "line": 2,
+          "text": "## Единая валютная политика RM Business и RM QR Commerce"
+        },
+        {
+          "line": 9,
+          "text": "### 1. Задача и правовая основа"
+        },
+        {
+          "line": 20,
+          "text": "### 2. Действующая реализация и обнаруженные gaps"
+        },
+        {
+          "line": 29,
+          "text": "### 3. Предметные определения — разные независимые измерения"
+        },
+        {
+          "line": 45,
+          "text": "### 4. Архитектура и владение"
+        },
+        {
+          "line": 51,
+          "text": "#### 4.1 Минимальная SQL-модель, R1"
+        },
+        {
+          "line": 75,
+          "text": "### 5. Правила поведения и инварианты"
+        },
+        {
+          "line": 90,
+          "text": "### 6. Application contracts (service-only)"
+        },
+        {
+          "line": 102,
+          "text": "### 7. Migration strategy"
+        },
+        {
+          "line": 112,
+          "text": "### 8. Acceptance matrix — mandatory service and PostgreSQL tests"
+        },
+        {
+          "line": 141,
+          "text": "### 9. Delivery slices and STOP"
+        },
+        {
+          "line": 153,
+          "text": "### 10. Follow-on product contract: Smart FX Pricing (separate scope)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Статус:** SPECIFIED / IMPLEMENTATION NOT STARTED / PRODUCTION HOLD.  "
+        },
+        {
+          "line": 6,
+          "text": "**Очередность:** завершающий контракт для текущего пакета двойной продуктовой основы; выполнять после FC-00 exact-SHA admission и критического FC-40/DEC-FUL-01, либо в рамках FC-30 только после отдельного approval. Это не новый обязательный блокер для уже существующего QR-08/R0 g"
+        },
+        {
+          "line": 24,
+          "text": "- `AutoOrderService.checkout`, `checkoutPublishedQr`, `checkoutAcceptedQuote` фиксируют валюту текущего предложения / accepted quote в order + line snapshots. Запрещивают смешанную валюту в одном заказе, но отсутствует единый tenant/market policy gate."
+        },
+        {
+          "line": 37,
+          "text": "| `publicPriceCurrency` | обязательная валюта публичной цены на конкретном рынке | currency market rules |"
+        },
+        {
+          "line": 60,
+          "text": "- Композитная consistency проверка: `market_country='KZ' AND public_price_currency='KZT'` для R1; поддержка иных рынков только новой утверждённой ревизией правил. Не разрешать свободно изменять `public_price_currency` на USD."
+        },
+        {
+          "line": 75,
+          "text": "### 5. Правила поведения и инварианты"
+        },
+        {
+          "line": 84,
+          "text": "- `C-08`: запрещена смешанная валюта в одном текущем SALE order. Дополнительная многовалютная закупка или документы — отдельный контракт, не автоматически разрешённые."
+        },
+        {
+          "line": 110,
+          "text": "7. Admission only after legal review and exact-SHA evidence. If existing KZ historical offers or policy cannot be conclusively classified, HOLD publication; preserve data."
+        },
+        {
+          "line": 139,
+          "text": "Minimum qualification is **22 scenario IDs**, not 22 assumed JUnit tests. Each ID requires class.method, exact SHA, PostgreSQL/H2 environment, executed Surefire XML, errors/failures/skips, zero-side-effects oracle, migration evidence and link to run/artifact. Any missing P0 scena"
+        },
+        {
+          "line": 150,
+          "text": "**No new controllers, UI, TASKS, FX-provider, external finance payments, second order aggregate, new stock engine, runtime Redis or settlement subsystem. `main` untouched. Production HOLD.**"
+        }
+      ],
+      "anchorCount": 12
+    },
+    {
+      "id": 37,
+      "path": "docs/spec/RM-DOMAIN-FIELDS-PRIVACY-DELETE-R1.md",
+      "blob": "6a319b3ddc471ddf3432e0af4e922774c28751f6",
+      "lines": 125,
+      "processCandidates": [
+        "UP-01",
+        "UP-04",
+        "UP-06",
+        "UP-09",
+        "UP-29"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-DOMAIN-FIELDS-PRIVACY-DELETE-R1 — поля сущностей, шифрование, soft delete"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Словарь столбцов"
+        },
+        {
+          "line": 31,
+          "text": "## 2. Матрица полей доменов и чувствительности"
+        },
+        {
+          "line": 58,
+          "text": "## 3. Два способа хранения персональных данных"
+        },
+        {
+          "line": 68,
+          "text": "## 4. Soft delete: явная политика"
+        },
+        {
+          "line": 70,
+          "text": "### 4.1. Когда допустим"
+        },
+        {
+          "line": 74,
+          "text": "### 4.2. Когда недопустим"
+        },
+        {
+          "line": 78,
+          "text": "### 4.3. Физическое удаление и privacy erasure"
+        },
+        {
+          "line": 84,
+          "text": "### 4.4. Данные и индексы"
+        },
+        {
+          "line": 93,
+          "text": "## 5. Четыре языка"
+        },
+        {
+          "line": 97,
+          "text": "## 6. Приёмочные критерии"
+        },
+        {
+          "line": 110,
+          "text": "## 7. Последовательность"
+        },
+        {
+          "line": 122,
+          "text": "## 8. Уточнение R1 перед реализацией"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 13,
+          "text": "| `tenant_id` | UUID / владелец и KMS boundary | обязательно в tenant-owned таблицах; не в общегосударственном GEO и глобальной IAM-идентичности |"
+        },
+        {
+          "line": 37,
+          "text": "| ORG / Organization | `id,legal_name,bin,registration_country,status` | персональные данные представителей, доверенные документы, конфиденциальные сведения по классификации; БИН юридического лица не обязательно PII | archive, без потери связей |"
+        },
+        {
+          "line": 38,
+          "text": "| ORG / Location | `tenant_id,id,region_zone_id,kato_code,address_line,status` | частный домашний адрес/точные персональные указания; публичный адрес филиала не обязательно PII | archive, а операции сохраняют snapshot |"
+        },
+        {
+          "line": 40,
+          "text": "| FILES / FileObject | `tenant_id,id,original_name,content_type,size_bytes,sha256,state` | личные сведения в имени, приватный SHA/классифицированные метаданные; сами PII bytes — KMS-backed encryption at rest | state `DELETING`→wipe→`DELETED` после retention/legal hold |"
+        },
+        {
+          "line": 80,
+          "text": "Soft delete **не равно удалению персональных данных** и не удовлетворяет сам по себе запрос на erasure. Использовать отдельный `privacy_erase` workflow с основаниями, сроками, legal hold, retention policy и audit outcome без PII. После истечения основания хранения: purging cipher"
+        },
+        {
+          "line": 87,
+          "text": "- `UNIQUE(tenant_id,sku)` vs `UNIQUE(tenant_id,sku) WHERE deleted_at IS NULL`: осознанно выбрать бизнес-правило повторного использования кода. Для финансовых номеров, ИИН/идемпотентных ключей и immutable business IDs **никогда** не разрешать повторное использование просто из-за s"
+        },
+        {
+          "line": 99,
+          "text": "1. Contract test таблиц каждого модуля: корректные `tenant_id`, composite FK, обязательные nullable условия, префиксы."
+        },
+        {
+          "line": 105,
+          "text": "7. Privacy erasure удаляет/анонимизирует PII с учётом retention/legal hold, включая search indexes и файлы; shared tenant DEK сохраняет доступ к остальным данным."
+        },
+        {
+          "line": 106,
+          "text": "8. File lifecycle не оставляет доступных blob после гарантированного удаления; LOCAL/RustFS миграция не изменяет `file_id`."
+        }
+      ],
+      "anchorCount": 9
+    },
+    {
+      "id": 38,
+      "path": "docs/spec/RM-DOMAIN-IMPLEMENTATION-PLAN-R1.md",
+      "blob": "f929c372f02ff100aeec897e8f4a907b89cd328e",
+      "lines": 61,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-DOMAIN-IMPLEMENTATION-PLAN-R1 — создание всех доменов по ТЗ"
+        },
+        {
+          "line": 5,
+          "text": "## Coverage"
+        },
+        {
+          "line": 29,
+          "text": "## Cross-domain invariants"
+        },
+        {
+          "line": 40,
+          "text": "## Done vs not done"
+        },
+        {
+          "line": 46,
+          "text": "## Next engineering gates"
+        },
+        {
+          "line": 58,
+          "text": "## Ревизия DOMAIN-REVIEW-R1 — 2026-11-21"
+        }
+      ],
+      "anchorExcerpts": [],
+      "anchorCount": 0
+    },
+    {
+      "id": 39,
+      "path": "docs/spec/RM-DOMAIN-MAP-R1.md",
+      "blob": "69eca5b95b17b1fc2a711fdb50ec49367b8b0605",
+      "lines": 104,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-DOMAIN-MAP-R1 — Domain-driven modular CRM"
+        },
+        {
+          "line": 7,
+          "text": "## Universal identity rules"
+        },
+        {
+          "line": 17,
+          "text": "## Bounded contexts and aggregate ownership"
+        },
+        {
+          "line": 36,
+          "text": "## Boundaries and dependencies"
+        },
+        {
+          "line": 50,
+          "text": "## Storage strategy without premature complexity"
+        },
+        {
+          "line": 59,
+          "text": "## Incremental vertical slices and qualification"
+        },
+        {
+          "line": 71,
+          "text": "## Mandatory quality gates by domain"
+        },
+        {
+          "line": 83,
+          "text": "## Compatibility and current development note"
+        },
+        {
+          "line": 88,
+          "text": "## Масштабирование и максимальное партиционирование"
+        },
+        {
+          "line": 93,
+          "text": "## Четырёхъязычный стандарт RM — kk / ru / en / zh-Hans"
+        },
+        {
+          "line": 101,
+          "text": "## Публичная витрина, автозаказ и покупательский кабинет"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 11,
+          "text": "- `kato_code VARCHAR(16)`: exact canonical administrative territory code (region/district selectable). Detail address separate; missing/obsolete KATO must fail new placement and preserve historical relationships."
+        },
+        {
+          "line": 40,
+          "text": "- Estimate acceptance writes immutable revision/lines and order snapshots atomically; repeated request must not duplicate lines."
+        },
+        {
+          "line": 90,
+          "text": "**Обязательная проектная матрица:** [RM-PARTITIONING-R1](RM-PARTITIONING-R1.md). Для каждого модуля до создания больших таблиц определить тип: `UNPARTITIONED`, `HASH(tenant_id)`, `RANGE(occurred_at)→HASH(tenant_id)` или регионально-ориентированную альтернативу `LIST(region_zone_i"
+        },
+        {
+          "line": 95,
+          "text": "**Обязательное сквозное ТЗ:** [RM-I18N-R1](RM-I18N-R1.md). Каждому модулю необходимо определить локализуемые справочники/сообщения, сохранение исходного языка, fallback, правила утверждения языковых шаблонов и тесты для казахского, русского и английского. Не добавлять язык в ключ"
+        },
+        {
+          "line": 103,
+          "text": "**Нормативное дополнительное ТЗ:** [RM-STOREFRONT-AUTOORDER-R1](RM-STOREFRONT-AUTOORDER-R1.md). Новый модуль STOREFRONT с префиксом `store_` и целевыми таблицами `crm.store_front`, `crm.store_setting`, `crm.store_front_i18n`. Автозаказ **всегда** требует email, при отсутствии акк"
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 40,
+      "path": "docs/spec/RM-EVENT-TRANSPORT-POSTGRES-OUTBOX-REDIS-READINESS-R1.md",
+      "blob": "a45aa88c64d78a83c054d40fe506695eaaefb1bb",
+      "lines": 53,
+      "processCandidates": [
+        "CROSS_CUTTING",
+        "UP-23",
+        "UP-27",
+        "UP-28"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM Event Transport R1 — PostgreSQL Outbox first, Redis-ready later"
+        },
+        {
+          "line": 2,
+          "text": "## Owner decision 2026-11-25 · base_dev · source 408aa9d7d86381a6702010ee5608b79364717d48"
+        },
+        {
+          "line": 6,
+          "text": "## 1. Invariants and topology"
+        },
+        {
+          "line": 25,
+          "text": "## 2. Stable contracts (logical, not final Java/DDL)"
+        },
+        {
+          "line": 33,
+          "text": "## 3. Future Redis options — explicitly not MVP"
+        },
+        {
+          "line": 37,
+          "text": "## 4. Qualification and dependency handoff"
+        },
+        {
+          "line": 51,
+          "text": "## Reporting owner integration — design only (2026-11-28)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 4,
+          "text": "**Status: OWNER ARCHITECTURE DIRECTION / DESIGN CONTRACT / POSTGRESQL MVP / REDIS DEFERRED / PRODUCTION HOLD.** Owner intends to connect Redis later; design for database outbox now. No Redis dependency, server, configuration, stream, cache or deployment in MVP. No new feature sco"
+        },
+        {
+          "line": 8,
+          "text": "MVP: owner command + canonical business event + required outbox intent in **one PostgreSQL transaction**. No remote calls while business locks are held. Existing durable immutable event tables may be the canonical source; A1/A2 determine whether an additive owner outbox is requir"
+        },
+        {
+          "line": 35,
+          "text": "Redis Streams is candidate transport acceleration (consumer groups, pending entries, reclaim, ACK), not approved architecture or required choice. Redis Pub/Sub is transient and unsuitable as sole reliable event delivery. Redis cache can be considered separately for qualified deri"
+        },
+        {
+          "line": 48,
+          "text": "Map these to existing IE-Q08…10/20…30 and MC-03/05; no extra test count claimed. Redis is not an IE-00…G4 dependency. Do not add current Maven dependencies, config, tables or runtime services by this document. Existing outbox design and IE-00B approval remain required. All later "
+        }
+      ],
+      "anchorCount": 4
+    },
+    {
+      "id": 41,
+      "path": "docs/spec/RM-FILES-R1.0-SERVICE-CORE-IMPLEMENTATION-DECISIONS.md",
+      "blob": "d646fd48de61229419be5ff35af6b57dcba2489f",
+      "lines": 79,
+      "processCandidates": [
+        "UP-09"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM FILES-MEDIA-R1.0 — executable service-core decisions"
+        },
+        {
+          "line": 5,
+          "text": "## 1. Architecture decision"
+        },
+        {
+          "line": 14,
+          "text": "## 2. Minimal interfaces: one vertical before generalizing"
+        },
+        {
+          "line": 22,
+          "text": "## 3. RBAC and object checks"
+        },
+        {
+          "line": 28,
+          "text": "## 4. Persistence: additive migrations only"
+        },
+        {
+          "line": 34,
+          "text": "## 5. Transaction boundaries and recovery"
+        },
+        {
+          "line": 46,
+          "text": "## 6. Security defaults"
+        },
+        {
+          "line": 52,
+          "text": "## 7. Evidence matrix for R1.0 acceptance"
+        },
+        {
+          "line": 67,
+          "text": "## 8. Delivery sequence and ownership"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 11,
+          "text": "* The object owner, not FILES alone, decides whether a given employee may attach/read/detach this resource. A FILES grant must not bypass CRM_PII_READ, customer assignment or classification."
+        },
+        {
+          "line": 12,
+          "text": "* Code must use public `AuthenticatedFilesCommands`/`AuthenticatedFilesQueries` requiring `VerifiedActor`; package-private raw UUID actor handlers, matching SALES and CRM conventions. Do not claim VerifiedActor is real HTTP/OIDC security prior to its gate."
+        },
+        {
+          "line": 26,
+          "text": "The admitted order for mutations is verified actor -> tenant-bound IAM transaction locks via `requireForCommand` -> typed owner access (tenant, state, permission) -> file/attachment row locks -> mutation. Define and test lock order including concurrent owner status/permission rev"
+        },
+        {
+          "line": 30,
+          "text": "Reuse existing `crm.file_object`, `crm.file_storage`, `crm.file_attachment` and file indexes from Liquibase 0017/0019; leave old changesets untouched. Add only minimum operational fields: `file_object.uploaded_by`, `scan_status`, `content_class`, `completed_at`; `file_attachment."
+        },
+        {
+          "line": 38,
+          "text": "- `AVAILABLE`: server verified actual persisted bytes, hash, size, MIME, AV CLEAN, owner policy, and committed state; reads must still pass current authorization."
+        },
+        {
+          "line": 40,
+          "text": "- `DELETING` then `DELETED`: access denied immediately; physical cleanup proceeds idempotently with retention/legal hold checks."
+        },
+        {
+          "line": 42,
+          "text": "Proposed minimal sequence: DB commit intent STAGED -> stream to private staged key with bounded I/O -> verify, scan -> durable final private key created immutably -> short PG transaction recheck tenant/owner, compare row version, set ACTIVE storage + AVAILABLE state -> return. If"
+        },
+        {
+          "line": 44,
+          "text": "Uploads are replay-safe per tenant and request key: same payload returns same intent/result; different payload with same key must fail. Finalize is idempotent. Concurrent workers lock a file row; prevent duplicate attachments/unsafe multi-owner classification. An upload that was "
+        }
+      ],
+      "anchorCount": 8
+    },
+    {
+      "id": 42,
+      "path": "docs/spec/RM-FILES-R1.md",
+      "blob": "0e4e668cbd1d1614049f10ccf590efe5bbaf4de9",
+      "lines": 326,
+      "processCandidates": [
+        "UP-09"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-FILES-R1.1 — единая файловая медиатека CRM, связи с сущностями и контроль доступа"
+        },
+        {
+          "line": 10,
+          "text": "## 0. Что действительно есть в base_dev и что отсутствует"
+        },
+        {
+          "line": 21,
+          "text": "## 1. Продуктовая цель и границы"
+        },
+        {
+          "line": 31,
+          "text": "## 2. Архитектурный поток"
+        },
+        {
+          "line": 44,
+          "text": "## 3. Реестр и модель данных"
+        },
+        {
+          "line": 46,
+          "text": "### 3.1. crm.file_object — логический файл"
+        },
+        {
+          "line": 67,
+          "text": "### 3.2. crm.file_storage — физическое хранилище"
+        },
+        {
+          "line": 75,
+          "text": "### 3.3. crm.file_attachment — связи с бизнес-объектом"
+        },
+        {
+          "line": 87,
+          "text": "### 3.4. Превью и медиатека"
+        },
+        {
+          "line": 93,
+          "text": "## 4. Поддерживаемые владельцы (entity_type) и этапы"
+        },
+        {
+          "line": 109,
+          "text": "## 5. Авторизация, tenant isolation и PUBLIC/PRIVATE"
+        },
+        {
+          "line": 111,
+          "text": "### 5.1. Строгое правило"
+        },
+        {
+          "line": 119,
+          "text": "### 5.2. Публичная медиатека"
+        },
+        {
+          "line": 127,
+          "text": "### 5.3. Presigned URLs"
+        },
+        {
+          "line": 136,
+          "text": "## 6. Загрузка, проверки и lifecycle"
+        },
+        {
+          "line": 138,
+          "text": "### 6.1. Логические состояния"
+        },
+        {
+          "line": 149,
+          "text": "### 6.2. Основной happy path"
+        },
+        {
+          "line": 161,
+          "text": "### 6.3. Лимиты (предлагаемые R1 defaults, подлежат performance qualification)"
+        },
+        {
+          "line": 170,
+          "text": "## 7. Хранение и шифрование"
+        },
+        {
+          "line": 182,
+          "text": "## 8. Выдача файлов и безопасность HTTP (только будущая спецификация, не контроллеры R1)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "> **Обновление архитектурного решения, 2026-11-21:** для FILES выбрано хранение исходных бинарных данных **без прикладного шифрования**. Активные backend — LOCAL (по умолчанию) и RustFS/S3 (по флагу), без автоматической миграции. Любые требования ниже об обязательном binary AES-G"
+        },
+        {
+          "line": 5,
+          "text": "**Статус:** REVIEWED DESIGN / ТЗ к реализации; код FILES не изменён.  "
+        },
+        {
+          "line": 6,
+          "text": "**Дата:** 2026-11-21. **Рабочая ветка:** base_dev. **Production/public HTTP:** HOLD.  "
+        },
+        {
+          "line": 19,
+          "text": "**Принцип:** мигрировать существующие таблицы аддитивными новыми Liquibase changesets. Не создавать вторую конкурирующую таблицу files; не переписывать changesets 0017/0019 или уже сохранённые tenant/file UUID."
+        },
+        {
+          "line": 29,
+          "text": "Не вводить отдельный Rust/Axum file microservice сейчас: RM — Java 21 / Spring Boot modular monolith. RustFS — замена физического хранилища за Java StoragePort, а не обязательный новый HTTP-сервис. Вынос в Rust допускается только по доказанной нагрузкой необходимости и отдельному"
+        },
+        {
+          "line": 53,
+          "text": "| uploaded_by | UUID nullable только для доверенного системного импорта; для пользователя обязательно | Происхождение файла |"
+        },
+        {
+          "line": 63,
+          "text": "| retention_until, legal_hold | Только при подтверждённой доменной политике | Безопасное удаление |"
+        },
+        {
+          "line": 71,
+          "text": "**Immutable object key:** tenantId/fileId/blobVersion/randomSuffix; final key назначается сервером, не клиентом. В R1 **один активный бинарный content на fileId**. Если нужна новая версия документа — новый fileId с новым attachment/version history, без перезаписи существующего; ф"
+        },
+        {
+          "line": 82,
+          "text": "- Один fileId может иметь N attachments **внутри одного tenant**, но повторное использование запрещено, если новая связь нарушает privacy/classification (например, приватный CRM-документ нельзя привязать в публичную карточку товара)."
+        },
+        {
+          "line": 84,
+          "text": "- Отсоединение attachment не равно удалению файла. Физическое удаление запрещено пока есть активные ссылки, legal hold или retention. Повторное attach/detach идемпотентно с устойчивым request key."
+        }
+      ],
+      "anchorCount": 29
+    },
+    {
+      "id": 43,
+      "path": "docs/spec/RM-FX-PRICING-R1-SMART-FX-SELLING-PRICE.md",
+      "blob": "754fd405d8f324b5a9d330cfd4830a23cc9420b2",
+      "lines": 253,
+      "processCandidates": [
+        "UP-12"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-FX-PRICING-R1 — Smart FX Pricing для RM Business и RM QR Commerce"
+        },
+        {
+          "line": 9,
+          "text": "## 1. Бизнес-идея и конкурентное преимущество"
+        },
+        {
+          "line": 17,
+          "text": "## 2. Источники истины и связи с текущим RM"
+        },
+        {
+          "line": 29,
+          "text": "## 3. Регуляторные границы Казахстана"
+        },
+        {
+          "line": 42,
+          "text": "## 4. UX-поведение, определённое на сервисном уровне"
+        },
+        {
+          "line": 51,
+          "text": "## 5. Финансовая методика R1 (детерминированная, параметризуемая)"
+        },
+        {
+          "line": 53,
+          "text": "### 5.1 Input contract"
+        },
+        {
+          "line": 72,
+          "text": "### 5.2 Продавец может выбрать источник якоря"
+        },
+        {
+          "line": 78,
+          "text": "### 5.3 Guardrails"
+        },
+        {
+          "line": 84,
+          "text": "## 6. Предлагаемая SQL-модель (новые Liquibase changesets только после CUR-R1)"
+        },
+        {
+          "line": 86,
+          "text": "### 6.1 `crm.fx_official_rate_snapshot`"
+        },
+        {
+          "line": 96,
+          "text": "### 6.2 `crm.sku_fx_pricing_policy`"
+        },
+        {
+          "line": 105,
+          "text": "### 6.3 `crm.fx_price_calculation`"
+        },
+        {
+          "line": 115,
+          "text": "### 6.4 `crm.fx_pricing_event` и scheduler intent"
+        },
+        {
+          "line": 119,
+          "text": "## 7. Командные контракты"
+        },
+        {
+          "line": 133,
+          "text": "## 8. Concurrency, price agreement and QR negotiation"
+        },
+        {
+          "line": 145,
+          "text": "## 9. Rate lifecycle, fault handling, observability"
+        },
+        {
+          "line": 154,
+          "text": "## 10. Mandatory qualification matrix"
+        },
+        {
+          "line": 193,
+          "text": "## 11. Delivery roadmap and dependencies"
+        },
+        {
+          "line": 208,
+          "text": "## 12. FX-R0M: offline mock exchange-rate refresh (2026-11-23)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Статус:** **R0M/R1A MOCK PERSISTENCE IMPLEMENTED AND TARGETED PG/H2 QUALIFIED; REMAINING FX CONTRACT NOT IMPLEMENTED / PRODUCTION HOLD**.  "
+        },
+        {
+          "line": 6,
+          "text": "**Последовательность:** **только после квалификации RM-CURRENCY-R1 (CUR-R1A..R1E)** и открытых FC-00/FC-40 admission gates. Новый контракт **не** превращает FX в обязательную зависимость уже существующих QR-08/R0 работ.  "
+        },
+        {
+          "line": 24,
+          "text": "- **INVENTORY:** `crm.inv_cost_policy_version.functional_currency` остаётся независимой утверждённой **валютой оценки запасов**. FX никогда не переписывает stock/movement/valuation и не создаёт COGS."
+        },
+        {
+          "line": 27,
+          "text": "**Важная текущая техническая особенность:** `StorefrontOfferService.updatePrice` меняет цену опубликованного offer и пишет её ревизию в одной транзакции. `AutoOrderService` читает и блокирует authoritative published offer, сверяет acknowledgement. Поэтому встраивать FX надо **чер"
+        },
+        {
+          "line": 34,
+          "text": "- НБРК: официальные курсы и историческая дата через **https://nationalbank.kz/ru/page/rss**, `https://nationalbank.kz/rss/rates_all.xml` и документированный `get_rates.cfm?fdate=DD.MM.YYYY`. Официальный курс применяется по **дате действия**, а не времени скачивания; для валюты мо"
+        },
+        {
+          "line": 37,
+          "text": "Справочные источники (обязательна повторная проверка при implementation/legal gate):"
+        },
+        {
+          "line": 47,
+          "text": "4. `FX_AUTO`: только явный tenant opt-in + per-SKU opt-in; проверяет все guardrails и создаёт **обычную ревизию** KZT offer price. Ошибки/отказы/повторный event не создают дубли."
+        },
+        {
+          "line": 68,
+          "text": "Все шаги на `BigDecimal` (без float/double). `MathContext`, precision, overflow, scales, rounding policies и предельные величины утверждаются как `formulaVersion`. Без округления до конечного шага; `roundingStepKzt` — positive bounded `BigDecimal`. `ceil` **для положительной цены"
+        },
+        {
+          "line": 82,
+          "text": "Изменение не проходит ни один guardrail => immutable calculation `BLOCKED` с кодом причины, **опубликованная KZT-цена неизменна**. Значения guardrails и первый auto release — отдельное бизнес-утверждение, а не произвольные defaults. Даже если после `ceil` цена не изменилась: `NO_"
+        },
+        {
+          "line": 94,
+          "text": "- Дата действия / источник / номинал / rate являются обязательными. Перечень поддерживаемых кодов — ISO-4217 из tenant policy, но сами rates global read-only reference data; tenants не редактируют официальные курсы."
+        }
+      ],
+      "anchorCount": 25
+    },
+    {
+      "id": 44,
+      "path": "docs/spec/RM-FX-R1A3-TRUSTED-NBRK-INGESTION.md",
+      "blob": "37eed8ce0f3f05ca499f174865a9737f7778e3fb",
+      "lines": 108,
+      "processCandidates": [
+        "UP-12"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM FX-R1A.3 — Trusted NBRK Ingestion"
+        },
+        {
+          "line": 9,
+          "text": "## 1. Purpose and source"
+        },
+        {
+          "line": 17,
+          "text": "## 2. Integration rules"
+        },
+        {
+          "line": 24,
+          "text": "## 3. Trusted HTTP client"
+        },
+        {
+          "line": 33,
+          "text": "## 4. Parser/admission"
+        },
+        {
+          "line": 40,
+          "text": "## 5. Persistence, revisions and locking"
+        },
+        {
+          "line": 48,
+          "text": "## 6. Internal service contracts (illustrative, adapt to existing naming)"
+        },
+        {
+          "line": 60,
+          "text": "## 7. Required acceptance tests"
+        },
+        {
+          "line": 81,
+          "text": "## 8. Release gate and next steps"
+        },
+        {
+          "line": 88,
+          "text": "## 9. Open policy decisions"
+        },
+        {
+          "line": 95,
+          "text": "## 10. Implementation traceability (2026-11-23)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 38,
+          "text": "- The entire payload must pass admission before any new active rate becomes visible. All currencies in an accepted ingestion batch share a published source/effective date and batch identifier."
+        },
+        {
+          "line": 43,
+          "text": "- Lock or apply database uniqueness and compare-and-swap on `(source, currency, effective_date)`; concurrent imports must not publish two active versions. Recommended: PostgreSQL unique constraints plus serialized upsert/select-for-update; verify against real PostgreSQL, not only"
+        },
+        {
+          "line": 44,
+          "text": "- Batch admission and active-selector update are atomic. On any DB failure roll back the entire batch. Historical revision and provenance must remain queryable."
+        },
+        {
+          "line": 45,
+          "text": "- Audit correction as `supersedes_revision_id` + import batch ID (do not update history). Keep selection deterministic and monotonic. Derive effective selector from revision chain if possible instead of redundant mutable flags."
+        },
+        {
+          "line": 58,
+          "text": "Only privileged system scheduler/operator service may invoke import; never a public tenant command. External network fetch occurs outside the DB transaction; validation completes before a short persistence transaction. Avoid performing remote I/O while holding tenant/global datab"
+        },
+        {
+          "line": 79,
+          "text": "Testing must include local deterministic HTTP fixtures, TLS verification scenarios, parser mutation/property tests, and real PostgreSQL integration. Run mandatory H2 + PostgreSQL main CI suites and capture exact head SHA, migration tests, test counts, and artifacts. **No claim of"
+        },
+        {
+          "line": 86,
+          "text": "5. **HOLD:** no production scheduler, no actual order repricing, no public endpoint, no main merge without review and independent qualification."
+        },
+        {
+          "line": 91,
+          "text": "- What is the approved correction/rollback process and operational notification threshold?"
+        },
+        {
+          "line": 92,
+          "text": "- Which retention period applies to raw response bytes (digest and parsed immutable revisions must remain)?"
+        }
+      ],
+      "anchorCount": 9
+    },
+    {
+      "id": 45,
+      "path": "docs/spec/RM-I18N-R1.md",
+      "blob": "c97ff1a212f4c8069f03aafbe505df0a8c1ba651",
+      "lines": 150,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-I18N-R1 — Единый стандарт четырёхъязычности модульной CRM"
+        },
+        {
+          "line": 9,
+          "text": "## 1. Принципы"
+        },
+        {
+          "line": 19,
+          "text": "## 2. Код языка и fallback"
+        },
+        {
+          "line": 28,
+          "text": "## 3. Правила по модулям"
+        },
+        {
+          "line": 47,
+          "text": "## 4. База данных и таблицы с префиксом модуля"
+        },
+        {
+          "line": 49,
+          "text": "### 4.1. Лёгкие системные справочники"
+        },
+        {
+          "line": 55,
+          "text": "### 4.2. Организационные переводимые данные"
+        },
+        {
+          "line": 87,
+          "text": "### 4.3. Стабильные документы"
+        },
+        {
+          "line": 93,
+          "text": "## 5. REST / сервисные контракты"
+        },
+        {
+          "line": 102,
+          "text": "## 6. Безопасность"
+        },
+        {
+          "line": 110,
+          "text": "## 7. Этапы реализации"
+        },
+        {
+          "line": 122,
+          "text": "## 8. Acceptance matrix"
+        },
+        {
+          "line": 138,
+          "text": "## 9. Поправка I18N-R1.0A — упрощённый китайский"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 11,
+          "text": "1. **Одна бизнес-сущность, четыре языка.** Не создавать `crm_customer_ru`/`crm_customer_kk`/`crm_customer_en` и не партиционировать таблицы по языкам."
+        },
+        {
+          "line": 14,
+          "text": "4. **Четыре языка поддерживаются в продукте**, но факт заполнения переводов для контента организации не гарантируется. Не требовать обязательного заполнения всех четырёх языков при каждом добавлении товара; хранить базовую локаль и применять определённый fallback."
+        },
+        {
+          "line": 24,
+          "text": "- Для **критических документов, согласий и рассылок** fallback на непроверенную локаль запрещён: нужен явно опубликованный и утверждённый текст на выбранном языке или сознательно выбранный пользователем язык документов."
+        },
+        {
+          "line": 126,
+          "text": "3. Переключение locale в UI/API не изменяет `tenant_id`, цену, `region_zone_id`, UUID, статус или количество."
+        },
+        {
+          "line": 134,
+          "text": "11. H2 smoke + PostgreSQL integration и browser E2E (когда есть UI) обязательны по мере реализации; данное ТЗ не утверждает, что эти тесты уже проведены."
+        }
+      ],
+      "anchorCount": 5
+    }
+  ]
+}

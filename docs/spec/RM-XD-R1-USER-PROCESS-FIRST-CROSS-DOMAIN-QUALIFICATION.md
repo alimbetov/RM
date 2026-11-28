@@ -191,3 +191,8 @@ Service-first. Ветка base_dev. Без новых контроллеров/�
 ## R1.0A — structured inventory checkpoint (2026-11-29)
 
 [Review](../reviews/RM-XD-R1.0A-PRIMARY-USER-PROCESS-INVENTORY.md) · [Derived crosswalk](../reviews/RM-XD-R1.0A-PROCESS-CROSSWALK-v1.json). 383/383 source keys classified, 379 linked to primary UP, 4 cross-cutting controls, 30 UP families reviewed at initial level, 9 alias candidates, 11 targeted findings. No unassigned source key. This is structural mapping only, not semantic closure or PASS: 118 documentary queue entries remain, variant adjudication and actual provider/consumer audit open. Next R1.0A semantic remainder → R1.0B actual source graph under existing scope/DAG. No new BSR or production changes.
+
+
+## R1.0A.2 — documentary depth checkpoint (2026-11-29)
+
+[Documentary review](../reviews/RM-XD-R1.0A.2-DOCUMENTARY-RECONCILIATION.md) · [30 user process cards](../reviews/RM-XD-R1.0A.2-USER-PROCESS-CARDS.md). All 118 queued documents fetched/indexed; 30 candidate process cards and 180 local steps, 17 normative reconciliation points. Semantic atomic obligation/variant adjudication and actual source graph remain OPEN; no new PASS or scope. R1.0B read-only source inventory next, semantic remainder explicit prerequisite to functional closure. Production HOLD.
