@@ -314,6 +314,7 @@ public class TenantAuthorization {
     }
     @Transactional(propagation=Propagation.MANDATORY)
     public IntradayReadPermit requireIntradayRead(VerifiedServiceActor actor,UUID tenantId) {
+        actor.requirePurpose(VerifiedServiceActor.Purpose.INT_INTRADAY);
         UUID id=actor.accountId();
         lockActorAndTenant(id,tenantId);
         var org=jdbc.query("""
@@ -346,6 +347,64 @@ public class TenantAuthorization {
         return new IntradayReadPermit(tenantId,actor,marker);
     }
 
+    /** Narrow discovery permit, not notification delivery or user impersonation. */
+    public static final class EvtWorkerPermit {
+        private final UUID tenant;
+        private final VerifiedServiceActor actor;
+        private final TransactionSynchronization marker;
+        private EvtWorkerPermit(UUID tenant,VerifiedServiceActor actor,TransactionSynchronization marker){
+            this.tenant=tenant;this.actor=actor;this.marker=marker;
+        }
+        public void assertCurrent(UUID expectedTenant){
+            actor.requirePurpose(VerifiedServiceActor.Purpose.EVT_DISCOVERY);
+            if(!tenant.equals(expectedTenant)||!TransactionSynchronizationManager.isActualTransactionActive()
+               ||!TransactionSynchronizationManager.isSynchronizationActive()
+               ||!TransactionSynchronizationManager.getSynchronizations().contains(marker))
+                throw new SecurityException("EVT_WORKER_PERMIT_REQUIRED");
+        }
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public EvtWorkerPermit requireEvtWorkerDiscovery(VerifiedServiceActor actor,UUID tenant){
+        if(actor==null||tenant==null||!postgres)throw new SecurityException("EVT_WORKER_SCOPE_DENIED");
+        actor.requirePurpose(VerifiedServiceActor.Purpose.EVT_DISCOVERY);
+        UUID id=actor.accountId();
+        lockActorAndTenant(id,tenant);
+        Boolean bound=jdbc.query("""
+            SELECT enabled FROM public.iam_evt_worker_scope WHERE account_id=? AND tenant_id=? FOR SHARE
+            """,rs->rs.next()&&rs.getBoolean(1),id,tenant);
+        if(!Boolean.TRUE.equals(bound))throw new SecurityException("EVT_WORKER_SCOPE_DENIED");
+        if(jdbc.query("""
+            SELECT o.id FROM public.org_organization o JOIN public.iam_workspace w ON w.organization_id=o.id
+            WHERE w.id=? AND o.status='ACTIVE' FOR SHARE OF o NOWAIT
+            """,(rs,n)->rs.getObject(1,UUID.class),tenant).isEmpty())
+            throw new SecurityException("EVT_WORKER_ORG_DENIED");
+        boolean allowed=Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(
+              SELECT 1 FROM public.iam_user_account u
+              JOIN public.iam_workspace w ON w.id=?
+              JOIN public.iam_org_membership m ON m.organization_id=w.organization_id AND m.user_id=u.id
+              JOIN public.iam_tenant_rbac_config cfg ON cfg.tenant_id=w.id
+              WHERE u.id=? AND u.external_subject=? AND u.status='ACTIVE' AND u.principal_kind='SERVICE'
+                AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
+                AND m.role='MEMBER' AND m.status='ACTIVE' AND cfg.enforced
+                AND NOT EXISTS(SELECT 1 FROM public.iam_global_role_assignment g
+                    WHERE g.user_id=u.id AND g.revoked_at IS NULL)
+                AND EXISTS(SELECT 1 FROM public.iam_tenant_user_role a
+                    JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id
+                    JOIN public.iam_tenant_role_permission p ON p.tenant_id=r.tenant_id AND p.role_id=r.id
+                    WHERE a.tenant_id=w.id AND a.user_id=u.id AND r.active AND p.permission_code='EVT_WORKER_DISCOVER')
+                AND NOT EXISTS(SELECT 1 FROM public.iam_tenant_user_role a
+                    JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id
+                    JOIN public.iam_tenant_role_permission p ON p.tenant_id=r.tenant_id AND p.role_id=r.id
+                    WHERE a.tenant_id=w.id AND a.user_id=u.id AND r.active AND p.permission_code<>'EVT_WORKER_DISCOVER'))
+            """,Boolean.class,tenant,id,actor.subject()));
+        if(!allowed)throw new SecurityException("EVT_WORKER_SCOPE_DENIED");
+        actor.accountId();
+        var marker=new TransactionSynchronization(){};
+        TransactionSynchronizationManager.registerSynchronization(marker);
+        return new EvtWorkerPermit(tenant,actor,marker);
+    }
+
     private boolean permitted(DomainPermission permission, OrganizationMembershipEntity.Role role) {
         if (role == null) return false;
         return switch (permission) {
@@ -359,7 +418,7 @@ public class TenantAuthorization {
                  CATALOG_PRICE_MANAGE, CATALOG_PUBLISH,
                  STOREFRONT_OFFER_MANAGE, STOREFRONT_OFFER_PUBLISH, TASK_MANAGE, TASK_EXECUTE,
                  REPORT_READ, REPORT_GENERATE, REPORT_AUDIENCE_MANAGE, REPORT_RETENTION_MANAGE,
-                 EVT_PREVIEW, EVT_POLICY_MANAGE, EVT_SIMULATE, EVT_INAPP_QUALIFY, EVT_INBOX_READ -> false;
+                 EVT_PREVIEW, EVT_POLICY_MANAGE, EVT_SIMULATE, EVT_INAPP_QUALIFY, EVT_INBOX_READ, EVT_WORKER_DISCOVER -> false;
             case CRM_PII_READ -> role == OrganizationMembershipEntity.Role.OWNER
                 || role == OrganizationMembershipEntity.Role.ADMIN
                 || role == OrganizationMembershipEntity.Role.MANAGER;

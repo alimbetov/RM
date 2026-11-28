@@ -17,18 +17,21 @@ import java.util.UUID;
 @Service
 @ConditionalOnProperty(name="rm.evt.inapp-qualification.enabled",havingValue="true")
 class EventDispatcher {
-    static final String CONSUMER="evt:placed:qualification:v1";
+    static final String CONSUMER=CanonicalFactDeliveryService.EVT_DISCOVERY_CONSUMER;
     private final CanonicalFactDeliveryService canonical;
     private final JdbcTemplate jdbc;
     EventDispatcher(CanonicalFactDeliveryService canonical,JdbcTemplate jdbc){
         this.canonical=canonical;this.jdbc=jdbc;
     }
-    void open(UUID tenant){canonical.openConsumer(tenant,CONSUMER);}
+    void open(UUID tenant){canonical.openEvtQualificationConsumer(tenant);}
     Optional<CanonicalFactDeliveryService.Step> step(UUID tenant){return step(tenant,()->{});}
     // Package-private failure seam: used by qualification, not a transport input.
     Optional<CanonicalFactDeliveryService.Step> step(UUID tenant,Runnable afterInsert){
         Objects.requireNonNull(afterInsert);
-        return canonical.consumeNext(tenant,CONSUMER,fact->{
+        return canonical.consumeEvtQualificationNext(tenant,fact->register(jdbc,tenant,fact,afterInsert));
+    }
+    static CanonicalFactDeliveryService.Effect register(JdbcTemplate jdbc,UUID tenant,
+            CanonicalFactDeliveryService.Envelope fact,Runnable afterInsert){
             var key=fact.key();
             if(!tenant.equals(key.tenantId()))throw new SecurityException("EVT_SOURCE_TENANT");
             if(key.owner()!=CanonicalFactKey.Owner.SALES ||
@@ -40,6 +43,5 @@ class EventDispatcher {
                 """,tenant,key.sourceId());
             afterInsert.run();
             return CanonicalFactDeliveryService.Effect.APPLIED;
-        });
     }
 }

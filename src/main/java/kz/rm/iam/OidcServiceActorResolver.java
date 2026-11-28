@@ -18,6 +18,7 @@ public class OidcServiceActorResolver {
     private final JwtDecoder decoder;
     private final UserAccountRepository users;
     private final String audience,client;
+    private final VerifiedServiceActor.Purpose purpose;
     @Autowired
     OidcServiceActorResolver(UserAccountRepository users,
         @Value("${rm.intelligence.scheduler.service-jwks-uri}") String jwks,
@@ -29,10 +30,15 @@ public class OidcServiceActorResolver {
         if(audience.equals(userAudience))throw new IllegalArgumentException("INT_SERVICE_AUDIENCE_COLLISION");
     }
     OidcServiceActorResolver(JwtDecoder decoder,UserAccountRepository users,String audience,String client){
+        this(decoder,users,audience,client,VerifiedServiceActor.Purpose.INT_INTRADAY);
+    }
+    OidcServiceActorResolver(JwtDecoder decoder,UserAccountRepository users,String audience,String client,
+                             VerifiedServiceActor.Purpose purpose){
+        this.purpose=java.util.Objects.requireNonNull(purpose);
         if(audience.isBlank()||client.isBlank())throw new IllegalArgumentException("INT_SERVICE_CONFIGURATION");
         this.decoder=decoder;this.users=users;this.audience=audience;this.client=client;
     }
-    private static JwtDecoder verifiedDecoder(String jwks,String issuer,String audience){
+    static JwtDecoder verifiedDecoder(String jwks,String issuer,String audience){
         if(!"https".equalsIgnoreCase(URI.create(jwks).getScheme())||
            !"https".equalsIgnoreCase(URI.create(issuer).getScheme()))
             throw new IllegalArgumentException("INT_SERVICE_HTTPS_REQUIRED");
@@ -50,7 +56,7 @@ public class OidcServiceActorResolver {
             var user=users.findByExternalSubject(jwt.getSubject()).orElseThrow(()->new SecurityException("INT_SERVICE_UNKNOWN"));
             if(user.getStatus()!=UserAccountEntity.Status.ACTIVE||user.getPrincipalKind()!=UserAccountEntity.PrincipalKind.SERVICE)
                 throw new SecurityException("INT_SERVICE_ACCOUNT_DENIED");
-            return new VerifiedServiceActor(user.getId(),jwt.getSubject(),jwt.getExpiresAt());
+            return new VerifiedServiceActor(user.getId(),jwt.getSubject(),jwt.getExpiresAt(),purpose);
         }catch(JwtException ex){throw new SecurityException("INT_SERVICE_TOKEN_INVALID");}
     }
 }

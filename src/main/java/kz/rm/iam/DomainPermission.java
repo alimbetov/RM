@@ -52,7 +52,8 @@ public enum DomainPermission {
     EVT_POLICY_MANAGE(DomainModule.EVT),
     EVT_SIMULATE(DomainModule.EVT),
     EVT_INAPP_QUALIFY(DomainModule.EVT),
-    EVT_INBOX_READ(DomainModule.EVT);
+    EVT_INBOX_READ(DomainModule.EVT),
+    EVT_WORKER_DISCOVER(DomainModule.EVT);
 
     private final DomainModule module;
     DomainPermission(DomainModule module) { this.module = module; }

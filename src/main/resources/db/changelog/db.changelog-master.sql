@@ -8803,3 +8803,31 @@ REVOKE ALL ON FUNCTION crm.evt_recipient_tenant_guard(),crm.evt_candidate_applie
 --rollback DROP FUNCTION crm.evt_candidate_applied_guard();
 --rollback DROP TRIGGER trg_evt_00_recipient_tenant_guard ON crm.evt_rule_recipient;
 --rollback DROP FUNCTION crm.evt_recipient_tenant_guard();
+
+--changeset rm:0241-evt-worker-scope dbms:postgresql splitStatements:false
+-- Provisioning is operator-controlled and disabled by default. A workload
+-- account cannot be reassigned to another tenant; rotate account instead.
+CREATE TABLE public.iam_evt_worker_scope (
+ account_id uuid PRIMARY KEY REFERENCES public.iam_user_account(id),
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ enabled boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX idx_iam_evt_worker_scope_tenant ON public.iam_evt_worker_scope(tenant_id);
+CREATE FUNCTION public.iam_evt_worker_scope_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_DISABLE_ONLY'; END IF;
+ IF (NEW.account_id,NEW.tenant_id,NEW.created_at) IS DISTINCT FROM
+    (OLD.account_id,OLD.tenant_id,OLD.created_at)
+ THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_iam_evt_worker_scope_guard BEFORE UPDATE OR DELETE ON public.iam_evt_worker_scope
+ FOR EACH ROW EXECUTE FUNCTION public.iam_evt_worker_scope_guard();
+CREATE TRIGGER trg_iam_evt_worker_scope_no_truncate BEFORE TRUNCATE ON public.iam_evt_worker_scope
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON public.iam_evt_worker_scope FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.iam_evt_worker_scope_guard() FROM PUBLIC;
+--rollback DROP TABLE public.iam_evt_worker_scope;
+--rollback DROP FUNCTION public.iam_evt_worker_scope_guard();
