@@ -10591,5 +10591,217 @@
       "baseBSRMethodMapping": "READY_FOR_SCOPED_REVIEW_NOT_GLOBAL_ADMISSION",
       "reason": "Explicit BSR baseline can be reviewed without inventing a full denominator; unresolved normative section coverage and mandatory variants must not be silently excluded."
     }
+  },
+  "moduleNavigation": {
+    "status": "DOCUMENTATION_REORGANIZATION_ONLY",
+    "replaces": {
+      "path": "docs/spec/RM-SFC-R1.md",
+      "reviewedSha": "78c60ff7273593af343a42b02efadc8dc9a821f0",
+      "blob": "cb6e2297febecc467adfd4a675b8ba8dd2750bdc"
+    },
+    "index": "docs/spec/RM-SFC-INDEX.md",
+    "baseRequired": 59,
+    "modules": [
+      {
+        "id": "IAM",
+        "path": "docs/spec/RM-SFC-IAM-R1.md",
+        "requiredBaseBsr": [
+          "CORE-IAM-01",
+          "CORE-IAM-02",
+          "CORE-IAM-03",
+          "CORE-IAM-04",
+          "CORE-IAM-05",
+          "CORE-IAM-06"
+        ]
+      },
+      {
+        "id": "ORG",
+        "path": "docs/spec/RM-SFC-ORG-R1.md",
+        "requiredBaseBsr": [
+          "CORE-ORG-01",
+          "CORE-ORG-02"
+        ]
+      },
+      {
+        "id": "CRM",
+        "path": "docs/spec/RM-SFC-CRM-R1.md",
+        "requiredBaseBsr": [
+          "CORE-CRM-01",
+          "CORE-CRM-02",
+          "CORE-CRM-03",
+          "CORE-CRM-04",
+          "CORE-CRM-05",
+          "CORE-CRM-06"
+        ]
+      },
+      {
+        "id": "CATALOG",
+        "path": "docs/spec/RM-SFC-CATALOG-R1.md",
+        "requiredBaseBsr": [
+          "CORE-CAT-01",
+          "CORE-CAT-02",
+          "CORE-CAT-03"
+        ]
+      },
+      {
+        "id": "STOREFRONT",
+        "path": "docs/spec/RM-SFC-STOREFRONT-R1.md",
+        "requiredBaseBsr": [
+          "CORE-STO-01",
+          "CORE-STO-02",
+          "CORE-STO-03"
+        ]
+      },
+      {
+        "id": "SALES",
+        "path": "docs/spec/RM-SFC-SALES-R1.md",
+        "requiredBaseBsr": [
+          "CORE-SAL-01",
+          "CORE-SAL-02",
+          "CORE-SAL-03",
+          "CORE-SAL-04",
+          "CORE-SAL-05",
+          "CORE-SAL-06",
+          "CORE-SAL-07",
+          "CORE-SAL-08",
+          "CORE-SAL-09",
+          "CORE-SAL-10"
+        ]
+      },
+      {
+        "id": "INVENTORY",
+        "path": "docs/spec/RM-SFC-INVENTORY-R1.md",
+        "requiredBaseBsr": [
+          "CORE-INV-01",
+          "CORE-INV-02"
+        ]
+      },
+      {
+        "id": "QR",
+        "path": "docs/spec/RM-SFC-QR-R1.md",
+        "requiredBaseBsr": [
+          "CORE-QR-01",
+          "CORE-QR-02",
+          "CORE-QR-03",
+          "CORE-QR-04",
+          "CORE-QR-05",
+          "CORE-QR-06",
+          "CORE-QR-07"
+        ]
+      },
+      {
+        "id": "PICKING",
+        "path": "docs/spec/RM-SFC-PICKING-R1.md",
+        "requiredBaseBsr": [
+          "CORE-PICK-01",
+          "CORE-PICK-02",
+          "CORE-PICK-03",
+          "CORE-PICK-04",
+          "CORE-PICK-05"
+        ]
+      },
+      {
+        "id": "RETURNS",
+        "path": "docs/spec/RM-SFC-RETURNS-R1.md",
+        "requiredBaseBsr": [
+          "CORE-RET-01",
+          "CORE-RET-02",
+          "CORE-RET-03",
+          "CORE-RET-04",
+          "CORE-RET-05"
+        ]
+      },
+      {
+        "id": "TASKS",
+        "path": "docs/spec/RM-SFC-TASKS-R1.md",
+        "requiredBaseBsr": [
+          "BSR-TASK-01",
+          "BSR-TASK-02"
+        ]
+      },
+      {
+        "id": "FILES",
+        "path": "docs/spec/RM-SFC-FILES-R1.md",
+        "requiredBaseBsr": [
+          "BSR-FILES-01"
+        ]
+      },
+      {
+        "id": "FX",
+        "path": "docs/spec/RM-SFC-FX-R1.md",
+        "requiredBaseBsr": [
+          "BSR-FX-01"
+        ]
+      },
+      {
+        "id": "FINANCE",
+        "path": "docs/spec/RM-SFC-FINANCE-R1.md",
+        "requiredBaseBsr": [
+          "BSR-FIN-01"
+        ]
+      },
+      {
+        "id": "CROSS-DOMAIN",
+        "path": "docs/spec/RM-SFC-CROSS-DOMAIN-R1.md",
+        "requiredBaseBsr": [
+          "CORE-XD-01",
+          "CORE-XD-02",
+          "CORE-XD-03",
+          "CORE-XD-04",
+          "CORE-XD-05"
+        ]
+      },
+      {
+        "id": "KMS",
+        "path": "docs/spec/RM-SFC-KMS-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "GEO",
+        "path": "docs/spec/RM-SFC-GEO-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "AUDIT",
+        "path": "docs/spec/RM-SFC-AUDIT-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "INTELLIGENCE",
+        "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "SCHEDULER",
+        "path": "docs/spec/RM-SFC-SCHEDULER-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "RADAR",
+        "path": "docs/spec/RM-SFC-RADAR-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "REPORTING",
+        "path": "docs/spec/RM-SFC-REPORTING-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "EVT",
+        "path": "docs/spec/RM-SFC-EVT-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "MARKETING",
+        "path": "docs/spec/RM-SFC-MARKETING-R1.md",
+        "requiredBaseBsr": []
+      },
+      {
+        "id": "SUBSCRIPTION",
+        "path": "docs/spec/RM-SFC-SUBSCRIPTION-R1.md",
+        "requiredBaseBsr": []
+      }
+    ],
+    "policy": "Historical documentSnapshot and verification untouched; new navigation only. No scope/evidence/admission changes."
   }
 }
