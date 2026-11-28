@@ -25,6 +25,15 @@ class CrmBuyerLinkQualificationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired GlobalAccountStatusService accounts;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired AuthenticatedCrmQueries crmQueries;
+    @Autowired CrmContractService contracts;
+    @Autowired kz.rm.autoorder.AutoOrderService checkout;
+    @Autowired kz.rm.inventory.AuthenticatedInventoryCommands stock;
+    @Autowired kz.rm.sales.AuthenticatedSalesCommands sales;
+    @Autowired kz.rm.catalog.CatalogItemService catalog;
+    @Autowired kz.rm.storefront.StorefrontManagementService stores;
+    @Autowired kz.rm.storefront.StorefrontOfferService offers;
+    @Autowired kz.rm.organization.AuthenticatedOrganizationLocations locations;
     @Autowired GlobalAccountDeletionService deletion;
     @Autowired EmailIdentityService emailIdentity;
     @Autowired EmailIdentityCrypto emailCrypto;
@@ -1083,9 +1092,12 @@ class CrmBuyerLinkQualificationTest {
         roles.revoke(owner,s.tenant(),role.id(),DomainPermission.CRM_READ);
         assertThatThrownBy(()->links.orderHistory(reader,s.tenant(),linked.id(),10))
                 .isInstanceOf(SecurityException.class);
-        assertThat(links.orderHistory(owner,s.tenant(),linked.id(),10))
+        assertThatThrownBy(()->links.orderHistory(owner,s.tenant(),linked.id(),10))
+                .isInstanceOf(SecurityException.class);
+        roles.grant(owner,s.tenant(),role.id(),DomainPermission.CRM_READ);
+        assertThat(links.orderHistory(reader,s.tenant(),linked.id(),10))
                 .extracting(CrmBuyerLinkService.BuyerOrder::orderId).containsExactly(order);
-        assertThat(links.linkHistory(owner,s.tenant(),linked.id()))
+        assertThat(links.linkHistory(reader,s.tenant(),linked.id()))
                 .extracting(CrmBuyerLinkService.LinkEvent::action)
                 .containsExactly("PROPOSED","CONFIRMED");
     }
@@ -1152,6 +1164,171 @@ class CrmBuyerLinkQualificationTest {
                         WHERE r.tenant_id=o.tenant_id AND r.order_id=o.id) AS reservations
                 FROM crm.sales_order o WHERE tenant_id=? AND id=?
                 """,tenant,order);
+    }
+
+
+    @Test void postgresSfcRealCheckoutBeforeArchivePreservesCommercialLedger() throws Exception {
+        assertSfcCommercialIntegrity(false);
+    }
+
+    @Test void postgresSfcArchiveBeforeRealCheckoutPreservesCommercialLedger() throws Exception {
+        assertSfcCommercialIntegrity(true);
+    }
+
+    private void assertSfcCommercialIntegrity(boolean archiveFirst) throws Exception {
+        requirePostgres();
+        var s=seller();
+        var owner=verified(s.owner());
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",
+                UUID.class,s.tenant());
+        UUID staffId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+                "sfc-commercial-"+UUID.randomUUID(),"CRM commercial operator")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),
+                org,staffId,OrganizationMembershipEntity.Role.MEMBER));
+        var role=roles.createRole(owner,s.tenant(),
+                "SFC_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
+                "CRM commercial qualification");
+        for(var permission:java.util.List.of(DomainPermission.CRM_READ,DomainPermission.CRM_WRITE,
+                DomainPermission.CRM_PII_READ,DomainPermission.SALES_ORDER_READ,
+                DomainPermission.ORGANIZATION_LOCATION_WRITE,DomainPermission.CATALOG_WRITE,
+                DomainPermission.CATALOG_PRICE_MANAGE,DomainPermission.CATALOG_PUBLISH,
+                DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH,
+                DomainPermission.INVENTORY_RECEIVE,DomainPermission.SALES_ORDER_CONFIRM,
+                DomainPermission.INVENTORY_RESERVE,DomainPermission.SALES_ORDER_FULFILL,
+                DomainPermission.INVENTORY_FULFILL))
+            roles.grant(owner,s.tenant(),role.id(),permission);
+        roles.assign(owner,s.tenant(),staffId,role.id());
+        roles.enable(owner,s.tenant());
+        var staff=verified(staffId);
+        var buyerActor=verified(buyer());
+        String email="crm-sfc-"+UUID.randomUUID()+"@example.kz";
+        emailIdentity.requestInitialVerification(buyerActor,email);
+        UUID customer=customers.createPerson(staff,s.tenant(),"Private customer",null).id();
+        UUID contact=customers.addContact(staff,s.tenant(),customer,"Private contact",email,null).id();
+        assertThat(crmQueries.getContact(staff,s.tenant(),contact).email()).isEqualTo(email);
+        String kato=jdbc.queryForObject("""
+                SELECT code FROM public.ref_kato_territory
+                WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+                """,String.class);
+        UUID warehouse=locations.create(staff,s.tenant(),
+                kz.rm.organization.OrganizationLocationEntity.Type.WAREHOUSE,
+                "SFC CRM warehouse",kato,null).id();
+        var item=catalog.createDraft(staff,s.tenant(),"SFC-"+UUID.randomUUID(),
+                kz.rm.catalog.CatalogItem.Kind.PRODUCT,"ru","CRM test product",null);
+        var priced=catalog.addPriceRevision(staff,s.tenant(),item.id(),
+                new java.math.BigDecimal("50.0000"),"KZT",Instant.now().minusSeconds(3600),item.rowVersion());
+        var published=catalog.publish(staff,s.tenant(),priced.id(),priced.rowVersion());
+        var draft=stores.createDraft(staff,s.tenant(),"crm-sfc-"+UUID.randomUUID());
+        var store=stores.publish(staff,s.tenant(),draft.id(),draft.rowVersion());
+        var offerDraft=offers.createDraft(staff,s.tenant(),published.id(),"CRM test offer",
+                new java.math.BigDecimal("75.0000"),"KZT");
+        var offer=offers.publish(staff,s.tenant(),offerDraft.id(),offerDraft.rowVersion());
+        stock.receive(staff,s.tenant(),warehouse,published.id(),"crm-sfc-stock-"+UUID.randomUUID(),
+                java.math.BigDecimal.TEN);
+        UUID order=sfcCheckout(store.slug(),offer.id(),email,buyerActor,3);
+        assertThat(links.linkForCustomer(staff,s.tenant(),customer)).isNull();
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10)).isEmpty();
+        var link=links.propose(staff,s.tenant(),customer,buyerActor.userId(),"crm-sfc-link-"+UUID.randomUUID());
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10)).isEmpty();
+        links.confirm(buyerActor,s.tenant(),link.id(),0);
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10))
+                .extracting(CrmBuyerLinkService.BuyerOrder::orderId).containsExactly(order);
+        assertThat(sales.confirm(staff,s.tenant(),order,warehouse).status()).isEqualTo("CONFIRMED");
+        assertThat(sales.fulfill(staff,s.tenant(),order).status()).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("""
+                SELECT on_hand FROM crm.inv_stock_balance
+                WHERE tenant_id=? AND location_id=? AND item_id=?
+                """,java.math.BigDecimal.class,s.tenant(),warehouse,published.id())).isEqualByComparingTo("7");
+        assertThat(jdbc.queryForObject("""
+                SELECT reserved FROM crm.inv_stock_balance
+                WHERE tenant_id=? AND location_id=? AND item_id=?
+                """,java.math.BigDecimal.class,s.tenant(),warehouse,published.id())).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_movement
+                WHERE tenant_id=? AND item_id=? AND source_type='SALES_ORDER' AND source_id=?
+                  AND movement_kind='FULFILLMENT' AND delta_quantity=-3
+                """,Long.class,s.tenant(),published.id(),order)).isEqualTo(1);
+        var date=java.time.LocalDate.of(2026,11,28);
+        var contract=contracts.create(staff,s.tenant(),customer,"SFC-"+UUID.randomUUID(),
+                date,date.plusDays(30),date);
+        var active=contracts.changeStatus(staff,s.tenant(),contract.id(),
+                CustomerContractEntity.Status.ACTIVE,contract.rowVersion(),date);
+        var beforeContract=sfcCommercialDigest(s.tenant());
+        assertThatThrownBy(()->customers.archiveCustomer(staff,s.tenant(),customer,0))
+                .isInstanceOf(IllegalStateException.class).hasMessage("Customer has active contracts");
+        contracts.changeStatus(staff,s.tenant(),contract.id(),CustomerContractEntity.Status.CLOSED,
+                active.rowVersion(),date);
+        assertThat(sfcCommercialDigest(s.tenant())).isEqualTo(beforeContract);
+
+        UUID open;
+        if(archiveFirst) {
+            customers.archiveCustomer(staff,s.tenant(),customer,0);
+            assertThat(sfcCommercialDigest(s.tenant())).isEqualTo(beforeContract);
+            assertThat(links.orderHistory(staff,s.tenant(),customer,10)).isEmpty();
+            open=sfcCheckout(store.slug(),offer.id(),email,buyerActor,1);
+        } else {
+            open=sfcCheckout(store.slug(),offer.id(),email,buyerActor,1);
+            var beforeArchive=sfcCommercialDigest(s.tenant());
+            customers.archiveCustomer(staff,s.tenant(),customer,0);
+            assertThat(sfcCommercialDigest(s.tenant())).isEqualTo(beforeArchive);
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?
+                """,String.class,s.tenant(),open)).isEqualTo("PLACED");
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10)).isEmpty();
+        var stable=sfcCommercialDigest(s.tenant());
+        customers.restoreCustomer(staff,s.tenant(),customer,1);
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10))
+                .extracting(CrmBuyerLinkService.BuyerOrder::orderId).containsExactlyInAnyOrder(order,open);
+        assertThat(sfcCommercialDigest(s.tenant())).isEqualTo(stable);
+        links.disputeByBuyer(buyerActor,s.tenant(),link.id(),1);
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10)).isEmpty();
+        assertThat(sfcCommercialDigest(s.tenant())).isEqualTo(stable);
+        links.revokeByBuyer(buyerActor,s.tenant(),link.id(),2);
+        assertThat(links.orderHistory(staff,s.tenant(),customer,10)).isEmpty();
+        assertThat(sfcCommercialDigest(s.tenant())).isEqualTo(stable);
+        assertThat(links.linkHistory(staff,s.tenant(),customer))
+                .extracting(CrmBuyerLinkService.LinkEvent::action)
+                .containsExactly("PROPOSED","CONFIRMED","DISPUTED","REVOKED");
+    }
+
+    private UUID sfcCheckout(String slug,UUID offer,String email,VerifiedActor buyer,int quantity) {
+        UUID id=checkout.checkout(slug,email,"crm-sfc-order-"+UUID.randomUUID(),
+                java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(offer,quantity))).order().orderId();
+        var proof=jdbc.query("""
+                SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+                JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+                WHERE e.user_id=? AND c.purpose='CHECKOUT' AND c.consumed_at IS NULL
+                ORDER BY c.created_at DESC,c.id DESC LIMIT 1
+                """,rs->{
+                    if(!rs.next())throw new IllegalStateException("Missing checkout proof");
+                    return new java.util.AbstractMap.SimpleEntry<>(rs.getObject(1,UUID.class),
+                            emailCrypto.decrypt(rs.getBytes(2)));
+                },buyer.userId());
+        assertThat(checkout.verifyEmail(proof.getKey(),proof.getValue())).isEqualTo(buyer.userId());
+        return id;
+    }
+
+    /** Entire tenant commercial rows, not only counts. PostgreSQL JSONB gives
+     * deterministic field ordering; explicit length framing prevents ambiguity. */
+    private String sfcCommercialDigest(UUID tenant) throws Exception {
+        var digest=java.security.MessageDigest.getInstance("SHA-256");
+        for(String table:java.util.List.of("sales_order","sales_order_line","sales_order_status_event",
+                "sales_checkout_receipt","inv_stock_balance","inv_stock_reservation",
+                "inv_reservation_event","inv_stock_movement")) {
+            var rows=jdbc.queryForList("SELECT to_jsonb(t)::text AS payload FROM crm."+table
+                    +" t WHERE tenant_id=? ORDER BY payload",String.class,tenant);
+            sfcDigestField(digest,table);
+            sfcDigestField(digest,Integer.toString(rows.size()));
+            for(String row:rows)sfcDigestField(digest,row);
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest());
+    }
+
+    private void sfcDigestField(java.security.MessageDigest digest,String field) {
+        byte[] data=field.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(data.length).array());
+        digest.update(data);
     }
 
     private void requirePostgres() throws Exception {
