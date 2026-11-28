@@ -42,12 +42,15 @@ class AuthorizedPlacedPreviewService {
     @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public Optional<PlacedNotificationPolicy.DraftPreview> previewStored(
             VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
-        return previewStoredInTransaction(actor,tenant,ruleId,revision,eventId,recipient);
+        return previewBound(actor,tenant,ruleId,revision,eventId,recipient,true);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<PlacedNotificationPolicy.DraftPreview> previewStoredInTransaction(
             VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
+        return previewBound(actor,tenant,ruleId,revision,eventId,recipient,false);
+    }
+    private Optional<PlacedNotificationPolicy.DraftPreview> previewBound(VerifiedActor actor,UUID tenant,UUID ruleId,long revision,UUID eventId,UUID recipient,boolean lifecycle){
         if(actor==null || tenant==null || ruleId==null || revision<1 || eventId==null || recipient==null)
             throw new SecurityException("EVT_PREVIEW_DENIED");
         var permit=admission.require(actor,tenant,recipient);
@@ -56,16 +59,20 @@ class AuthorizedPlacedPreviewService {
             throw new SecurityException("EVT_PREVIEW_DENIED");
         var stored=policies.read(tenant,ruleId,revision);
         var policy=stored.policy();
+        if(!lifecycle&&policy.eventKind()!=CanonicalFactKey.Kind.ORDER_PLACED)
+            throw new SecurityException("EVT_DELIVERY_SOURCE_NOT_ADMITTED");
         if(!policy.includesRecipient(recipient))throw new SecurityException("EVT_PREVIEW_DENIED");
         return render(tenant,policy,eventId,recipient,permit);
     }
 
     private Optional<PlacedNotificationPolicy.DraftPreview> render(UUID tenant,PlacedNotificationPolicy policy,
             UUID eventId,UUID recipient,EvtPreviewAdmission.Permit permit) {
-        var key=new CanonicalFactKey(tenant,CanonicalFactKey.Owner.SALES,CanonicalFactKey.Kind.ORDER_PLACED,eventId);
-        var projection=policy.requiresTypedFields()?projections.requireBooked(permit,tenant,recipient,key,2):null;
+        var key=new CanonicalFactKey(tenant,CanonicalFactKey.Owner.SALES,policy.eventKind(),eventId);
+        var projection=policy.eventKind()!=CanonicalFactKey.Kind.ORDER_PLACED?
+            projections.requireLifecycle(permit,tenant,recipient,key,2).booked():
+            policy.requiresTypedFields()?projections.requireBooked(permit,tenant,recipient,key,2):null;
         UUID order=projection==null?sales.requireOrder(permit,tenant,recipient,eventId):projection.orderId();
-        var facts=projection==null?null:new TypedEventCondition.Facts(order,projection.total(),projection.currency(),projection.lineCount());
+        var facts=projection==null?null:new TypedEventCondition.Facts(order,projection.total(),projection.currency(),projection.lineCount(),key.kind().name().substring(6));
         var occurrence = new PlacedNotificationRule.Occurrence(
                 key, order,facts);
         // Evidence is built here, never accepted from an external caller.

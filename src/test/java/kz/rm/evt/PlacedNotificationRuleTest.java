@@ -45,8 +45,8 @@ class PlacedNotificationRuleTest {
                 .evaluate(EVENT,List.of(allowed(EVENT,USER))).getFirst().outcome());
         assertEquals(RULE_MISMATCH,draft(new ExactOrder(id(9)),Set.of(USER))
                 .evaluate(EVENT,List.of(allowed(EVENT,USER))).getFirst().outcome());
-        assertThrows(IllegalArgumentException.class,()->new Occurrence(new CanonicalFactKey(TENANT,
-                CanonicalFactKey.Owner.SALES,CanonicalFactKey.Kind.ORDER_CANCELLED,id(5)),ORDER));
+        var cancelled=new Occurrence(new CanonicalFactKey(TENANT,CanonicalFactKey.Owner.SALES,CanonicalFactKey.Kind.ORDER_CANCELLED,id(5)),ORDER);
+        assertEquals(RULE_MISMATCH,draft(new AllPlaced(),Set.of(USER)).evaluate(cancelled,List.of(allowed(cancelled,USER))).getFirst().outcome());
     }
     @Test void rejectsCrossTenantCrossEventCrossOrderAndUnlistedRecipients() {
         var rule=draft(new AllPlaced(),Set.of(USER));
@@ -68,14 +68,14 @@ class PlacedNotificationRuleTest {
                 .evaluate(EVENT,Collections.nCopies(MAX_RECIPIENTS+1,allowed(EVENT,USER))));
     }
 
-    @Test void typedCatalogMatchesCanonicalOwnerAndAdmitsOnlyPlaced(){
+    @Test void typedCatalogMatchesCanonicalOwnerAndAdmitsSalesDrafts(){
         var catalog=EventFieldCatalog.events();
         assertEquals(CanonicalFactKey.Kind.values().length,catalog.size());
-        assertEquals(1L,catalog.stream().filter(EventFieldCatalog.Event::ruleSupported).count());
+        assertEquals(4L,catalog.stream().filter(EventFieldCatalog.Event::ruleSupported).count());
         for(var event:catalog){
             new CanonicalFactKey(TENANT,event.owner(),event.kind(),id(7));
             if(event.ruleSupported()){
-                assertEquals(CanonicalFactKey.Kind.ORDER_PLACED,event.kind());
+                assertEquals(CanonicalFactKey.Owner.SALES,event.owner());
                 assertEquals(2,event.schemaVersion());
                 assertEquals(5,event.fields().size());
             }else assertTrue(event.fields().isEmpty());
@@ -106,4 +106,16 @@ class PlacedNotificationRuleTest {
         }
     }
 
+
+    @Test void lifecycleRuleRequiresExactKindAndHistoricalStatus(){
+        var kind=CanonicalFactKey.Kind.ORDER_CANCELLED;
+        var key=new CanonicalFactKey(TENANT,CanonicalFactKey.Owner.SALES,kind,id(8));
+        var facts=new TypedEventCondition.Facts(ORDER,new java.math.BigDecimal("100"),"KZT",1,"CANCELLED");
+        var event=new Occurrence(key,ORDER,facts);
+        var rule=new Draft(TENANT,id(6),2,new Typed(TypedEventCondition.compile("EQ order.status CANCELLED")),Set.of(USER),kind);
+        assertEquals(CANDIDATE,rule.evaluate(event,List.of(allowed(event,USER))).getFirst().outcome());
+        assertEquals(RULE_MISMATCH,rule.evaluate(EVENT,List.of(allowed(EVENT,USER))).getFirst().outcome());
+        assertThrows(IllegalArgumentException.class,()->new Occurrence(key,ORDER,new TypedEventCondition.Facts(ORDER,
+            new java.math.BigDecimal("100"),"KZT",1)));
+    }
 }

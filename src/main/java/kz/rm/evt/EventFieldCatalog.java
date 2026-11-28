@@ -6,7 +6,7 @@ import java.util.Set;
 
 /** Closed owner-defined catalog, adapted from Collectra FieldCatalogService.
  * No tenant-defined fields, arbitrary paths, query expressions or source payloads.
- * Other canonical kinds are known, not admitted for EVT rules.
+ * SALES ruleSupported means draft/preview only; delivery remains PLACED-only.
  */
 public final class EventFieldCatalog {
     private EventFieldCatalog(){}
@@ -35,7 +35,7 @@ public final class EventFieldCatalog {
                         int schemaVersion,boolean ruleSupported,List<Field> fields){}
     public static List<Event> events(){
         return java.util.Arrays.stream(CanonicalFactKey.Kind.values()).map(kind->{
-            boolean supported=kind==CanonicalFactKey.Kind.ORDER_PLACED;
+            boolean supported=kind!=CanonicalFactKey.Kind.STOCK_MOVEMENT;
             return new Event(kind==CanonicalFactKey.Kind.STOCK_MOVEMENT?CanonicalFactKey.Owner.INVENTORY:
                 CanonicalFactKey.Owner.SALES,kind,supported?2:0,supported,supported?List.of(Field.values()):List.<Field>of());
         }).toList();

@@ -1,5 +1,6 @@
 package kz.rm.evt;
 
+import kz.rm.intelligence.CanonicalFactKey;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import java.util.Set;
@@ -18,7 +19,7 @@ class EventPolicyRepository {
             return new PlacedNotificationPolicy(new PlacedNotificationRule.Draft(tenant,rule,revision,
                 input.conditionExpression()!=null?new PlacedNotificationRule.Typed(TypedEventCondition.compile(input.conditionExpression())):
                     input.exactOrderId()==null?new PlacedNotificationRule.AllPlaced():
-                    new PlacedNotificationRule.ExactOrder(input.exactOrderId()),input.recipients()),
+                    new PlacedNotificationRule.ExactOrder(input.exactOrderId()),input.recipients(),input.eventKind()),
                 PlacedNotificationPolicy.TemplateRevision.compile(tenant,rule,revision,input.body()));
         }
     }
@@ -46,10 +47,10 @@ class EventPolicyRepository {
                 if(rs.getInt(3)!=recipients.size())throw new IllegalStateException("EVT_AUDIENCE_CORRUPT");
                 String expression=rs.getString(4);
                 if(rs.getInt(5)!=(expression==null?1:2)||!"SALES".equals(rs.getString(6))||
-                    !"ORDER_PLACED".equals(rs.getString(7))||rs.getInt(8)!=2)
+                    rs.getInt(8)!=2)
                     throw new IllegalStateException("EVT_REVISION_SCHEMA_DENIED");
                 return new Stored(tenant,rule,revision,new DraftInput(rs.getObject(1,UUID.class),
-                    rs.getString(2),recipients,expression));
+                    rs.getString(2),recipients,expression,CanonicalFactKey.Kind.valueOf(rs.getString(7))));
             },tenant,rule,revision);
         if(s==null)throw new SecurityException("EVT_REVISION_NOT_FOUND");
         return s;
@@ -59,10 +60,10 @@ class EventPolicyRepository {
         jdbc.update("INSERT INTO crm.evt_template_revision(tenant_id,rule_id,revision,body) VALUES(?,?,?,?)",
             tenant,rule,revision,draft.body());
         jdbc.update("""
-            INSERT INTO crm.evt_rule_revision(tenant_id,rule_id,revision,exact_order_id,audience_count,condition_schema_version,condition_expression)
-            VALUES(?,?,?,?,?,?,?)
+            INSERT INTO crm.evt_rule_revision(tenant_id,rule_id,revision,exact_order_id,audience_count,condition_schema_version,condition_expression,event_kind)
+            VALUES(?,?,?,?,?,?,?,?)
             """,tenant,rule,revision,draft.exactOrderId(),draft.recipients().size(),
-            draft.conditionExpression()==null?1:2,draft.conditionExpression());
+            draft.conditionExpression()==null?1:2,draft.conditionExpression(),draft.eventKind().name());
         draft.recipients().stream().sorted().forEach(user->jdbc.update("""
             INSERT INTO crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id) VALUES(?,?,?,?)
             """,tenant,rule,revision,user));

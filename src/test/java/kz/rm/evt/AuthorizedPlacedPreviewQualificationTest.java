@@ -1117,4 +1117,56 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_event_candidate WHERE tenant_id=?",Long.class,tenant));
     }
 
+
+    @Test void persistedSalesLifecycleDraftsPreviewOnlyAndCannotWriteEffectsPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_RESERVE,
+            DomainPermission.INVENTORY_RELEASE,DomainPermission.INVENTORY_FULFILL,
+            DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.SALES_ORDER_CANCEL,DomainPermission.SALES_ORDER_FULFILL,
+            DomainPermission.EVT_SIMULATE,DomainPermission.EVT_INAPP_QUALIFY);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        var cancelled=placed(f);var completed=placed(f);
+        for(var source:List.of(cancelled,completed)){
+            inventoryCommands.receive(f.operator(),tenant,warehouse,evtOrderItem(f,source),
+                "evt-"+UUID.randomUUID(),new BigDecimal("10"));
+            salesCommands.confirm(f.operator(),tenant,source.order(),warehouse);
+        }
+        salesCommands.cancel(f.operator(),tenant,cancelled.order());
+        salesCommands.fulfill(f.operator(),tenant,completed.order());
+        var first=eventPolicies.create(f.operator(),tenant,new EventPolicyService.DraftInput(null,"{{order.status}}",Set.of(f.recipient())));
+        long version=0;
+        for(String status:List.of("CONFIRMED","CANCELLED","COMPLETED")){
+            var source=status.equals("COMPLETED")?completed:cancelled;
+            var key=salesKey(f,source,status);
+            var draft=new EventPolicyService.DraftInput(null,"{{order.status}} {{order.id}}",Set.of(f.recipient()),
+                "AND EQ order.status "+status+" GE order.booked_total 100 KZT",key.kind());
+            var saved=eventPolicies.revise(f.operator(),tenant,first.ruleId(),version++,draft);
+            long rev=saved.currentRevision();
+            assertEquals(draft,eventPolicies.get(f.operator(),tenant,first.ruleId(),rev).draft());
+            assertEquals(status+" "+source.order(),previews.previewStored(f.operator(),tenant,first.ruleId(),rev,key.sourceId(),f.recipient()).orElseThrow().plainText());
+            assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,first.ruleId(),rev,source.event(),f.recipient()));
+            assertThrows(SecurityException.class,()->simulation.enqueue(f.operator(),tenant,first.ruleId(),rev,key.sourceId(),f.recipient()));
+            assertThrows(SecurityException.class,()->materializer.materialize(f.operator(),tenant,first.ruleId(),rev,key.sourceId(),f.recipient()));
+            var denied=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+                INSERT INTO crm.evt_delivery_intent(tenant_id,id,rule_id,revision,recipient_id,source_id)
+                VALUES(?,?,?,?,?,?)
+                """,tenant,UUID.randomUUID(),first.ruleId(),rev,f.recipient(),source.event()));
+            assertTrue(denied.getMostSpecificCause().getMessage().contains("EVT_DELIVERY_SOURCE_NOT_ADMITTED"));
+            var inboxDenied=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+                INSERT INTO crm.evt_notification(tenant_id,id,rule_id,revision,recipient_id,source_id,plain_text,created_by)
+                VALUES(?,?,?,?,?,?,'probe',?)
+                """,tenant,UUID.randomUUID(),first.ruleId(),rev,f.recipient(),source.event(),f.operator().userId()));
+            assertTrue(inboxDenied.getMostSpecificCause().getMessage().contains("EVT_DELIVERY_SOURCE_NOT_ADMITTED"));
+        }
+        assertEquals("PLACED",previews.previewStored(f.operator(),tenant,first.ruleId(),1,cancelled.event(),f.recipient()).orElseThrow().plainText());
+        assertEquals(kz.rm.intelligence.CanonicalFactKey.Kind.ORDER_PLACED,eventPolicies.get(f.operator(),tenant,first.ruleId(),1).draft().eventKind());
+        assertThrows(IllegalArgumentException.class,()->new EventPolicyService.DraftInput(null,"stock",Set.of(f.recipient()),null,
+            kz.rm.intelligence.CanonicalFactKey.Kind.STOCK_MOVEMENT));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+        roles.revoke(f.owner(),tenant,f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        var last=salesKey(f,completed,"COMPLETED");
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),tenant,first.ruleId(),4,last.sourceId(),f.recipient()));
+    }
 }

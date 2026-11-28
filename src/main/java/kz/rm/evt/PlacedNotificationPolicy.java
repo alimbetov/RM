@@ -40,6 +40,7 @@ final class PlacedNotificationPolicy {
             throw new SecurityException("EVT_SCOPE_DENIED");
     }
 
+    CanonicalFactKey.Kind eventKind(){return rule.eventKind();}
     boolean requiresTypedFields(){return rule.condition() instanceof PlacedNotificationRule.Typed;}
     UUID tenantId() { return rule.tenantId(); }
     boolean includesRecipient(UUID userId) { return rule.audience().contains(userId); }
@@ -54,7 +55,7 @@ final class PlacedNotificationPolicy {
                 .anyMatch(result -> result.userId().equals(evidence.userId())
                         && result.outcome() == PlacedNotificationRule.Outcome.CANDIDATE);
         if (!candidate) return Optional.empty();
-        var rendered = template.compiled.preview(occurrence.orderId());
+        var rendered = template.compiled.preview(occurrence.orderId(),occurrence.key().kind().name().substring(6));
         return Optional.of(new DraftPreview(occurrence.key(), occurrence.orderId(), rule.ruleId(),
                 rule.revision(), evidence.userId(), rendered.templateId(), rendered.revision(),
                 rendered.plainText()));

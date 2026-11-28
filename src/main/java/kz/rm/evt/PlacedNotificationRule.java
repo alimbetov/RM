@@ -30,9 +30,9 @@ final class PlacedNotificationRule {
         Occurrence {
             Objects.requireNonNull(key); Objects.requireNonNull(orderId);
             if(facts!=null&&!orderId.equals(facts.orderId()))throw new IllegalArgumentException("EVT_FACT_ORDER_MISMATCH");
-            if (key.owner() != CanonicalFactKey.Owner.SALES ||
-                    key.kind() != CanonicalFactKey.Kind.ORDER_PLACED)
-                throw new IllegalArgumentException("EVT_PLACED_REQUIRED");
+            if (key.owner() != CanonicalFactKey.Owner.SALES || key.kind()==CanonicalFactKey.Kind.STOCK_MOVEMENT)
+                throw new IllegalArgumentException("EVT_SALES_REQUIRED");
+            if(facts!=null&&!facts.status().equals(key.kind().name().substring(6)))throw new IllegalArgumentException("EVT_FACT_STATUS_MISMATCH");
         }
     }
     record Evidence(Occurrence occurrence, UUID userId, Access activeHuman,
@@ -49,8 +49,12 @@ final class PlacedNotificationRule {
     }
     record Result(UUID userId, Outcome outcome) {}
     record Draft(UUID tenantId, UUID ruleId, long revision, Condition condition,
-                 Set<UUID> audience) {
+                 Set<UUID> audience,CanonicalFactKey.Kind eventKind) {
+        Draft(UUID tenantId,UUID ruleId,long revision,Condition condition,Set<UUID> audience){
+            this(tenantId,ruleId,revision,condition,audience,CanonicalFactKey.Kind.ORDER_PLACED);
+        }
         Draft {
+            if(eventKind==null||eventKind==CanonicalFactKey.Kind.STOCK_MOVEMENT)throw new IllegalArgumentException("EVT_RULE_SOURCE_NOT_ADMITTED");
             Objects.requireNonNull(tenantId); Objects.requireNonNull(ruleId);
             Objects.requireNonNull(condition); Objects.requireNonNull(audience);
             if (revision < 1 || audience.isEmpty() || audience.size() > MAX_RECIPIENTS)
@@ -71,7 +75,7 @@ final class PlacedNotificationRule {
                 if (byUser.putIfAbsent(entry.userId(), entry) != null)
                     throw new IllegalArgumentException("EVT_DUPLICATE_EVIDENCE");
             }
-            boolean matches = condition.matches(occurrence);
+            boolean matches = eventKind==occurrence.key().kind() && condition.matches(occurrence);
             return audience.stream().sorted().map(user -> {
                 Evidence entry = byUser.get(user);
                 Outcome outcome = !matches ? Outcome.RULE_MISMATCH : entry == null

@@ -15,10 +15,11 @@ final class TypedEventCondition {
         Truth and(Truth b){return this==FALSE||b==FALSE?FALSE:this==TRUE&&b==TRUE?TRUE:UNKNOWN;}
         Truth or(Truth b){return this==TRUE||b==TRUE?TRUE:this==FALSE&&b==FALSE?FALSE:UNKNOWN;}
     }
-    record Facts(UUID orderId,BigDecimal bookedTotal,String currency,long lineCount){
+    record Facts(UUID orderId,BigDecimal bookedTotal,String currency,long lineCount,String status){
+        Facts(UUID orderId,BigDecimal bookedTotal,String currency,long lineCount){this(orderId,bookedTotal,currency,lineCount,"PLACED");}
         Facts{
             Objects.requireNonNull(orderId);Objects.requireNonNull(bookedTotal);Objects.requireNonNull(currency);
-            if(bookedTotal.signum()<0||!currency.matches("[A-Z]{3}")||lineCount<1)
+            if(status==null||!java.util.Set.of("PLACED","CONFIRMED","COMPLETED","CANCELLED").contains(status)||bookedTotal.signum()<0||!currency.matches("[A-Z]{3}")||lineCount<1)
                 throw new IllegalArgumentException("EVT_SOURCE_FIELDS_INVALID");
         }
     }
@@ -31,7 +32,7 @@ final class TypedEventCondition {
         public Truth eval(Facts f){
             int c=switch(field){
                 case ORDER_ID -> f.orderId().compareTo((UUID)literal);
-                case ORDER_STATUS -> "PLACED".compareTo((String)literal);
+                case ORDER_STATUS -> f.status().compareTo((String)literal);
                 case BOOKED_CURRENCY -> f.currency().compareTo((String)literal);
                 case BOOKED_LINE_COUNT -> Long.compare(f.lineCount(),(Long)literal);
                 case BOOKED_TOTAL -> f.bookedTotal().compareTo((BigDecimal)literal);

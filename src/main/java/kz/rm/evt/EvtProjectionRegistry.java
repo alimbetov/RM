@@ -36,7 +36,12 @@ class EvtProjectionRegistry {
             throw new SecurityException("EVT_PROJECTION_NOT_ADMITTED");
         return sales.requireBookedProjection(permit,tenant,recipient,key.sourceId());
     }
-    // Independent qualification entry points; not rule admission or delivery.
+    @Transactional(propagation=Propagation.MANDATORY)
+    public SalesPlacedEventReadPort.LifecycleProjection requireLifecycle(EvtPreviewAdmission.Permit permit,UUID tenant,UUID recipient,CanonicalFactKey key,int schemaVersion){
+        requireScope(tenant,key,CanonicalFactKey.Owner.SALES,schemaVersion);
+        return sales.requireLifecycleProjection(permit,tenant,recipient,key);
+    }
+    // Independent qualification entry points; not delivery.
     @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=15)
     public SalesPlacedEventReadPort.LifecycleProjection qualifySales(VerifiedActor actor,UUID tenant,UUID recipient,
             CanonicalFactKey key,int schemaVersion){

@@ -75,7 +75,10 @@ final class PlacedNotificationTemplate {
         return new PlacedNotificationTemplate(templateId, revision, tokens);
     }
 
-    Preview preview(UUID orderId) {
+    Preview preview(UUID orderId) {return preview(orderId,"PLACED");}
+    Preview preview(UUID orderId,String eventStatus) {
+        if(eventStatus==null||!java.util.Set.of("PLACED","CONFIRMED","COMPLETED","CANCELLED").contains(eventStatus))
+            throw new IllegalArgumentException("EVT_TEMPLATE_STATUS");
         Objects.requireNonNull(orderId, "orderId");
         StringBuilder out = new StringBuilder();
         for (Token token : tokens) {
@@ -83,7 +86,7 @@ final class PlacedNotificationTemplate {
                 case Literal literal -> out.append(literal.value());
                 case Placeholder placeholder -> out.append(switch (placeholder.field()) {
                     case ORDER_ID -> orderId.toString();
-                    case ORDER_STATUS -> "PLACED";
+                    case ORDER_STATUS -> eventStatus;
                 });
             }
         }

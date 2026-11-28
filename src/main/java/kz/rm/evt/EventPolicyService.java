@@ -1,5 +1,6 @@
 package kz.rm.evt;
 
+import kz.rm.intelligence.CanonicalFactKey;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
 import org.springframework.stereotype.Service;
@@ -19,9 +20,12 @@ import static kz.rm.evt.EventPolicyRepository.Head;
 @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
 public class EventPolicyService {
     public enum State { DRAFT, PAUSED, ARCHIVED }
-    public record DraftInput(UUID exactOrderId,String body,Set<UUID> recipients,String conditionExpression) {
+    public record DraftInput(UUID exactOrderId,String body,Set<UUID> recipients,String conditionExpression,CanonicalFactKey.Kind eventKind) {
+        public DraftInput(UUID exactOrderId,String body,Set<UUID> recipients,String conditionExpression){this(exactOrderId,body,recipients,conditionExpression,CanonicalFactKey.Kind.ORDER_PLACED);}
         public DraftInput(UUID exactOrderId,String body,Set<UUID> recipients){this(exactOrderId,body,recipients,null);}
         public DraftInput {
+            if(eventKind==null||eventKind==CanonicalFactKey.Kind.STOCK_MOVEMENT)
+                throw new IllegalArgumentException("EVT_RULE_SOURCE_NOT_ADMITTED");
             if(conditionExpression!=null){
                 if(exactOrderId!=null)throw new IllegalArgumentException("EVT_CONDITION_CONFLICT");
                 TypedEventCondition.compile(conditionExpression);

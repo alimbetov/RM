@@ -8864,3 +8864,24 @@ ALTER TABLE crm.evt_rule_revision
         AND octet_length(condition_expression) BETWEEN 1 AND 4096));
 -- Existing immutable-revision trigger also protects the new columns.
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_TYPED_REVISION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0244-evt-sales-draft-source-binding dbms:postgresql splitStatements:false
+ALTER TABLE crm.evt_rule_revision DROP CONSTRAINT evt_rule_revision_event_kind_check;
+ALTER TABLE crm.evt_rule_revision ADD CONSTRAINT ck_evt_sales_rule_kind
+ CHECK(event_kind IN ('ORDER_PLACED','ORDER_CONFIRMED','ORDER_COMPLETED','ORDER_CANCELLED'));
+-- Non-PLACED revisions are preview-only. Enforce at SQL boundary as well.
+CREATE FUNCTION crm.evt_placed_effect_revision_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.evt_rule_revision r
+   WHERE r.tenant_id=NEW.tenant_id AND r.rule_id=NEW.rule_id AND r.revision=NEW.revision
+     AND r.event_owner='SALES' AND r.event_kind='ORDER_PLACED' AND r.event_schema_version=2)
+ THEN RAISE EXCEPTION 'EVT_DELIVERY_SOURCE_NOT_ADMITTED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_intent_placed_revision BEFORE INSERT ON crm.evt_delivery_intent
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_placed_effect_revision_guard();
+CREATE TRIGGER trg_evt_notification_placed_revision BEFORE INSERT ON crm.evt_notification
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_placed_effect_revision_guard();
+REVOKE ALL ON FUNCTION crm.evt_placed_effect_revision_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_SALES_DRAFT_BINDING_FORWARD_ONLY'; END; $$;
