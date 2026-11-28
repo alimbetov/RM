@@ -292,4 +292,84 @@ class R4FirstTenantOnboardingQualificationTest {
         assertThat(count("SELECT count(*) FROM public.iam_org_membership WHERE user_id=?",loser)).isZero();
         assertThat(count("SELECT count(*) FROM public.org_organization WHERE legal_name=?",legal)).isEqualTo(1);
     }
+
+    @Test void signedOnboardingDenialsAndReplayPreserveIndependentFootprint() throws Exception {
+        UUID owner=account(), outsider=account(), tenant=UUID.randomUUID(), rejected=UUID.randomUUID();
+        String legal="R4-signed-"+UUID.randomUUID(), denied="R4-signed-denied-"+UUID.randomUUID();
+        Footprint empty=new Footprint(0,0,0,0,0,0);
+        try(var issuer=new JourneySignedActorFixture()) {
+            var ownerActor=issuer.resolve(jdbc,users,owner);
+            assertThatThrownBy(()->onboarding.createFirstTenant(ownerActor,rejected,denied,denied,"KZ"))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(footprint(owner,rejected,denied)).isEqualTo(empty);
+            for(var invalid:JourneySignedActorFixture.InvalidToken.values()) {
+                assertThatThrownBy(()->issuer.resolveInvalid(jdbc,users,owner,invalid))
+                        .isInstanceOf(SecurityException.class);
+                assertThat(footprint(owner,rejected,denied)).isEqualTo(empty);
+            }
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,ownerActor,
+                    "r4-signed-"+UUID.randomUUID()+"@example.kz");
+            var outsiderActor=issuer.resolve(jdbc,users,outsider);
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,outsiderActor,
+                    "r4-signed-"+UUID.randomUUID()+"@example.kz");
+            var created=onboarding.createFirstTenant(ownerActor,tenant,legal,legal,"KZ");
+            assertProvisioned(owner,tenant,created.organizationId(),legal);
+            assertThat(onboarding.createFirstTenant(issuer.resolve(jdbc,users,owner),tenant,legal,legal,"KZ"))
+                    .isEqualTo(created);
+            assertThatThrownBy(()->onboarding.createFirstTenant(outsiderActor,tenant,legal,legal,"KZ"))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->onboarding.selectTenant(outsiderActor,tenant)).isInstanceOf(SecurityException.class);
+            assertThat(footprint(outsider,rejected,denied)).isEqualTo(empty);
+            jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",outsider);
+            assertThatThrownBy(()->issuer.resolve(jdbc,users,outsider)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->onboarding.createFirstTenant(outsiderActor,rejected,denied,denied,"KZ"))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(footprint(outsider,rejected,denied)).isEqualTo(empty);
+            assertProvisioned(owner,tenant,created.organizationId(),legal);
+        }
+    }
+
+    @Test void postgresProvisioningConstraintsAndCaptureTriggerAreInstalledAndValidated() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(postgres(),"POSTGRESQL_REQUIRED");
+        // Verify the actual catalog, not only source DDL or a successful query.
+        assertThat(count("""
+                SELECT count(*) FROM pg_constraint c
+                JOIN pg_class t ON t.oid=c.conrelid
+                JOIN pg_namespace n ON n.oid=t.relnamespace
+                WHERE n.nspname='public' AND c.convalidated
+                  AND ((t.relname='iam_workspace' AND c.conname IN
+                       ('fk_workspace_org','fk_workspace_person','ck_workspace_owner','ck_workspace_status'))
+                    OR (t.relname='iam_org_membership' AND c.conname IN
+                       ('uk_iam_org_member','fk_membership_org','fk_membership_user','ck_member_role','ck_member_status'))
+                    OR (t.relname='iam_tenant_rbac_config' AND c.conname='fk_rbac_config_tenant')
+                    OR (t.relname='iam_tenant_rbac_event' AND c.conname IN
+                       ('fk_rbac_event_tenant','fk_rbac_event_actor')))
+                """)).isEqualTo(12);
+        assertThat(count("""
+                SELECT count(*) FROM pg_constraint c
+                WHERE c.conrelid='public.iam_workspace'::regclass
+                  AND c.contype='u' AND c.convalidated
+                  AND pg_get_constraintdef(c.oid)='UNIQUE (organization_id)'
+                """)).isEqualTo(1);
+        assertThat(count("""
+                SELECT count(*) FROM pg_constraint c
+                WHERE c.conrelid='crm.int_native_booked_capture'::regclass
+                  AND c.contype='p' AND c.convalidated
+                  AND pg_get_constraintdef(c.oid)='PRIMARY KEY (tenant_id)'
+                """)).isEqualTo(1);
+        assertThat(count("""
+                SELECT count(*) FROM pg_constraint c
+                WHERE c.conrelid='crm.int_native_booked_capture'::regclass
+                  AND c.contype='f' AND c.convalidated
+                  AND c.confrelid='public.iam_workspace'::regclass
+                """)).isEqualTo(1);
+        assertThat(count("""
+                SELECT count(*) FROM pg_trigger t
+                WHERE NOT t.tgisinternal AND t.tgenabled IN ('O','A')
+                  AND ((t.tgrelid='public.iam_workspace'::regclass
+                       AND t.tgname='trg_int_native_capture_init')
+                    OR (t.tgrelid='public.iam_tenant_rbac_event'::regclass
+                       AND t.tgname='trg_iam_rbac_event_immutable'))
+                """)).isEqualTo(2);
+    }
 }
