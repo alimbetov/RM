@@ -10814,7 +10814,7 @@
     "id": "RM-DOC-RESET-R1",
     "baselineSha": "61431ae872cc6e3c4bb64a4738fad1bea18c7726",
     "baselineTree": "ab303de1c92a6de35ede8d69874c4115c9980b53",
-    "status": "MODULE_FUNCTIONAL_TRIAGE_COMPLETE_EXHAUSTIVE_REVIEW_OPEN_DELETION_HOLD",
+    "status": "CAPABILITY_TRIAGE_109_OF_109_CONTRACT_AND_RUNTIME_REVIEW_OPEN",
     "policy": "Consolidate into existing canonical index. Previous source IDs and normative documents remain authoritative until verified migration. No scope, gates or admission changes. All classifications provisional.",
     "authorityPaths": [
       "docs/architecture/RM-PLATFORM-STANDARD-R2.md",
@@ -15682,7 +15682,8 @@
           "CRM-SALES-VERIFIED-LINK",
           "QR-STOREFRONT-SALES"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.IAM"
+        "functionalReviewRef": "moduleFunctionalReview.modules.IAM",
+        "capabilityReviewRef": "capabilityReconciliation.modules.IAM"
       },
       "ORG": {
         "businessGoal": "Organization and location lifecycle, warehouse admission",
@@ -15761,7 +15762,8 @@
         "reviewedSourceBoundaryRefs": [
           "ORG-INVENTORY-LOCATION"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.ORG"
+        "functionalReviewRef": "moduleFunctionalReview.modules.ORG",
+        "capabilityReviewRef": "capabilityReconciliation.modules.ORG"
       },
       "CRM": {
         "businessGoal": "Clients, contracts, contacts, and verified commercial relationships",
@@ -15888,7 +15890,8 @@
           "CRM-CONTRACT-ARCHIVE",
           "CRM-SALES-VERIFIED-LINK"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.CRM"
+        "functionalReviewRef": "moduleFunctionalReview.modules.CRM",
+        "capabilityReviewRef": "capabilityReconciliation.modules.CRM"
       },
       "CATALOG": {
         "businessGoal": "Tenant product and price master",
@@ -15958,7 +15961,8 @@
         "reviewedSourceBoundaryRefs": [
           "ORG-INVENTORY-LOCATION"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.CATALOG"
+        "functionalReviewRef": "moduleFunctionalReview.modules.CATALOG",
+        "capabilityReviewRef": "capabilityReconciliation.modules.CATALOG"
       },
       "STOREFRONT": {
         "businessGoal": "Publish seller storefront and authoritative offers",
@@ -16034,7 +16038,8 @@
         "reviewedSourceBoundaryRefs": [
           "QR-STOREFRONT-SALES"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.STOREFRONT"
+        "functionalReviewRef": "moduleFunctionalReview.modules.STOREFRONT",
+        "capabilityReviewRef": "capabilityReconciliation.modules.STOREFRONT"
       },
       "SALES": {
         "businessGoal": "Single seller orders with immutable accepted terms",
@@ -16140,7 +16145,8 @@
           "CRM-SALES-VERIFIED-LINK",
           "QR-STOREFRONT-SALES"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.SALES"
+        "functionalReviewRef": "moduleFunctionalReview.modules.SALES",
+        "capabilityReviewRef": "capabilityReconciliation.modules.SALES"
       },
       "INVENTORY": {
         "businessGoal": "Stock integrity and warehouse fulfillment",
@@ -16254,7 +16260,8 @@
         "reviewedSourceBoundaryRefs": [
           "ORG-INVENTORY-LOCATION"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.INVENTORY"
+        "functionalReviewRef": "moduleFunctionalReview.modules.INVENTORY",
+        "capabilityReviewRef": "capabilityReconciliation.modules.INVENTORY"
       },
       "QR": {
         "businessGoal": "Verified list-price or negotiated commerce through public locators",
@@ -16350,7 +16357,8 @@
         "reviewedSourceBoundaryRefs": [
           "QR-STOREFRONT-SALES"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.QR"
+        "functionalReviewRef": "moduleFunctionalReview.modules.QR",
+        "capabilityReviewRef": "capabilityReconciliation.modules.QR"
       },
       "PICKING": {
         "businessGoal": "Prepare and securely hand over physical goods",
@@ -16432,7 +16440,8 @@
           "CORE-PICK-05"
         ],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.PICKING"
+        "functionalReviewRef": "moduleFunctionalReview.modules.PICKING",
+        "capabilityReviewRef": "capabilityReconciliation.modules.PICKING"
       },
       "RETURNS": {
         "businessGoal": "Exactly-once return review and physical disposition",
@@ -16513,7 +16522,8 @@
           "CORE-RET-05"
         ],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.RETURNS"
+        "functionalReviewRef": "moduleFunctionalReview.modules.RETURNS",
+        "capabilityReviewRef": "capabilityReconciliation.modules.RETURNS"
       },
       "TASKS": {
         "businessGoal": "Task execution and safe CRM follow-up",
@@ -16606,7 +16616,8 @@
           "BSR-TASK-02"
         ],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.TASKS"
+        "functionalReviewRef": "moduleFunctionalReview.modules.TASKS",
+        "capabilityReviewRef": "capabilityReconciliation.modules.TASKS"
       },
       "FILES": {
         "businessGoal": "Authorized private files and public media",
@@ -16723,7 +16734,8 @@
           "BSR-FILES-01"
         ],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.FILES"
+        "functionalReviewRef": "moduleFunctionalReview.modules.FILES",
+        "capabilityReviewRef": "capabilityReconciliation.modules.FILES"
       },
       "FX": {
         "businessGoal": "Market currency admission and bounded FX capabilities",
@@ -16832,7 +16844,8 @@
         "reviewedSourceBoundaryRefs": [
           "QR-STOREFRONT-SALES"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.FX"
+        "functionalReviewRef": "moduleFunctionalReview.modules.FX",
+        "capabilityReviewRef": "capabilityReconciliation.modules.FX"
       },
       "FINANCE": {
         "businessGoal": "No invented payment/refund from physical operations",
@@ -16887,7 +16900,8 @@
           "BSR-FIN-01"
         ],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.FINANCE"
+        "functionalReviewRef": "moduleFunctionalReview.modules.FINANCE",
+        "capabilityReviewRef": "capabilityReconciliation.modules.FINANCE"
       },
       "CROSS-DOMAIN": {
         "businessGoal": "Complete business and QR paths, tenant isolation and upgrade evidence",
@@ -16978,7 +16992,8 @@
         "reviewedSourceBoundaryRefs": [
           "IAM-FUNCTIONAL-ADMISSION"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.CROSS-DOMAIN"
+        "functionalReviewRef": "moduleFunctionalReview.modules.CROSS-DOMAIN",
+        "capabilityReviewRef": "capabilityReconciliation.modules.CROSS-DOMAIN"
       },
       "KMS": {
         "businessGoal": "Tenant key and protected data lifecycle",
@@ -17070,7 +17085,8 @@
         "reviewedSourceBoundaryRefs": [
           "CRM-CAS-PII"
         ],
-        "functionalReviewRef": "moduleFunctionalReview.modules.KMS"
+        "functionalReviewRef": "moduleFunctionalReview.modules.KMS",
+        "capabilityReviewRef": "capabilityReconciliation.modules.KMS"
       },
       "GEO": {
         "businessGoal": "KATO directory and territory validation",
@@ -17128,7 +17144,8 @@
         "recoveredNormativeRuleRefs": [],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.GEO"
+        "functionalReviewRef": "moduleFunctionalReview.modules.GEO",
+        "capabilityReviewRef": "capabilityReconciliation.modules.GEO"
       },
       "AUDIT": {
         "businessGoal": "Preserve owner evidence and bounded retention",
@@ -17190,7 +17207,8 @@
         ],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.AUDIT"
+        "functionalReviewRef": "moduleFunctionalReview.modules.AUDIT",
+        "capabilityReviewRef": "capabilityReconciliation.modules.AUDIT"
       },
       "INTELLIGENCE": {
         "businessGoal": "Canonical facts, exact metrics and bounded analytical conclusions",
@@ -17349,7 +17367,8 @@
         ],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.INTELLIGENCE"
+        "functionalReviewRef": "moduleFunctionalReview.modules.INTELLIGENCE",
+        "capabilityReviewRef": "capabilityReconciliation.modules.INTELLIGENCE"
       },
       "SCHEDULER": {
         "businessGoal": "Fenced NIGHT and INTRADAY statistical calculations",
@@ -17424,7 +17443,8 @@
         ],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.SCHEDULER"
+        "functionalReviewRef": "moduleFunctionalReview.modules.SCHEDULER",
+        "capabilityReviewRef": "capabilityReconciliation.modules.SCHEDULER"
       },
       "RADAR": {
         "businessGoal": "Read-only deadlines and timing",
@@ -17498,7 +17518,8 @@
         ],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.RADAR"
+        "functionalReviewRef": "moduleFunctionalReview.modules.RADAR",
+        "capabilityReviewRef": "capabilityReconciliation.modules.RADAR"
       },
       "REPORTING": {
         "businessGoal": "Source-bound report materialization and secure publication",
@@ -17583,7 +17604,8 @@
         ],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.REPORTING"
+        "functionalReviewRef": "moduleFunctionalReview.modules.REPORTING",
+        "capabilityReviewRef": "capabilityReconciliation.modules.REPORTING"
       },
       "EVT": {
         "businessGoal": "Typed event rules, preview and durable in-app/mock delivery",
@@ -17636,7 +17658,8 @@
         ],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.EVT"
+        "functionalReviewRef": "moduleFunctionalReview.modules.EVT",
+        "capabilityReviewRef": "capabilityReconciliation.modules.EVT"
       },
       "MARKETING": {
         "businessGoal": "Marketing campaign capabilities outside current MVP",
@@ -17679,7 +17702,8 @@
         "recoveredNormativeRuleRefs": [],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.MARKETING"
+        "functionalReviewRef": "moduleFunctionalReview.modules.MARKETING",
+        "capabilityReviewRef": "capabilityReconciliation.modules.MARKETING"
       },
       "SUBSCRIPTION": {
         "businessGoal": "Plan entitlements outside current MVP",
@@ -17721,7 +17745,8 @@
         "recoveredNormativeRuleRefs": [],
         "recoveredBaseBsrRefs": [],
         "reviewedSourceBoundaryRefs": [],
-        "functionalReviewRef": "moduleFunctionalReview.modules.SUBSCRIPTION"
+        "functionalReviewRef": "moduleFunctionalReview.modules.SUBSCRIPTION",
+        "capabilityReviewRef": "capabilityReconciliation.modules.SUBSCRIPTION"
       }
     },
     "sharedKernel": {
@@ -25183,6 +25208,4519 @@
         "deletionAuthorized": 0
       },
       "remaining": "Reconcile all 109 candidate capabilities individually against section obligations and exact methods, additional 383 non-equivalent historical scenario records, full SQL/permission/transaction variants and test execution. Complete consumer audit and owner adjudication before deletion."
+    },
+    "capabilityReconciliation": {
+      "id": "RM-DOC-RESET-R1.1B.2",
+      "reviewedSha": "ce48bb90ade0cd6f7a8b5b033bca6f887e63c6f9",
+      "status": "109_GROUPS_TRIAGED_PARTIAL_CONTRACT_MAPPING",
+      "policy": "Stable candidate IDs scoped to this registry. IMPLEMENTED means narrow reviewed source contract, not runtime. PARTIAL means observed subset and unresolved full contract/evidence (not necessarily missing functionality). UNVERIFIED is an additional honest evidence state when no sufficient anchor exists; MISSING and code CONFLICT require affirmative proof, not inference from names. QUALIFIED recorded separately on exact-SHA runtime evidence. DEFERRED is expansion scope only and never waives regression. Module-level BSR/rule links are navigation not per-operation equivalence. No change in approved scope.",
+      "modules": {
+        "IAM": [
+          {
+            "capabilityId": "IAM-CAP-01",
+            "goal": "Onboarding",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+                "blob": "523f75a24cff51e098c853924c9cba43061381b4",
+                "operations": [
+                  "createFirstTenant",
+                  "selectTenant"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "First tenant with verified email; atomic provisioning and tenant choice",
+            "remaining": "Signed end-to-end onboarding/restart and independent no-orphan evidence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-IAM-R1.md",
+              "blob": "1f10a7d2ecd7ba8095a01df2f112603d29ba0c6b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-IAM-01",
+              "CORE-IAM-02",
+              "CORE-IAM-03",
+              "CORE-IAM-04",
+              "CORE-IAM-05",
+              "CORE-IAM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-PII",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-BASE",
+              "FREEZE-GATES"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "IAM-CAP-02",
+            "goal": "OIDC/JWT",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+                "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+                "operations": [
+                  "resolve"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Token resolver rejects service/inactive users",
+            "remaining": "Real issuer/JWKS/audience/session admission and negative variants",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-IAM-R1.md",
+              "blob": "1f10a7d2ecd7ba8095a01df2f112603d29ba0c6b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-IAM-01",
+              "CORE-IAM-02",
+              "CORE-IAM-03",
+              "CORE-IAM-04",
+              "CORE-IAM-05",
+              "CORE-IAM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-PII",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-BASE",
+              "FREEZE-GATES"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "IAM-CAP-03",
+            "goal": "Email proof",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+                "blob": "edcfab40e1821644fe6a9501a379be1455a2c8fb",
+                "operations": [
+                  "requestInitialVerification",
+                  "myVerificationStatus",
+                  "requestEmailChange",
+                  "confirmEmailChange",
+                  "verifyEmail"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Initial and change proof paths",
+            "remaining": "Challenge lifecycle, expiry, replay, actual mail delivery and PII cutover evidence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-IAM-R1.md",
+              "blob": "1f10a7d2ecd7ba8095a01df2f112603d29ba0c6b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-IAM-01",
+              "CORE-IAM-02",
+              "CORE-IAM-03",
+              "CORE-IAM-04",
+              "CORE-IAM-05",
+              "CORE-IAM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-PII",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-BASE",
+              "FREEZE-GATES"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "IAM-CAP-04",
+            "goal": "Account lifecycle",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/GlobalAccountStatusService.java",
+                "blob": "36bf461dac71e743678dd6d83cdd44c733ace984",
+                "operations": [
+                  "suspendAccount",
+                  "restoreAccount"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/iam/GlobalAccountDeletionService.java",
+                "blob": "5738f1bc3511a538a9412179f0574567b192cd2d",
+                "operations": [
+                  "deleteAccount"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Admin status/deletion operations",
+            "remaining": "All actor/buyer revoke races and retention",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-IAM-R1.md",
+              "blob": "1f10a7d2ecd7ba8095a01df2f112603d29ba0c6b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-IAM-01",
+              "CORE-IAM-02",
+              "CORE-IAM-03",
+              "CORE-IAM-04",
+              "CORE-IAM-05",
+              "CORE-IAM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-PII",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-BASE",
+              "FREEZE-GATES"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "IAM-CAP-05",
+            "goal": "Membership and RBAC",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+                "blob": "888720425424a2733bc48cfa0a7ec7deed4a9cb3",
+                "operations": [
+                  "invite",
+                  "accept",
+                  "list"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+                "blob": "4c88a615b52ed97acda0cbfd643a806d89c5a136",
+                "operations": [
+                  "createRole",
+                  "grant",
+                  "revoke",
+                  "assign",
+                  "unassign",
+                  "enable",
+                  "setRoleActive"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+                "blob": "cc9436a01ada6204f7c8aa02b488e5f3a575f3f8",
+                "operations": [
+                  "requireForCommand",
+                  "require"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Enforced grants, active membership and command fence",
+            "remaining": "All status writers, A/B/AB permissions, role revoke × real command",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-IAM-R1.md",
+              "blob": "1f10a7d2ecd7ba8095a01df2f112603d29ba0c6b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-IAM-01",
+              "CORE-IAM-02",
+              "CORE-IAM-03",
+              "CORE-IAM-04",
+              "CORE-IAM-05",
+              "CORE-IAM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-PII",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-BASE",
+              "FREEZE-GATES"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "IAM-CAP-06",
+            "goal": "Warehouse scope",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java",
+                "blob": "a66efeba99fda15bb2d506f08fb303e1efcaf831",
+                "operations": [
+                  "requireAssigned",
+                  "assign",
+                  "revoke"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Warehouse admission and grant/revoke",
+            "remaining": "Pick/handover/return and account revoke commit orders",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-IAM-R1.md",
+              "blob": "1f10a7d2ecd7ba8095a01df2f112603d29ba0c6b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-IAM-01",
+              "CORE-IAM-02",
+              "CORE-IAM-03",
+              "CORE-IAM-04",
+              "CORE-IAM-05",
+              "CORE-IAM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-PII",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-BASE",
+              "FREEZE-GATES"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "ORG": [
+          {
+            "capabilityId": "ORG-CAP-01",
+            "goal": "Organizations",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+                "blob": "523f75a24cff51e098c853924c9cba43061381b4",
+                "operations": [
+                  "createFirstTenant"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Organization/workspace creation in trusted onboarding",
+            "remaining": "Organization ownership, recovery and permitted management path beyond initial provisioning",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-ORG-R1.md",
+              "blob": "d42dbdf140e14b8bacfe694c8680ab782aad245c"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-ORG-01",
+              "CORE-ORG-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "ORG-CAP-02",
+            "goal": "Location CRUD and lifecycle",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+                "blob": "f4a8605020f277c9df47a6b678215c64f85ed0aa",
+                "operations": [
+                  "create",
+                  "update",
+                  "deactivate",
+                  "reactivate",
+                  "close"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryLocationUsagePort.java",
+                "blob": "f633996d20b16e39147ddeb964795567ac0a1d59",
+                "operations": [
+                  "blockers"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/StockEligibility.java",
+                "blob": "14bc6cccc5c8b9a9f9571766624fc309ffd30c9a",
+                "operations": [
+                  "requireWarehouse"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Location CAS and stock admission",
+            "remaining": "BSR-DEC-01 and quarantine close owner decision; search and races",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-ORG-R1.md",
+              "blob": "d42dbdf140e14b8bacfe694c8680ab782aad245c"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-ORG-01",
+              "CORE-ORG-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "ORG-CAP-03",
+            "goal": "Tenant currency policy",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+                "blob": "d149e283a65f08dcd2af890ff613c429a9917e2a",
+                "operations": [
+                  "initialize",
+                  "get",
+                  "listAllowed",
+                  "requirePublicKzCurrency",
+                  "setCurrencyEnabled",
+                  "requireCurrencyForPurpose"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Default/public KZT policy and purpose/version admission",
+            "remaining": "All public routes, populated preflight and regional extension boundary",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-ORG-R1.md",
+              "blob": "d42dbdf140e14b8bacfe694c8680ab782aad245c"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-ORG-01",
+              "CORE-ORG-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "CRM": [
+          {
+            "capabilityId": "CRM-CAP-01",
+            "goal": "PERSON and COMPANY",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+                "blob": "f82ee5978bf542fcf5770a1a1bc33b66680da7d9",
+                "operations": [
+                  "createPerson",
+                  "createCompany",
+                  "getCustomer",
+                  "updatePerson",
+                  "updateCompany",
+                  "archiveCustomer",
+                  "restoreCustomer"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Separate customer types and CRUD/CAS",
+            "remaining": "Same-name and full PERSON/COMPANY journey; archive policy",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CRM-CAP-02",
+            "goal": "Contacts and PII",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+                "blob": "f82ee5978bf542fcf5770a1a1bc33b66680da7d9",
+                "operations": [
+                  "addContact",
+                  "getContact",
+                  "updateContact",
+                  "archiveContact",
+                  "restoreContact"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/security/kms/TenantCryptoService.java",
+                "blob": "884cb9b422b5ac52552ca50080a30604fabd1c56",
+                "operations": [
+                  "encrypt",
+                  "decrypt"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Contact lifecycle and protected fields",
+            "remaining": "PII denial, AAD isolation, complete secret CAS and independent oracle",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CRM-CAP-03",
+            "goal": "Consent",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+                "blob": "f82ee5978bf542fcf5770a1a1bc33b66680da7d9",
+                "operations": [
+                  "recordEmailConsentOnce",
+                  "hasEmailConsent"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Explicit consent history and query",
+            "remaining": "Grant/revoke replay and no inferred marketing consent",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CRM-CAP-04",
+            "goal": "Categories and search",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+                "blob": "93f910f58d8c5a23d2a06102fbe3f4e15ff8d563",
+                "operations": [
+                  "create",
+                  "rename",
+                  "archive",
+                  "assignPrimary",
+                  "get",
+                  "list"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+                "blob": "9a7b66833e999dd09ecc3500394f192f3171dbf8",
+                "operations": [
+                  "customers",
+                  "contacts"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Category and scoped searches",
+            "remaining": "Boundary, paging/count, foreign and PII-negative variants",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CRM-CAP-05",
+            "goal": "Contracts and revisions",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+                "blob": "44b4ce6126afa31a051f1c868a1cd37c97ba5972",
+                "operations": [
+                  "changeStatus",
+                  "renew"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+                "blob": "f82ee5978bf542fcf5770a1a1bc33b66680da7d9",
+                "operations": [
+                  "archiveCustomer"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Contract transition/renewal and archive interlock",
+            "remaining": "Contract create/read variants and open-order archive policy",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CRM-CAP-06",
+            "goal": "Interactions",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+                "blob": "3bd2b4fefb0937c1650a23cfc27b87353b82b466",
+                "operations": [
+                  "record",
+                  "assignResponsible",
+                  "setNextAction",
+                  "complete",
+                  "cancel",
+                  "history"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Interaction workflow and event history",
+            "remaining": "Deterministic races, stale/foreign assignee, full execution evidence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CRM-CAP-07",
+            "goal": "Buyer Link and order history",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+                "blob": "77b61bbde28a1aa47f5c5211b47b9f87da732b58",
+                "operations": [
+                  "orderHistory",
+                  "linkForCustomer",
+                  "revokeByBuyer"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Dual grant, confirmed link and active buyer read fence",
+            "remaining": "Explicit link/consent, dispute/revoke races and commercial ledger",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CRM-R1.md",
+              "blob": "a6085b824ca7319f5b3d0a9e52e804857c540ebb"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CRM-01",
+              "CORE-CRM-02",
+              "CORE-CRM-03",
+              "CORE-CRM-04",
+              "CORE-CRM-05",
+              "CORE-CRM-06"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "CATALOG": [
+          {
+            "capabilityId": "CATALOG-CAP-01",
+            "goal": "SKU and category",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+                "blob": "730b5e3dabd909aad83aba2b4bc64e68ab40fb38",
+                "operations": [
+                  "createDraft",
+                  "updateModelCode",
+                  "upsertTranslation"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+                "blob": "1d5e1f7a4d8eb30e9e8ae2427d9341dba6c4a202",
+                "operations": [
+                  "appendNode",
+                  "assign"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "SKU and hierarchy edits",
+            "remaining": "Numeric/input limits, group tree invariants and category snapshot",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CATALOG-R1.md",
+              "blob": "55fc77bda9ed0737af34ff25a736b5807ce21d79"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CAT-01",
+              "CORE-CAT-02",
+              "CORE-CAT-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CATALOG-CAP-02",
+            "goal": "Price revisions",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+                "blob": "730b5e3dabd909aad83aba2b4bc64e68ab40fb38",
+                "operations": [
+                  "addPriceRevision"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/catalog/CatalogQueryService.java",
+                "blob": "bfd95f2b755bae2b54178fbeec66c98ba7394fa2",
+                "operations": [
+                  "priceHistory"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Effective price revisions and history",
+            "remaining": "Precision/currency bounds, as-of and immutable old order",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CATALOG-R1.md",
+              "blob": "55fc77bda9ed0737af34ff25a736b5807ce21d79"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CAT-01",
+              "CORE-CAT-02",
+              "CORE-CAT-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CATALOG-CAP-03",
+            "goal": "Publication and archive",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+                "blob": "730b5e3dabd909aad83aba2b4bc64e68ab40fb38",
+                "operations": [
+                  "publish",
+                  "archive"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Publication and archive guards",
+            "remaining": "Inventory/storefront races and exact transition coverage",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CATALOG-R1.md",
+              "blob": "55fc77bda9ed0737af34ff25a736b5807ce21d79"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CAT-01",
+              "CORE-CAT-02",
+              "CORE-CAT-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CATALOG-CAP-04",
+            "goal": "Queries",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/catalog/CatalogQueryService.java",
+                "blob": "bfd95f2b755bae2b54178fbeec66c98ba7394fa2",
+                "operations": [
+                  "get",
+                  "search",
+                  "priceHistory",
+                  "history"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Scoped catalog queries",
+            "remaining": "Bounded pagination, effective price and tenant oracles",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CATALOG-R1.md",
+              "blob": "55fc77bda9ed0737af34ff25a736b5807ce21d79"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-CAT-01",
+              "CORE-CAT-02",
+              "CORE-CAT-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "STOREFRONT": [
+          {
+            "capabilityId": "STOREFRONT-CAP-01",
+            "goal": "Store lifecycle",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+                "blob": "b1f443df2ea11b5c6f58efd5eb8d1aaef1b2c5e0",
+                "operations": [
+                  "createDraft",
+                  "publish",
+                  "pause",
+                  "get"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Store lifecycle with CAS",
+            "remaining": "Pause/resume × checkout, inactive tenant",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-STOREFRONT-R1.md",
+              "blob": "57474c7e804ac475a697ae952581b1ac371f2f10"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-STO-01",
+              "CORE-STO-02",
+              "CORE-STO-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "STOREFRONT-CAP-02",
+            "goal": "Offer lifecycle",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+                "blob": "411e8aebe67d3a9e0c088419c5aac873b7b0ffad",
+                "operations": [
+                  "createDraft",
+                  "publish",
+                  "pause",
+                  "hide",
+                  "get"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Offer lifecycle",
+            "remaining": "Publication eligibility and both pause orders",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-STOREFRONT-R1.md",
+              "blob": "57474c7e804ac475a697ae952581b1ac371f2f10"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-STO-01",
+              "CORE-STO-02",
+              "CORE-STO-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "STOREFRONT-CAP-03",
+            "goal": "Price and publication",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+                "blob": "411e8aebe67d3a9e0c088419c5aac873b7b0ffad",
+                "operations": [
+                  "updatePrice",
+                  "priceHistory",
+                  "publish"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Current offer and revision",
+            "remaining": "Price CAS and accepted snapshot preservation",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-STOREFRONT-R1.md",
+              "blob": "57474c7e804ac475a697ae952581b1ac371f2f10"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-STO-01",
+              "CORE-STO-02",
+              "CORE-STO-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "STOREFRONT-CAP-04",
+            "goal": "Public locator",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+                "blob": "fc22bb48d65b99f1e6feed89211ba61d17b1a546",
+                "operations": [
+                  "issueOrGet",
+                  "reprint",
+                  "revoke",
+                  "reissue"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Stable public offer reference and revocation",
+            "remaining": "Public read and media admission, revoke race",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-STOREFRONT-R1.md",
+              "blob": "57474c7e804ac475a697ae952581b1ac371f2f10"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-STO-01",
+              "CORE-STO-02",
+              "CORE-STO-03"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "SALES": [
+          {
+            "capabilityId": "SALES-CAP-01",
+            "goal": "Checkout",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+                "blob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
+                "operations": [
+                  "checkout",
+                  "checkoutVerifiedPublishedQr",
+                  "checkoutAcceptedQuote"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Shared checkout paths",
+            "remaining": "Exact replay/restart, both standard and verified routes",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SALES-R1.md",
+              "blob": "2fdda64ab19af3782accbb4533c6134db8c95d98"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-SAL-01",
+              "CORE-SAL-02",
+              "CORE-SAL-03",
+              "CORE-SAL-04",
+              "CORE-SAL-05",
+              "CORE-SAL-06",
+              "CORE-SAL-07",
+              "CORE-SAL-08",
+              "CORE-SAL-09",
+              "CORE-SAL-10"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SALES-CAP-02",
+            "goal": "Accepted terms",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+                "blob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
+                "operations": [
+                  "checkoutVerifiedPublishedQr",
+                  "checkoutAcceptedQuote"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Accepted price acknowledgement and snapshots",
+            "remaining": "Price/quote CAS and old-order hash",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SALES-R1.md",
+              "blob": "2fdda64ab19af3782accbb4533c6134db8c95d98"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-SAL-01",
+              "CORE-SAL-02",
+              "CORE-SAL-03",
+              "CORE-SAL-04",
+              "CORE-SAL-05",
+              "CORE-SAL-06",
+              "CORE-SAL-07",
+              "CORE-SAL-08",
+              "CORE-SAL-09",
+              "CORE-SAL-10"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SALES-CAP-03",
+            "goal": "Confirm and cancel",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+                "blob": "9df98d8d0b4b491dc7c1c08558aade86ce6f4c45",
+                "operations": [
+                  "confirm",
+                  "cancel"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryReservationService.java",
+                "blob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d",
+                "operations": [
+                  "reserve",
+                  "release"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Paired order/stock mutations",
+            "remaining": "Full-line rollback, hot SKU, cancel/revoke ordering",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SALES-R1.md",
+              "blob": "2fdda64ab19af3782accbb4533c6134db8c95d98"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-SAL-01",
+              "CORE-SAL-02",
+              "CORE-SAL-03",
+              "CORE-SAL-04",
+              "CORE-SAL-05",
+              "CORE-SAL-06",
+              "CORE-SAL-07",
+              "CORE-SAL-08",
+              "CORE-SAL-09",
+              "CORE-SAL-10"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SALES-CAP-04",
+            "goal": "Fulfill",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+                "blob": "9df98d8d0b4b491dc7c1c08558aade86ce6f4c45",
+                "operations": [
+                  "fulfill"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+                "blob": "28e8c57a92e264c121fa67766a36ac4119489319",
+                "operations": [
+                  "complete"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryReservationService.java",
+                "blob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d",
+                "operations": [
+                  "fulfill"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Standard vs proof-required completion",
+            "remaining": "No bypass, exact movement and crash recovery",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SALES-R1.md",
+              "blob": "2fdda64ab19af3782accbb4533c6134db8c95d98"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-SAL-01",
+              "CORE-SAL-02",
+              "CORE-SAL-03",
+              "CORE-SAL-04",
+              "CORE-SAL-05",
+              "CORE-SAL-06",
+              "CORE-SAL-07",
+              "CORE-SAL-08",
+              "CORE-SAL-09",
+              "CORE-SAL-10"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SALES-CAP-05",
+            "goal": "Order history",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+                "blob": "a3fa525c3e7ef7daf077c454aa12a0894836bfe4",
+                "operations": [
+                  "detail",
+                  "history",
+                  "search"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Authorized order list/detail/events",
+            "remaining": "Full object scope and bounded history",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SALES-R1.md",
+              "blob": "2fdda64ab19af3782accbb4533c6134db8c95d98"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-SAL-01",
+              "CORE-SAL-02",
+              "CORE-SAL-03",
+              "CORE-SAL-04",
+              "CORE-SAL-05",
+              "CORE-SAL-06",
+              "CORE-SAL-07",
+              "CORE-SAL-08",
+              "CORE-SAL-09",
+              "CORE-SAL-10"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE",
+              "IE-INT02"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "INVENTORY": [
+          {
+            "capabilityId": "INVENTORY-CAP-01",
+            "goal": "Receipt and adjustment",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+                "blob": "0700b7a8e0b7b3d31d450ef5c2d881740d2280c7",
+                "operations": [
+                  "adjust"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/StockEligibility.java",
+                "blob": "14bc6cccc5c8b9a9f9571766624fc309ffd30c9a",
+                "operations": [
+                  "requireWarehouse"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Stock movement with replay and balance guard",
+            "remaining": "Verified receipt/adjust facade and independent ledger",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INVENTORY-R1.md",
+              "blob": "df318fd77d2dbc65aee5e1121952b0590d0dd755"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-INV-01",
+              "CORE-INV-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "IE-INT03"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INVENTORY-CAP-02",
+            "goal": "Balances",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/inventory/StockBalanceQueryService.java",
+                "blob": "6a1f653dd244d2517dec21b62d969c7c3b40a52c",
+                "operations": [
+                  "search"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Stock query with grant",
+            "remaining": "Reconcile history and immutable export vs page semantics",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INVENTORY-R1.md",
+              "blob": "df318fd77d2dbc65aee5e1121952b0590d0dd755"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-INV-01",
+              "CORE-INV-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "IE-INT03"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INVENTORY-CAP-03",
+            "goal": "Reservation and release",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryReservationService.java",
+                "blob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d",
+                "operations": [
+                  "reserve",
+                  "release"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Full line reserve/release",
+            "remaining": "Hot SKU and all-or-nothing multi-line oracle",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INVENTORY-R1.md",
+              "blob": "df318fd77d2dbc65aee5e1121952b0590d0dd755"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-INV-01",
+              "CORE-INV-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "IE-INT03"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INVENTORY-CAP-04",
+            "goal": "Fulfillment",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryReservationService.java",
+                "blob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d",
+                "operations": [
+                  "fulfill"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Physical debit with reserve decrement",
+            "remaining": "Exact movement/event and replay",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INVENTORY-R1.md",
+              "blob": "df318fd77d2dbc65aee5e1121952b0590d0dd755"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-INV-01",
+              "CORE-INV-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "IE-INT03"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INVENTORY-CAP-05",
+            "goal": "Transfer and stocktake scope review",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+                "blob": "f0047773e4af5f4991e692554534c38e01c7b9e4",
+                "operations": [
+                  "transfer"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+                "blob": "0f95111a65d39e621aa630761c02305823a825ed",
+                "operations": [
+                  "start",
+                  "count",
+                  "post",
+                  "cancel",
+                  "details"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Transfer and stocktake state paths",
+            "remaining": "Existing regression mandatory; advanced UI outside base scope",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INVENTORY-R1.md",
+              "blob": "df318fd77d2dbc65aee5e1121952b0590d0dd755"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-INV-01",
+              "CORE-INV-02"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "PLATFORM-OWNER",
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "IE-INT03"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "QR": [
+          {
+            "capabilityId": "QR-CAP-01",
+            "goal": "Product QR",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+                "blob": "fc22bb48d65b99f1e6feed89211ba61d17b1a546",
+                "operations": [
+                  "issueOrGet",
+                  "reprint",
+                  "revoke",
+                  "reissue"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Public product locator lifecycle",
+            "remaining": "Safe public card/media/region and both revoke orders",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-QR-R1.md",
+              "blob": "a73a1aa473fd4a11d9cc24e72dd37ab10b12021d"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-QR-01",
+              "CORE-QR-02",
+              "CORE-QR-03",
+              "CORE-QR-04",
+              "CORE-QR-05",
+              "CORE-QR-06",
+              "CORE-QR-07"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "QR-CAP-02",
+            "goal": "Verified checkout",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+                "blob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
+                "operations": [
+                  "checkoutVerifiedPublishedQr"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Verified buyer checkout with KZT/price ack",
+            "remaining": "Full QR route, identity and replay proof",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-QR-R1.md",
+              "blob": "a73a1aa473fd4a11d9cc24e72dd37ab10b12021d"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-QR-01",
+              "CORE-QR-02",
+              "CORE-QR-03",
+              "CORE-QR-04",
+              "CORE-QR-05",
+              "CORE-QR-06",
+              "CORE-QR-07"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "QR-CAP-03",
+            "goal": "Negotiation",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+                "blob": "832007b97425be43e2b336dcb9a95419222b3728",
+                "operations": [
+                  "submit",
+                  "buyerRespond",
+                  "sellerRespond",
+                  "buyerDetail",
+                  "sellerDetail"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Negotiation participants, turn and revision",
+            "remaining": "Reject/withdraw/expire and concurrent revisions",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-QR-R1.md",
+              "blob": "a73a1aa473fd4a11d9cc24e72dd37ab10b12021d"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-QR-01",
+              "CORE-QR-02",
+              "CORE-QR-03",
+              "CORE-QR-04",
+              "CORE-QR-05",
+              "CORE-QR-06",
+              "CORE-QR-07"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "QR-CAP-04",
+            "goal": "Accepted quote",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+                "blob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
+                "operations": [
+                  "checkoutAcceptedQuote"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Accepted quote uses shared checkout",
+            "remaining": "One consumption, cross-key and process restart",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-QR-R1.md",
+              "blob": "a73a1aa473fd4a11d9cc24e72dd37ab10b12021d"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-QR-01",
+              "CORE-QR-02",
+              "CORE-QR-03",
+              "CORE-QR-04",
+              "CORE-QR-05",
+              "CORE-QR-06",
+              "CORE-QR-07"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "QR-CAP-05",
+            "goal": "Order locator",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+                "blob": "f0f221a982d5581abef488eeba65a057144023bb",
+                "operations": [
+                  "issueAtPlaced",
+                  "ownReference",
+                  "rotateOwned",
+                  "readOwn",
+                  "readSeller",
+                  "sellerReprint"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Private order locator and owner reads",
+            "remaining": "No public locator as credential; object scope and replay",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-QR-R1.md",
+              "blob": "a73a1aa473fd4a11d9cc24e72dd37ab10b12021d"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-QR-01",
+              "CORE-QR-02",
+              "CORE-QR-03",
+              "CORE-QR-04",
+              "CORE-QR-05",
+              "CORE-QR-06",
+              "CORE-QR-07"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "PICKING": [
+          {
+            "capabilityId": "PICKING-CAP-01",
+            "goal": "Preparation",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+                "blob": "7478c4162433011e7df2df3f875bf27413023e30",
+                "operations": [
+                  "startPreparing"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Preparation admission",
+            "remaining": "Order status, full stock and wrong warehouse",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-PICKING-R1.md",
+              "blob": "268486bde3a79cb34f58b81b90626133fd3f9d5e"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-PICK-01",
+              "CORE-PICK-02",
+              "CORE-PICK-03",
+              "CORE-PICK-04",
+              "CORE-PICK-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "PICKING-CAP-02",
+            "goal": "Pick and ready",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+                "blob": "7478c4162433011e7df2df3f875bf27413023e30",
+                "operations": [
+                  "confirmPicked",
+                  "markReadyForPickup"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Pick exact quantity and ready",
+            "remaining": "No early debit, incomplete pick and cancel race",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-PICKING-R1.md",
+              "blob": "268486bde3a79cb34f58b81b90626133fd3f9d5e"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-PICK-01",
+              "CORE-PICK-02",
+              "CORE-PICK-03",
+              "CORE-PICK-04",
+              "CORE-PICK-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "PICKING-CAP-03",
+            "goal": "Pickup credential",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+                "blob": "28e8c57a92e264c121fa67766a36ac4119489319",
+                "operations": [
+                  "issue",
+                  "preview"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Issue/reissue and preview",
+            "remaining": "Wrong warehouse, expiry, revoke and no early effects",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-PICKING-R1.md",
+              "blob": "268486bde3a79cb34f58b81b90626133fd3f9d5e"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-PICK-01",
+              "CORE-PICK-02",
+              "CORE-PICK-03",
+              "CORE-PICK-04",
+              "CORE-PICK-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "PICKING-CAP-04",
+            "goal": "Handover",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+                "blob": "28e8c57a92e264c121fa67766a36ac4119489319",
+                "operations": [
+                  "complete"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Proof consumption and handover",
+            "remaining": "Two JVM, crash and generic fulfill race",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-PICKING-R1.md",
+              "blob": "268486bde3a79cb34f58b81b90626133fd3f9d5e"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-PICK-01",
+              "CORE-PICK-02",
+              "CORE-PICK-03",
+              "CORE-PICK-04",
+              "CORE-PICK-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "PICKING-CAP-05",
+            "goal": "Packaging scope review",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [],
+            "observedSubset": "Advanced packaging/consumables outside base scope",
+            "remaining": "Retain existing mandatory regression; no new expansion",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-PICKING-R1.md",
+              "blob": "268486bde3a79cb34f58b81b90626133fd3f9d5e"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-PICK-01",
+              "CORE-PICK-02",
+              "CORE-PICK-03",
+              "CORE-PICK-04",
+              "CORE-PICK-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-REVOKE",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          }
+        ],
+        "RETURNS": [
+          {
+            "capabilityId": "RETURNS-CAP-01",
+            "goal": "Request and review",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnRequestService.java",
+                "blob": "99aa5200835e6b196cd206d37edf316cab04dbbf",
+                "operations": [
+                  "request"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+                "blob": "7846f9f9110f0ed005e9d99085a29808855df38b",
+                "operations": [
+                  "startReview",
+                  "approve",
+                  "reject"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Return capacity and independent review",
+            "remaining": "All claim states, approved policy and exact capacity oracle",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RETURNS-R1.md",
+              "blob": "9609bee8ca1bf49c53656771d51d2211d70890a4"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-RET-01",
+              "CORE-RET-02",
+              "CORE-RET-03",
+              "CORE-RET-04",
+              "CORE-RET-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RETURNS-CAP-02",
+            "goal": "Reception proof",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnReceptionProofService.java",
+                "blob": "0aad0bdf3e8625e540e527d6bfa94099248cadb6",
+                "operations": [
+                  "issue",
+                  "consume"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+                "blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+                "operations": [
+                  "receive"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Buyer proof and reception",
+            "remaining": "Replay, wrong warehouse, expiry/no early stock",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RETURNS-R1.md",
+              "blob": "9609bee8ca1bf49c53656771d51d2211d70890a4"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-RET-01",
+              "CORE-RET-02",
+              "CORE-RET-03",
+              "CORE-RET-04",
+              "CORE-RET-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RETURNS-CAP-03",
+            "goal": "Inspection",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+                "blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+                "operations": [
+                  "inspect"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Inspection state and disposition",
+            "remaining": "Per-disposition eligibility and authorization",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RETURNS-R1.md",
+              "blob": "9609bee8ca1bf49c53656771d51d2211d70890a4"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-RET-01",
+              "CORE-RET-02",
+              "CORE-RET-03",
+              "CORE-RET-04",
+              "CORE-RET-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RETURNS-CAP-04",
+            "goal": "Restock/quarantine/write-off",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+                "blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+                "operations": [
+                  "post"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/inventory/ReturnInventoryPostingPort.java",
+                "blob": "a66aa0688634e530c1d762340704232453007762",
+                "operations": [
+                  "quarantine"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Physical posting and separate quarantine",
+            "remaining": "Verify restock/write-off code, movement linkage, no money effect",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RETURNS-R1.md",
+              "blob": "9609bee8ca1bf49c53656771d51d2211d70890a4"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-RET-01",
+              "CORE-RET-02",
+              "CORE-RET-03",
+              "CORE-RET-04",
+              "CORE-RET-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RETURNS-CAP-05",
+            "goal": "Quarantine resolution",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
+                "blob": "06ae22df66e4f95666744160c0913415c900357b",
+                "operations": [
+                  "resolve"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Resolution with sellable/quarantine locks",
+            "remaining": "RESTOCK/DISPOSE both orders and original ledger immutable",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RETURNS-R1.md",
+              "blob": "9609bee8ca1bf49c53656771d51d2211d70890a4"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-RET-01",
+              "CORE-RET-02",
+              "CORE-RET-03",
+              "CORE-RET-04",
+              "CORE-RET-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-STOCK",
+              "FREEZE-BASE",
+              "FREEZE-QR",
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "TASKS": [
+          {
+            "capabilityId": "TASKS-CAP-01",
+            "goal": "Task lifecycle",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskService.java",
+                "blob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
+                "operations": [
+                  "create",
+                  "reschedule",
+                  "start",
+                  "block",
+                  "resume",
+                  "complete",
+                  "cancel",
+                  "archive"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Task lifecycle",
+            "remaining": "All legal transitions, replay, revoked actor",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-TASKS-R1.md",
+              "blob": "e1f1f50342f3c9227f6667d6bc9df1de718e2239"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-TASK-01",
+              "BSR-TASK-02"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-RADAR",
+              "IE-EVT01"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_BOUNDED_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "TASKS-CAP-02",
+            "goal": "Assignment",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskService.java",
+                "blob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
+                "operations": [
+                  "assign",
+                  "requeue",
+                  "managerQueue",
+                  "listMine"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Assignment and queues",
+            "remaining": "Inactive member, tenant and ownership variants",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-TASKS-R1.md",
+              "blob": "e1f1f50342f3c9227f6667d6bc9df1de718e2239"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-TASK-01",
+              "BSR-TASK-02"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-RADAR",
+              "IE-EVT01"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_BOUNDED_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "TASKS-CAP-03",
+            "goal": "CRM follow-up",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+                "blob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
+                "operations": [
+                  "create",
+                  "getMine"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Explicit CRM follow-up",
+            "remaining": "Full CRM/TASK journey and idempotency",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-TASKS-R1.md",
+              "blob": "e1f1f50342f3c9227f6667d6bc9df1de718e2239"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-TASK-01",
+              "BSR-TASK-02"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-RADAR",
+              "IE-EVT01"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_BOUNDED_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "TASKS-CAP-04",
+            "goal": "Reconciliation",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+                "blob": "ea719f06d38c9977b4d382e2c7e9c6291a3ae950",
+                "operations": [
+                  "pending",
+                  "pendingPage"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskService.java",
+                "blob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
+                "operations": [
+                  "cancelForSource"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Explicit reconciliation rather than auto-cancel",
+            "remaining": "T00 evidence and completion race",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-TASKS-R1.md",
+              "blob": "e1f1f50342f3c9227f6667d6bc9df1de718e2239"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-TASK-01",
+              "BSR-TASK-02"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-RADAR",
+              "IE-EVT01"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_BOUNDED_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "TASKS-CAP-05",
+            "goal": "Calendar",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+                "blob": "41fc1622d078a0a3377ae8881e8bb5868deecdd7",
+                "operations": [
+                  "listMine"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Read-only calendar",
+            "remaining": "Calendar/timing filters and C3 regression; no SLA expansion",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-TASKS-R1.md",
+              "blob": "e1f1f50342f3c9227f6667d6bc9df1de718e2239"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-TASK-01",
+              "BSR-TASK-02"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE",
+              "FREEZE-RADAR",
+              "IE-EVT01"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_BOUNDED_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "FILES": [
+          {
+            "capabilityId": "FILES-CAP-01",
+            "goal": "Upload and inspection",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+                "blob": "8ddc6b561af0365a930ac2b95d6d92110cffe204",
+                "operations": [
+                  "begin",
+                  "claim",
+                  "rejectInfected",
+                  "finalizeClean"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+                "blob": "41d6154eade8c43a0a6cb727af5e54088a576eef",
+                "operations": [
+                  "acceptAndComplete"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Upload/scan and integrity admission",
+            "remaining": "Real scanner/storage failure and no orphan effects",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FILES-R1.md",
+              "blob": "fec3d6ba78eea8ac00ff8ef19238b77c2c7851a2"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FILES-01"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FILES-CAP-02",
+            "goal": "Encryption and storage",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/security/kms/TenantCryptoService.java",
+                "blob": "884cb9b422b5ac52552ca50080a30604fabd1c56",
+                "operations": [
+                  "encrypt",
+                  "decrypt"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+                "blob": "41d6154eade8c43a0a6cb727af5e54088a576eef",
+                "operations": [
+                  "acceptAndComplete"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Crypto/storage integration candidates",
+            "remaining": "Actual file cipher and blob recovery across runtime storage",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FILES-R1.md",
+              "blob": "fec3d6ba78eea8ac00ff8ef19238b77c2c7851a2"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FILES-01"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FILES-CAP-03",
+            "goal": "Attachments",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+                "blob": "d622f856b99b05f180b8323f72b1af1e8848bc47",
+                "operations": [
+                  "attachCustomer",
+                  "detachCustomer",
+                  "listCustomer",
+                  "authorizeCustomerBinaryRead"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Restricted CRM attachment operations",
+            "remaining": "Owner permission, bytes negative, cross-tenant and race",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FILES-R1.md",
+              "blob": "fec3d6ba78eea8ac00ff8ef19238b77c2c7851a2"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FILES-01"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FILES-CAP-04",
+            "goal": "Recovery",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/files/FileRecoveryService.java",
+                "blob": "3d2bbd336fa2eb0173e3df5c82cc6dd5c2946158",
+                "operations": [
+                  "reconcileBatch",
+                  "reconcileOne"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Bounded recovery and row locks",
+            "remaining": "Crash/retry recovery and bytes preservation",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FILES-R1.md",
+              "blob": "fec3d6ba78eea8ac00ff8ef19238b77c2c7851a2"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FILES-01"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FILES-CAP-05",
+            "goal": "Public derivatives",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+                "blob": "4323e339d7e29b96248d3de4e24df51cfe52427b",
+                "operations": [
+                  "authorizeSource",
+                  "revoke",
+                  "listPublished",
+                  "authorizePublishedBinary"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Sanitized derivative policy",
+            "remaining": "Actual publication path, public bytes and no original leak",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FILES-R1.md",
+              "blob": "fec3d6ba78eea8ac00ff8ef19238b77c2c7851a2"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FILES-01"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FILES-CAP-06",
+            "goal": "Report publication guard",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/files/ReportFilePublicationGate.java",
+                "blob": "5d7db0f9ea3138e61b16194351aef4015e27fb72",
+                "operations": [
+                  "verify",
+                  "admit",
+                  "lockVerified"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Report guard",
+            "remaining": "Final authorized delivery and exact-PG evidence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FILES-R1.md",
+              "blob": "fec3d6ba78eea8ac00ff8ef19238b77c2c7851a2"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FILES-01"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-AUTH",
+              "PLATFORM-PII",
+              "FREEZE-BASE",
+              "FREEZE-QR"
+            ],
+            "scopeCandidate": "CORE_MVP_WITH_REGRESSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "FX": [
+          {
+            "capabilityId": "FX-CAP-01",
+            "goal": "Tenant market policy",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+                "blob": "d149e283a65f08dcd2af890ff613c429a9917e2a",
+                "operations": [
+                  "requirePublicKzCurrency",
+                  "setCurrencyEnabled",
+                  "requireCurrencyForPurpose"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "KZT server-side policy",
+            "remaining": "All routes/populated preflight; separate regional scope",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FX-R1.md",
+              "blob": "f7014416e26f46fd73141a0c7108a0d595599cef"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FX-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_KZT_AND_SEPARATE_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FX-CAP-02",
+            "goal": "Rates and evidence",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/fx/FxRateSnapshotService.java",
+                "blob": "9309c71154c40cd5e13f6acb2429ee4f55b77727",
+                "operations": [
+                  "importMock",
+                  "snapshots"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/fx/TrustedNbrkIngestionService.java",
+                "blob": "ddaa928081273882735baab970f4b95debf69431",
+                "operations": [
+                  "importForDate"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Mock and trusted rate import candidates",
+            "remaining": "Live provider evidence and scope approval",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FX-R1.md",
+              "blob": "f7014416e26f46fd73141a0c7108a0d595599cef"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FX-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_KZT_AND_SEPARATE_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FX-CAP-03",
+            "goal": "Seller pricing approval",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+                "blob": "0171f24d4cee4fc771452358dd7dbd20717945a1",
+                "operations": [
+                  "configure",
+                  "configureGuardrails",
+                  "calculate",
+                  "decide"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+                "blob": "411e8aebe67d3a9e0c088419c5aac873b7b0ffad",
+                "operations": [
+                  "approveSuggestedKzt"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Seller approval and source/version guards",
+            "remaining": "Exact rate evidence and separate approved slice",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FX-R1.md",
+              "blob": "f7014416e26f46fd73141a0c7108a0d595599cef"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FX-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_KZT_AND_SEPARATE_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FX-CAP-04",
+            "goal": "Controlled AUTO scope review",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/fx/auto/FxAutoPersistentDryRunService.java",
+                "blob": "81d5551b9a797338b3a10f7e21642156763b6eca",
+                "operations": [
+                  "simulate"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+                "blob": "411e8aebe67d3a9e0c088419c5aac873b7b0ffad",
+                "operations": [
+                  "executeFxAuto"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "AUTO expansion not part of base J1; existing guarded code retained",
+            "remaining": "Determine exact approved separate slice and preserve existing CI; no activation",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FX-R1.md",
+              "blob": "f7014416e26f46fd73141a0c7108a0d595599cef"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FX-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-BASE"
+            ],
+            "scopeCandidate": "CORE_KZT_AND_SEPARATE_EXTENSION",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          }
+        ],
+        "FINANCE": [
+          {
+            "capabilityId": "FINANCE-CAP-01",
+            "goal": "Monetary precision",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/finance/Money.java",
+                "blob": "c0107986a477b21a85ed6707336a7d9e39489d6d",
+                "operations": [
+                  "add"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Same-currency BigDecimal addition",
+            "remaining": "Full monetary precision and rounding contracts not established by value type",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FINANCE-R1.md",
+              "blob": "1a01da4312733f98e977d60be49e6ca9a5047d38"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FIN-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_NEGATIVE_INVARIANT_FULL_FINANCE_POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FINANCE-CAP-02",
+            "goal": "No fictitious PAID or REFUNDED",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+                "blob": "9df98d8d0b4b491dc7c1c08558aade86ce6f4c45",
+                "operations": [
+                  "fulfill"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+                "blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+                "operations": [
+                  "post"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Physical command paths present",
+            "remaining": "Independent negative finance oracle across all routes",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FINANCE-R1.md",
+              "blob": "1a01da4312733f98e977d60be49e6ca9a5047d38"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FIN-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_NEGATIVE_INVARIANT_FULL_FINANCE_POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "FINANCE-CAP-03",
+            "goal": "Full accounting post-MVP",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [],
+            "observedSubset": "Full accounting/payment/refund outside agreed base MVP",
+            "remaining": "Preserve existing regression; no expansion",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-FINANCE-R1.md",
+              "blob": "1a01da4312733f98e977d60be49e6ca9a5047d38"
+            },
+            "relatedModuleBsrIds": [
+              "BSR-FIN-01"
+            ],
+            "relatedRuleIds": [
+              "FREEZE-FINANCE"
+            ],
+            "scopeCandidate": "CORE_NEGATIVE_INVARIANT_FULL_FINANCE_POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          }
+        ],
+        "CROSS-DOMAIN": [
+          {
+            "capabilityId": "CROSS-DOMAIN-CAP-01",
+            "goal": "BUS-MVP-J1",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+                "blob": "523f75a24cff51e098c853924c9cba43061381b4",
+                "operations": [
+                  "createFirstTenant"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+                "blob": "f82ee5978bf542fcf5770a1a1bc33b66680da7d9",
+                "operations": [
+                  "createPerson"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+                "blob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
+                "operations": [
+                  "create"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+                "blob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
+                "operations": [
+                  "checkout"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+                "blob": "9df98d8d0b4b491dc7c1c08558aade86ce6f4c45",
+                "operations": [
+                  "confirm",
+                  "fulfill"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Owner operations underlying BUS-J1",
+            "remaining": "Full signed end-to-end scenario with no manual SQL and exact artifact",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CROSS-DOMAIN-R1.md",
+              "blob": "ac7faf885ad720e92959253e2d12ccb9a837152b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-XD-01",
+              "CORE-XD-02",
+              "CORE-XD-03",
+              "CORE-XD-04",
+              "CORE-XD-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-OWNER",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-EXTENSION",
+              "FREEZE-GATES",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CROSS-DOMAIN-CAP-02",
+            "goal": "QR-MVP-J1",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+                "blob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
+                "operations": [
+                  "checkoutVerifiedPublishedQr",
+                  "checkoutAcceptedQuote"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+                "blob": "28e8c57a92e264c121fa67766a36ac4119489319",
+                "operations": [
+                  "complete"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+                "blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+                "operations": [
+                  "post"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Owner operations underlying QR-J1",
+            "remaining": "Both routes, proof and all return dispositions in real journey",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CROSS-DOMAIN-R1.md",
+              "blob": "ac7faf885ad720e92959253e2d12ccb9a837152b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-XD-01",
+              "CORE-XD-02",
+              "CORE-XD-03",
+              "CORE-XD-04",
+              "CORE-XD-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-OWNER",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-EXTENSION",
+              "FREEZE-GATES",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CROSS-DOMAIN-CAP-03",
+            "goal": "A/B/AB isolation",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+                "blob": "cc9436a01ada6204f7c8aa02b488e5f3a575f3f8",
+                "operations": [
+                  "requireForCommand",
+                  "require"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+                "blob": "77b61bbde28a1aa47f5c5211b47b9f87da732b58",
+                "operations": [
+                  "orderHistory"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Tenant and dual grant fence examples",
+            "remaining": "All owner reads/list/count/history/binary A/B/AB tests",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CROSS-DOMAIN-R1.md",
+              "blob": "ac7faf885ad720e92959253e2d12ccb9a837152b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-XD-01",
+              "CORE-XD-02",
+              "CORE-XD-03",
+              "CORE-XD-04",
+              "CORE-XD-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-OWNER",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-EXTENSION",
+              "FREEZE-GATES",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "CROSS-DOMAIN-CAP-04",
+            "goal": "Populated upgrade",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "Populated upgrade/restore is an evidence requirement, not Java function",
+            "remaining": "Locate baseline migration workflows, artifacts and independent historical-row hashes",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CROSS-DOMAIN-R1.md",
+              "blob": "ac7faf885ad720e92959253e2d12ccb9a837152b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-XD-01",
+              "CORE-XD-02",
+              "CORE-XD-03",
+              "CORE-XD-04",
+              "CORE-XD-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-OWNER",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-EXTENSION",
+              "FREEZE-GATES",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          },
+          {
+            "capabilityId": "CROSS-DOMAIN-CAP-05",
+            "goal": "Exact-SHA admission",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "Exact-SHA admission is an evidence requirement, not business function",
+            "remaining": "Inspect actual workflow manifest and exact run with zero unexpected skips",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-CROSS-DOMAIN-R1.md",
+              "blob": "ac7faf885ad720e92959253e2d12ccb9a837152b"
+            },
+            "relatedModuleBsrIds": [
+              "CORE-XD-01",
+              "CORE-XD-02",
+              "CORE-XD-03",
+              "CORE-XD-04",
+              "CORE-XD-05"
+            ],
+            "relatedRuleIds": [
+              "PLATFORM-TENANT",
+              "PLATFORM-AUTH",
+              "PLATFORM-OWNER",
+              "PLATFORM-EVIDENCE",
+              "FREEZE-EXTENSION",
+              "FREEZE-GATES",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "CORE_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          }
+        ],
+        "KMS": [
+          {
+            "capabilityId": "KMS-CAP-01",
+            "goal": "Key wrapping",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/security/kms/KeyWrappingService.java",
+                "blob": "34deb25bd84dbf2b40386a0aeb468250ae21f783",
+                "operations": [
+                  "generateTenantKey",
+                  "unwrap"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/security/kms/TenantKeyService.java",
+                "blob": "119e2765b968aebc38f4dcc338cd104b471695b6",
+                "operations": [
+                  "provision",
+                  "active",
+                  "forDecrypt"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "AES-GCM wrap and tenant key lifecycle selection",
+            "remaining": "Root key/backup and key wrapping/unwrap negative qualification",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-KMS-R1.md",
+              "blob": "07e1fe572bc99924b0f2357ab5fc9144d096372e"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "KMS-CAP-02",
+            "goal": "Tenant encryption",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/security/kms/TenantCryptoService.java",
+                "blob": "884cb9b422b5ac52552ca50080a30604fabd1c56",
+                "operations": [
+                  "encrypt",
+                  "decrypt",
+                  "invalidateTenant"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Context-bound tenant encryption",
+            "remaining": "AAD and cross-tenant decrypt test evidence; cache fence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-KMS-R1.md",
+              "blob": "07e1fe572bc99924b0f2357ab5fc9144d096372e"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "KMS-CAP-03",
+            "goal": "File encryption",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/security/kms/FileContentCryptoService.java",
+                "blob": "5fad7c720fc9197269bdc2127ff4af2f9dbe2575",
+                "operations": [
+                  "file crypto path"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "File crypto class and generation/slot guards",
+            "remaining": "Full method signature and stream/envelope/AAD qualification",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-KMS-R1.md",
+              "blob": "07e1fe572bc99924b0f2357ab5fc9144d096372e"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "KMS-CAP-04",
+            "goal": "Rotation and recovery",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/security/kms/TenantKeyService.java",
+                "blob": "119e2765b968aebc38f4dcc338cd104b471695b6",
+                "operations": [
+                  "rotate"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/security/kms/KmsFencedJobService.java",
+                "blob": "1026564fadf8a8c9b2fa560f6e76fdbd29d5651e",
+                "operations": [
+                  "acquire",
+                  "executeFenced"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Rotation entrypoint explicitly throws; lease primitive exists",
+            "remaining": "Explicitly disabled rotation, determine approved safety scope and recoverability before enable",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-KMS-R1.md",
+              "blob": "07e1fe572bc99924b0f2357ab5fc9144d096372e"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "KMS-CAP-05",
+            "goal": "Fenced jobs",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/security/kms/KmsFencedJobService.java",
+                "blob": "1026564fadf8a8c9b2fa560f6e76fdbd29d5651e",
+                "operations": [
+                  "acquire",
+                  "renew",
+                  "executeFenced",
+                  "release"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Distributed fence primitive",
+            "remaining": "All actual key writers and expiry/recovery proof",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-KMS-R1.md",
+              "blob": "07e1fe572bc99924b0f2357ab5fc9144d096372e"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "GEO": [
+          {
+            "capabilityId": "GEO-CAP-01",
+            "goal": "Directory and hierarchy",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/geo/KatoTerritoryDirectory.java",
+                "blob": "3c6403e57b0d00837eeebf95b8768a6363cb1ac7",
+                "operations": [
+                  "eligibleForOrganizationLocation"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/geo/KatoLocationPolicy.java",
+                "blob": "4f653cc4aa7b292739bf6c1f974ec320fc942c16",
+                "operations": [
+                  "requireOrganizationLocationEligible"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Directory and eligibility",
+            "remaining": "Reference completeness, hierarchy and update provenance",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-GEO-R1.md",
+              "blob": "ca8faefc116f08b38284f86385ccfa709e58ec32"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "GEO-CAP-02",
+            "goal": "Location admission",
+            "disposition": "IMPLEMENTED",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/geo/KatoLocationPolicy.java",
+                "blob": "4f653cc4aa7b292739bf6c1f974ec320fc942c16",
+                "operations": [
+                  "requireOrganizationLocationEligible"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Narrow policy: nine ASCII digits, existing nondeleted KATO and approved hierarchy",
+            "remaining": "Runtime and all callers still need qualification",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-GEO-R1.md",
+              "blob": "ca8faefc116f08b38284f86385ccfa709e58ec32"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "GEO-CAP-03",
+            "goal": "Historical geographic snapshots",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "Historical geographical snapshots are broader than current KATO lookup",
+            "remaining": "Locate owner snapshots, historical lineage and independent read evidence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-GEO-R1.md",
+              "blob": "ca8faefc116f08b38284f86385ccfa709e58ec32"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          }
+        ],
+        "AUDIT": [
+          {
+            "capabilityId": "AUDIT-CAP-01",
+            "goal": "Domain history",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+                "blob": "3bd2b4fefb0937c1650a23cfc27b87353b82b466",
+                "operations": [
+                  "history"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+                "blob": "a3fa525c3e7ef7daf077c454aa12a0894836bfe4",
+                "operations": [
+                  "history"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+                "blob": "f4a8605020f277c9df47a6b678215c64f85ed0aa",
+                "operations": [
+                  "transition"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Domain event/history examples",
+            "remaining": "All owner event coverage and immutability",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-AUDIT-R1.md",
+              "blob": "60f2c7bebc485d83fd6543744860800475f0ebfe"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII",
+              "PLATFORM-OWNER"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "AUDIT-CAP-02",
+            "goal": "Retention",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/audit/AuditRetentionService.java",
+                "blob": "66eed3dacb0627702649827694306641feaa1d9c",
+                "operations": [
+                  "runBounded"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Bounded retention, hold and SKIP LOCKED",
+            "remaining": "Approved retention boundaries, restart and hold races",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-AUDIT-R1.md",
+              "blob": "60f2c7bebc485d83fd6543744860800475f0ebfe"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII",
+              "PLATFORM-OWNER"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "AUDIT-CAP-03",
+            "goal": "Access and PII",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+                "blob": "f82ee5978bf542fcf5770a1a1bc33b66680da7d9",
+                "operations": [
+                  "updatePerson"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+                "blob": "cc9436a01ada6204f7c8aa02b488e5f3a575f3f8",
+                "operations": [
+                  "requireForCommand"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Examples of PII-safe metadata/history and permission fence",
+            "remaining": "Audit read access, no plaintext logs, complete policy",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-AUDIT-R1.md",
+              "blob": "60f2c7bebc485d83fd6543744860800475f0ebfe"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "PLATFORM-PII",
+              "PLATFORM-OWNER"
+            ],
+            "scopeCandidate": "SHARED_REQUIRED_SAFETY",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "INTELLIGENCE": [
+          {
+            "capabilityId": "INTELLIGENCE-CAP-01",
+            "goal": "Canonical facts and delivery",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/CanonicalFactDeliveryService.java",
+                "blob": "97f1d297f37787454764ef2e84100e2c07877303",
+                "operations": [
+                  "openConsumer",
+                  "consumeNext",
+                  "consumeBatch",
+                  "consumerCoverage"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Canonical consumer and coverage",
+            "remaining": "Producer inventory, backfill/replay, all source facts parity",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+              "blob": "52954f6ad3094d9ebb305c7221e9304ecdf0f829"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-INT01",
+              "IE-INT02",
+              "IE-INT03",
+              "IE-EVT01",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INTELLIGENCE-CAP-02",
+            "goal": "L1/L2/L3",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/L1ProjectionService.java",
+                "blob": "fdfad33d65d6ca066f17dc633af55da865084a05",
+                "operations": [
+                  "open",
+                  "advance",
+                  "prove",
+                  "route"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/L2ProjectionService.java",
+                "blob": "afa2854e3db6f726ffe05a6db5812e618e1eaa71",
+                "operations": [
+                  "open",
+                  "advance",
+                  "reconcile"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/L3RollupService.java",
+                "blob": "6fd62b75c545c8b4e83fa491bd5e44a4d72cda84",
+                "operations": [
+                  "refresh"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Projection generations and distinct membership",
+            "remaining": "Full L0≡L1/L2/L3 mathematical and workload proof",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+              "blob": "52954f6ad3094d9ebb305c7221e9304ecdf0f829"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-INT01",
+              "IE-INT02",
+              "IE-INT03",
+              "IE-EVT01",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INTELLIGENCE-CAP-03",
+            "goal": "Rebuild and rollup",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/GenerationRebuildService.java",
+                "blob": "39dae25a19a9c9c6bacbc7f407afa6b4f5fcd5ed",
+                "operations": [
+                  "step"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/L3RollupService.java",
+                "blob": "6fd62b75c545c8b4e83fa491bd5e44a4d72cda84",
+                "operations": [
+                  "refresh"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Bounded rebuild and period rollup",
+            "remaining": "Late facts, concurrent activation and revision invalidation",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+              "blob": "52954f6ad3094d9ebb305c7221e9304ecdf0f829"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-INT01",
+              "IE-INT02",
+              "IE-INT03",
+              "IE-EVT01",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INTELLIGENCE-CAP-04",
+            "goal": "Authorized reads",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+                "blob": "7c0cabc3f93cd41d4b7cbe6be8f9930a86b9326f",
+                "operations": [
+                  "read",
+                  "readWindows",
+                  "readIntraday"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Authorized typed source reads",
+            "remaining": "Tenant/warehouse scopes, current revision and qualified zero",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+              "blob": "52954f6ad3094d9ebb305c7221e9304ecdf0f829"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-INT01",
+              "IE-INT02",
+              "IE-INT03",
+              "IE-EVT01",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INTELLIGENCE-CAP-05",
+            "goal": "Observation and conclusions",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/BusinessObservationService.java",
+                "blob": "66b85b5a65a76c112b32b748eb5e44a94146b425",
+                "operations": [
+                  "observe",
+                  "observeSeries",
+                  "observePattern"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/BusinessConclusionService.java",
+                "blob": "3ba810d0c2feb648b6da11eb64eed7d2a9dbcb62",
+                "operations": [
+                  "concludePattern",
+                  "concludeFactors"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Observation and conclusion with abstention",
+            "remaining": "Methodology parity, decision eligibility, no unsupported inference",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+              "blob": "52954f6ad3094d9ebb305c7221e9304ecdf0f829"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-INT01",
+              "IE-INT02",
+              "IE-INT03",
+              "IE-EVT01",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "INTELLIGENCE-CAP-06",
+            "goal": "Customer/Warehouse 360 and ABC/XYZ scope review",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "Customer/Warehouse 360 and ABC/XYZ acceptance is not proven by generic metric foundation",
+            "remaining": "Map all INT-02/03 functions, source-qualified ABC/XYZ methodology and user journeys",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-INTELLIGENCE-R1.md",
+              "blob": "52954f6ad3094d9ebb305c7221e9304ecdf0f829"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-INT01",
+              "IE-INT02",
+              "IE-INT03",
+              "IE-EVT01",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          }
+        ],
+        "SCHEDULER": [
+          {
+            "capabilityId": "SCHEDULER-CAP-01",
+            "goal": "Jobs and scheduling",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalLifecycleScheduler.java",
+                "blob": "e1ce906a82eb97933560879d99a771bb789bce2e",
+                "operations": [
+                  "tick"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalJobRepository.java",
+                "blob": "97e28b70b7ddf8a55058ced84ed51d9d7ba69c89",
+                "operations": [
+                  "enqueueNight",
+                  "planNight",
+                  "claimNext"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalJobService.java",
+                "blob": "c41ce25fdaf3664d6c2dae57f71c8f2a7ea4ae3f",
+                "operations": [
+                  "latestIntraday",
+                  "latestNight",
+                  "runNight"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "NIGHT/INTRADAY scheduling foundations",
+            "remaining": "End-to-end intraday execution and calendar boundaries",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SCHEDULER-R1.md",
+              "blob": "38ee79c2c0fbd2e7bf1636253cc513252045f039"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SCHEDULER-CAP-02",
+            "goal": "Leases and fencing",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalJobRepository.java",
+                "blob": "97e28b70b7ddf8a55058ced84ed51d9d7ba69c89",
+                "operations": [
+                  "claimNext",
+                  "renew",
+                  "lockClaimForActivation"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Lease and generation/calendar fencing",
+            "remaining": "All stale lease and claim expiry variants",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SCHEDULER-R1.md",
+              "blob": "38ee79c2c0fbd2e7bf1636253cc513252045f039"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SCHEDULER-CAP-03",
+            "goal": "Multi-pod",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalJobRepository.java",
+                "blob": "97e28b70b7ddf8a55058ced84ed51d9d7ba69c89",
+                "operations": [
+                  "claimNext"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalLifecycleScheduler.java",
+                "blob": "e1ce906a82eb97933560879d99a771bb789bce2e",
+                "operations": [
+                  "tick"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Cluster limits and SKIP LOCKED",
+            "remaining": "Real multi-process/pod independent concurrency",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SCHEDULER-R1.md",
+              "blob": "38ee79c2c0fbd2e7bf1636253cc513252045f039"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SCHEDULER-CAP-04",
+            "goal": "Atomic completion",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/AnalyticalJobRepository.java",
+                "blob": "97e28b70b7ddf8a55058ced84ed51d9d7ba69c89",
+                "operations": [
+                  "completeNight",
+                  "verifyScheduledScope"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Night completion fence",
+            "remaining": "Typed intraday atomic result/ACK and rollback",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SCHEDULER-R1.md",
+              "blob": "38ee79c2c0fbd2e7bf1636253cc513252045f039"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "SCHEDULER-CAP-05",
+            "goal": "P1-P8 qualification",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "P1–P8 is qualification not an implementation capability",
+            "remaining": "Recover authoritative P1–P8 test evidence and exact SHA",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SCHEDULER-R1.md",
+              "blob": "38ee79c2c0fbd2e7bf1636253cc513252045f039"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "DAG-R12",
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "APPROVED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          }
+        ],
+        "RADAR": [
+          {
+            "capabilityId": "RADAR-CAP-01",
+            "goal": "Overdue signals",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskOverdueQueryService.java",
+                "blob": "9be80069da7a4dfb1f462b2deb3276fd051f32b4",
+                "operations": [
+                  "listMine"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Bounded overdue list",
+            "remaining": "C2/C3 exact qualification and full object scopes",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RADAR-R1.md",
+              "blob": "547e7c3c965d9a17127811f70b925573b49dc56b"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-RADAR",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_R0_1",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RADAR-CAP-02",
+            "goal": "Timing categories",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskTimingQueryService.java",
+                "blob": "23f5eb809806cc9490a52c9f2bb5c8435ae1a11d",
+                "operations": [
+                  "getMine"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskTimingEngine.java",
+                "blob": "2f6d509d933b48faea3d071d80ccb4a249dfb02a",
+                "operations": [
+                  "activeClassification",
+                  "completionClassification"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Timing classification SQL",
+            "remaining": "Independent threshold and timezone parity",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RADAR-R1.md",
+              "blob": "547e7c3c965d9a17127811f70b925573b49dc56b"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-RADAR",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_R0_1",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RADAR-CAP-03",
+            "goal": "Filtering",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+                "blob": "41fc1622d078a0a3377ae8881e8bb5868deecdd7",
+                "operations": [
+                  "listMine",
+                  "prepareQuery"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskOverdueQueryService.java",
+                "blob": "9be80069da7a4dfb1f462b2deb3276fd051f32b4",
+                "operations": [
+                  "listMine"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Filter and keyset query",
+            "remaining": "Pagination and performance threshold",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RADAR-R1.md",
+              "blob": "547e7c3c965d9a17127811f70b925573b49dc56b"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-RADAR",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_R0_1",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "RADAR-CAP-04",
+            "goal": "Calendar",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+                "blob": "41fc1622d078a0a3377ae8881e8bb5868deecdd7",
+                "operations": [
+                  "listMine"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/tasks/TaskTimingEngine.java",
+                "blob": "2f6d509d933b48faea3d071d80ccb4a249dfb02a",
+                "operations": [
+                  "calendarMembershipRelation"
+                ],
+                "reviewKind": "CURRENT_SIGNATURE_AND_SELECTED_GUARD_EXCERPTS",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Calendar projection",
+            "remaining": "Read-only contract and complete edge cases",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-RADAR-R1.md",
+              "blob": "547e7c3c965d9a17127811f70b925573b49dc56b"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-RADAR",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_R0_1",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          }
+        ],
+        "REPORTING": [
+          {
+            "capabilityId": "REPORTING-CAP-01",
+            "goal": "Dataset and template generation",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/intelligence/SalesReportMaterializer.java",
+                "blob": "971b8966a518ac4b879ebe57a4068d6398b43655",
+                "operations": [
+                  "materialize",
+                  "materializeAccounting",
+                  "prepareFile"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              },
+              {
+                "path": "src/main/java/kz/rm/intelligence/ReportTemplateRenderer.java",
+                "blob": "d920f4ff4a7f2d5aacf3c67fba2e81540cf013c9",
+                "operations": [
+                  "internal renderer"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Dataset construction and XLSX render",
+            "remaining": "12 templates evidence and source/lineage parity",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-REPORTING-R1.md",
+              "blob": "28c6732c67fa1902193cb9c544975314732b5798"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "SEPARATE_WORKSTREAM_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "REPORTING-CAP-02",
+            "goal": "File publication",
+            "disposition": "PARTIAL",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/files/ReportFilePublicationGate.java",
+                "blob": "5d7db0f9ea3138e61b16194351aef4015e27fb72",
+                "operations": [
+                  "verify",
+                  "admit",
+                  "lockVerified"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Trusted publication guard",
+            "remaining": "Authorized published lifecycle and storage/attachment evidence",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-REPORTING-R1.md",
+              "blob": "28c6732c67fa1902193cb9c544975314732b5798"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "SEPARATE_WORKSTREAM_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Current evidence does not prove full module or runtime."
+          },
+          {
+            "capabilityId": "REPORTING-CAP-03",
+            "goal": "User catalog",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "User catalog not established by renderer or guard",
+            "remaining": "Find current catalog/query/authorization implementation across packages; P4.2",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-REPORTING-R1.md",
+              "blob": "28c6732c67fa1902193cb9c544975314732b5798"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "SEPARATE_WORKSTREAM_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          },
+          {
+            "capabilityId": "REPORTING-CAP-04",
+            "goal": "PDF and scheduler scope review",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "PDF and scheduled delivery not established; scope separately traceable",
+            "remaining": "Resolve C02/C06 and exact owner-approved scope before implementation",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-REPORTING-R1.md",
+              "blob": "28c6732c67fa1902193cb9c544975314732b5798"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "MIC-R2-BASE"
+            ],
+            "scopeCandidate": "SEPARATE_WORKSTREAM_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          }
+        ],
+        "EVT": [
+          {
+            "capabilityId": "EVT-CAP-01",
+            "goal": "Rules and preview",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "Typed rule and preview contract approved; no dedicated source anchor yet",
+            "remaining": "Search entire code/DDL for typed rule and preview capability; no generic event bus inference",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-EVT-R1.md",
+              "blob": "5575233591d0aa923607f716cd3d33f5d1e596f4"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-EVT01",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          },
+          {
+            "capabilityId": "EVT-CAP-02",
+            "goal": "Durable in-app",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "In-app durable intent contract approved; no dedicated source anchor yet",
+            "remaining": "Verify event owner and receipt/delivery implementation across all packages",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-EVT-R1.md",
+              "blob": "5575233591d0aa923607f716cd3d33f5d1e596f4"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-EVT01",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          },
+          {
+            "capabilityId": "EVT-CAP-03",
+            "goal": "Mock external delivery",
+            "disposition": "UNVERIFIED",
+            "sourceEvidence": [],
+            "observedSubset": "Mock external adapter contract approved; no dedicated source anchor yet",
+            "remaining": "Verify mock-only adapter and no external delivery before admission",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-EVT-R1.md",
+              "blob": "5575233591d0aa923607f716cd3d33f5d1e596f4"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [
+              "FREEZE-EXTENSION",
+              "IE-EVT01",
+              "DAG-R12"
+            ],
+            "scopeCandidate": "APPROVED_BOUNDED_EXTENSION_SCOPE_REVIEW",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "No absence or completeness inferred; requires evidence."
+          }
+        ],
+        "MARKETING": [
+          {
+            "capabilityId": "MARKETING-CAP-01",
+            "goal": "Campaign state",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/marketing/CampaignState.java",
+                "blob": "fe5802e8120d3c6fbc6ddd4928b8b576bda29a2c",
+                "operations": [
+                  "enum CampaignState"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "State enum exists, not service",
+            "remaining": "Post-MVP",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-MARKETING-R1.md",
+              "blob": "2240652a18e8a721e85c15ce51774dac0a123970"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          },
+          {
+            "capabilityId": "MARKETING-CAP-02",
+            "goal": "Future campaign execution",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [],
+            "observedSubset": "Campaign execution outside MVP",
+            "remaining": "Post-MVP",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-MARKETING-R1.md",
+              "blob": "2240652a18e8a721e85c15ce51774dac0a123970"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          }
+        ],
+        "SUBSCRIPTION": [
+          {
+            "capabilityId": "SUBSCRIPTION-CAP-01",
+            "goal": "Plan entitlements",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [
+              {
+                "path": "src/main/java/kz/rm/subscription/PlanEntitlement.java",
+                "blob": "8ce19e9d30ea9a6d0185ce7aa30514a766568c11",
+                "operations": [
+                  "record constructor"
+                ],
+                "reviewKind": "PRIOR_SELECTED_SOURCE_REVIEW_OR_CURRENT_EXCERPT",
+                "coverage": "NOT_EXHAUSTIVE"
+              }
+            ],
+            "observedSubset": "Entitlement value object, not IAM role",
+            "remaining": "Post-MVP",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SUBSCRIPTION-R1.md",
+              "blob": "423823ecf9adba4059e7ff132d82cc70b0b85acd"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          },
+          {
+            "capabilityId": "SUBSCRIPTION-CAP-02",
+            "goal": "Future subscription lifecycle",
+            "disposition": "DEFERRED",
+            "sourceEvidence": [],
+            "observedSubset": "Full subscription lifecycle outside MVP",
+            "remaining": "Post-MVP",
+            "contractSource": {
+              "path": "docs/spec/RM-SFC-SUBSCRIPTION-R1.md",
+              "blob": "423823ecf9adba4059e7ff132d82cc70b0b85acd"
+            },
+            "relatedModuleBsrIds": [],
+            "relatedRuleIds": [],
+            "scopeCandidate": "POST_MVP",
+            "qualification": "NOT_ASSERTED",
+            "scopeNote": "Deferred expansion only; existing regression not waived."
+          }
+        ]
+      },
+      "coverage": {
+        "groups": 109,
+        "modules": 25,
+        "byStatus": {
+          "PARTIAL": 91,
+          "DEFERRED": 7,
+          "UNVERIFIED": 10,
+          "IMPLEMENTED": 1
+        },
+        "sourceAnchorEntries": 144,
+        "uniqueReferencedJavaFiles": 84,
+        "missingConfirmed": 0,
+        "codeConflictConfirmed": 0,
+        "qualified": 0
+      },
+      "moduleCounts": {
+        "IAM": {
+          "PARTIAL": 6
+        },
+        "ORG": {
+          "PARTIAL": 3
+        },
+        "CRM": {
+          "PARTIAL": 7
+        },
+        "CATALOG": {
+          "PARTIAL": 4
+        },
+        "STOREFRONT": {
+          "PARTIAL": 4
+        },
+        "SALES": {
+          "PARTIAL": 5
+        },
+        "INVENTORY": {
+          "PARTIAL": 5
+        },
+        "QR": {
+          "PARTIAL": 5
+        },
+        "PICKING": {
+          "PARTIAL": 4,
+          "DEFERRED": 1
+        },
+        "RETURNS": {
+          "PARTIAL": 5
+        },
+        "TASKS": {
+          "PARTIAL": 5
+        },
+        "FILES": {
+          "PARTIAL": 6
+        },
+        "FX": {
+          "PARTIAL": 3,
+          "DEFERRED": 1
+        },
+        "FINANCE": {
+          "PARTIAL": 2,
+          "DEFERRED": 1
+        },
+        "CROSS-DOMAIN": {
+          "PARTIAL": 3,
+          "UNVERIFIED": 2
+        },
+        "KMS": {
+          "PARTIAL": 5
+        },
+        "GEO": {
+          "PARTIAL": 1,
+          "IMPLEMENTED": 1,
+          "UNVERIFIED": 1
+        },
+        "AUDIT": {
+          "PARTIAL": 3
+        },
+        "INTELLIGENCE": {
+          "PARTIAL": 5,
+          "UNVERIFIED": 1
+        },
+        "SCHEDULER": {
+          "PARTIAL": 4,
+          "UNVERIFIED": 1
+        },
+        "RADAR": {
+          "PARTIAL": 4
+        },
+        "REPORTING": {
+          "PARTIAL": 2,
+          "UNVERIFIED": 2
+        },
+        "EVT": {
+          "UNVERIFIED": 3
+        },
+        "MARKETING": {
+          "DEFERRED": 2
+        },
+        "SUBSCRIPTION": {
+          "DEFERRED": 2
+        }
+      },
+      "unverifiedBacklog": [
+        {
+          "capabilityId": "CROSS-DOMAIN-CAP-04",
+          "goal": "Populated upgrade",
+          "remaining": "Locate baseline migration workflows, artifacts and independent historical-row hashes"
+        },
+        {
+          "capabilityId": "CROSS-DOMAIN-CAP-05",
+          "goal": "Exact-SHA admission",
+          "remaining": "Inspect actual workflow manifest and exact run with zero unexpected skips"
+        },
+        {
+          "capabilityId": "GEO-CAP-03",
+          "goal": "Historical geographic snapshots",
+          "remaining": "Locate owner snapshots, historical lineage and independent read evidence"
+        },
+        {
+          "capabilityId": "INTELLIGENCE-CAP-06",
+          "goal": "Customer/Warehouse 360 and ABC/XYZ scope review",
+          "remaining": "Map all INT-02/03 functions, source-qualified ABC/XYZ methodology and user journeys"
+        },
+        {
+          "capabilityId": "SCHEDULER-CAP-05",
+          "goal": "P1-P8 qualification",
+          "remaining": "Recover authoritative P1–P8 test evidence and exact SHA"
+        },
+        {
+          "capabilityId": "REPORTING-CAP-03",
+          "goal": "User catalog",
+          "remaining": "Find current catalog/query/authorization implementation across packages; P4.2"
+        },
+        {
+          "capabilityId": "REPORTING-CAP-04",
+          "goal": "PDF and scheduler scope review",
+          "remaining": "Resolve C02/C06 and exact owner-approved scope before implementation"
+        },
+        {
+          "capabilityId": "EVT-CAP-01",
+          "goal": "Rules and preview",
+          "remaining": "Search entire code/DDL for typed rule and preview capability; no generic event bus inference"
+        },
+        {
+          "capabilityId": "EVT-CAP-02",
+          "goal": "Durable in-app",
+          "remaining": "Verify event owner and receipt/delivery implementation across all packages"
+        },
+        {
+          "capabilityId": "EVT-CAP-03",
+          "goal": "Mock external delivery",
+          "remaining": "Verify mock-only adapter and no external delivery before admission"
+        }
+      ],
+      "contractDecisions": [
+        {
+          "id": "BSR-DEC-01",
+          "module": "ORG",
+          "status": "CONFLICT_BETWEEN_NORMATIVE_TEXTS_OWNER_DECISION_REQUIRED",
+          "capability": "ORG-CAP-02"
+        },
+        {
+          "id": "CORE-CRM-03",
+          "module": "CRM",
+          "status": "UNRESOLVED_POLICY_NOT_CONFIRMED_CODE_DEFECT",
+          "capability": "CRM-CAP-01"
+        },
+        {
+          "id": "ORG-RET-QUARANTINE",
+          "module": "ORG/RETURNS",
+          "status": "UNRESOLVED_CLOSE_POLICY",
+          "capability": "RETURNS-CAP-05"
+        },
+        {
+          "id": "SFC-C02/C06",
+          "module": "REPORTING/EVT",
+          "status": "SCOPE_AND_IMPLEMENTATION_MAPPING_OPEN",
+          "capability": "REPORTING-CAP-04"
+        }
+      ],
+      "priorities": [
+        {
+          "id": "BASE-MVP",
+          "action": "Resolve ORG/CRM/return policies; complete 59 BSR method-variant/evidence mapping, reuse existing tests, qualify actual SHA. No new functionality inferred."
+        },
+        {
+          "id": "EXPANDED-MVP",
+          "action": "Locate and reconcile INT-02/03 and EVT-01 functions across code and docs; P1-P8 proof; actual full I1 acceptance."
+        },
+        {
+          "id": "REPORTING",
+          "action": "Trace exact approved P4 scope, catalog/publish/PDF/delivery; no inference of new CR."
+        },
+        {
+          "id": "DOC-CLEANUP",
+          "action": "Section-level source obligation and consumer audit before deletion."
+        }
+      ],
+      "readiness": "No defensible functional completion percentage; 109 are coarse candidate groups, not exhaustive normalized atomic requirements. PARTIAL includes evidence incompleteness. Track source, contract and runtime independently."
     }
   }
 }
