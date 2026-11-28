@@ -204,6 +204,17 @@ class TaskCalendarQualificationTest {
         var checked=page(t,f,100,null);
         assertThat(pageIds(checked)).containsExactly(done).doesNotContain(conflict,outside);
         assertSameAsFullPg(t,checked,100,null);
+        // Candidate prefilter must remain equivalent across all perspectives,
+        // terminal status combinations and keyset boundaries.
+        for(var perspective:Perspective.values())for(var states:List.of(
+                Set.of(TaskState.COMPLETED),Set.of(TaskState.ARCHIVED),
+                Set.of(TaskState.OPEN,TaskState.COMPLETED,TaskState.ARCHIVED))){
+            var scoped=new Filter(perspective,states,Set.of(EARLY_50),DateBasis.COMPLETED,
+                LocalDate.of(2026,11,1),LocalDate.of(2026,12,1),"UTC",false);
+            var first=page(t,scoped,1,null);
+            assertSameAsFullPg(t,first,1,null);
+            if(first.nextCursor()!=null)assertSameAsFullPg(t,page(t,scoped,1,first.nextCursor()),1,first.nextCursor());
+        }
         assertPageDueHistory(t,early);
     }
 

@@ -233,6 +233,14 @@ class TaskCalendarPgPerformanceQualificationTest {
             rs->{if(!rs.next())throw new IllegalStateException("no plan");return rs.getString(1);});
         assertThat(plan).contains("Execution Time","Shared Hit Blocks");
         Files.writeString(REPORT.resolve(label+"-plan.json"),plan);
+        if(p.appliedFilter().dateBasis()==DateBasis.COMPLETED){
+            var reference=TaskCalendarQueryService.prepareQuery(true,false,p.appliedFilter(),
+                p.evaluatedAt(),t.id(),t.staffId(),limit,cursor);
+            String referencePlan=jdbc.query("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+reference.sql(),reference.bind(),
+                rs->{if(!rs.next())throw new IllegalStateException("no reference plan");return rs.getString(1);});
+            assertThat(referencePlan).contains("Execution Time","Shared Hit Blocks");
+            Files.writeString(REPORT.resolve(label+"-reference-plan.json"),referencePlan);
+        }
     }
     private static double p(List<Long> values,double q){
         assertThat(values).isNotEmpty();var sorted=new ArrayList<>(values);Collections.sort(sorted);
