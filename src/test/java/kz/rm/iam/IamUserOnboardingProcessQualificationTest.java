@@ -580,4 +580,112 @@ class IamUserOnboardingProcessQualificationTest {
             }
         }
     }
+
+    /**
+     * RM-USQ-R1 / XD UP-05.S02-S04, S06: ownership transfer in A while the
+     * same signed employee has an independent role and pending transfer in B.
+     * User-facing read model, real storefront commands, and SQL audit are
+     * independent observations; this is not external OIDC/browser admission.
+     */
+    @Test void signedOwnershipHandoverPreservesOtherTenantAndRequiresExplicitWorkingGrant() throws Exception {
+        UUID administrator=admin(),ownerA=user("Owner A"),ownerB=user("Owner B"),staff=user("Successor AB");
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+        try(var issuer=new JourneySignedActorFixture()){
+            var platform=issuer.resolve(jdbc,users,administrator);
+            var aa=issuer.resolve(jdbc,users,ownerA);
+            var bb=issuer.resolve(jdbc,users,ownerB);
+            var successor=issuer.resolve(jdbc,users,staff);
+            provisioning.provision(platform,a,ownerA,"Transfer A LLP","Transfer A","KZ");
+            provisioning.provision(platform,b,ownerB,"Transfer B LLP","Transfer B","KZ");
+            enrollment.invite(aa,a,staff);
+            enrollment.invite(bb,b,staff);
+            enrollment.accept(successor,a);
+            enrollment.accept(successor,b);
+            var bRole=roleCommands.createRole(bb,b,"B_STORE","B storefront");
+            roleCommands.grant(bb,b,bRole.id(),DomainPermission.STOREFRONT_OFFER_MANAGE);
+            roleCommands.assign(bb,b,staff,bRole.id());
+
+            assertThat(myAccess.myTenants(successor))
+                    .extracting(MyAccessService.Tenant::membershipRole)
+                    .containsExactlyInAnyOrder("MEMBER","MEMBER");
+            var pendingA=transfers.requestTransfer(aa,a,staff);
+            var pendingB=transfers.requestTransfer(bb,b,staff);
+            assertThat(pendingA.state()).isEqualTo("PENDING");
+            assertThat(pendingB.state()).isEqualTo("PENDING");
+            assertThatThrownBy(()->transfers.acceptTransfer(successor,b,pendingA.id()))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->transfers.acceptTransfer(successor,a,pendingB.id()))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_owner_transfer_request
+                    WHERE tenant_id IN (?,?) AND state='PENDING'
+                    """,Integer.class,a,b)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_tenant_rbac_event
+                    WHERE tenant_id IN (?,?) AND action_code='OWNER_TRANSFER_ACCEPTED'
+                    """,Integer.class,a,b)).isZero();
+
+            assertThat(transfers.acceptTransfer(successor,a,pendingA.id()).state()).isEqualTo("ACCEPTED");
+            assertThat(transfers.acceptTransfer(successor,a,pendingA.id()).state()).isEqualTo("ACCEPTED");
+            assertThat(myAccess.myTenants(successor))
+                    .filteredOn(t->t.tenantId().equals(a))
+                    .extracting(MyAccessService.Tenant::membershipRole).containsExactly("OWNER");
+            assertThat(myAccess.myTenants(successor))
+                    .filteredOn(t->t.tenantId().equals(b))
+                    .extracting(MyAccessService.Tenant::membershipRole).containsExactly("MEMBER");
+            assertThat(myAccess.myTenants(aa))
+                    .filteredOn(t->t.tenantId().equals(a))
+                    .extracting(MyAccessService.Tenant::membershipRole).containsExactly("MEMBER");
+            assertThat(myAccess.myFunctionalRoles(successor,a)).isEmpty();
+            assertThat(myAccess.myFunctionalRoles(successor,b)).containsExactly("B_STORE");
+            authorization.require(staff,a,DomainPermission.TENANT_RBAC_MANAGE);
+            authorization.require(ownerB,b,DomainPermission.TENANT_RBAC_MANAGE);
+            assertThatThrownBy(()->authorization.require(ownerA,a,DomainPermission.TENANT_RBAC_MANAGE))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->authorization.require(staff,b,DomainPermission.TENANT_RBAC_MANAGE))
+                    .isInstanceOf(SecurityException.class);
+
+            String slugA="usq-a-"+UUID.randomUUID().toString().substring(0,12);
+            String slugB="usq-b-"+UUID.randomUUID().toString().substring(0,12);
+            assertThatThrownBy(()->storefront.createDraft(successor,a,slugA))
+                    .isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->storefront.createDraft(aa,a,slugA))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_front WHERE tenant_id=?",Integer.class,a))
+                    .isZero();
+
+            var aRole=roleCommands.createRole(successor,a,"A_STORE","A storefront");
+            roleCommands.grant(successor,a,aRole.id(),DomainPermission.STOREFRONT_OFFER_MANAGE);
+            roleCommands.assign(successor,a,ownerA,aRole.id());
+            storefront.createDraft(aa,a,slugA);
+            storefront.createDraft(successor,b,slugB);
+            assertThatThrownBy(()->roleCommands.createRole(aa,a,"DENIED_ROLE","Denied"))
+                    .isInstanceOf(SecurityException.class);
+
+            for(UUID tenant:java.util.List.of(a,b)){
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM public.iam_org_membership m
+                        JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                        WHERE w.id=? AND m.role='OWNER' AND m.status='ACTIVE'
+                        """,Integer.class,tenant)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_front WHERE tenant_id=?",
+                        Integer.class,tenant)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND action_code='STOREFRONT_CREATED'
+                        """,Integer.class,tenant)).isEqualTo(1);
+            }
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_tenant_rbac_event
+                    WHERE tenant_id=? AND actor_user_id=? AND target_user_id=?
+                      AND action_code='OWNER_TRANSFER_ACCEPTED'
+                    """,Integer.class,a,staff,ownerA)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_tenant_rbac_event
+                    WHERE tenant_id=? AND action_code='OWNER_TRANSFER_ACCEPTED'
+                    """,Integer.class,b)).isZero();
+            assertThat(jdbc.queryForObject("""
+                    SELECT state FROM public.iam_owner_transfer_request WHERE tenant_id=? AND request_id=?
+                    """,String.class,b,pendingB.id())).isEqualTo("PENDING");
+        }
+    }
 }
