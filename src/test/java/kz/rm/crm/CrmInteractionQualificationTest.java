@@ -130,6 +130,37 @@ class CrmInteractionQualificationTest {
                 SELECT count(*) FROM crm.customer_interaction_event
                 WHERE tenant_id=? AND interaction_id=?
                 """,Integer.class,a.tenantId(),created.id())).isEqualTo(4);
+        // CORE-CRM-04: independently verify exact owner row and ordered event chain.
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.customer_interaction
+                WHERE tenant_id=? AND id=? AND customer_id=? AND contact_id=?
+                  AND responsible_user_id=? AND created_by=? AND status='COMPLETED'
+                  AND row_version=3 AND request_key='request001' AND next_action_at=?
+                """,Integer.class,a.tenantId(),created.id(),ca.id(),contactA.id(),staff,a.actorId(),
+                java.sql.Timestamp.from(due.plusSeconds(3600)))).isEqualTo(1);
+        assertThat(jdbc.queryForList("""
+                SELECT action_code FROM crm.customer_interaction_event
+                WHERE tenant_id=? AND interaction_id=? ORDER BY new_version
+                """,String.class,a.tenantId(),created.id()))
+                .containsExactly("CREATED","RESPONSIBLE_ASSIGNED","NEXT_ACTION_SET","COMPLETED");
+        assertThat(jdbc.queryForList("""
+                SELECT new_version FROM crm.customer_interaction_event
+                WHERE tenant_id=? AND interaction_id=? ORDER BY new_version
+                """,Long.class,a.tenantId(),created.id())).containsExactly(0L,1L,2L,3L);
+        assertThat(jdbc.queryForList("""
+                SELECT previous_version FROM crm.customer_interaction_event
+                WHERE tenant_id=? AND interaction_id=? ORDER BY new_version
+                """,Long.class,a.tenantId(),created.id())).containsExactly((Long)null,0L,1L,2L);
+        assertThat(jdbc.queryForList("""
+                SELECT actor_id FROM crm.customer_interaction_event
+                WHERE tenant_id=? AND interaction_id=? ORDER BY new_version
+                """,UUID.class,a.tenantId(),created.id()))
+                .containsExactly(a.actorId(),a.actorId(),a.actorId(),a.actorId());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.customer_interaction
+                WHERE tenant_id=? AND id=? AND row_version=0 AND status='OPEN'
+                  AND responsible_user_id=? AND request_key='request001'
+                """,Integer.class,b.tenantId(),createdB.id(),b.actorId())).isEqualTo(1);
     }
 
     @Test void interactionsAreReadOnlyForTenantCrmReaderAndArchivedCustomerCannotCreate() {

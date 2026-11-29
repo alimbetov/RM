@@ -1592,12 +1592,24 @@
           "method": "customerAndContactSearchAreBoundedTenantScopedAndPrivacyMinimized",
           "line": 482,
           "review": "CANDIDATE_SOURCE_ANCHOR; full variant/body and runtime evidence review pending"
+        },
+        {
+          "path": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
+          "suite": "CrmR1aQualificationTest",
+          "method": "postgresSfcPersonSameVersionWritesOneEncryptedWinner",
+          "review": "REVIEWED_REQUIRED_PROOF; candidate execution pending"
+        },
+        {
+          "path": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
+          "suite": "CrmR1aQualificationTest",
+          "method": "postgresSfcCompanySameVersionWritesOneMetadataWinner",
+          "review": "REVIEWED_REQUIRED_PROOF; candidate execution pending"
         }
       ],
       "mappingVerdict": "SUPPORTING_PARTIAL",
       "maturity": "SPECIFIED",
       "executionVerdict": "NOT_RUN",
-      "openRequirement": "Старая привязка к readonly interaction не доказывает customer/contact CAS и поиск.",
+      "openRequirement": "Customer PERSON/COMPANY CAS, contact CAS and bounded/filtered tenant search now have reviewed required proofs; independent customer/contact ID and count oracle added. Strict signed actor variant, deterministic distinct-actor contact race and persisted per-variant evidence/independent review remain open.",
       "priorMapping": {
         "path": "docs/spec/RM-MVP-CORE-P0-SERVICE-EVIDENCE-v1.json",
         "behavior": "Contact and interaction access limited by current CRM permission",
@@ -1608,6 +1620,30 @@
           }
         ],
         "relation": "GAP_WRONG_BEHAVIOR"
+      },
+      "latestEvidenceReview": {
+        "sourceSha": "e43c0c7c099c0ed4ca0a816a383c4d189f79abbb",
+        "verdict": "SUPPORTING_PARTIAL",
+        "requiredProofs": [
+          {
+            "suite": "CrmR1aQualificationTest",
+            "test": "postgresSfcPersonSameVersionWritesOneEncryptedWinner"
+          },
+          {
+            "suite": "CrmR1aQualificationTest",
+            "test": "postgresSfcCompanySameVersionWritesOneMetadataWinner"
+          },
+          {
+            "suite": "CrmR1aQualificationTest",
+            "test": "crmR14TwoWritersSameContactVersionExactlyOneCommits"
+          },
+          {
+            "suite": "CrmR1aQualificationTest",
+            "test": "customerAndContactSearchAreBoundedTenantScopedAndPrivacyMinimized"
+          }
+        ],
+        "execution": "CANDIDATE_NOT_RUN",
+        "scope": "Existing baseline retained; this review does not replace historical test inventory."
       }
     },
     {
@@ -1670,12 +1706,18 @@
           "method": "crmR21bPostgresBothTerminalCommitOrdersAreLinearizable",
           "line": 865,
           "review": "CANDIDATE_SOURCE_ANCHOR; full variant/body and runtime evidence review pending"
+        },
+        {
+          "path": "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
+          "suite": "CrmInteractionQualificationTest",
+          "method": "crm99ForeignAndSuspendedAssigneeProduceZeroInteractionSideEffects",
+          "review": "REVIEWED_REQUIRED_PROOF; candidate execution pending"
         }
       ],
       "mappingVerdict": "SUPPORTING_PARTIAL",
       "maturity": "SPECIFIED",
       "executionVerdict": "NOT_RUN",
-      "openRequirement": "Старая привязка к архиву не покрывает record/assign/nextAction/complete; проверить каждый шаг и history.",
+      "openRequirement": "Lifecycle, request replay/conflict, inactive/foreign assignee and terminal races bound. Added independent persisted row and ordered event version/actor oracle. Strict signed actor variant, observed PostgreSQL lock edge and durable per-variant evidence/independent review remain open.",
       "priorMapping": {
         "path": "docs/spec/RM-MVP-CORE-P0-SERVICE-EVIDENCE-v1.json",
         "behavior": "Customer and contract archive preserves history but blocks prohibited work",
@@ -1686,6 +1728,26 @@
           }
         ],
         "relation": "GAP_WRONG_BEHAVIOR"
+      },
+      "latestEvidenceReview": {
+        "sourceSha": "e43c0c7c099c0ed4ca0a816a383c4d189f79abbb",
+        "verdict": "SUPPORTING_PARTIAL",
+        "requiredProofs": [
+          {
+            "suite": "CrmInteractionQualificationTest",
+            "test": "interactionLifecycleIsIdempotentTenantScopedAndHistoryImmutable"
+          },
+          {
+            "suite": "CrmInteractionQualificationTest",
+            "test": "crm99ForeignAndSuspendedAssigneeProduceZeroInteractionSideEffects"
+          },
+          {
+            "suite": "CrmInteractionQualificationTest",
+            "test": "crmR21bPostgresBothTerminalCommitOrdersAreLinearizable"
+          }
+        ],
+        "execution": "CANDIDATE_NOT_RUN",
+        "scope": "Existing baseline retained; this review does not replace historical test inventory."
       }
     },
     {
@@ -2723,12 +2785,30 @@
           "method": "qr06PreviewDoesNotConsumeAndCompletedHandoverDebitsOnce",
           "line": 307,
           "review": "CANDIDATE_SOURCE_ANCHOR; full variant/body and runtime evidence review pending"
+        },
+        {
+          "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06ReissueInvalidatesOldSecretAndExpiredProofNeverDebits",
+          "review": "REVIEWED_REQUIRED_PROOF; candidate execution pending"
+        },
+        {
+          "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06ForeignWarehouseAndSuspendedStaffCannotUseProof",
+          "review": "REVIEWED_REQUIRED_PROOF; candidate execution pending"
+        },
+        {
+          "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "bsrPick02IssuedProofPreviewAndDenialsHaveZeroCommercialEffectsPg",
+          "review": "REVIEWED_REQUIRED_PROOF; candidate execution pending"
         }
       ],
       "mappingVerdict": "SUPPORTING_PARTIAL",
       "maturity": "SPECIFIED",
       "executionVerdict": "NOT_RUN",
-      "openRequirement": "Старая привязка к preparation не доказывает issue/preview; wrong warehouse/expiry и zero IO/stock отдельно.",
+      "openRequirement": "Existing credential lifecycle cases plus new signed verified checkout, preview, tenant/warehouse/permission/expiry denials and REPEATABLE READ full-row zero-effect oracle. New exact-SHA execution, strict configuration and persisted per-variant evidence/independent review remain pending.",
       "priorMapping": {
         "path": "docs/spec/RM-MVP-CORE-P0-SERVICE-EVIDENCE-v1.json",
         "behavior": "Warehouse scope revoke prevents unauthorized picking",
@@ -2739,6 +2819,34 @@
           }
         ],
         "relation": "GAP_WRONG_BEHAVIOR"
+      },
+      "latestEvidenceReview": {
+        "sourceSha": "e43c0c7c099c0ed4ca0a816a383c4d189f79abbb",
+        "verdict": "SUPPORTING_PARTIAL",
+        "requiredProofs": [
+          {
+            "suite": "QrWarehouseHandoverQualificationTest",
+            "test": "qr06CredentialRequiresVerifiedBuyerAndReadyState"
+          },
+          {
+            "suite": "QrWarehouseHandoverQualificationTest",
+            "test": "qr06PreviewDoesNotConsumeAndCompletedHandoverDebitsOnce"
+          },
+          {
+            "suite": "QrWarehouseHandoverQualificationTest",
+            "test": "qr06ReissueInvalidatesOldSecretAndExpiredProofNeverDebits"
+          },
+          {
+            "suite": "QrWarehouseHandoverQualificationTest",
+            "test": "qr06ForeignWarehouseAndSuspendedStaffCannotUseProof"
+          },
+          {
+            "suite": "QrWarehouseHandoverQualificationTest",
+            "test": "bsrPick02IssuedProofPreviewAndDenialsHaveZeroCommercialEffectsPg"
+          }
+        ],
+        "execution": "CANDIDATE_NOT_RUN",
+        "scope": "Existing baseline retained; this review does not replace historical test inventory."
       }
     },
     {

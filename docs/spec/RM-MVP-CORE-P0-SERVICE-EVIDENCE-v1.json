@@ -4,7 +4,7 @@
   "evidenceArtifact": "kms-postgres-surefire",
   "scope": "SERVICE_ONLY_NO_HTTP_OR_LIVE_OIDC",
   "admissionPolicy": "EXACT mapping and all required PostgreSQL executions plus parent admission required; GAP and SUPPORTING_PARTIAL explicitly HOLD. Candidate methods never count as proof.",
-  "reviewBasis": "BSR R1.1 semantic repair: 18 invalid bindings removed; all remaining mappings supporting only until variant review.",
+  "reviewBasis": "BSR R1.1 semantic repair: 18 invalid bindings removed; all remaining mappings supporting only until variant review.; RM-QA reconciliation: CORE-CRM-02/04 and CORE-PICK-02 reviewed; no blanket EXACT promotion.",
   "scenarios": [
     {
       "id": "CORE-IAM-01",
@@ -183,7 +183,24 @@
     {
       "id": "CORE-CRM-02",
       "behavior": "Two updates with same version, search empty/bounded/filter → one correct version, no foreign rows",
-      "requiredProofs": [],
+      "requiredProofs": [
+        {
+          "suite": "CrmR1aQualificationTest",
+          "test": "postgresSfcPersonSameVersionWritesOneEncryptedWinner"
+        },
+        {
+          "suite": "CrmR1aQualificationTest",
+          "test": "postgresSfcCompanySameVersionWritesOneMetadataWinner"
+        },
+        {
+          "suite": "CrmR1aQualificationTest",
+          "test": "crmR14TwoWritersSameContactVersionExactlyOneCommits"
+        },
+        {
+          "suite": "CrmR1aQualificationTest",
+          "test": "customerAndContactSearchAreBoundedTenantScopedAndPrivacyMinimized"
+        }
+      ],
       "legacyBehavior": "Contact and interaction access limited by current CRM permission",
       "legacyProofs": [
         {
@@ -191,8 +208,8 @@
           "test": "crmSvc03ReadonlyEmployeeCannotCompleteOrReadAfterPermissionRevoke"
         }
       ],
-      "mappingVerdict": "GAP",
-      "openRequirement": "Старая привязка к readonly interaction не доказывает customer/contact CAS и поиск.",
+      "mappingVerdict": "SUPPORTING_PARTIAL",
+      "openRequirement": "Customer PERSON/COMPANY CAS, contact CAS and bounded/filtered tenant search now have reviewed required proofs; independent customer/contact ID and count oracle added. Strict signed actor variant, deterministic distinct-actor contact race and persisted per-variant evidence/independent review remain open.",
       "candidateProofs": [
         {
           "suite": "CrmR1aQualificationTest",
@@ -206,7 +223,9 @@
           "path": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
           "review": "CANDIDATE_ONLY"
         }
-      ]
+      ],
+      "reviewedSourceSha": "e43c0c7c099c0ed4ca0a816a383c4d189f79abbb",
+      "reconciliation": "REVIEWED_REQUIRED_PROOFS; modified tests require candidate execution"
     },
     {
       "id": "CORE-CRM-03",
@@ -239,7 +258,20 @@
     {
       "id": "CORE-CRM-04",
       "behavior": "Record interaction→assign→nextAction→complete; repeated request and inactive assignee → correct history",
-      "requiredProofs": [],
+      "requiredProofs": [
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "test": "interactionLifecycleIsIdempotentTenantScopedAndHistoryImmutable"
+        },
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "test": "crm99ForeignAndSuspendedAssigneeProduceZeroInteractionSideEffects"
+        },
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "test": "crmR21bPostgresBothTerminalCommitOrdersAreLinearizable"
+        }
+      ],
       "legacyBehavior": "Customer and contract archive preserves history but blocks prohibited work",
       "legacyProofs": [
         {
@@ -247,8 +279,8 @@
           "test": "crmSvc05CustomerArchiveContractGuardAndRestorePreserveTimeline"
         }
       ],
-      "mappingVerdict": "GAP",
-      "openRequirement": "Старая привязка к архиву не покрывает record/assign/nextAction/complete; проверить каждый шаг и history.",
+      "mappingVerdict": "SUPPORTING_PARTIAL",
+      "openRequirement": "Lifecycle, request replay/conflict, inactive/foreign assignee and terminal races bound. Added independent persisted row and ordered event version/actor oracle. Strict signed actor variant, observed PostgreSQL lock edge and durable per-variant evidence/independent review remain open.",
       "candidateProofs": [
         {
           "suite": "CrmInteractionQualificationTest",
@@ -262,7 +294,9 @@
           "path": "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
           "review": "CANDIDATE_ONLY"
         }
-      ]
+      ],
+      "reviewedSourceSha": "e43c0c7c099c0ed4ca0a816a383c4d189f79abbb",
+      "reconciliation": "REVIEWED_REQUIRED_PROOFS; modified tests require candidate execution"
     },
     {
       "id": "CORE-CRM-05",
@@ -819,7 +853,28 @@
     {
       "id": "CORE-PICK-02",
       "behavior": "Buyer issues credential; scoped staff previews; foreign/expired deny",
-      "requiredProofs": [],
+      "requiredProofs": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "test": "qr06CredentialRequiresVerifiedBuyerAndReadyState"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "test": "qr06PreviewDoesNotConsumeAndCompletedHandoverDebitsOnce"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "test": "qr06ReissueInvalidatesOldSecretAndExpiredProofNeverDebits"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "test": "qr06ForeignWarehouseAndSuspendedStaffCannotUseProof"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "test": "bsrPick02IssuedProofPreviewAndDenialsHaveZeroCommercialEffectsPg"
+        }
+      ],
       "legacyBehavior": "Warehouse scope revoke prevents unauthorized picking",
       "legacyProofs": [
         {
@@ -827,8 +882,8 @@
           "test": "qr05WrongWarehouseAndRevokedAssignmentBlockPreparation"
         }
       ],
-      "mappingVerdict": "GAP",
-      "openRequirement": "Старая привязка к preparation не доказывает issue/preview; wrong warehouse/expiry и zero IO/stock отдельно.",
+      "mappingVerdict": "SUPPORTING_PARTIAL",
+      "openRequirement": "Existing credential lifecycle cases plus new signed verified checkout, preview, tenant/warehouse/permission/expiry denials and REPEATABLE READ full-row zero-effect oracle. New exact-SHA execution, strict configuration and persisted per-variant evidence/independent review remain pending.",
       "candidateProofs": [
         {
           "suite": "QrWarehouseHandoverQualificationTest",
@@ -842,7 +897,9 @@
           "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
           "review": "CANDIDATE_ONLY"
         }
-      ]
+      ],
+      "reviewedSourceSha": "e43c0c7c099c0ed4ca0a816a383c4d189f79abbb",
+      "reconciliation": "REVIEWED_REQUIRED_PROOFS; modified tests require candidate execution"
     },
     {
       "id": "CORE-PICK-03",

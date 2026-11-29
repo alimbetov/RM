@@ -500,6 +500,13 @@ class CrmR1aQualificationTest {
         assertThat(second.getContent()).hasSize(1);
         assertThat(first.getContent().getFirst().id())
                 .isNotEqualTo(second.getContent().getFirst().id());
+        // CORE-CRM-02: independent database set/count oracle, not service-derived totals.
+        var expectedCustomerIds=jdbc.queryForList(
+                "SELECT id FROM crm.customer WHERE tenant_id=? ORDER BY id",UUID.class,t.tenantId());
+        assertThat(expectedCustomerIds).containsExactlyInAnyOrder(person.id(),company.id());
+        assertThat(java.util.List.of(first.getContent().getFirst().id(),second.getContent().getFirst().id()))
+                .containsExactlyInAnyOrderElementsOf(expectedCustomerIds);
+        assertThat(first.getTotalElements()).isEqualTo(expectedCustomerIds.size());
         var people=secureQueries.customers(actor,t.tenantId(),
                 new CustomerSearch("PERSON","ACTIVE",null,null),0,10);
         assertThat(people.getTotalElements()).isEqualTo(1);
@@ -520,6 +527,13 @@ class CrmR1aQualificationTest {
         assertThat(secureQueries.contacts(actor,t.tenantId(),
                 new ContactSearch(null,null,true),0,10).getTotalElements()).isZero();
         assertThat(secureQueries.contacts(actor,t.tenantId(),null,0,1).getTotalElements()).isEqualTo(2);
+        var expectedContactIds=jdbc.queryForList(
+                "SELECT id FROM crm.contact WHERE tenant_id=? ORDER BY id",UUID.class,t.tenantId());
+        assertThat(expectedContactIds).containsExactlyInAnyOrder(contact.id(),contactTwo.id());
+        var allContacts=secureQueries.contacts(actor,t.tenantId(),null,0,10);
+        assertThat(allContacts.getTotalElements()).isEqualTo(expectedContactIds.size());
+        assertThat(allContacts.getContent()).extracting(ContactSummary::id)
+                .containsExactlyInAnyOrderElementsOf(expectedContactIds);
         assertThat(secureQueries.contacts(actor,t.tenantId(),
                 new ContactSearch(person.id(),null,null),0,10)
                 .getContent().getFirst().id()).isEqualTo(contactTwo.id());
