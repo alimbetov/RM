@@ -29,6 +29,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Preflight Maven dependencies and test compilation
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Maven test (H2 / dev profile)
         env:
           SPRING_PROFILES_ACTIVE: dev
@@ -68,6 +71,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Preflight Maven dependencies and test compilation
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Maven test (isolated PostgreSQL / test profile)
         env:
           SPRING_PROFILES_ACTIVE: test
@@ -170,27 +176,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Preflight Maven dependencies before populated database tests
+      - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: |
-          set -euo pipefail
-          # No tests or database mutations in this phase. Retry only the
-          # observed Maven Central artifact transfer rate limit.
-          for attempt in 1 2 3; do
-            log="$RUNNER_TEMP/pii-maven-preflight-$attempt.log"
-            if mvn -B -ntp -U clean test-compile >"$log" 2>&1; then
-              cat "$log"
-              break
-            else
-              rc=$?
-              cat "$log"
-              if [[ "$attempt" == 3 ]] || ! grep -Eq 'Could not transfer artifact.*from/to central.*(status code: 429|Too Many Requests \(429\))' "$log"; then
-                exit "$rc"
-              fi
-              echo "::warning::Maven Central HTTP 429 before PII tests; retrying dependency preflight"
-              sleep "$((attempt * 30))"
-            fi
-          done
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Populate 200 synthetic IAM accounts, migrate in bounded batches, verify security
         env:
           SPRING_PROFILES_ACTIVE: test
