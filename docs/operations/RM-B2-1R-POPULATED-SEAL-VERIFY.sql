@@ -2,6 +2,10 @@
 DO $$
 DECLARE t UUID; o UUID;
 BEGIN
+    -- Every pre-0257 historical order must be initialized to generation 1.
+    -- This probe runs after the historical row comparison on the upgraded fixture.
+    IF EXISTS (SELECT 1 FROM crm.sales_order WHERE picking_generation IS DISTINCT FROM 1)
+    THEN RAISE EXCEPTION 'POPULATED_PICKING_GENERATION_MISMATCH'; END IF;
     IF EXISTS (
         SELECT 1 FROM crm.sales_order a
         WHERE a.booked_snapshot_sealed IS DISTINCT FROM
