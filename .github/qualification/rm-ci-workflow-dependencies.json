@@ -197,7 +197,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "e75c46257d9bc98a934f67f81568091ad406f7c4",
+      "reviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
