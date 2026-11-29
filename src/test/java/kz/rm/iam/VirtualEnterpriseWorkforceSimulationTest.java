@@ -374,8 +374,8 @@ class VirtualEnterpriseWorkforceSimulationTest {
         delegate(b,staffId); delegate(a,successorId);
         var start=Instant.parse("2026-01-01T00:00:00Z");
         var sim=new kz.rm.simulation.engine.SimulationEngine(start,java.time.ZoneOffset.UTC,20261129);
-        var ta=tasks.create(a.owner(),a.tenant(),"Pending A",staffId,Instant.now().plusSeconds(3600),key("task-a"));
-        var tb=tasks.create(b.owner(),b.tenant(),"Pending B",staffId,Instant.now().plusSeconds(3600),key("task-b"));
+        var ta=tasks.create(a.owner(),a.tenant(),"Review order",staffId,Instant.now().plusSeconds(3600),key("task-a"));
+        var tb=tasks.create(b.owner(),b.tenant(),"Review document",staffId,Instant.now().plusSeconds(3600),key("task-b"));
         var runningA=tasks.start(staff,a.tenant(),ta.id(),ta.version());
         var runningB=tasks.start(staff,b.tenant(),tb.id(),tb.version());
         UUID oa=place(a,3), ob=place(b,2);
