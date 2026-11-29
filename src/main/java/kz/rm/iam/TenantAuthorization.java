@@ -57,6 +57,18 @@ public class TenantAuthorization {
         if(!first.equals(second))lockAccountRow(second);
     }
 
+    /** Supervised handoff: fence accounts before the workspace; never grant permissions. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void requirePickingAssignment(VerifiedActor supervisor,UUID tenant,UUID recipient) {
+        UUID actor=supervisor.userId();
+        lockAccountsForWrite(actor,recipient);
+        requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        requireForCommand(recipient,tenant,DomainPermission.SALES_ORDER_CONFIRM);
+        requireForCommand(recipient,tenant,DomainPermission.INVENTORY_STOCK_READ);
+        supervisor.userId();
+    }
+
     /** Draft configuration only. Account FK locks precede workspace admission. */
     @Transactional(propagation=Propagation.MANDATORY)
     public Decision requireEvtPolicyManage(VerifiedActor actor, UUID tenant, java.util.Set<UUID> recipients) {

@@ -9230,3 +9230,52 @@ CREATE TRIGGER trg_preparation_exception_history BEFORE UPDATE OR DELETE ON crm.
  FOR EACH ROW EXECUTE FUNCTION crm.guard_preparation_exception_history();
 CREATE TRIGGER trg_preparation_exception_no_truncate BEFORE TRUNCATE ON crm.sales_preparation_exception
  FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+
+--changeset rm:0257-picking-assignment-and-generations
+-- Existing orders/picks/reversals belong to generation 1; no history rewrite.
+ALTER TABLE crm.sales_order ADD COLUMN picking_generation INTEGER DEFAULT 1 NOT NULL;
+ALTER TABLE crm.sales_order ADD CONSTRAINT ck_sales_picking_generation CHECK(picking_generation>=1);
+ALTER TABLE crm.sales_order_pick_confirmation ADD COLUMN picking_generation INTEGER DEFAULT 1 NOT NULL;
+ALTER TABLE crm.sales_reverse_pick_line ADD COLUMN picking_generation INTEGER DEFAULT 1 NOT NULL;
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT ck_pick_generation CHECK(picking_generation>=1);
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT ck_reverse_pick_generation CHECK(picking_generation>=1);
+ALTER TABLE crm.sales_reverse_pick_line DROP CONSTRAINT fk_reverse_pick_original;
+ALTER TABLE crm.sales_order_pick_confirmation DROP CONSTRAINT uq_sales_pick_exact_evidence;
+ALTER TABLE crm.sales_order_pick_confirmation DROP CONSTRAINT uq_sales_pick_line;
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT uq_sales_pick_line UNIQUE(tenant_id,order_line_id,picking_generation);
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT uq_sales_pick_exact_evidence
+ UNIQUE(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,picking_generation);
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT fk_reverse_pick_original
+ FOREIGN KEY(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,picking_generation)
+ REFERENCES crm.sales_order_pick_confirmation(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,picking_generation);
+ALTER TABLE crm.sales_preparation_receipt DROP CONSTRAINT ck_sales_prep_action;
+ALTER TABLE crm.sales_preparation_receipt ADD CONSTRAINT ck_sales_prep_action CHECK (
+ action_code IN ('START','PICK','READY','NO_SHOW_START','REVERSE_PICK','NO_SHOW_COMPLETE',
+ 'EXCEPTION_OPEN','EXCEPTION_CLOSE','CHANGE_DECLINE','CHANGE_START','PICK_ASSIGN','REPACK_RETURN','REPACK_RESTART'));
+CREATE TABLE crm.sales_picking_assignment (
+ tenant_id UUID NOT NULL, order_id UUID NOT NULL, assigned_version BIGINT NOT NULL,
+ warehouse_id UUID NOT NULL, assigned_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ previous_picker UUID REFERENCES public.iam_user_account(id),
+ assigned_to UUID NOT NULL REFERENCES public.iam_user_account(id),
+ assigned_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,order_id,assigned_version),
+ FOREIGN KEY(tenant_id,order_id) REFERENCES crm.sales_order(tenant_id,id),
+ FOREIGN KEY(tenant_id,warehouse_id) REFERENCES public.org_location(workspace_id,id),
+ CHECK(assigned_version>0),
+ CHECK(previous_picker IS NULL OR previous_picker<>assigned_to)
+);
+-- Forward-only once additional generations or assignment history exist.
+
+--changeset rm:0258-reverse-pick-generation-pk-pg dbms:postgresql
+ALTER TABLE crm.sales_reverse_pick_line DROP CONSTRAINT sales_reverse_pick_line_pkey;
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT pk_sales_reverse_pick_generation PRIMARY KEY(tenant_id,order_line_id,picking_generation);
+
+--changeset rm:0259-reverse-pick-generation-pk-h2 dbms:h2
+ALTER TABLE crm.sales_reverse_pick_line DROP PRIMARY KEY;
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT pk_sales_reverse_pick_generation PRIMARY KEY(tenant_id,order_line_id,picking_generation);
+
+--changeset rm:0260-picking-assignment-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_picking_assignment_immutable BEFORE UPDATE OR DELETE ON crm.sales_picking_assignment
+ FOR EACH ROW EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+CREATE TRIGGER trg_picking_assignment_no_truncate BEFORE TRUNCATE ON crm.sales_picking_assignment
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();

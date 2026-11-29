@@ -397,6 +397,7 @@ public class SalesPickupHandoverService {
             throw new IllegalStateException("REVERSE_PICK_STATE_INVALID");
         // No fulfillment or historical terminal reserve may exist.
         var picked=preparation.assertReadyPickedAndReserved(tenant,orderId,warehouse);
+        int pickingGeneration=SalesOrderPreparationService.pickingGeneration(jdbc,tenant,orderId);
         List<UUID> reserves=jdbc.query("""
                 SELECT id FROM crm.inv_stock_reservation
                 WHERE tenant_id=? AND order_id=? AND state='ACTIVE' AND location_id=?
@@ -427,20 +428,20 @@ public class SalesPickupHandoverService {
                 throw new IllegalArgumentException("REVERSE_PICK_ITEM_OR_QUANTITY_MISMATCH");
             int already=jdbc.queryForObject("""
                     SELECT count(*) FROM crm.sales_reverse_pick_line
-                    WHERE tenant_id=? AND order_line_id=?
-                    """,Integer.class,tenant,line);
+                    WHERE tenant_id=? AND order_line_id=? AND picking_generation=?
+                    """,Integer.class,tenant,line,pickingGeneration);
             if(already!=0)throw new IllegalStateException("REVERSE_PICK_LINE_ALREADY_CONFIRMED");
             jdbc.update("""
                     INSERT INTO crm.sales_reverse_pick_line
                       (tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,
-                       confirmed_by,confirmed_at)
-                    VALUES (?,?,?,?,?,?,?,?)
-                    """,tenant,orderId,line,warehouse,item,quantity,actor,now);
+                       confirmed_by,confirmed_at,picking_generation)
+                    VALUES (?,?,?,?,?,?,?,?,?)
+                    """,tenant,orderId,line,warehouse,item,quantity,actor,now,pickingGeneration);
         }else if("NO_SHOW_COMPLETE".equals(action)){
             int reversed=jdbc.queryForObject("""
                     SELECT count(*) FROM crm.sales_reverse_pick_line
-                    WHERE tenant_id=? AND order_id=? AND warehouse_id=?
-                    """,Integer.class,tenant,orderId,warehouse);
+                    WHERE tenant_id=? AND order_id=? AND warehouse_id=? AND picking_generation=?
+                    """,Integer.class,tenant,orderId,warehouse,pickingGeneration);
             if(reversed!=picked.size())throw new IllegalStateException("REVERSE_PICK_INCOMPLETE");
             // Existing inventory owner is the sole stock writer. No receipt,
             // adjustment, return or fulfillment movement is synthesized.

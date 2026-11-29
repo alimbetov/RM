@@ -570,6 +570,85 @@ class QrWarehouseHandoverQualificationTest {
     }
 
 
+
+    @Test void xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee(){
+        var c=context();var o=order(c,true);UUID workerRole=assignedRole(c);grantNoShow(c);
+        sales.confirm(c.staff().userId(),c.tenant(),o.id(),c.warehouse());
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,c.tenant());
+        UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+                "picker-handoff-"+UUID.randomUUID(),"Successor")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,successor,
+                OrganizationMembershipEntity.Role.MEMBER));
+        roles.assign(c.owner(),c.tenant(),successor,workerRole);
+        var next=verified(successor);
+        assertThatThrownBy(()->prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                successor,version(c,o),key())).isInstanceOf(SecurityException.class);
+        scopes.assign(c.owner(),c.tenant(),c.warehouse(),successor);
+        prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),c.staff().userId(),version(c,o),key());
+        prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        UUID first=o.lines().getFirst(),last=o.lines().getLast();
+        int q1=jdbc.queryForObject("SELECT quantity FROM crm.sales_order_line WHERE tenant_id=? AND id=?",Integer.class,c.tenant(),first);
+        int q2=jdbc.queryForObject("SELECT quantity FROM crm.sales_order_line WHERE tenant_id=? AND id=?",Integer.class,c.tenant(),last);
+        prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),first,q1,version(c,o),key());
+        long v=version(c,o);String request=key();
+        var handoff=prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),successor,v,request);
+        assertThat(prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),successor,v,request)).isEqualTo(handoff);
+        assertThat(prep.getPickingWork(next,c.tenant(),o.id(),c.warehouse()).assignee()).isEqualTo(successor);
+        assertThatThrownBy(()->prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),last,q2,version(c,o),key()))
+                .isInstanceOf(SecurityException.class).hasMessage("PICKING_ASSIGNEE_REQUIRED");
+        prep.confirmPicked(next,c.tenant(),o.id(),c.warehouse(),last,q2,version(c,o),key());
+        assertThat(prep.markReadyForPickup(next,c.tenant(),o.id(),c.warehouse(),version(c,o),key()).status()).isEqualTo("READY_FOR_PICKUP");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_pick_confirmation
+                WHERE tenant_id=? AND order_id=? AND picking_generation=1
+                """,Integer.class,c.tenant(),o.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?
+                """,Integer.class,c.tenant(),o.id())).isEqualTo(2);
+    }
+
+    @Test void xdPickingRepackRequiresAllPhysicalReturnsAndFreshGeneration(){
+        var c=context();var o=ready(c,false);grantNoShow(c);
+        var proof=pickup.issue(c.buyer(),o.publicRef(),key());
+        UUID line=o.lines().getFirst();
+        prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.INTERRUPTED,null,version(c,o),key());
+        var incident=prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse());
+        assertThatThrownBy(()->prep.restartInterruptedPreparation(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                incident.id(),version(c,o),key())).hasMessage("REPACK_RETURN_INCOMPLETE");
+        prep.confirmRepackReturn(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),line,c.itemOne(),5,version(c,o),key());
+        assertThatThrownBy(()->prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                incident.id(),0,version(c,o),key())).hasMessage("REPACK_RESTART_REQUIRED");
+        long v=version(c,o);String request=key();
+        var restarted=prep.restartInterruptedPreparation(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),v,request);
+        assertThat(restarted.status()).isEqualTo("PREPARING");
+        assertThat(prep.restartInterruptedPreparation(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),v,request)).isEqualTo(restarted);
+        assertThat(prep.getPickingWork(c.staff(),c.tenant(),o.id(),c.warehouse()).generation()).isEqualTo(2);
+        assertThatThrownBy(()->prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key()))
+                .hasMessage("PICKING_INCOMPLETE");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+        prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,5,version(c,o),key());
+        prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        assertThatThrownBy(()->pickup.preview(c.staff(),c.tenant(),c.warehouse(),proof.rawProof())).isInstanceOf(SecurityException.class);
+        pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        assertThatThrownBy(()->pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                version(c,o),key())).hasMessage("REVERSE_PICK_INCOMPLETE");
+        reverseLine(c,o,line,key());
+        assertThat(pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key()).status())
+                .isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForList("""
+                SELECT picking_generation FROM crm.sales_order_pick_confirmation
+                WHERE tenant_id=? AND order_id=? ORDER BY picking_generation
+                """,Integer.class,c.tenant(),o.id())).containsExactly(1,2);
+        assertThat(jdbc.queryForList("""
+                SELECT picking_generation FROM crm.sales_reverse_pick_line
+                WHERE tenant_id=? AND order_id=? ORDER BY picking_generation
+                """,Integer.class,c.tenant(),o.id())).containsExactly(1,2);
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+    }
+
     @Test void xdPreparationPhysicalIncidentHoldsReadyAndRequiresExactRecheck(){
         var c=context();var o=ready(c,false);grantNoShow(c);
         var proof=pickup.issue(c.buyer(),o.publicRef(),key());

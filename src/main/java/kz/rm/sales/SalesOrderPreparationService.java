@@ -75,6 +75,171 @@ public class SalesOrderPreparationService {
     }
 
 
+
+    public record PickingWork(int generation,UUID assignee,long rowVersion,String status) {}
+
+    static int pickingGeneration(JdbcTemplate jdbc,UUID tenant,UUID order) {
+        return jdbc.queryForObject("""
+                SELECT picking_generation FROM crm.sales_order WHERE tenant_id=? AND id=?
+                """,Integer.class,tenant,order);
+    }
+
+    private UUID currentPicker(UUID tenant,UUID order) {
+        return jdbc.query("""
+                SELECT assigned_to FROM crm.sales_picking_assignment
+                WHERE tenant_id=? AND order_id=? ORDER BY assigned_version DESC LIMIT 1
+                """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,order);
+    }
+
+    private void requireCurrentPicker(UUID tenant,UUID order,UUID actor) {
+        UUID assigned=currentPicker(tenant,order);
+        if(assigned!=null&&!assigned.equals(actor))
+            throw new SecurityException("PICKING_ASSIGNEE_REQUIRED");
+    }
+
+    @Transactional
+    public PickingWork getPickingWork(VerifiedActor staff,UUID tenant,UUID order,UUID warehouse) {
+        UUID actor=staff.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_READ);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_STOCK_READ);
+        Order current=lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        validateFullReserves(tenant,order,warehouse);
+        return new PickingWork(pickingGeneration(jdbc,tenant,order),currentPicker(tenant,order),
+                current.version(),current.state());
+    }
+
+    /** Explicit supervised assignment/handoff, not an IAM grant.
+     * Unassigned historical orders retain shared-work behavior. */
+    @Transactional
+    public Receipt assignPicker(VerifiedActor supervisor,UUID tenant,UUID order,UUID warehouse,
+                                UUID recipient,long version,String key) {
+        requireExceptionKey(key,version);
+        if(recipient==null)throw new IllegalArgumentException("PICKER_REQUIRED");
+        authorization.requirePickingAssignment(supervisor,tenant,recipient);
+        UUID actor=supervisor.userId();
+        Order current=lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        warehouseScopes.requireAssigned(recipient,tenant,warehouse);
+        String action="PICK_ASSIGN";
+        String fingerprint=hash(actor,order,warehouse,action,version,recipient,0);
+        Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
+        if(replay!=null)return replay;
+        if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        if(!"CONFIRMED".equals(current.state())&&!"PREPARING".equals(current.state()))
+            throw new IllegalStateException("PICK_ASSIGN_STATE_INVALID");
+        validateFullReserves(tenant,order,warehouse);
+        UUID previous=currentPicker(tenant,order);
+        if(recipient.equals(previous))throw new IllegalStateException("PICKER_ALREADY_ASSIGNED");
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO crm.sales_picking_assignment
+                  (tenant_id,order_id,assigned_version,warehouse_id,assigned_by,previous_picker,assigned_to,assigned_at)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,tenant,order,version+1,warehouse,actor,previous,recipient,now);
+        return exceptionReceipt(tenant,order,warehouse,actor,current,version,key,action,null,fingerprint,now);
+    }
+
+    private void requireInterrupted(UUID tenant,UUID order,UUID warehouse,UUID incidentId) {
+        var incident=openException(jdbc,tenant,order);
+        if(incident==null||!incident.id().equals(incidentId)||incident.reason()!=ExceptionReason.INTERRUPTED
+                ||!warehouse.equals(incident.warehouseId()))
+            throw new IllegalStateException("PICK_REPACK_REQUIRES_INTERRUPTED_HOLD");
+    }
+
+    private int currentReverseCount(UUID tenant,UUID order) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_reverse_pick_line
+                WHERE tenant_id=? AND order_id=? AND picking_generation=?
+                """,Integer.class,tenant,order,pickingGeneration(jdbc,tenant,order));
+    }
+
+    /** Confirm actual intact physical return; no inventory movement or release. */
+    @Transactional
+    public Receipt confirmRepackReturn(VerifiedActor supervisor,UUID tenant,UUID order,UUID warehouse,
+                                       UUID incidentId,UUID line,UUID item,int quantity,long version,String key) {
+        requireExceptionKey(key,version);
+        if(incidentId==null||line==null||item==null||quantity<1||quantity>1000)
+            throw new IllegalArgumentException("REPACK_LINE_INVALID");
+        UUID actor=supervisor.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        Order current=lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        String action="REPACK_RETURN";
+        String fingerprint=hash(actor,order,warehouse,action+":"+incidentId+":"+item,version,line,quantity);
+        Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
+        if(replay!=null)return replay;
+        if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        requireInterrupted(tenant,order,warehouse,incidentId);
+        validateFullReserves(tenant,order,warehouse);
+        int gen=pickingGeneration(jdbc,tenant,order);
+        int matched=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_pick_confirmation
+                WHERE tenant_id=? AND order_id=? AND order_line_id=? AND warehouse_id=?
+                  AND item_id=? AND quantity=? AND picking_generation=?
+                """,Integer.class,tenant,order,line,warehouse,item,quantity,gen);
+        if(matched!=1)throw new IllegalArgumentException("REPACK_ORIGINAL_PICK_MISMATCH");
+        int already=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_reverse_pick_line
+                WHERE tenant_id=? AND order_line_id=? AND picking_generation=?
+                """,Integer.class,tenant,line,gen);
+        if(already!=0)throw new IllegalStateException("REVERSE_PICK_LINE_ALREADY_CONFIRMED");
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO crm.sales_reverse_pick_line
+                  (tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,confirmed_by,confirmed_at,picking_generation)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                """,tenant,order,line,warehouse,item,quantity,actor,now,gen);
+        return exceptionReceipt(tenant,order,warehouse,actor,current,version,key,action,line,fingerprint,now);
+    }
+
+    @Transactional
+    public Receipt restartInterruptedPreparation(VerifiedActor supervisor,UUID tenant,UUID order,UUID warehouse,
+                                                UUID incidentId,long version,String key) {
+        requireExceptionKey(key,version);
+        if(incidentId==null)throw new IllegalArgumentException("PREPARATION_EXCEPTION_ID_REQUIRED");
+        UUID actor=supervisor.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        Order current=lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        String action="REPACK_RESTART";
+        String fingerprint=hash(actor,order,warehouse,action,version,incidentId,0);
+        Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
+        if(replay!=null)return replay;
+        if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        requireInterrupted(tenant,order,warehouse,incidentId);
+        if(!"PREPARING".equals(current.state())&&!"READY_FOR_PICKUP".equals(current.state()))
+            throw new IllegalStateException("PICK_REPACK_STATE_INVALID");
+        validateFullReserves(tenant,order,warehouse);
+        int gen=pickingGeneration(jdbc,tenant,order);
+        int picked=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_pick_confirmation
+                WHERE tenant_id=? AND order_id=? AND picking_generation=?
+                """,Integer.class,tenant,order,gen);
+        if(currentReverseCount(tenant,order)!=picked)
+            throw new IllegalStateException("REPACK_RETURN_INCOMPLETE");
+        Timestamp now=Timestamp.from(Instant.now());
+        closeIncident(tenant,order,incidentId,actor,"PHYSICAL_RECHECK",0,now);
+        if(jdbc.update("""
+                UPDATE crm.sales_order SET status='PREPARING',picking_generation=picking_generation+1
+                WHERE tenant_id=? AND id=? AND status=? AND row_version=? AND picking_generation=?
+                """,tenant,order,current.state(),version,gen)!=1)
+            throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        if(!"PREPARING".equals(current.state()))appendPreparationStatus(tenant,order,"PREPARING",now);
+        return exceptionReceipt(tenant,order,warehouse,actor,new Order("PREPARING",version),
+                version,key,action,null,fingerprint,now);
+    }
+
+    private void appendPreparationStatus(UUID tenant,UUID order,String state,Timestamp now) {
+        jdbc.update("""
+                INSERT INTO crm.sales_order_status_event
+                   (tenant_id,id,order_id,event_type,occurred_at)
+                VALUES (?,?,?,?,?)
+                """,tenant,UUID.randomUUID(),order,state,now);
+    }
+
     /** Physical incident is a HOLD, never a stock adjustment or a cancellation. */
     public enum ExceptionReason { DAMAGED_ITEM, MISSING_ITEM, INTERRUPTED, REVERSE_SHORTAGE, BUYER_CHANGE }
     public record PreparationException(UUID id,ExceptionReason reason,UUID lineId,
@@ -150,8 +315,8 @@ public class SalesOrderPreparationService {
             throw new IllegalArgumentException("PICK_LINE_NOT_FOUND");
         if(reverse&&jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_reverse_pick_line
-                WHERE tenant_id=? AND order_id=? AND order_line_id=?
-                """,Integer.class,tenant,order,line)!=0)
+                WHERE tenant_id=? AND order_id=? AND order_line_id=? AND picking_generation=?
+                """,Integer.class,tenant,order,line,pickingGeneration(jdbc,tenant,order))!=0)
             throw new IllegalStateException("REVERSE_PICK_LINE_ALREADY_CONFIRMED");
         Timestamp now=Timestamp.from(Instant.now());
         jdbc.update("""
@@ -190,6 +355,8 @@ public class SalesOrderPreparationService {
             throw new IllegalStateException("PREPARATION_EXCEPTION_NOT_CURRENT");
         if(incident.reason()==ExceptionReason.BUYER_CHANGE)
             throw new IllegalStateException("BUYER_CHANGE_DECISION_REQUIRED");
+        if(incident.reason()==ExceptionReason.INTERRUPTED&&currentReverseCount(tenant,order)>0)
+            throw new IllegalStateException("REPACK_RESTART_REQUIRED");
         var reservations=validateFullReserves(tenant,order,warehouse);
         int required=incident.lineId()==null?0:reservations.stream()
                 .filter(r->r.orderLineId().equals(incident.lineId())).findFirst().orElseThrow().quantity();
@@ -295,6 +462,7 @@ public class SalesOrderPreparationService {
                 DomainPermission.INVENTORY_STOCK_READ);
         Order order=lockOrder(tenant,orderId);
         warehouseScopes.requireAssigned(actor,tenant,warehouseId);
+        requireCurrentPicker(tenant,orderId,actor);
         String hash=hash(actor,orderId,warehouseId,action,expectedVersion,
                 line,quantity);
         Stored replay=jdbc.query("""
@@ -317,6 +485,7 @@ public class SalesOrderPreparationService {
         if(order.version()!=expectedVersion)
             throw new IllegalStateException("ORDER_VERSION_CONFLICT");
         List<Reservation> reservations=validateFullReserves(tenant,orderId,warehouseId);
+        int generation=pickingGeneration(jdbc,tenant,orderId);
         String next;
         if("START".equals(action)){
             if(!"CONFIRMED".equals(order.state()))
@@ -332,17 +501,17 @@ public class SalesOrderPreparationService {
                 throw new IllegalArgumentException("PICK_QUANTITY_MISMATCH");
             Integer already=jdbc.queryForObject("""
                     SELECT count(*) FROM crm.sales_order_pick_confirmation
-                    WHERE tenant_id=? AND order_line_id=?
-                    """,Integer.class,tenant,line);
+                    WHERE tenant_id=? AND order_line_id=? AND picking_generation=?
+                    """,Integer.class,tenant,line,generation);
             if(already!=null&&already>0)
                 throw new IllegalStateException("PICK_LINE_ALREADY_CONFIRMED");
             jdbc.update("""
                     INSERT INTO crm.sales_order_pick_confirmation
                       (tenant_id,id,order_id,order_line_id,warehouse_id,item_id,
-                       quantity,picked_by,picked_at)
-                    VALUES (?,?,?,?,?,?,?,?,?)
+                       quantity,picked_by,picked_at,picking_generation)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
                     """,tenant,UUID.randomUUID(),orderId,line,warehouseId,r.itemId(),
-                    quantity,actor,Timestamp.from(Instant.now()));
+                    quantity,actor,Timestamp.from(Instant.now()),generation);
             next="PREPARING";
         }else if("READY".equals(action)){
             if(!"PREPARING".equals(order.state()))
@@ -354,8 +523,8 @@ public class SalesOrderPreparationService {
                      AND l.order_id=p.order_id
                     WHERE p.tenant_id=? AND p.order_id=? AND p.warehouse_id=?
                       AND p.quantity=l.quantity
-                      AND p.item_id=l.catalog_item_id_snapshot
-                    """,Integer.class,tenant,orderId,warehouseId);
+                      AND p.item_id=l.catalog_item_id_snapshot AND p.picking_generation=?
+                    """,Integer.class,tenant,orderId,warehouseId,generation);
             if(picked!=reservations.size())
                 throw new IllegalStateException("PICKING_INCOMPLETE");
             next="READY_FOR_PICKUP";
@@ -367,12 +536,7 @@ public class SalesOrderPreparationService {
                 """,next,tenant,orderId,order.state(),expectedVersion);
         if(changed!=1)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
         if(!next.equals(order.state())){
-            jdbc.update("""
-                    INSERT INTO crm.sales_order_status_event
-                       (tenant_id,id,order_id,event_type,occurred_at)
-                    VALUES (?,?,?,?,?)
-                    """,tenant,UUID.randomUUID(),orderId,next,
-                    Timestamp.from(Instant.now()));
+            appendPreparationStatus(tenant,orderId,next,Timestamp.from(Instant.now()));
         }
         Receipt result=new Receipt(orderId,warehouseId,next,expectedVersion+1);
         jdbc.update("""
@@ -399,8 +563,8 @@ public class SalesOrderPreparationService {
                  AND l.id=p.order_line_id
                 WHERE p.tenant_id=? AND p.order_id=? AND p.warehouse_id=?
                   AND p.item_id=l.catalog_item_id_snapshot
-                  AND p.quantity=l.quantity
-                """,Integer.class,tenant,orderId,warehouseId);
+                  AND p.quantity=l.quantity AND p.picking_generation=?
+                """,Integer.class,tenant,orderId,warehouseId,pickingGeneration(jdbc,tenant,orderId));
         if(picked!=reserved.size())throw new IllegalStateException("PICKING_INCOMPLETE");
         return reserved.stream()
                 .map(r->new PickLine(r.orderLineId(),r.itemId(),r.quantity()))

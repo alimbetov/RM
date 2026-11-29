@@ -210,6 +210,8 @@ REQUIRED_CASES = {
         ("MvpServiceCurrencyStartupQualificationTest", "mvpW2StrictServiceModeCannotStartWithPublicCurrencyAdmissionDisabled"),
     },
     "kms-postgres-surefire": {
+        ("QrWarehouseHandoverQualificationTest", "xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee"),
+        ("QrWarehouseHandoverQualificationTest", "xdPickingRepackRequiresAllPhysicalReturnsAndFreshGeneration"),
         ("QrWarehouseHandoverQualificationTest", "xdPreparationPhysicalIncidentHoldsReadyAndRequiresExactRecheck"),
         ("QrWarehouseHandoverQualificationTest", "xdPreparationBuyerChangeAndReverseShortageKeepOriginalSnapshotAndReserves"),
         ("QrWarehouseHandoverQualificationTest", "xdPreparationMissingItemAndInterruptedWorkCannotAdvanceUntilReviewed"),

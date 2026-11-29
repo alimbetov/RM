@@ -30,8 +30,8 @@
       "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
       "table": "sales_order_status_event",
       "sites": 1,
-      "method": "preparation transition",
-      "canonical": "EXCLUDED: PREPARING, READY_FOR_PICKUP (not current canonical kinds)",
+      "method": "appendPreparationStatus (normal preparation and restart)",
+      "canonical": "EXCLUDED: PREPARING, READY_FOR_PICKUP (including restart; not current canonical kinds)",
       "integration": "EXCLUDED by canonical kind contract"
     },
     {
