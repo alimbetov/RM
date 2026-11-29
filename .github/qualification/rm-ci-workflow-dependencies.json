@@ -326,7 +326,7 @@
     },
     {
       "path": ".github/workflows/rm-qr06b-pg.yml",
-      "reviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6",
+      "reviewedBlob": "2707a20e3131e615d742b5be0f7bc58496b286e2",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": false,
       "directReview": [
@@ -334,7 +334,8 @@
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "preXdR10C3Q2ReviewedBlob": "45a43f1b4b9bb2c99f7db0d2eb5fb7a20ff09b67"
+      "preXdR10C3Q2ReviewedBlob": "45a43f1b4b9bb2c99f7db0d2eb5fb7a20ff09b67",
+      "preXdR10D2ReviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6"
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
