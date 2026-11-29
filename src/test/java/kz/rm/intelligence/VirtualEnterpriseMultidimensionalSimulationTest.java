@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Objects;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -353,8 +352,8 @@ class VirtualEnterpriseMultidimensionalSimulationTest {
             assertThat(observation.quality()).isNotEqualTo(DataQuality.STALE);
             return observation.value();
         });
-        // A zero movement stream has no observation, not a synthetic zero cell.
-        if(want==0&&metric==L3DerivedSeriesService.Metric.STOCK_OUT)assertThat(value).isEqualTo(null);
-        else assertThat(value).as(metric.name()).isEqualByComparingTo(BigDecimal.valueOf(want));
+        // Every tested SKU/warehouse has a real receipt cell. Its observed
+        // outflow is zero when there has been no fulfillment, not MISSING.
+        assertThat(value).as(metric.name()).isEqualByComparingTo(BigDecimal.valueOf(want));
     }
 }
