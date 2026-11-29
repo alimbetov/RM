@@ -66,4 +66,44 @@ class SimulationFoundationTest {
         e.runUntil(START, 1);
         assertThrows(AssertionError.class, () -> SimulationReplay.verify(List.of(), e.trace()));
     }
+    @Test void rejectsNegativeDurationAndInvalidBudget() {
+        var clock = new SimulationClock(START, ZoneOffset.UTC);
+        assertThrows(IllegalArgumentException.class, () -> clock.advanceBy(Duration.ofNanos(-1)));
+        assertEquals(START, clock.instant());
+        var e = engine(1);
+        assertThrows(IllegalArgumentException.class, () -> e.runUntil(START, 0));
+        assertThrows(IllegalArgumentException.class, () -> e.runUntil(START.minusNanos(1), 1));
+    }
+    @Test void nestedEventsRetainStableOrdering() {
+        var e = engine(1); var seen = new ArrayList<String>();
+        e.schedule(START, "first", () -> {
+            seen.add("first");
+            e.schedule(START, "nested", () -> seen.add("nested"));
+        });
+        e.schedule(START, "second", () -> seen.add("second"));
+        e.runUntil(START, 3);
+        assertEquals(List.of("first", "second", "nested"), seen);
+    }
+    @Test void failureTraceIsReproducible() {
+        var first = engine(42); var second = engine(42);
+        for (var e : List.of(first, second)) {
+            e.schedule(START.plusSeconds(e.nextInt(10)), "fault", () -> {
+                throw new IllegalStateException("injected");
+            });
+            assertThrows(IllegalStateException.class, () -> e.runUntil(START.plusSeconds(10), 1));
+        }
+        SimulationReplay.verify(first.trace(), second.trace());
+        assertEquals(IllegalStateException.class.getName(), first.trace().getFirst().failureType());
+    }
+    @Test void replayAcrossMultipleSeeds() {
+        for (long seed = 0; seed < 32; seed++) {
+            var config = new SimulationReplay.Configuration(START, ZoneOffset.UTC, seed, START.plusSeconds(20), 64);
+            java.util.function.Consumer<SimulationEngine> scenario = e -> {
+                for (int i = 0; i < 64; i++) e.schedule(START.plusSeconds(e.nextInt(20)), "event-" + i, () -> {});
+            };
+            var expected = SimulationReplay.execute(config, scenario);
+            assertEquals(64, expected.size());
+            SimulationReplay.verify(expected, SimulationReplay.execute(config, scenario));
+        }
+    }
 }

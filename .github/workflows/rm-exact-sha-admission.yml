@@ -41,6 +41,30 @@ jobs:
         run: python3 .github/scripts/verify_rm_user_role_crosswalk.py --output rm-user-role-crosswalk-validation.json
       - name: Self-test exact-SHA polling state machine
         run: node --test .github/scripts/test_rm_exact_sha_polling.cjs
+      - name: Set up Java for deterministic simulation qualification
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Execute deterministic simulation foundation twice
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for pass in 1 2; do
+            rm -f target/surefire-reports/TEST-kz.rm.simulation.qualification.SimulationFoundationTest.xml
+            mvn -B -ntp -Dtest=SimulationFoundationTest -Dsurefire.failIfNoSpecifiedTests=true test
+            mkdir -p "rm-sim-evidence/pass-$pass"
+            cp target/surefire-reports/TEST-kz.rm.simulation.qualification.SimulationFoundationTest.xml "rm-sim-evidence/pass-$pass/"
+          done
+          python3 .github/scripts/verify_rm_sim_foundation.py
+      - name: Publish simulation foundation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-sim-foundation-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: rm-sim-evidence/
+          if-no-files-found: error
       - name: Aggregate mandatory results for the current base_dev SHA
         id: qualify
         uses: actions/github-script@v7
