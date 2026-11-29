@@ -5,6 +5,14 @@ import kz.rm.autoorder.PublishedQrCheckoutService;
 import kz.rm.catalog.CatalogItem;
 import kz.rm.catalog.CatalogItemService;
 import kz.rm.iam.*;
+import kz.rm.intelligence.CalendarPolicyService;
+import kz.rm.intelligence.CanonicalFactDeliveryService;
+import kz.rm.intelligence.L1ProjectionService;
+import kz.rm.intelligence.MetricRegistry;
+import kz.rm.intelligence.MetricQuery;
+import kz.rm.intelligence.MetricQueryService;
+import kz.rm.intelligence.MetricSelection;
+import kz.rm.intelligence.DataQuality;
 import kz.rm.inventory.AuthenticatedInventoryCommands;
 import kz.rm.organization.AuthenticatedOrganizationLocations;
 import kz.rm.organization.OrganizationLocationEntity;
@@ -20,6 +28,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
 
@@ -66,6 +79,10 @@ class VirtualEnterpriseQrCommerceSimulationTest {
     @Autowired SalesReturnReceptionProofService receptionProof;
     @Autowired SalesReturnPhysicalService physical;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CalendarPolicyService calendar;
+    @Autowired L1ProjectionService l1;
+    @Autowired CanonicalFactDeliveryService delivery;
+    @Autowired MetricQueryService metrics;
     @Autowired kz.rm.security.kms.TenantKeyService tenantKeys;
 
     private record Scenario(UUID tenant,UUID warehouse,UUID sku,UUID offer,
@@ -305,6 +322,12 @@ class VirtualEnterpriseQrCommerceSimulationTest {
 
     @Test
     void twoEnterprisesQrSalesRepackingNoShowAndPhysicalReturns(){
+        runCommerce();
+    }
+
+    private record EnterprisePair(Scenario a,Scenario b) {}
+
+    private EnterprisePair runCommerce(){
         VerifiedActor buyer=newVerifiedAccount("VE-QR-buyer");
         Scenario a=setup("A",buyer), b=setup("B",buyer);
         ledger(a,10,0,0);ledger(b,10,0,0);
@@ -356,5 +379,158 @@ class VirtualEnterpriseQrCommerceSimulationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND movement_kind='FULFILLMENT'
                 """,Long.class,b.tenant())).isEqualTo(1L);
+        // The source oracle uses business inputs, not projection output.
+        assertSource(a,EXPECTED_A);
+        assertSource(b,EXPECTED_B);
+        return new EnterprisePair(a,b);
+    }
+
+    // D.1: exact business input model. Booked includes cancelled orders;
+    // completed amount is not cash received. Quarantine is outside main stock.
+    private record Expected(int placed,int confirmed,int fulfilled,int cancelled,
+                            BigDecimal booked,BigDecimal completed,
+                            int received,int restocked,int issued,int fulfilMovements,
+                            int quarantine,int writtenOff) {
+        int stockIn(){return received+restocked;}
+        int available(){return stockIn()-issued;}
+        int inboundMovements(){return 1+(restocked>0?1:0);}
+        int canonicalFacts(){return placed+confirmed+fulfilled+cancelled+inboundMovements()+fulfilMovements;}
+    }
+    private static final Expected EXPECTED_A=new Expected(3,3,2,1,
+        LIST_PRICE.multiply(BigDecimal.valueOf(3+2+1)),LIST_PRICE.multiply(BigDecimal.valueOf(3+1)),
+        10,2,4,2,0,1);
+    private static final Expected EXPECTED_B=new Expected(1,1,1,0,
+        QUOTE_PRICE.multiply(BigDecimal.valueOf(2)),QUOTE_PRICE.multiply(BigDecimal.valueOf(2)),
+        10,0,2,1,1,0);
+
+    private void assertSource(Scenario s,Expected e){
+        IntelligenceSourceOracle.assertTenantFacts(jdbc,s.tenant(),s.warehouse(),s.sku(),
+            e.placed(),e.booked().toPlainString(),e.confirmed(),e.fulfilled(),e.cancelled(),
+            Integer.toString(e.stockIn()),Integer.toString(e.issued()),Integer.toString(e.available()));
+        assertThat(jdbc.queryForObject("""
+                SELECT coalesce(sum(total_amount),0) FROM crm.sales_order WHERE tenant_id=? AND status='COMPLETED'
+                """,BigDecimal.class,s.tenant())).isEqualByComparingTo(e.completed());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=?
+                """,Long.class,s.tenant())).isEqualTo((long)e.canonicalFacts());
+        ledger(s,e.available(),0,e.quarantine());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_return_posting
+                WHERE tenant_id=? AND disposition='WRITE_OFF'
+                """,Long.class,s.tenant())).isEqualTo(e.writtenOff()>0?1L:0L);
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RM_TEST_DB_URL",matches="jdbc:postgresql:.*")
+    void canonicalBusinessFactsFeedIndependentL1OracleAndRebuildPg(){
+        // Capture the actual time window rather than presuming CI cannot
+        // cross UTC midnight. This is a bounded live fixture, not historical coverage.
+        LocalDate from=Instant.now().atZone(ZoneOffset.UTC).toLocalDate().minusDays(1);
+        var pair=runCommerce();
+        LocalDate until=Instant.now().atZone(ZoneOffset.UTC).toLocalDate().plusDays(2);
+        qualifyL1(pair.a(),pair.b(),EXPECTED_A,from,until);
+        qualifyL1(pair.b(),pair.a(),EXPECTED_B,from,until);
+    }
+
+    private record Aggregate(BigDecimal amount,long observations) {
+        Aggregate plus(L1ProjectionService.Bucket b){
+            return new Aggregate(amount.add(b.amount()),Math.addExact(observations,b.observations()));
+        }
+    }
+    private static Aggregate aggregate(long amount,long observations){
+        return new Aggregate(BigDecimal.valueOf(amount),observations);
+    }
+
+    private void qualifyL1(Scenario s,Scenario foreign,Expected e,LocalDate from,LocalDate until){
+        long version=calendar.append(s.owner(),s.tenant(),"Etc/UTC",0).version();
+        UUID generation=UUID.randomUUID(),rebuilt=UUID.randomUUID();
+        var g=l1.open(s.tenant(),generation,version,from,until);
+        assertThat(l1.open(s.tenant(),generation,version,from,until)).isEqualTo(g);
+        assertThatThrownBy(()->l1.buckets(foreign.tenant(),generation,from))
+            .hasMessage("L1_GENERATION_NOT_FOUND");
+        var empty=l1.prove(s.tenant(),generation);
+        assertThat(empty.parity()).isFalse();
+        assertThat(empty.pendingFacts()).isEqualTo((long)e.canonicalFacts());
+        assertThat(l1.fenceStatus(s.tenant(),generation,empty.id()))
+            .isEqualTo(L1ProjectionService.FenceStatus.INCOMPLETE);
+        consume(s,generation,e,2);
+        var proof=l1.prove(s.tenant(),generation);
+        assertThat(proof.parity()).isTrue();
+        assertThat(l1.fenceStatus(s.tenant(),generation,proof.id()))
+            .isEqualTo(L1ProjectionService.FenceStatus.CURRENT);
+        assertThat(l1.lifecycle(s.tenant(),generation).state()).isEqualTo("BUILDING");
+        var expected=new EnumMap<MetricRegistry.Code,Aggregate>(MetricRegistry.Code.class);
+        expected.put(MetricRegistry.Code.PLACED_ORDERS,aggregate(e.placed(),e.placed()));
+        expected.put(MetricRegistry.Code.BOOKED_ORDER_AMOUNT,new Aggregate(e.booked(),e.placed()));
+        expected.put(MetricRegistry.Code.CONFIRMED_ORDERS,aggregate(e.confirmed(),e.confirmed()));
+        expected.put(MetricRegistry.Code.FULFILLED_ORDERS,aggregate(e.fulfilled(),e.fulfilled()));
+        expected.put(MetricRegistry.Code.CANCELLED_ORDERS,aggregate(e.cancelled(),e.cancelled()));
+        expected.put(MetricRegistry.Code.STOCK_IN_QTY,aggregate(e.stockIn(),e.inboundMovements()));
+        expected.put(MetricRegistry.Code.STOCK_OUT_QTY,aggregate(e.issued(),e.fulfilMovements()));
+        var first=assertBuckets(s,generation,from,until,expected);
+        // Rebuild with a different batch size, same immutable fact history.
+        l1.open(s.tenant(),rebuilt,version,from,until);
+        consume(s,rebuilt,e,500);
+        assertThat(l1.prove(s.tenant(),rebuilt).parity()).isTrue();
+        assertThat(assertBuckets(s,rebuilt,from,until,expected)).isEqualTo(first);
+        assertThat(l1.advance(s.tenant(),generation,500)).isEmpty();
+        assertThat(assertBuckets(s,generation,from,until,expected)).isEqualTo(first);
+        assertThat(l1.route(s.tenant(),version,1,from,until).materialized()).isFalse();
+        // CURRENT_AVAILABLE is a live position, never a summed L1 bucket.
+        var liveQuery=new MetricQuery(MetricRegistry.Code.CURRENT_AVAILABLE,1,
+            new MetricSelection.LivePosition(s.warehouse(),s.sku()));
+        var live=metrics.calculate(s.staff(),s.tenant(),liveQuery);
+        assertThat(live.quality()).isEqualTo(DataQuality.READY);
+        assertThat(live.cells()).hasSize(1);
+        assertThat(live.cells().getFirst().value()).isEqualByComparingTo(BigDecimal.valueOf(e.available()));
+        assertThatThrownBy(()->metrics.calculate(foreign.staff(),s.tenant(),liveQuery))
+            .isInstanceOf(SecurityException.class);
+        assertSource(s,e);
+    }
+
+    private void consume(Scenario s,UUID generation,Expected e,int batch){
+        var keys=new java.util.HashSet<kz.rm.intelligence.CanonicalFactKey>();
+        // Every nonempty call must consume distinct facts; one final empty
+        // call terminates the bounded loop even if the implementation regresses.
+        for(int i=0;i<=e.canonicalFacts();i++){
+            var steps=l1.advance(s.tenant(),generation,batch);
+            if(steps.isEmpty())break;
+            for(var step:steps){
+                assertThat(step.disposition()).isEqualTo(CanonicalFactDeliveryService.Disposition.APPLIED);
+                assertThat(step.key().tenantId()).isEqualTo(s.tenant());
+                assertThat(keys.add(step.key())).isTrue();
+            }
+        }
+        assertThat(keys).hasSize(e.canonicalFacts());
+        var coverage=delivery.consumerCoverage(s.tenant(),"l1:"+generation);
+        assertThat(coverage.facts()).isEqualTo((long)e.canonicalFacts());
+        assertThat(coverage.caughtUp()).isTrue();
+        assertThat(l1.advance(s.tenant(),generation,500)).isEmpty();
+    }
+
+    private List<L1ProjectionService.Bucket> assertBuckets(Scenario s,UUID generation,LocalDate from,
+            LocalDate until,Map<MetricRegistry.Code,Aggregate> expected){
+        var buckets=new ArrayList<L1ProjectionService.Bucket>();
+        var totals=new EnumMap<MetricRegistry.Code,Aggregate>(MetricRegistry.Code.class);
+        UUID none=new UUID(0,0);
+        for(LocalDate day=from;day.isBefore(until);day=day.plusDays(1)){
+            for(var b:l1.buckets(s.tenant(),generation,day)){
+                assertThat(b.day()).isEqualTo(day);
+                assertThat(expected).containsKey(b.metric());
+                assertThat(b.observations()).isPositive();
+                assertThat(b.currency()).isEqualTo(b.metric()==MetricRegistry.Code.BOOKED_ORDER_AMOUNT?"KZT":"~");
+                boolean stock=b.metric()==MetricRegistry.Code.STOCK_IN_QTY||b.metric()==MetricRegistry.Code.STOCK_OUT_QTY;
+                assertThat(b.warehouse()).isEqualTo(stock?s.warehouse():none);
+                assertThat(b.sku()).isEqualTo(stock?s.sku():none);
+                totals.put(b.metric(),totals.getOrDefault(b.metric(),aggregate(0,0)).plus(b));
+                buckets.add(b);
+            }
+        }
+        expected.forEach((metric,want)->{
+            var actual=totals.getOrDefault(metric,aggregate(0,0));
+            assertThat(actual.amount()).as(metric.name()).isEqualByComparingTo(want.amount());
+            assertThat(actual.observations()).as(metric.name()+" observations").isEqualTo(want.observations());
+        });
+        return List.copyOf(buckets);
     }
 }
