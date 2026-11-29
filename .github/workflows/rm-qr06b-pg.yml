@@ -10,6 +10,8 @@ on:
       - 'src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java'
       - 'src/test/java/kz/rm/sales/QrHandoverProcessWorker.java'
       - 'src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java'
+      # Ownership handoff changes actor authorization across commercial journeys.
+      - 'src/test/java/kz/rm/iam/IamAdminOwnerGovernanceQualificationTest.java'
       - 'src/main/resources/db/changelog/**'
       - '.github/workflows/rm-qr06b-pg.yml'
   workflow_dispatch:
