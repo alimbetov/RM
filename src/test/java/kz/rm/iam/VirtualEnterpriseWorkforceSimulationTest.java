@@ -360,4 +360,96 @@ class VirtualEnterpriseWorkforceSimulationTest {
         assertThat(member(b,staffId)).isEqualTo("MEMBER:ACTIVE");
         balance(b,9,0);
     }
+
+    @Test
+    void virtualMonthRoleRevocationIsTenantLocalAndPreservesPendingBusiness() {
+        Business a=openBusiness("Month A"), b=openBusiness("Month B");
+        UUID staffId=account("ve-month-staff"), successorId=account("ve-month-successor");
+        VerifiedActor staff=actor(staffId), successor=actor(successorId);
+        enroll(a,staffId,staff); enroll(b,staffId,staff); enroll(a,successorId,successor);
+        var limited=roles.createRole(a.owner(),a.tenant(),"VE_TASK_WORKER","Independent task worker");
+        roles.grant(a.owner(),a.tenant(),limited.id(),DomainPermission.TASK_EXECUTE);
+        roles.grant(a.owner(),a.tenant(),limited.id(),DomainPermission.TASK_READ);
+        roles.assign(a.owner(),a.tenant(),staffId,limited.id());
+        delegate(b,staffId); delegate(a,successorId);
+        var start=Instant.parse("2026-01-01T00:00:00Z");
+        var sim=new kz.rm.simulation.engine.SimulationEngine(start,java.time.ZoneOffset.UTC,20261129);
+        var ta=tasks.create(a.owner(),a.tenant(),"Pending A",staffId,Instant.now().plusSeconds(3600),key("task-a"));
+        var tb=tasks.create(b.owner(),b.tenant(),"Pending B",staffId,Instant.now().plusSeconds(3600),key("task-b"));
+        var runningA=tasks.start(staff,a.tenant(),ta.id(),ta.version());
+        var runningB=tasks.start(staff,b.tenant(),tb.id(),tb.version());
+        UUID oa=place(a,3), ob=place(b,2);
+        confirm(a,a.owner(),oa); confirm(b,staff,ob);
+        var taskBefore=taskSnapshot(a,ta.id());
+        var orderBefore=snapshot(a,oa);
+        sim.schedule(start.plusSeconds(86400),"revoke-A",()->{
+            roles.revoke(a.owner(),a.tenant(),limited.id(),DomainPermission.TASK_EXECUTE);
+            assertThatThrownBy(()->tasks.complete(actor(staffId),a.tenant(),ta.id(),runningA.version()))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(member(a,staffId)).isEqualTo("MEMBER:ACTIVE");
+            assertThat(taskSnapshot(a,ta.id())).isEqualTo(taskBefore);
+            assertThat(snapshot(a,oa)).isEqualTo(orderBefore);
+        });
+        sim.schedule(start.plusSeconds(7*86400L),"continue-B",()->{
+            assertThat(tasks.complete(actor(staffId),b.tenant(),tb.id(),runningB.version()).state().name())
+                    .isEqualTo("COMPLETED");
+            fulfill(b,actor(staffId),ob);
+            order(b,ob,"COMPLETED",2); balance(b,8,0);
+            assertThat(taskSnapshot(a,ta.id())).isEqualTo(taskBefore);
+            assertThat(snapshot(a,oa)).isEqualTo(orderBefore);
+        });
+        sim.schedule(start.plusSeconds(15*86400L),"explicit-suspension-and-handoff-A",()->{
+            // Existing recovery requires an inactive membership/account; role-only
+            // recovery remains an open capability, not an implicit suspension.
+            access.suspendMember(actor(a.ownerId()),a.tenant(),staffId);
+            var blocked=tasks.stopUnavailableAssigneeWork(actor(a.ownerId()),a.tenant(),ta.id(),runningA.version(),key("stop"));
+            var assigned=tasks.assign(actor(a.ownerId()),a.tenant(),ta.id(),successorId,blocked.version(),key("assign"));
+            var resumed=tasks.resume(actor(successorId),a.tenant(),ta.id(),assigned.version());
+            assertThat(tasks.complete(actor(successorId),a.tenant(),ta.id(),resumed.version()).state().name())
+                    .isEqualTo("COMPLETED");
+            fulfill(a,actor(successorId),oa);
+            order(a,oa,"COMPLETED",3); balance(a,7,0);
+        });
+        sim.schedule(start.plusSeconds(30*86400L),"reconcile",()->{
+            assertThat(member(b,staffId)).isEqualTo("MEMBER:ACTIVE");
+            balance(a,7,0); balance(b,8,0);
+            assertThat(JourneySqlEvidence.invoices(jdbc,a.tenant())).isEmpty();
+            assertThat(JourneySqlEvidence.invoices(jdbc,b.tenant())).isEmpty();
+            assertThat(jdbc.queryForList("""
+                SELECT action_code FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version
+                """,String.class,a.tenant(),ta.id()))
+                .containsExactly("CREATED","STARTED","BLOCKED","ASSIGNED","RESUMED","COMPLETED");
+        });
+        sim.runUntil(start.plusSeconds(30*86400L),4);
+        assertThat(sim.trace()).hasSize(4);
+    }
+
+    @Test
+    void ownerWorkingRoleWithdrawalDoesNotCancelConfirmedOrderOrTransferOwnership() {
+        Business a=openBusiness("Owner withdrawal");
+        UUID staffId=account("ve-owner-successor");
+        VerifiedActor staff=actor(staffId);
+        enroll(a,staffId,staff); delegate(a,staffId);
+        UUID id=place(a,4);
+        confirm(a,a.owner(),id);
+        var before=snapshot(a,id);
+        roles.unassignOwnWorkingRole(a.owner(),a.tenant(),a.role());
+        roles.unassignOwnWorkingRole(a.owner(),a.tenant(),a.role());
+        assertThat(member(a,a.ownerId())).isEqualTo("OWNER:ACTIVE");
+        assertThatThrownBy(()->sales.fulfill(a.owner(),a.tenant(),id)).isInstanceOf(SecurityException.class);
+        assertThat(snapshot(a,id)).isEqualTo(before);
+        balance(a,10,4);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_tenant_rbac_event
+            WHERE tenant_id=? AND action_code='ROLE_UNASSIGNED' AND actor_user_id=? AND target_user_id=?
+            """,Long.class,a.tenant(),a.ownerId(),a.ownerId())).isEqualTo(1L);
+        fulfill(a,staff,id);
+        order(a,id,"COMPLETED",4); balance(a,6,0);
+        roles.assignOwnWorkingRole(a.owner(),a.tenant(),a.role());
+        UUID next=place(a,1);
+        confirm(a,a.owner(),next); fulfill(a,a.owner(),next);
+        order(a,next,"COMPLETED",1); balance(a,5,0);
+        order(a,id,"COMPLETED",4);
+        assertThat(JourneySqlEvidence.invoices(jdbc,a.tenant())).isEmpty();
+    }
 }
