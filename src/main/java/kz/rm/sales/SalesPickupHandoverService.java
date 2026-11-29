@@ -85,6 +85,40 @@ public class SalesPickupHandoverService {
                 ?"SELECT clock_timestamp()":"SELECT CURRENT_TIMESTAMP";
     }
 
+
+    @Transactional
+    public SalesOrderPreparationService.Receipt requestReadyOrderChange(VerifiedActor buyer,String publicRef,
+                                                                        long version,String key) {
+        var order=orderQr.readOwn(buyer,publicRef);
+        UUID tenant=jdbc.queryForObject("""
+                SELECT tenant_id FROM crm.sales_order_qr_reference
+                WHERE public_ref=? AND order_id=? AND state='ACTIVE'
+                """,UUID.class,publicRef,order.orderId());
+        var warehouses=jdbc.query("""
+                SELECT DISTINCT location_id FROM crm.inv_stock_reservation
+                WHERE tenant_id=? AND order_id=? AND state='ACTIVE'
+                """,(rs,n)->rs.getObject(1,UUID.class),tenant,order.orderId());
+        if(warehouses.size()!=1)throw new IllegalStateException("WAREHOUSE_NOT_UNIQUE");
+        return preparation.requestBuyerChange(buyer.userId(),tenant,order.orderId(),warehouses.getFirst(),version,key);
+    }
+
+    @Transactional
+    public boolean hasOpenPreparationException(VerifiedActor buyer,String publicRef) {
+        var order=orderQr.readOwn(buyer,publicRef);
+        UUID tenant=jdbc.queryForObject("""
+                SELECT tenant_id FROM crm.sales_order_qr_reference
+                WHERE public_ref=? AND order_id=? AND state='ACTIVE'
+                """,UUID.class,publicRef,order.orderId());
+        return SalesOrderPreparationService.openException(jdbc,tenant,order.orderId())!=null;
+    }
+
+    /** Accept the buyer's request by safely cancelling; new basket is a new order. */
+    @Transactional
+    public SalesOrderPreparationService.Receipt startBuyerChangeRecovery(
+            VerifiedActor manager,UUID tenant,UUID order,UUID warehouse,long version,String key) {
+        return reversePick(manager,tenant,order,warehouse,version,key,"CHANGE_START",null,null,0);
+    }
+
     /**
      * An issue request with an existing requestKey never returns a cached raw
      * proof: it fails as RECOVERY_REQUIRED. Buyer can present a NEW key to
@@ -102,6 +136,7 @@ public class SalesPickupHandoverService {
                 orderPublicRef,orderId);
         if(tenant==null)throw new SecurityException("ORDER_NOT_ACCESSIBLE");
         Order order=lockOrder(tenant,orderId);
+        SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,orderId);
         if(!"READY_FOR_PICKUP".equals(order.state()))
             throw new IllegalStateException("ORDER_NOT_READY");
         List<UUID> warehouses=jdbc.query("""
@@ -167,6 +202,7 @@ public class SalesPickupHandoverService {
         scopes.requireAssigned(actor,tenant,warehouse);
         Credential proof=lockCredential(tenant,target.credentialId());
         validateProof(proof,target.orderId(),warehouse);
+        SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,target.orderId());
         if(!"READY_FOR_PICKUP".equals(order.state()))
             throw new IllegalStateException("ORDER_NOT_READY");
         int count=preparation.assertReadyPickedAndReserved(tenant,target.orderId(),
@@ -220,6 +256,7 @@ public class SalesPickupHandoverService {
                     "COMPLETED",lineCount,prior.result().completedAt());
         }
 
+        SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,target.orderId());
         if(!"READY_FOR_PICKUP".equals(order.state())
                 ||order.version()!=expectedOrderVersion)
             throw new IllegalStateException("ORDER_NOT_READY_OR_VERSION_CHANGED");
@@ -353,7 +390,9 @@ public class SalesPickupHandoverService {
                 },tenant,requestKey);
         if(receipt!=null)return receipt;
         if(order.version()!=expectedVersion)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
-        boolean start="NO_SHOW_START".equals(action);
+        boolean buyerChange="CHANGE_START".equals(action);
+        boolean start="NO_SHOW_START".equals(action)||buyerChange;
+        if(!buyerChange)SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,orderId);
         if(!(start?"READY_FOR_PICKUP":REVERSE_PENDING).equals(order.state()))
             throw new IllegalStateException("REVERSE_PICK_STATE_INVALID");
         // No fulfillment or historical terminal reserve may exist.
@@ -375,6 +414,7 @@ public class SalesPickupHandoverService {
         Timestamp now=Timestamp.from(serverNow());
         String next=REVERSE_PENDING;
         if(start){
+            if(buyerChange)preparation.approveBuyerChange(tenant,orderId,warehouse,actor,now);
             jdbc.update("""
                     UPDATE crm.sales_pickup_credential
                     SET state='REVOKED',active_order_id=NULL,revoked_at=?,row_version=row_version+1

@@ -110,6 +110,7 @@ public class SalesInventoryCommandService {
                 || "READY_FOR_PICKUP".equals(state) || "REVERSE_PICK_PENDING".equals(state)
                 || "REJECTED".equals(state))
             throw new IllegalStateException("Order cannot be cancelled");
+        SalesOrderPreparationService.assertNoOpenException(jdbc,tenantId,orderId);
         // FC-40/DEC-SAL-02 conservative policy: physical pick evidence is append-only.
         // Do not release stock or cancel an order after any line has been picked.
         // A future audited reverse-pick workflow requires independent approval.
@@ -165,6 +166,7 @@ public class SalesInventoryCommandService {
         }
         if(!"CONFIRMED".equals(state) && !"PREPARING".equals(state))
             throw new IllegalStateException("Order not ready for fulfillment");
+        SalesOrderPreparationService.assertNoOpenException(jdbc,tenantId,orderId);
         // FC-40 interim safety fence: once physical picking has begun,
         // the generic completion path cannot bypass the secure handover.
         // Full channel classification (DEC-FUL-01) remains a separate admission.

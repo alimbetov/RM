@@ -569,6 +569,89 @@ class QrWarehouseHandoverQualificationTest {
                 line,original.itemId(),original.quantity(),version(c,o),request);
     }
 
+
+    @Test void xdPreparationPhysicalIncidentHoldsReadyAndRequiresExactRecheck(){
+        var c=context();var o=ready(c,false);grantNoShow(c);
+        var proof=pickup.issue(c.buyer(),o.publicRef(),key());
+        long v=version(c,o);String request=key();UUID line=o.lines().getFirst();
+        var opened=prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM,line,v,request);
+        assertThat(prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM,line,v,request)).isEqualTo(opened);
+        var incident=prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse());
+        assertThat(incident.lineId()).isEqualTo(line);
+        assertThat(pickup.hasOpenPreparationException(c.buyer(),o.publicRef())).isTrue();
+        assertThatThrownBy(()->pickup.issue(c.buyer(),o.publicRef(),key())).hasMessage("PREPARATION_EXCEPTION_OPEN");
+        assertThatThrownBy(()->pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof.rawProof(),true,
+                opened.rowVersion(),key())).hasMessage("PREPARATION_EXCEPTION_OPEN");
+        assertThatThrownBy(()->pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                opened.rowVersion(),key())).hasMessage("PREPARATION_EXCEPTION_OPEN");
+        assertThatThrownBy(()->prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                incident.id(),4,opened.rowVersion(),key())).hasMessage("PHYSICAL_RECHECK_QUANTITY_MISMATCH");
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+        prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),5,
+                opened.rowVersion(),key());
+        assertThat(pickup.hasOpenPreparationException(c.buyer(),o.publicRef())).isFalse();
+        var replacement=pickup.issue(c.buyer(),o.publicRef(),key());
+        assertThat(replacement.generation()).isEqualTo(proof.generation()+1);
+        assertThat(pickup.complete(c.staff(),c.tenant(),c.warehouse(),replacement.rawProof(),true,
+                version(c,o),key()).status()).isEqualTo("COMPLETED");
+    }
+
+    @Test void xdPreparationBuyerChangeAndReverseShortageKeepOriginalSnapshotAndReserves(){
+        var c=context();var o=ready(c,false);grantNoShow(c);
+        var foreign=context();
+        assertThatThrownBy(()->pickup.requestReadyOrderChange(foreign.buyer(),o.publicRef(),version(c,o),key()))
+                .isInstanceOf(SecurityException.class);
+        long v=version(c,o);String request=key();
+        var opened=pickup.requestReadyOrderChange(c.buyer(),o.publicRef(),v,request);
+        assertThat(pickup.requestReadyOrderChange(c.buyer(),o.publicRef(),v,request)).isEqualTo(opened);
+        assertThatThrownBy(()->pickup.issue(c.buyer(),o.publicRef(),key())).hasMessage("PREPARATION_EXCEPTION_OPEN");
+        pickup.startBuyerChangeRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),opened.rowVersion(),key());
+        UUID line=o.lines().getFirst();
+        prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.REVERSE_SHORTAGE,line,version(c,o),key());
+        assertThatThrownBy(()->reverseLine(c,o,line,key())).hasMessage("PREPARATION_EXCEPTION_OPEN");
+        assertThatThrownBy(()->pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                version(c,o),key())).hasMessage("PREPARATION_EXCEPTION_OPEN");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+        var incident=prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse());
+        prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),5,version(c,o),key());
+        reverseLine(c,o,line,key());
+        assertThat(pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                version(c,o),key()).status()).isEqualTo("CANCELLED");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+        assertThat(jdbc.queryForObject("""
+                SELECT quantity FROM crm.sales_order_line WHERE tenant_id=? AND id=?
+                """,Integer.class,c.tenant(),line)).isEqualTo(5);
+    }
+
+    @Test void xdPreparationMissingItemAndInterruptedWorkCannotAdvanceUntilReviewed(){
+        var c=context();var o=order(c,false);grantNoShow(c);
+        sales.confirm(c.staff().userId(),c.tenant(),o.id(),c.warehouse());
+        prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        UUID line=o.lines().getFirst();
+        prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.MISSING_ITEM,line,version(c,o),key());
+        assertThatThrownBy(()->prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,5,version(c,o),key()))
+                .hasMessage("PREPARATION_EXCEPTION_OPEN");
+        assertThatThrownBy(()->sales.cancel(c.staff().userId(),c.tenant(),o.id()))
+                .hasMessage("PREPARATION_EXCEPTION_OPEN");
+        var incident=prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse());
+        prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),5,version(c,o),key());
+        prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.INTERRUPTED,null,version(c,o),key());
+        assertThatThrownBy(()->prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key()))
+                .hasMessage("PREPARATION_EXCEPTION_OPEN");
+        incident=prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse());
+        prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),0,version(c,o),key());
+        prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,5,version(c,o),key());
+        assertThat(prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key()).status())
+                .isEqualTo("READY_FOR_PICKUP");
+    }
+
     @Test void xdNoShowReadyOrderReversePickReleasesOnlyAfterEveryLine(){
         var c=context();var o=ready(c,true);
         var issued=pickup.issue(c.buyer(),o.publicRef(),key());

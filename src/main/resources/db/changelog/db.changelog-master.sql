@@ -9180,3 +9180,53 @@ CREATE TRIGGER trg_reverse_pick_immutable BEFORE UPDATE OR DELETE ON crm.sales_r
  FOR EACH ROW EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
 CREATE TRIGGER trg_reverse_pick_no_truncate BEFORE TRUNCATE ON crm.sales_reverse_pick_line
  FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+
+--changeset rm:0255-sales-preparation-exception-hold
+-- Existing status, reservation and immutable pick evidence are preserved.
+ALTER TABLE crm.sales_preparation_receipt DROP CONSTRAINT ck_sales_prep_action;
+ALTER TABLE crm.sales_preparation_receipt ADD CONSTRAINT ck_sales_prep_action CHECK (
+ action_code IN ('START','PICK','READY','NO_SHOW_START','REVERSE_PICK','NO_SHOW_COMPLETE',
+                 'EXCEPTION_OPEN','EXCEPTION_CLOSE','CHANGE_DECLINE','CHANGE_START'));
+CREATE TABLE crm.sales_preparation_exception (
+ tenant_id UUID NOT NULL, id UUID NOT NULL, order_id UUID NOT NULL,
+ active_order_id UUID, warehouse_id UUID NOT NULL, line_id UUID,
+ reason_code VARCHAR(24) NOT NULL, opened_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ opened_at TIMESTAMP WITH TIME ZONE NOT NULL, opened_version BIGINT NOT NULL,
+ resolved_by UUID REFERENCES public.iam_user_account(id), resolved_at TIMESTAMP WITH TIME ZONE,
+ resolution_code VARCHAR(24), verified_quantity INTEGER,
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,active_order_id),
+ FOREIGN KEY(tenant_id,order_id) REFERENCES crm.sales_order(tenant_id,id),
+ FOREIGN KEY(tenant_id,order_id,line_id) REFERENCES crm.sales_order_line(tenant_id,order_id,id),
+ FOREIGN KEY(tenant_id,warehouse_id) REFERENCES public.org_location(workspace_id,id),
+ CHECK (reason_code IN ('DAMAGED_ITEM','MISSING_ITEM','INTERRUPTED','REVERSE_SHORTAGE','BUYER_CHANGE')),
+ CHECK ((reason_code IN ('DAMAGED_ITEM','MISSING_ITEM','REVERSE_SHORTAGE') AND line_id IS NOT NULL)
+     OR (reason_code IN ('INTERRUPTED','BUYER_CHANGE') AND line_id IS NULL)),
+ CHECK (opened_version>0),
+ CHECK ((active_order_id IS NOT NULL AND active_order_id=order_id AND resolved_by IS NULL
+     AND resolved_at IS NULL AND resolution_code IS NULL AND verified_quantity IS NULL)
+     OR (active_order_id IS NULL AND resolved_by IS NOT NULL AND resolved_at IS NOT NULL
+     AND resolution_code IS NOT NULL AND verified_quantity IS NOT NULL AND verified_quantity BETWEEN 0 AND 1000
+     AND ((reason_code='BUYER_CHANGE' AND resolution_code IN ('CANCEL_AND_REORDER','CHANGE_DECLINED'))
+          OR (reason_code<>'BUYER_CHANGE' AND resolution_code='PHYSICAL_RECHECK'))))
+);
+CREATE INDEX idx_sales_preparation_exception_order ON crm.sales_preparation_exception(tenant_id,order_id);
+-- Forward-only operational evidence; do not erase incidents.
+
+--changeset rm:0256-sales-preparation-exception-history dbms:postgresql splitStatements:false
+CREATE FUNCTION crm.guard_preparation_exception_history() RETURNS trigger LANGUAGE plpgsql AS $exception_guard$
+BEGIN
+ IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'PREPARATION_EXCEPTION_IMMUTABLE'; END IF;
+ IF OLD.active_order_id IS NULL OR NEW.active_order_id IS NOT NULL
+   OR ROW(OLD.tenant_id,OLD.id,OLD.order_id,OLD.warehouse_id,OLD.line_id,OLD.reason_code,
+          OLD.opened_by,OLD.opened_at,OLD.opened_version)
+      IS DISTINCT FROM ROW(NEW.tenant_id,NEW.id,NEW.order_id,NEW.warehouse_id,NEW.line_id,NEW.reason_code,
+          NEW.opened_by,NEW.opened_at,NEW.opened_version)
+ THEN RAISE EXCEPTION 'PREPARATION_EXCEPTION_IMMUTABLE'; END IF;
+ RETURN NEW;
+END;
+$exception_guard$;
+CREATE TRIGGER trg_preparation_exception_history BEFORE UPDATE OR DELETE ON crm.sales_preparation_exception
+ FOR EACH ROW EXECUTE FUNCTION crm.guard_preparation_exception_history();
+CREATE TRIGGER trg_preparation_exception_no_truncate BEFORE TRUNCATE ON crm.sales_preparation_exception
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();

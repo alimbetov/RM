@@ -74,6 +74,210 @@ public class SalesOrderPreparationService {
                 expectedVersion,requestKey,"READY",null,0);
     }
 
+
+    /** Physical incident is a HOLD, never a stock adjustment or a cancellation. */
+    public enum ExceptionReason { DAMAGED_ITEM, MISSING_ITEM, INTERRUPTED, REVERSE_SHORTAGE, BUYER_CHANGE }
+    public record PreparationException(UUID id,ExceptionReason reason,UUID lineId,
+                                       UUID warehouseId,long openedVersion) {}
+
+    static PreparationException openException(JdbcTemplate jdbc,UUID tenant,UUID order) {
+        return jdbc.query("""
+                SELECT id,reason_code,line_id,warehouse_id,opened_version
+                FROM crm.sales_preparation_exception
+                WHERE tenant_id=? AND active_order_id=?
+                """,rs->rs.next()?new PreparationException(rs.getObject(1,UUID.class),
+                ExceptionReason.valueOf(rs.getString(2)),rs.getObject(3,UUID.class),
+                rs.getObject(4,UUID.class),rs.getLong(5)):null,tenant,order);
+    }
+
+    static void assertNoOpenException(JdbcTemplate jdbc,UUID tenant,UUID order) {
+        if(openException(jdbc,tenant,order)!=null)
+            throw new IllegalStateException("PREPARATION_EXCEPTION_OPEN");
+    }
+
+    @Transactional
+    public PreparationException getOpenException(VerifiedActor staff,UUID tenant,UUID order,UUID warehouse) {
+        UUID actor=staff.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_READ);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_STOCK_READ);
+        lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        var incident=openException(jdbc,tenant,order);
+        if(incident!=null&&!warehouse.equals(incident.warehouseId()))
+            throw new SecurityException("ORDER_NOT_ACCESSIBLE");
+        return incident;
+    }
+
+    @Transactional
+    public Receipt reportException(VerifiedActor staff,UUID tenant,UUID order,UUID warehouse,
+                                   ExceptionReason reason,UUID line,long expectedVersion,String key) {
+        if(reason==null||reason==ExceptionReason.BUYER_CHANGE)
+            throw new IllegalArgumentException("PREPARATION_EXCEPTION_REASON_INVALID");
+        UUID actor=staff.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CONFIRM);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_STOCK_READ);
+        lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        return openIncident(actor,tenant,order,warehouse,reason,line,expectedVersion,key);
+    }
+
+    // Only called after readOwn has authenticated the buyer and fenced the order.
+    Receipt requestBuyerChange(UUID actor,UUID tenant,UUID order,UUID warehouse,long version,String key) {
+        return openIncident(actor,tenant,order,warehouse,ExceptionReason.BUYER_CHANGE,null,version,key);
+    }
+
+    private Receipt openIncident(UUID actor,UUID tenant,UUID order,UUID warehouse,
+                                 ExceptionReason reason,UUID line,long version,String key) {
+        requireExceptionKey(key,version);
+        String action="EXCEPTION_OPEN";
+        String fingerprint=hash(actor,order,warehouse,action+":"+reason,version,line,0);
+        Order current=lockOrder(tenant,order);
+        Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
+        if(replay!=null)return replay;
+        if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        assertNoOpenException(jdbc,tenant,order);
+        boolean reverse="REVERSE_PICK_PENDING".equals(current.state());
+        boolean ready="READY_FOR_PICKUP".equals(current.state());
+        boolean preparing="PREPARING".equals(current.state());
+        if(reason==ExceptionReason.BUYER_CHANGE?!ready:
+                reason==ExceptionReason.REVERSE_SHORTAGE?!reverse:!(preparing||ready))
+            throw new IllegalStateException("PREPARATION_EXCEPTION_STATE_INVALID");
+        boolean lineRequired=reason==ExceptionReason.DAMAGED_ITEM||reason==ExceptionReason.MISSING_ITEM
+                ||reason==ExceptionReason.REVERSE_SHORTAGE;
+        if(lineRequired!=(line!=null))throw new IllegalArgumentException("PREPARATION_EXCEPTION_LINE_REQUIRED");
+        var reserved=validateFullReserves(tenant,order,warehouse);
+        if(lineRequired&&reserved.stream().noneMatch(r->r.orderLineId().equals(line)))
+            throw new IllegalArgumentException("PICK_LINE_NOT_FOUND");
+        if(reverse&&jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_reverse_pick_line
+                WHERE tenant_id=? AND order_id=? AND order_line_id=?
+                """,Integer.class,tenant,order,line)!=0)
+            throw new IllegalStateException("REVERSE_PICK_LINE_ALREADY_CONFIRMED");
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+                INSERT INTO crm.sales_preparation_exception
+                 (tenant_id,id,order_id,active_order_id,warehouse_id,line_id,reason_code,
+                  opened_by,opened_at,opened_version)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+                """,tenant,UUID.randomUUID(),order,order,warehouse,line,reason.name(),actor,now,version+1);
+        jdbc.update("""
+                UPDATE crm.sales_pickup_credential
+                SET state='REVOKED',active_order_id=NULL,revoked_at=?,row_version=row_version+1
+                WHERE tenant_id=? AND order_id=? AND state='ISSUED'
+                """,now,tenant,order);
+        return exceptionReceipt(tenant,order,warehouse,actor,current,version,key,action,line,fingerprint,now);
+    }
+
+    /** Explicit supervisor evidence of intact replacement/recount; no implicit
+     * inventory write-off, repair, or fabricated reverse-pick confirmation. */
+    @Transactional
+    public Receipt resolvePhysicalException(VerifiedActor supervisor,UUID tenant,UUID order,UUID warehouse,
+                                            UUID incidentId,int verifiedQuantity,long version,String key) {
+        UUID actor=supervisor.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        Order current=lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        requireExceptionKey(key,version);
+        if(incidentId==null)throw new IllegalArgumentException("PREPARATION_EXCEPTION_ID_REQUIRED");
+        String action="EXCEPTION_CLOSE";
+        String fingerprint=hash(actor,order,warehouse,action,version,incidentId,verifiedQuantity);
+        Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
+        if(replay!=null)return replay;
+        if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        var incident=openException(jdbc,tenant,order);
+        if(incident==null||!incident.id().equals(incidentId)||!warehouse.equals(incident.warehouseId()))
+            throw new IllegalStateException("PREPARATION_EXCEPTION_NOT_CURRENT");
+        if(incident.reason()==ExceptionReason.BUYER_CHANGE)
+            throw new IllegalStateException("BUYER_CHANGE_DECISION_REQUIRED");
+        var reservations=validateFullReserves(tenant,order,warehouse);
+        int required=incident.lineId()==null?0:reservations.stream()
+                .filter(r->r.orderLineId().equals(incident.lineId())).findFirst().orElseThrow().quantity();
+        if(verifiedQuantity!=required)throw new IllegalArgumentException("PHYSICAL_RECHECK_QUANTITY_MISMATCH");
+        // An interrupted process may resume, not reset historical confirmations.
+        Timestamp now=Timestamp.from(Instant.now());
+        closeIncident(tenant,order,incidentId,actor,"PHYSICAL_RECHECK",verifiedQuantity,now);
+        return exceptionReceipt(tenant,order,warehouse,actor,current,version,key,action,incident.lineId(),fingerprint,now);
+    }
+
+    // Invoked by the existing pickup cancellation owner inside its locked transaction.
+    void approveBuyerChange(UUID tenant,UUID order,UUID warehouse,UUID actor,Timestamp now) {
+        var incident=openException(jdbc,tenant,order);
+        if(incident==null||incident.reason()!=ExceptionReason.BUYER_CHANGE
+                ||!warehouse.equals(incident.warehouseId()))
+            throw new IllegalStateException("BUYER_CHANGE_REQUEST_REQUIRED");
+        closeIncident(tenant,order,incident.id(),actor,"CANCEL_AND_REORDER",0,now);
+    }
+
+    @Transactional
+    public Receipt declineBuyerChange(VerifiedActor supervisor,UUID tenant,UUID order,UUID warehouse,
+                                      UUID incidentId,long version,String key) {
+        UUID actor=supervisor.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        Order current=lockOrder(tenant,order);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        requireExceptionKey(key,version);
+        if(incidentId==null)throw new IllegalArgumentException("PREPARATION_EXCEPTION_ID_REQUIRED");
+        String action="CHANGE_DECLINE";
+        String fingerprint=hash(actor,order,warehouse,action,version,incidentId,0);
+        Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
+        if(replay!=null)return replay;
+        if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        var incident=openException(jdbc,tenant,order);
+        if(incident==null||!incident.id().equals(incidentId)||incident.reason()!=ExceptionReason.BUYER_CHANGE
+                ||!warehouse.equals(incident.warehouseId()))
+            throw new IllegalStateException("BUYER_CHANGE_REQUEST_REQUIRED");
+        Timestamp now=Timestamp.from(Instant.now());
+        closeIncident(tenant,order,incidentId,actor,"CHANGE_DECLINED",0,now);
+        return exceptionReceipt(tenant,order,warehouse,actor,current,version,key,action,null,fingerprint,now);
+    }
+
+    private void closeIncident(UUID tenant,UUID order,UUID id,UUID actor,String resolution,int quantity,Timestamp now) {
+        if(jdbc.update("""
+                UPDATE crm.sales_preparation_exception
+                SET active_order_id=NULL,resolved_by=?,resolved_at=?,resolution_code=?,verified_quantity=?
+                WHERE tenant_id=? AND id=? AND active_order_id=?
+                """,actor,now,resolution,quantity,tenant,id,order)!=1)
+            throw new IllegalStateException("PREPARATION_EXCEPTION_NOT_CURRENT");
+    }
+
+    private static void requireExceptionKey(String key,long version) {
+        if(version<0||key==null||!key.matches("[A-Za-z0-9_-]{8,100}"))
+            throw new IllegalArgumentException("PREPARATION_INPUT_INVALID");
+    }
+
+    private Receipt exceptionReplay(UUID tenant,UUID order,UUID warehouse,UUID actor,
+                                    String action,String key,String fingerprint) {
+        return jdbc.query("""
+                SELECT order_id,warehouse_id,actor_user_id,action_code,request_sha256,result_status,result_row_version
+                FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?
+                """,rs->{
+                    if(!rs.next())return null;
+                    if(!order.equals(rs.getObject(1,UUID.class))||!warehouse.equals(rs.getObject(2,UUID.class))
+                        ||!actor.equals(rs.getObject(3,UUID.class))||!action.equals(rs.getString(4))
+                        ||!fingerprint.equals(rs.getString(5)))
+                        throw new IllegalStateException("PREPARATION_IDEMPOTENCY_CONFLICT");
+                    return new Receipt(order,warehouse,rs.getString(6),rs.getLong(7));
+                },tenant,key);
+    }
+
+    private Receipt exceptionReceipt(UUID tenant,UUID order,UUID warehouse,UUID actor,Order current,
+                                     long version,String key,String action,UUID line,String fingerprint,Timestamp now) {
+        if(jdbc.update("""
+                UPDATE crm.sales_order SET row_version=row_version+1
+                WHERE tenant_id=? AND id=? AND status=? AND row_version=?
+                """,tenant,order,current.state(),version)!=1)
+            throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        jdbc.update("""
+                INSERT INTO crm.sales_preparation_receipt
+                  (tenant_id,request_key,actor_user_id,action_code,order_id,warehouse_id,line_id,
+                   request_sha256,result_status,result_row_version,created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,tenant,key,actor,action,order,warehouse,line,fingerprint,current.state(),version+1,now);
+        return new Receipt(order,warehouse,current.state(),version+1);
+    }
+
     private Receipt execute(VerifiedActor staff,UUID tenant,UUID orderId,
                             UUID warehouseId,long expectedVersion,String requestKey,
                             String action,UUID line,int quantity) {
@@ -109,6 +313,7 @@ public class SalesOrderPreparationService {
             return replay.result();
         }
 
+        assertNoOpenException(jdbc,tenant,orderId);
         if(order.version()!=expectedVersion)
             throw new IllegalStateException("ORDER_VERSION_CONFLICT");
         List<Reservation> reservations=validateFullReserves(tenant,orderId,warehouseId);
