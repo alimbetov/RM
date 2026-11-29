@@ -1321,12 +1321,33 @@ class TaskServiceQualificationTest {
                 running.version(),null)).hasMessage("TASK_REQUEST_KEY_INVALID");
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
                 running.version(),"xd-stop-active-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
-        // A role-only denial is intentionally not account/membership unavailability.
         UUID role=staffExecuteRole(t);
+        var alternative=roles.createRole(t.owner(),t.id(),"XD_ALT_EXECUTE","Alternative executor");
+        roles.grant(t.owner(),t.id(),alternative.id(),DomainPermission.TASK_EXECUTE);
+        roles.assign(t.owner(),t.id(),t.staff().userId(),alternative.id());
         roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_EXECUTE);
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).isEmpty();
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
                 running.version(),"xd-stop-role-only-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
+        roles.activateRole(t.owner(),t.id(),alternative.id(),false);
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).containsExactly(running);
+        assertThatThrownBy(()->tasks.complete(t.staff(),t.id(),running.id(),running.version()))
+                .isInstanceOf(SecurityException.class);
+        var permissionTx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        permissionTx.executeWithoutResult(status->{
+            assertThat(tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),running.version(),
+                    "xd-stop-permission-001").state()).isEqualTo(TaskState.BLOCKED);
+            status.setRollbackOnly();
+        });
+        assertThat(tasks.getMine(t.manager(),t.id(),running.id())).isEqualTo(running);
+        roles.activateRole(t.owner(),t.id(),alternative.id(),true);
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).isEmpty();
+        roles.unassign(t.owner(),t.id(),t.staff().userId(),alternative.id());
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).containsExactly(running);
         roles.grant(t.owner(),t.id(),role,DomainPermission.TASK_EXECUTE);
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).isEmpty();
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+                running.version(),"xd-stop-regranted-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
         tenantAccessStatus.suspendMember(t.owner(),t.id(),t.staff().userId());
         var other=tasks.create(t.manager(),t.id(),"Review document",t.manager().userId(),DUE,"xd-recovery-other-001");
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),other.id(),

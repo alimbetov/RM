@@ -398,10 +398,11 @@ class VirtualEnterpriseWorkforceSimulationTest {
             assertThat(taskSnapshot(a,ta.id())).isEqualTo(taskBefore);
             assertThat(snapshot(a,oa)).isEqualTo(orderBefore);
         });
-        sim.schedule(start.plusSeconds(15*86400L),"explicit-suspension-and-handoff-A",()->{
-            // Existing recovery requires an inactive membership/account; role-only
-            // recovery remains an open capability, not an implicit suspension.
-            access.suspendMember(actor(a.ownerId()),a.tenant(),staffId);
+        sim.schedule(start.plusSeconds(15*86400L),"role-only-handoff-A",()->{
+            assertThat(member(a,staffId)).isEqualTo("MEMBER:ACTIVE");
+            assertThat(tasks.managerUnavailableAssigneeTasks(actor(a.ownerId()),a.tenant(),20,null).items())
+                    .containsExactly(runningA);
+            assertThat(tasks.managerUnavailableAssigneeTasks(actor(b.ownerId()),b.tenant(),20,null).items()).isEmpty();
             var blocked=tasks.stopUnavailableAssigneeWork(actor(a.ownerId()),a.tenant(),ta.id(),runningA.version(),key("stop"));
             var assigned=tasks.assign(actor(a.ownerId()),a.tenant(),ta.id(),successorId,blocked.version(),key("assign"));
             var resumed=tasks.resume(actor(successorId),a.tenant(),ta.id(),assigned.version());
@@ -411,7 +412,16 @@ class VirtualEnterpriseWorkforceSimulationTest {
             order(a,oa,"COMPLETED",3); balance(a,7,0);
         });
         sim.schedule(start.plusSeconds(30*86400L),"reconcile",()->{
+            roles.grant(actor(a.ownerId()),a.tenant(),limited.id(),DomainPermission.TASK_EXECUTE);
+            assertThat(member(a,staffId)).isEqualTo("MEMBER:ACTIVE");
             assertThat(member(b,staffId)).isEqualTo("MEMBER:ACTIVE");
+            assertThatThrownBy(()->tasks.getMine(actor(staffId),a.tenant(),ta.id()))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(tasks.managerUnavailableAssigneeTasks(actor(a.ownerId()),a.tenant(),20,null).items()).isEmpty();
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_tenant_rbac_event
+                WHERE tenant_id=? AND target_user_id=? AND action_code='MEMBER_SUSPENDED'
+                """,Long.class,a.tenant(),staffId)).isZero();
             balance(a,7,0); balance(b,8,0);
             assertThat(JourneySqlEvidence.invoices(jdbc,a.tenant())).isEmpty();
             assertThat(JourneySqlEvidence.invoices(jdbc,b.tenant())).isEmpty();
