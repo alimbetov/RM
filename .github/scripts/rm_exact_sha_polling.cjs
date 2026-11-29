@@ -45,6 +45,18 @@ function classifyGate(run, jobs, artifacts, expected, sha, firstJobs=[]) {
     const currentIds=new Set(jobs.map(j=>j.id));
     if(firstJobs.length!==jobs.length || firstJobs.some(j=>!names.has(j.name)||currentIds.has(j.id)))
       return result('FAIL','PARTIAL_RERUN_NOT_ADMITTED');
+    // Carried jobs may have new IDs and attempt numbers in GitHub's view
+    // while retaining their original execution timestamps.
+    const start=Date.parse(run.run_started_at), end=Date.parse(run.updated_at);
+    if(!Number.isFinite(start)||!Number.isFinite(end)||start>end)
+      return result('FAIL','RERUN_JOB_TIME_SCOPE');
+    for(const job of jobs) {
+      const s=Date.parse(job.started_at), e=Date.parse(job.completed_at);
+      if(!Number.isFinite(s)||!Number.isFinite(e))
+        return result('WAIT','RERUN_JOB_TIME_UNAVAILABLE');
+      if(s>e||e>end) return result('FAIL','RERUN_JOB_TIME_SCOPE');
+      if(s<start) return result('FAIL','PARTIAL_RERUN_NOT_ADMITTED');
+    }
   }
   const ids=new Set();
   for(const logicalName of expected) {

@@ -119,12 +119,24 @@ def check_gate(row, run, jobs, artifacts, sha, first_jobs=None):
         require(job_names(first_jobs) == names
                 and not ({j["id"] for j in first_jobs} & {j["id"] for j in jobs}),
                 "PARTIAL_RERUN_NOT_ADMITTED")
+        # GitHub may synthesize new job IDs and attempt numbers for carried
+        # jobs. Their original execution interval is still before this attempt.
+        # A new ID alone is not fresh execution evidence.
+        for job in jobs:
+            started = job.get("started_at")
+            completed = job.get("completed_at")
+            require(isinstance(started, str) and isinstance(completed, str),
+                    "RERUN_JOB_TIME_UNAVAILABLE")
+            require(instant(started) <= instant(completed)
+                    <= instant(run["updated_at"]), "RERUN_JOB_TIME_SCOPE")
+            require(instant(started) >= instant(run["run_started_at"]),
+                    "PARTIAL_RERUN_NOT_ADMITTED")
     ids = set()
     artifact_evidence = []
     for template in row["artifacts"]:
         expected = attempt_artifact_name(template, sha, run["run_attempt"])
         matches = [a for a in artifacts if a["name"] == expected]
-        require(len(matches) == 1, "ARTIFACT_MISSING_OR_AMBIGUOUS")
+        require(len(matches) == 1, "ARTIFACT_MISSING_OR_AMBIGUOUS: " + expected)
         a = matches[0]
         require(a["expired"] is False and type(a["id"]) is int and a["id"] > 0
                 and a["size_in_bytes"] > 0 and a["id"] not in ids, "ARTIFACT_INVALID")
@@ -237,6 +249,9 @@ def main():
         if hasattr(exc, "workflow_name"):
             result["failedWorkflow"] = exc.workflow_name
             result["failedRunId"] = exc.workflow_run_id
+            if str(exc) == "PARTIAL_RERUN_NOT_ADMITTED":
+                result["recovery"] = "FULL_WORKFLOW_RERUN_REQUIRED"
+                result["recoveryCommand"] = f"gh run rerun {exc.workflow_run_id} --repo {repo}"
     print(json.dumps(result, indent=2))
     return int(result["developmentAdmission"] != "PASS")
 
