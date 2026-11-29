@@ -274,7 +274,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-a1-schema.yml",
-      "reviewedBlob": "2a879d0d5d983fbba19f887f664d5128c4be8cf5",
+      "reviewedBlob": "d7efb8c8e4a03fe39ca01fb7845627ecbfcaae59",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": true,
       "workflowName": "RM Intelligence A1 PostgreSQL Source Schema",
