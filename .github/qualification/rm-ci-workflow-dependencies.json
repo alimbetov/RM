@@ -95,7 +95,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "b438d3da6f709de55dd023aef01440431816171a",
+      "reviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -105,7 +105,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "prePiiMaven429ReviewedBlob": "b438d3da6f709de55dd023aef01440431816171a"
     },
     {
       "path": ".github/workflows/rm-ci-impact-shadow.yml",
