@@ -1,0 +1,7 @@
+# RM-SIM-R1.2A — Human actor and real IAM command foundation
+
+Baseline: ca9fc36774fa68ead7e3e9e3811da48051a50c56 (23/23 discovered workflows passed). Business and production admission remain HOLD.
+
+Test-only actor metadata, immutable declared tenant scope, credential supplier, real transaction-bound TenantAuthorization, real lifecycle service and journal. Scenario scope never grants permissions. Credentials are synthetic package-local fixtures, not OIDC proof. Security time and business simulation time are separate. Buyer and workload identities are explicitly rejected by the human adapter until dedicated adapters exist. The journal records committed/denied/failed command outcomes only; durable audit remains production service evidence. Ambient transactions rejected so journal cannot claim success before commit. Lifecycle callback delegates to actual owner-only service, avoiding extra locks that would reverse its established lock order; callers must use trusted test adapters.
+
+Eight integration cases run through existing mandatory H2 and PostgreSQL full Maven suites. Storefront create is the first real business adapter example, not all-domain qualification. Actual test execution on new SHA is pending. Multi-organization shared identity, owner self-assignment, OIDC, buyer and service actor adapters, concurrent scenarios, persistent replay, explicit evidence method gate and other domains remain follow-ups. No production source or existing tests changed.
