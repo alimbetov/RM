@@ -130,6 +130,7 @@ jobs:
         run: |
           case "$MODULE" in
             UR-R3)       suites='UserRoleMatrixR31QualificationTest' ;;
+            R4-W0.1)     suites='R4FirstTenantOnboardingQualificationTest,R4LocalJwksIntegrationQualificationTest,IamInitialEmailRegistrationQualificationTest,IamUserOnboardingProcessQualificationTest' ;;
             SALES)       suites='SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest' ;;
             INVENTORY)   suites='InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest' ;;
             CRM)         suites='CrmR1aQualificationTest,CrmInteractionQualificationTest' ;;

@@ -33,8 +33,9 @@ public class TenantMemberEnrollmentService {
         UUID ownerId = owner.userId();
         if (ownerId.equals(employeeUserId))
             throw new SecurityException("Cannot invite own identity");
-        // Owner account -> workspace. Uses the same permission fence as role changes.
-        roleService.lockAndAuthorize(ownerId,tenantId);
+        // Membership INSERT takes an implicit FK lock on the employee account.
+        roleService.lockAndAuthorizeWithTarget(ownerId,tenantId,employeeUserId);
+        owner.userId();
         assertEnforced(tenantId);
         String accountStatus = jdbc.query("""
                 SELECT status FROM public.iam_user_account

@@ -272,16 +272,11 @@ final class TaskTimingEngine {
                    t.created_by,t.tenant_id,c.evaluated_at,
                    ev.completion_time,ev.first_due,ev.change_count,ev.valid_changes,
                    %s AS completion_evidence,
-                   CASE WHEN ev.event_count=CAST(t.row_version AS NUMERIC(30,0))+1
-                             AND ev.first_version=0 AND ev.last_version=t.row_version
-                             AND ev.last_state=t.status AND ev.chain_bad=0 AND ev.change_bad=0
-                             AND ev.unexpected_due=0
-                             AND (ev.change_count=0 OR ev.last_due IS NOT DISTINCT FROM t.due_at)
-                        THEN TRUE ELSE FALSE END AS original_valid
+                   %s AS original_valid
             FROM crm.task_item t CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             LEFT JOIN %s ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
             WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?) %s
-            """.formatted(completionEvidence(),pageOnly?"page_history":"("+eventSummary(point,false)+")",
+            """ .formatted(completionEvidence(),originalValidity(),pageOnly?"page_history":"("+eventSummary(point,false)+")",
                 point?"AND t.id=?":pageOnly?"AND t.id IN (SELECT id FROM page_keys)":"");
         String dates="""
             SELECT s.*,
@@ -293,6 +288,10 @@ final class TaskTimingEngine {
                         WHEN valid_changes>0 THEN TRUE ELSE NULL END AS deadline_changed
             FROM (%s) s
             """.formatted(scoped);
+        return classify(pg,dates);
+    }
+
+    private static String classify(boolean pg,String dates){
         String facts="""
             SELECT dt.*, %s AS d, %s AS p, %s AS e, %s AS saved
             FROM (%s) dt
@@ -313,7 +312,39 @@ final class TaskTimingEngine {
             """.formatted(direction(),magnitude(),severity(),completionClassification(),activeClassification(),facts);
     }
 
-    private static String completionEvidence() {
+    // Candidate relation. Caller must prove coverage in the same statement.
+    // Live task membership and current source version remain authoritative.
+    static String projectedRelation(){
+        String dates="""
+            SELECT t.id,t.status,t.due_at,t.row_version,t.created_at,t.title,t.assignee_user_id,
+                   t.created_by,t.tenant_id,c.evaluated_at,
+                   CASE WHEN p.completion_structural_code='VALID' AND p.completion_candidate_at>c.evaluated_at
+                        THEN 'AFTER_CUTOFF' ELSE p.completion_structural_code END AS completion_evidence,
+                   CASE WHEN p.completion_structural_code='VALID' AND p.completion_candidate_at<=c.evaluated_at
+                        THEN p.completion_candidate_at END AS completed_at,
+                   p.original_due_at,p.original_evidence,p.deadline_changed
+            FROM crm.task_item t JOIN crm.task_timing_projection p
+              ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.source_version=t.row_version
+                 AND p.generation=1 AND p.policy_version='TASK_TIMELINESS_V1'
+            CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
+            WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?)
+            """;
+        return classify(true,dates);
+    }
+
+    private static String originalValidity(){
+        return """
+            CASE WHEN ev.event_count=CAST(t.row_version AS NUMERIC(30,0))+1
+                             AND ev.first_version=0 AND ev.last_version=t.row_version
+                             AND ev.last_state=t.status AND ev.chain_bad=0 AND ev.change_bad=0
+                             AND ev.unexpected_due=0
+                             AND (ev.change_count=0 OR ev.last_due IS NOT DISTINCT FROM t.due_at)
+                        THEN TRUE ELSE FALSE END
+            """;
+    }
+
+    private static String completionEvidence() { return completionEvidence(true); }
+    private static String completionEvidence(boolean cutoff) {
         return """
                    CASE WHEN t.status NOT IN ('COMPLETED','ARCHIVED') THEN 'NOT_APPLICABLE'
                         WHEN COALESCE(ev.completion_count,0)=0 THEN 'MISSING'
@@ -324,9 +355,32 @@ final class TaskTimingEngine {
                              OR (t.status='ARCHIVED' AND (ev.completion_version<>t.row_version-1
                                   OR ev.archive_count<>1 OR ev.archive_valid<>1 OR ev.archive_version<>t.row_version))
                         THEN 'INVALID'
-                        WHEN ev.completion_time>c.evaluated_at THEN 'AFTER_CUTOFF'
+                        %s
                         ELSE 'VALID' END
-            """;
+            """.formatted(cutoff?"WHEN ev.completion_time>c.evaluated_at THEN 'AFTER_CUTOFF'":"");
+    }
+
+    // Owner-only point computation: no user-visible read or cutoff.
+    // Binds event tenant/task, item tenant/task/version.
+    static String projectionPoint(){return projectionSource(true);}
+    // Qualification-only tenant-wide snapshot, never the online read path.
+    static String projectionTenant(){return projectionSource(false);}
+    private static String projectionSource(boolean point){
+        return """
+            SELECT q.id,q.tenant_id,q.row_version,q.structural_code,
+                   CASE WHEN structural_code='VALID' THEN completion_time END AS completion_candidate_at,
+                   CASE WHEN original_valid THEN CASE WHEN change_count=0 THEN due_at ELSE first_due END END AS original_due_at,
+                   CASE WHEN original_valid THEN CASE WHEN (CASE WHEN change_count=0 THEN due_at ELSE first_due END) IS NULL
+                        THEN 'KNOWN_NO_DEADLINE' ELSE 'KNOWN' END ELSE 'UNKNOWN' END AS original_evidence,
+                   CASE WHEN original_valid THEN change_count>0 WHEN valid_changes>0 THEN TRUE ELSE NULL END AS deadline_changed
+            FROM (
+                SELECT t.id,t.tenant_id,t.row_version,t.due_at,ev.completion_time,ev.first_due,ev.change_count,ev.valid_changes,
+                       %s AS structural_code,%s AS original_valid
+                FROM crm.task_item t LEFT JOIN (%s) ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
+                WHERE t.tenant_id=? %s
+            ) q
+            """.formatted(completionEvidence(false),originalValidity(),eventSummary(point,false),
+                point?"AND t.id=? AND t.row_version=?":"");
     }
     // Original-deadline evidence is not a membership predicate. All terminal
     // validation and timing classification fragments are shared.

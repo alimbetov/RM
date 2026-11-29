@@ -59,6 +59,18 @@
     },
     {
       "classname": "kz.rm.intelligence.DerivedMetricQualificationTest",
+      "name": "monthlySnapshotCalendarAndQualifiedZeroContract"
+    },
+    {
+      "classname": "kz.rm.intelligence.DerivedMetricQualificationTest",
+      "name": "nativeAccountingPopulationParityDoesNotAdmitMissing"
+    },
+    {
+      "classname": "kz.rm.intelligence.DerivedMetricQualificationTest",
+      "name": "sparseComparisonUsesOnlyRequiredQualifiedEndpoints"
+    },
+    {
+      "classname": "kz.rm.intelligence.DerivedMetricQualificationTest",
       "name": "missingIsNotZeroAndFutureRejected"
     },
     {
@@ -196,6 +208,242 @@
     {
       "classname": "kz.rm.intelligence.BusinessFactorQualificationTest",
       "name": "growthDoesNotIdentifyPromotionOrDemand"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "readyDeclineIsDescriptiveNotCausal"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "partialAndMissingNeverProduceFindings"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "zeroBaselineDoesNotInventGrowth"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "unequalDurationsDoNotProduceDirection"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "revisionMismatchAbstains"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "factorFlowsRemainAmbiguousAndSeparate"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "deniedReadPropagatesWithoutConclusion"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "mixedRouteAndGenerationMismatchAbstain"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "heterogeneousUnitsAndWrongMetadataFailClosed"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "optionalHistoryCannotBlockQualifiedNarrowObservation"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "independentThresholdAndGrowthOracle"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "factorMixedRoutesNeverProduceQualifiedHypotheses"
+    },
+    {
+      "classname": "kz.rm.intelligence.BusinessConclusionQualificationTest",
+      "name": "missingAndOpenPeriodHaveExplicitReasons"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "durableJobScheduleIdentityPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "durableJobSlotAndTenantFencesPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "durableJobScopeAndAttemptFencesPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "durableJobPublicPrivilegesPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "repositoryAdoptsWinningImmutableScopePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "repositoryConcurrentEnqueuePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "repositoryRejectsUnknownCalendarScopePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerNightSlotsRespectCalendar"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerPlansOnlyActivePilotAndEffectiveCalendarPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerConcurrentClaimsAndExpiredTakeoverPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerRetryBudgetAndPolicyDriftPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerRejectsWrongPilotAndForgedClaimPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerDefaultOffAndMissingCalendarPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerNightGapShiftsForward"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerAtomicActivationAndCompletionRollbackPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerWorkerResumesBoundedGenerationPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerActivationRejectsCalendarDriftAndLostLeasePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerLeaseExpiryDuringActivationRollsBackPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerReplacementRollbackPreservesActiveGenerationPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerRemovedPilotDoesNotStrandExpiredSlotPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerRealOwnerFactsResumeAfterCrashPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerUntrustedRoleCannotAccessRegistryPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerShutdownReleasesClaimBeforeStartingStepPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayCalendarSlotsPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradaySignedIdentityAndAtomicResultPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayDirectCompletionRequiresAckPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayMissingAndSharedNightFencePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayUntrustedRoleDeniedPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayAmbiguousSourceOutsideCutoffPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayLateVisibilityAndDistinctOraclePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayTwoRealTenantsIsolationPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "independentDesignGoldenM12"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "decimalNormalizationAndNullAreDistinct"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "tenantDatasetAndEvidenceBoundToDigest"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "dimensionsCanonicalOrderAndDuplicates"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "sequenceAndFinalizationFailClosed"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "rejectsInvalidCanonicalInputs"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "actualStoredBytesAndTenantFencePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "mismatchedObservedDigestNeverSealsPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "consumerRegistrationAndClaimAreTenantAndStateScopedPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportDatasetDigestTest",
+      "name": "r02ManifestAndDatasetMathematicalContract"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "appendFreezeCommitAndRollbackRacePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "expiredBuildCannotResumeAfterWaitingPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "durableRequestBindingAndLostResponseRecoveryPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "sealAndReplacementAllocationSerializePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
+      "name": "expiredRequestDispositionAndRetryBudgetPg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"

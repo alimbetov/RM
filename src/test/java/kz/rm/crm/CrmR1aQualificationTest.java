@@ -1522,4 +1522,166 @@ class CrmR1aQualificationTest {
                 .isInstanceOf(SecurityException.class);
     }
 
+    @Test void postgresSfcPersonSameVersionWritesOneEncryptedWinner() throws Exception {
+        assertSfcCustomerCas(true);
+    }
+
+    @Test void postgresSfcCompanySameVersionWritesOneMetadataWinner() throws Exception {
+        assertSfcCustomerCas(false);
+    }
+
+    private void assertSfcCustomerCas(boolean person) throws Exception {
+        try(var connection=dataSource.getConnection()) {
+            Assumptions.assumeTrue(connection.getMetaData().getDatabaseProductName()
+                    .contains("PostgreSQL"));
+        }
+        var a=newTenant(); var b=newTenant();
+        var actor=verified(a.actorId()); var other=verified(b.actorId());
+        String initial="Shared identity name";
+        UUID id=(person?secureCommands.createPerson(actor,a.tenantId(),initial,null)
+                :secureCommands.createCompany(actor,a.tenantId(),initial,null)).id();
+        UUID same=(person?secureCommands.createPerson(actor,a.tenantId(),initial,null)
+                :secureCommands.createCompany(actor,a.tenantId(),initial,null)).id();
+        UUID foreign=(person?secureCommands.createPerson(other,b.tenantId(),initial,null)
+                :secureCommands.createCompany(other,b.tenantId(),initial,null)).id();
+        assertThat(java.util.Set.of(id,same,foreign)).hasSize(3);
+        byte[] oldCipher=person?sfcPersonEnvelope(a.tenantId(),id):null;
+        byte[] sameCipher=person?sfcPersonEnvelope(a.tenantId(),same):null;
+        byte[] foreignCipher=person?sfcPersonEnvelope(b.tenantId(),foreign):null;
+        var held=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var started=new CountDownLatch(1);
+        var tx=new TransactionTemplate(transactions);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var winner=pool.submit(()->tx.execute(status->{
+                if(person) secureCommands.updatePerson(actor,a.tenantId(),id,"Committed winner",null,0);
+                else secureCommands.updateCompany(actor,a.tenantId(),id,"Committed winner",null,0);
+                held.countDown();
+                try {
+                    if(!release.await(15,TimeUnit.SECONDS))
+                        throw new IllegalStateException("Customer CAS barrier timeout");
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return true;
+            }));
+            try {
+                assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
+                var loser=pool.submit(()->{
+                    started.countDown();
+                    if(person) secureCommands.updatePerson(actor,a.tenantId(),id,"Rejected loser",null,0);
+                    else secureCommands.updateCompany(actor,a.tenantId(),id,"Rejected loser",null,0);
+                    return true;
+                });
+                assertThat(started.await(10,TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->loser.get(300,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                release.countDown();
+                assertThat(winner.get(20,TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->loser.get(20,TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasCauseInstanceOf(IllegalStateException.class)
+                        .hasRootCauseMessage("Customer not found, archived or stale");
+            } finally {release.countDown();}
+        }
+        assertThat(secureQueries.getCustomer(actor,a.tenantId(),id).name()).isEqualTo("Committed winner");
+        assertThat(secureQueries.getCustomer(actor,a.tenantId(),same).name()).isEqualTo(initial);
+        assertThat(secureQueries.getCustomer(other,b.tenantId(),foreign).name()).isEqualTo(initial);
+        assertThat(customerMetadata.findByTenantIdAndId(a.tenantId(),id).orElseThrow().getRowVersion()).isEqualTo(1);
+        assertThat(customerMetadata.findByTenantIdAndId(a.tenantId(),same).orElseThrow().getRowVersion()).isZero();
+        assertThat(customerMetadata.findByTenantIdAndId(b.tenantId(),foreign).orElseThrow().getRowVersion()).isZero();
+        assertThat(crmHistory.customerHistory(actor,a.tenantId(),id,10)).singleElement().satisfies(event->{
+            assertThat(event.action()).isEqualTo(person?"NAME_UPDATED":"METADATA_UPDATED");
+            assertThat(event.previousVersion()).isEqualTo(0L);
+            assertThat(event.newVersion()).isEqualTo(1);
+        });
+        assertThat(crmHistory.customerHistory(actor,a.tenantId(),same,10)).isEmpty();
+        assertThat(crmHistory.customerHistory(other,b.tenantId(),foreign,10)).isEmpty();
+        if(person) {
+            byte[] encrypted=sfcPersonEnvelope(a.tenantId(),id);
+            assertThat(encrypted).isNotEqualTo(oldCipher);
+            assertThat(new String(encrypted,java.nio.charset.StandardCharsets.UTF_8))
+                    .doesNotContain("Committed winner","Rejected loser",initial);
+            assertThat(sfcPersonEnvelope(a.tenantId(),same)).containsExactly(sameCipher);
+            assertThat(sfcPersonEnvelope(b.tenantId(),foreign)).containsExactly(foreignCipher);
+            assertThat(jdbc.queryForObject("""
+                    SELECT row_version FROM crm_pii.customer_secret WHERE tenant_id=? AND customer_id=?
+                    """,Long.class,a.tenantId(),id)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                    SELECT organization_label FROM crm.customer WHERE tenant_id=? AND id=?
+                    """,String.class,a.tenantId(),id)).isNull();
+        }
+        assertThat(secureQueries.customers(actor,a.tenantId(),
+                new CustomerSearch(person?"PERSON":"COMPANY","ACTIVE",null,null),0,10)
+                .getContent()).extracting(CustomerSummary::id).containsExactlyInAnyOrder(id,same);
+        assertThat(secureQueries.customers(other,b.tenantId(),null,0,10)
+                .getContent()).extracting(CustomerSummary::id).containsExactly(foreign);
+    }
+
+    private byte[] sfcPersonEnvelope(UUID tenant,UUID customer) {
+        return jdbc.queryForObject("""
+                SELECT name_envelope FROM crm_pii.customer_secret WHERE tenant_id=? AND customer_id=?
+                """,byte[].class,tenant,customer);
+    }
+
+    @Test void postgresSfcContractActivationWinsAgainstCustomerArchive() throws Exception {
+        assertSfcArchiveActivation(true);
+    }
+
+    @Test void postgresSfcCustomerArchiveWinsAgainstContractActivation() throws Exception {
+        assertSfcArchiveActivation(false);
+    }
+
+    private void assertSfcArchiveActivation(boolean activateFirst) throws Exception {
+        try(var connection=dataSource.getConnection()) {
+            Assumptions.assumeTrue(connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Archive race",null).id();
+        var date=java.time.LocalDate.of(2026,11,28);
+        var draft=contractService.create(actor,t.tenantId(),customer,"SFC-"+UUID.randomUUID(),
+                date,date.plusDays(30),date);
+        var held=new CountDownLatch(1);var release=new CountDownLatch(1);var started=new CountDownLatch(1);
+        var tx=new TransactionTemplate(transactions);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var winner=pool.submit(()->tx.execute(status->{
+                if(activateFirst) contractService.changeStatus(actor,t.tenantId(),draft.id(),
+                        CustomerContractEntity.Status.ACTIVE,draft.rowVersion(),date);
+                else secureCommands.archiveCustomer(actor,t.tenantId(),customer,0);
+                held.countDown();
+                try {
+                    if(!release.await(15,TimeUnit.SECONDS)) throw new IllegalStateException("Archive barrier timeout");
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();throw new IllegalStateException(e);
+                }
+                return true;
+            }));
+            try {
+                assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
+                var loser=pool.submit(()->{
+                    started.countDown();
+                    if(activateFirst) secureCommands.archiveCustomer(actor,t.tenantId(),customer,0);
+                    else contractService.changeStatus(actor,t.tenantId(),draft.id(),
+                            CustomerContractEntity.Status.ACTIVE,draft.rowVersion(),date);
+                    return true;
+                });
+                assertThat(started.await(10,TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->loser.get(300,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                release.countDown();
+                assertThat(winner.get(20,TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->loser.get(20,TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasCauseInstanceOf(IllegalStateException.class)
+                        .hasRootCauseMessage(activateFirst?"Customer has active contracts":
+                                "Cannot activate contract for archived customer");
+            } finally {release.countDown();}
+        }
+        assertThat(secureQueries.customerStatus(actor,t.tenantId(),customer)).isEqualTo(activateFirst
+                ?CrmCustomerEntity.Status.ACTIVE:CrmCustomerEntity.Status.ARCHIVED);
+        assertThat(contractService.get(actor,t.tenantId(),draft.id(),date,30).status()).isEqualTo(activateFirst
+                ?CustomerContractEntity.Status.ACTIVE:CustomerContractEntity.Status.DRAFT);
+        assertThat(crmHistory.customerHistory(actor,t.tenantId(),customer,10)).hasSize(activateFirst?0:1);
+        assertThat(crmHistory.contractHistory(actor,t.tenantId(),draft.id(),10))
+                .hasSize(activateFirst?2:1);
+    }
 }

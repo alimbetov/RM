@@ -1,0 +1,66 @@
+package kz.rm.evt;
+
+import kz.rm.iam.DomainPermission;
+import kz.rm.iam.TenantAuthorization;
+import kz.rm.iam.VerifiedActor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Recipient-only qualification inbox. No supplied recipient identity.
+ * Fresh permission checks on every read/ack, no external delivery.
+ */
+@Service
+@ConditionalOnProperty(name="rm.evt.inapp-qualification.enabled",havingValue="true")
+@Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+class NotificationInboxService {
+    record Item(UUID id,UUID rule,long revision,UUID event,String plainText,Instant createdAt,Instant readAt) {}
+    private final JdbcTemplate jdbc;
+    private final TenantAuthorization authorization;
+    NotificationInboxService(JdbcTemplate jdbc,TenantAuthorization authorization){
+        this.jdbc=jdbc;this.authorization=authorization;
+    }
+    public List<Item> list(VerifiedActor actor,UUID tenant,int limit){
+        if(limit<1 || limit>100)throw new IllegalArgumentException("EVT_INBOX_LIMIT");
+        UUID recipient=admit(actor,tenant);
+        var items=jdbc.query("""
+            SELECT id,rule_id,revision,source_id,plain_text,created_at,read_at
+            FROM crm.evt_notification WHERE tenant_id=? AND recipient_id=?
+            ORDER BY created_at DESC,id LIMIT ?
+            """,(rs,n)->{
+                var read=rs.getTimestamp(7);
+                return new Item(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getLong(3),
+                    rs.getObject(4,UUID.class),rs.getString(5),rs.getTimestamp(6).toInstant(),
+                    read==null?null:read.toInstant());
+            },tenant,recipient,limit);
+        actor.userId();
+        return List.copyOf(items);
+    }
+    public boolean markRead(VerifiedActor actor,UUID tenant,UUID id){
+        if(id==null)throw new SecurityException("EVT_INBOX_DENIED");
+        UUID recipient=admit(actor,tenant);
+        jdbc.update("""
+            UPDATE crm.evt_notification SET read_at=clock_timestamp()
+            WHERE tenant_id=? AND recipient_id=? AND id=? AND read_at IS NULL
+            """,tenant,recipient,id);
+        boolean exists=Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM crm.evt_notification WHERE tenant_id=? AND recipient_id=? AND id=?)
+            """,Boolean.class,tenant,recipient,id));
+        actor.userId();
+        return exists;
+    }
+    private UUID admit(VerifiedActor actor,UUID tenant){
+        if(actor==null || tenant==null)throw new SecurityException("EVT_INBOX_DENIED");
+        UUID id=actor.userId();
+        authorization.requireForCommand(id,tenant,DomainPermission.EVT_INBOX_READ);
+        authorization.requireForCommand(id,tenant,DomainPermission.SALES_ORDER_READ);
+        actor.userId();
+        return id;
+    }
+}

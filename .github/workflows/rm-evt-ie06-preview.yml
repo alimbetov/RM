@@ -1,0 +1,118 @@
+name: RM EVT IE-06 PostgreSQL Preview Qualification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [base_dev]
+    paths:
+      - 'src/main/java/kz/rm/evt/**'
+      - 'src/test/java/kz/rm/evt/**'
+      - 'src/main/java/kz/rm/iam/EvtPreviewAdmission.java'
+      - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
+      - 'src/main/java/kz/rm/iam/DomainPermission.java'
+      - 'src/main/java/kz/rm/sales/SalesPlacedEventReadPort.java'
+      - 'src/main/java/kz/rm/inventory/InventoryEvtMovementReadPort.java'
+      - 'src/main/java/kz/rm/intelligence/CanonicalFactAppender.java'
+      - 'src/main/java/kz/rm/intelligence/CanonicalFactDeliveryService.java'
+      - 'src/main/resources/db/changelog/**'
+      - '.github/workflows/rm-evt-ie06-preview.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  evt-preview-postgresql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run EVT pure and PostgreSQL tests
+        env:
+          SPRING_PROFILES_ACTIVE: test
+          RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+          RM_TEST_DB_USERNAME: rm
+          RM_TEST_DB_PASSWORD: rm_ci_only
+          RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest test
+      - name: Require actual preview and race execution with no skips
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = ET.parse(Path('target/surefire-reports/TEST-kz.rm.evt.AuthorizedPlacedPreviewQualificationTest.xml')).getroot()
+          required = {
+              'explicitGrantsAndTransactionBoundPermit',
+              'checkoutSourcePreviewIsTenantBoundAndDoesNotWriteOwnerData',
+              'recipientGrantRevocationAfterAdmissionPg',
+              'recipientGrantRevocationBeforeAdmissionPg',
+              'recipientSuspensionAfterAdmissionPg',
+              'recipientSuspensionBeforeAdmissionPg',
+              'storedPolicyRevisionsArePinnedAndPreviewUsesPersistedAudiencePg',
+              'policyLifecycleAndHistoryAreDatabaseFencedPg',
+              'concurrentPolicyRevisionHasOneWinnerPg',
+              'simulationEnqueueIsIdempotentAndTenantAuthorizedPg',
+              'simulationConcurrentClaimAndStaleLeaseFencingPg',
+              'simulationRetryBudgetAndUnknownOutcomeAreTerminalPg',
+              'simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg',
+              'canonicalCandidateAndReceiptRollbackTogetherPg',
+              'transactionalInappIsIdempotentAndRecipientOnlyPg',
+              'materializationAndInboxRecheckRecipientAndPolicyPg',
+              'concurrentInappMaterializationHasSingleEffectPg',
+              'databaseRejectsForeignAudienceAndNonAppliedReceiptPg',
+              'restrictedRoleTenantRlsAndContextResetPg',
+              'concurrentTenantExecutionDoesNotMixCandidatesOrInboxPg',
+              'signedEvtWorkerPurposeAndScopeAreMandatoryPg',
+              'workerCannotCrossTenantEvenWithAdditionalMembershipPg',
+              'workerGrantAndBindingRevocationFailClosedPg',
+              'workerAdmissionFencesConcurrentBindingDisablePg',
+              'humanCannotUseWorkerPermissionEvenWhenGrantedPg',
+              'independentTenantWorkersDiscoverOnlyOwnFactsPg',
+              'deliveryHealthIsTenantScopedAndReportsCommittedStatesPg',
+              'simulationBudgetPreservesDedupAndOtherTenantCapacityPg',
+              'concurrentEnqueueCannotOverspendTenantOutstandingBudgetPg',
+              'discoveryBudgetCommitsWithReceiptAndIsolatesTenantPg',
+              'typedConditionRevisionUsesSealedOwnerFieldsAndPreservesHistoryPg',
+              'typedConditionsFailClosedAcrossCurrencyAndDeliveryPathsPg',
+              'newTypedRulesUseSharedCurrencyRegistryWithoutRewritingHistoryPg',
+              'salesLifecycleProjectionUsesActualOwnerTransitionsPg',
+              'inventoryProjectionRequiresBothWarehouseAssignmentsAndGrantsPg',
+              'persistedSalesLifecycleDraftsPreviewOnlyAndCannotWriteEffectsPg',
+              'persistedInventoryRuleUsesOwnerProjectionAndCannotDeliverPg',
+              'durableSalesEvaluationPinsRevisionAndUnknownPg',
+          }
+          cases = root.findall('testcase')
+          assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'
+          assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
+          assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
+          print('EVT mandatory PostgreSQL test cases:', len(cases))
+          PY
+      - name: Publish EVT exact-SHA test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evt-ie06-preview-${{ github.sha }}
+          path: target/surefire-reports/TEST-kz.rm.evt.*.xml
+          if-no-files-found: warn

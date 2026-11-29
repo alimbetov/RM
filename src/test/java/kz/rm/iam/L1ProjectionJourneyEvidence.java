@@ -411,13 +411,33 @@ final class L1ProjectionJourneyEvidence {
         assertThat(factors.quality()).isNotEqualTo(DataQuality.READY);
         assertThat(factors.hypotheses()).isEmpty();
         assertThatThrownBy(()->factor.observe(foreign,tenant,salesScope,from,1,BigDecimal.ONE,BigDecimal.ZERO)).isInstanceOf(SecurityException.class);
+        var conclusions=context.getBean(BusinessConclusionService.class);
+        var conclusion=conclusions.concludePattern(staff,tenant,stockQuery,dates,1,BigDecimal.ONE,new BigDecimal("0.05"),
+            1,new BigDecimal("3"),new BigDecimal("0.5"));
+        assertThat(conclusion.findings()).allSatisfy(f->{
+            assertThat(f.disposition()).isEqualTo(BusinessConclusionService.Disposition.ABSTAINED);
+            assertThat(f.measures()).isEmpty();
+        });
+        assertThat(conclusion.evidence().getFirst().points()).hasSize(2);
+        assertThat(conclusion.decisionEligibility()).isEqualTo(BusinessConclusionService.DecisionEligibility.BLOCKED);
+        var factorConclusion=conclusions.concludeFactors(staff,tenant,salesScope,from,1,BigDecimal.ONE,new BigDecimal("0.05"));
+        assertThat(factorConclusion.findings()).allSatisfy(f->assertThat(f.disposition()).isEqualTo(BusinessConclusionService.Disposition.ABSTAINED));
+        assertThat(factorConclusion.evidence().stream().flatMap(e->e.points().stream())
+            .map(AuthorizedAnalyticalReadService.Result::observedAt).distinct().count()).isEqualTo(1);
+        assertThatThrownBy(()->conclusions.concludePattern(foreign,tenant,stockQuery,dates,1,BigDecimal.ONE,BigDecimal.ZERO,
+            1,new BigDecimal("3"),new BigDecimal("0.5"))).isInstanceOf(SecurityException.class);
         revoke.run();
         try{
+            assertThatThrownBy(()->conclusions.concludeFactors(staff,tenant,salesScope,from,1,BigDecimal.ONE,BigDecimal.ZERO))
+                .isInstanceOf(SecurityException.class);
             assertThatThrownBy(()->factor.observe(staff,tenant,salesScope,from,1,BigDecimal.ONE,BigDecimal.ZERO)).isInstanceOf(SecurityException.class);
             assertThatThrownBy(()->reader.read(staff,tenant,stockQuery)).isInstanceOf(SecurityException.class);
             assertThatThrownBy(()->observation.observe(staff,tenant,stockQuery,dates,1,BigDecimal.ONE,BigDecimal.ZERO)).isInstanceOf(SecurityException.class);
         }finally{restore.run();}
 
+        ConclusionConcurrencyEvidence.boundedWindow(conclusions,staff,tenant,stockQuery);
+        ConclusionConcurrencyEvidence.revokeBeforeRead(jdbc,manager,conclusions,staff,tenant,stockQuery,dates,revoke,restore);
+        ConclusionConcurrencyEvidence.readBeforeRevoke(jdbc,manager,conclusions,staff,tenant,stockQuery,dates,revoke,restore);
         assertThat(activated.replay()).isFalse();
         assertThat(dimProof.status(tenant,gen,activated.activeProof())).isEqualTo(MultidimensionalCoverageService.Status.CURRENT);
         assertThat(dimProof.activate(tenant,gen,activationProof.id(),null).activeProof()).isEqualTo(activated.activeProof());
@@ -426,7 +446,7 @@ final class L1ProjectionJourneyEvidence {
         assertThatThrownBy(()->l3.refresh(tenant,gen,PeriodResolver.Code.D,from)).hasMessage("L3_GENERATION_NOT_BUILDING");
         long otherCalendar=context.getBean(CalendarPolicyService.class).append(foreign,otherTenant,"Etc/UTC",0).version();
         ActivationJourneyEvidence.qualify(jdbc,manager,l1,l2,l3,dimProof,appender,tenant,otherTenant,
-            gen,activated,calendarVersion,otherCalendar,from,until,g.zone(),order,reader,staff,stockQuery);
+            gen,activated,calendarVersion,otherCalendar,from,until,g.zone(),order,reader,staff,stockQuery,conclusions,context);
         selectorPlans(jdbc,manager,tenant);
     }
     /** Bounded selector-only experiment, not end-to-end apply throughput. */

@@ -1,0 +1,731 @@
+{
+  "schema": "RM-SERVICE-CAPABILITY-MATRIX/v1",
+  "reviewedSha": "17324dfd5a5a1fe32dd60f9ec60806cec3e4616c",
+  "scope": "Package/class inventory, candidate anchors in master registry; no semantic method review",
+  "mainJavaFiles": 321,
+  "testJavaFiles": 147,
+  "serviceSuffixCount": 102,
+  "domains": [
+    {
+      "domain": "iam",
+      "javaFiles": 41,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "src/main/java/kz/rm/iam/GlobalAccountDeletionService.java",
+        "src/main/java/kz/rm/iam/GlobalAccountStatusService.java",
+        "src/main/java/kz/rm/iam/GlobalUserProfileService.java",
+        "src/main/java/kz/rm/iam/IamPiiMigrationQualificationService.java",
+        "src/main/java/kz/rm/iam/LegacyIamPiiMigrationService.java",
+        "src/main/java/kz/rm/iam/MyAccessService.java",
+        "src/main/java/kz/rm/iam/PlatformAdminGovernanceService.java",
+        "src/main/java/kz/rm/iam/PlatformTenantBootstrapService.java",
+        "src/main/java/kz/rm/iam/PlatformTenantRecoveryService.java",
+        "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+        "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+        "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "src/main/java/kz/rm/iam/TenantOwnershipTransferService.java",
+        "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/iam/ActivationJourneyEvidence.java",
+        "src/test/java/kz/rm/iam/BusMvpServiceJourneyQualificationTest.java",
+        "src/test/java/kz/rm/iam/CanonicalDeliveryJourneyEvidence.java",
+        "src/test/java/kz/rm/iam/CanonicalFactJourneyEvidence.java",
+        "src/test/java/kz/rm/iam/CanonicalProducerEvidence.java",
+        "src/test/java/kz/rm/iam/CheckoutCanonicalEvidence.java",
+        "src/test/java/kz/rm/iam/ConclusionConcurrencyEvidence.java",
+        "src/test/java/kz/rm/iam/IamAccessStatusQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamAdminOwnerGovernanceQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamEmailChangeOrderHistoryQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamEmailChangeQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamFoundationQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamGlobalUserProfileQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamInitialEmailRegistrationQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamOidcRevocationOutboxQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamPiiPopulatedDatabaseQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamSellerAuthenticatedTenantAdmissionQualificationTest.java",
+        "src/test/java/kz/rm/iam/IamUserOnboardingProcessQualificationTest.java",
+        "src/test/java/kz/rm/iam/IntelligenceMetricQualification.java",
+        "src/test/java/kz/rm/iam/IntelligenceSourceOracle.java",
+        "src/test/java/kz/rm/iam/JourneySignedActorFixture.java",
+        "src/test/java/kz/rm/iam/JourneySqlEvidence.java",
+        "src/test/java/kz/rm/iam/L1ProjectionJourneyEvidence.java",
+        "src/test/java/kz/rm/iam/NativeBookedCaptureJourneyEvidence.java",
+        "src/test/java/kz/rm/iam/NativeBookedClosureJourneyEvidence.java",
+        "src/test/java/kz/rm/iam/OidcActorResolverQualificationTest.java",
+        "src/test/java/kz/rm/iam/OidcJwtCryptoQualificationTest.java",
+        "src/test/java/kz/rm/iam/OidcTestDecoderSupport.java",
+        "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+        "src/test/java/kz/rm/iam/R4LocalJwksIntegrationQualificationTest.java",
+        "src/test/java/kz/rm/iam/SignedJwtTestAuthority.java",
+        "src/test/java/kz/rm/iam/SignedJwtTestAuthorityTest.java",
+        "src/test/java/kz/rm/iam/TenantRbacQualificationTest.java",
+        "src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java",
+        "src/test/java/kz/rm/iam/UserRoleMatrixR31QualificationTest.java",
+        "src/test/java/kz/rm/iam/VerifiedBuyerEmailFixture.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "organization",
+      "javaFiles": 14,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/organization/OrganizationLocationQueryService.java",
+        "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/organization/CommerceCurrencyAdmissionQualificationTest.java",
+        "src/test/java/kz/rm/organization/MvpServiceCurrencyStartupQualificationTest.java",
+        "src/test/java/kz/rm/organization/OrganizationLocationLifecycleQualificationTest.java",
+        "src/test/java/kz/rm/organization/OrganizationLocationQueryQualificationTest.java",
+        "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+        "src/test/java/kz/rm/organization/TenantCurrencyPolicyQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "geo",
+      "javaFiles": 7,
+      "serviceSuffixFiles": [],
+      "testFiles": [
+        "src/test/java/kz/rm/geo/KatoTerritoryQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "security",
+      "javaFiles": 19,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/security/kms/FileContentCryptoService.java",
+        "src/main/java/kz/rm/security/kms/KeyWrappingService.java",
+        "src/main/java/kz/rm/security/kms/KmsFencedJobService.java",
+        "src/main/java/kz/rm/security/kms/TenantCryptoService.java",
+        "src/main/java/kz/rm/security/kms/TenantKeyService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/security/kms/KeyWrappingQualificationTest.java",
+        "src/test/java/kz/rm/security/kms/KmsCryptoQualificationTest.java",
+        "src/test/java/kz/rm/security/kms/KmsDeploymentGuardTest.java",
+        "src/test/java/kz/rm/security/kms/KmsFencedJobQualificationTest.java",
+        "src/test/java/kz/rm/security/kms/KmsPersistedRoundTripTest.java",
+        "src/test/java/kz/rm/security/kms/ReportFileEnvelopeV1Test.java",
+        "src/test/java/kz/rm/security/kms/TenantKeyServiceTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "audit",
+      "javaFiles": 4,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/audit/AuditRetentionService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/audit/AuditRetentionPolicyTest.java",
+        "src/test/java/kz/rm/audit/AuditRetentionQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "crm",
+      "javaFiles": 31,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "src/main/java/kz/rm/crm/CrmCategoryService.java",
+        "src/main/java/kz/rm/crm/CrmContractService.java",
+        "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "src/main/java/kz/rm/crm/CrmHistoryService.java",
+        "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "src/main/java/kz/rm/crm/CrmSearchService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
+        "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
+        "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "catalog",
+      "javaFiles": 4,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+        "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "src/main/java/kz/rm/catalog/CatalogQueryService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/catalog/CatalogQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "files",
+      "javaFiles": 27,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "src/main/java/kz/rm/files/FileMetadataService.java",
+        "src/main/java/kz/rm/files/FileRecoveryService.java",
+        "src/main/java/kz/rm/files/FileUploadCompletionService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/files/CatalogPublicProductMediaQualificationTest.java",
+        "src/test/java/kz/rm/files/ClamAvProtocolQualificationTest.java",
+        "src/test/java/kz/rm/files/FilesR10aQualificationTest.java",
+        "src/test/java/kz/rm/files/FilesR10bQualificationTest.java",
+        "src/test/java/kz/rm/files/ReportContentAdmissionTest.java",
+        "src/test/java/kz/rm/files/ReportEncryptedStorageQualificationTest.java",
+        "src/test/java/kz/rm/files/ReportUploadQualificationEvidence.java",
+        "src/test/java/kz/rm/files/RustFsLiveInfrastructureE2ETest.java",
+        "src/test/java/kz/rm/files/RustFsRealClamAvE2ETest.java",
+        "src/test/java/kz/rm/files/RustFsRestartProbeTest.java",
+        "src/test/java/kz/rm/files/RustFsRestoredDatabaseE2ETest.java",
+        "src/test/java/kz/rm/files/RustFsStorageQualificationTest.java",
+        "src/test/java/kz/rm/files/V1DaemonCryptoFixture.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "tasks",
+      "javaFiles": 11,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+        "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+        "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+        "src/main/java/kz/rm/tasks/TaskOverdueQueryService.java",
+        "src/main/java/kz/rm/tasks/TaskReconciliationSnapshotService.java",
+        "src/main/java/kz/rm/tasks/TaskService.java",
+        "src/main/java/kz/rm/tasks/TaskTimingQueryService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/tasks/RadarCompetitionIntervals.java",
+        "src/test/java/kz/rm/tasks/RadarSqlProbe.java",
+        "src/test/java/kz/rm/tasks/TaskCalendarPgConcurrencyQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskCalendarPgPerformanceQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskCalendarQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskExactTimingQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskOverdueSignalQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskRadarPgConcurrencyQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskRadarPgPerformanceQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskRadarR01CServiceQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskRadarSqlFailureQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskServiceQualificationTest.java",
+        "src/test/java/kz/rm/tasks/TaskTimingCompletionQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "sales",
+      "javaFiles": 23,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/sales/OrderPackagingService.java",
+        "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+        "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+        "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+        "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+        "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
+        "src/main/java/kz/rm/sales/SalesReturnReceptionProofService.java",
+        "src/main/java/kz/rm/sales/SalesReturnRequestService.java",
+        "src/main/java/kz/rm/sales/SalesReturnReviewService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/sales/MvpServiceWarehouseAdmissionQualificationTest.java",
+        "src/test/java/kz/rm/sales/OrderPackagingQualificationTest.java",
+        "src/test/java/kz/rm/sales/PackagingServiceCatalogQualificationTest.java",
+        "src/test/java/kz/rm/sales/PgCommitOrderEvidence.java",
+        "src/test/java/kz/rm/sales/QrHandoverProcessWorker.java",
+        "src/test/java/kz/rm/sales/QrMvpServiceJourneyQualificationTest.java",
+        "src/test/java/kz/rm/sales/QrNegotiatedCheckoutQualificationTest.java",
+        "src/test/java/kz/rm/sales/QrReturnProcessWorker.java",
+        "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+        "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+        "src/test/java/kz/rm/sales/SalesOrderQueryQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "inventory",
+      "javaFiles": 30,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+        "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+        "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "src/main/java/kz/rm/inventory/InventoryReservationService.java",
+        "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+        "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "src/main/java/kz/rm/inventory/StockBalanceQueryService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/inventory/InventoryMovementQualificationTest.java",
+        "src/test/java/kz/rm/inventory/InventoryQ123QualificationTest.java",
+        "src/test/java/kz/rm/inventory/InventoryReservationQualificationTest.java",
+        "src/test/java/kz/rm/inventory/InventoryTenantSettingsQualificationTest.java",
+        "src/test/java/kz/rm/inventory/InventoryTransferStocktakeQualificationTest.java",
+        "src/test/java/kz/rm/inventory/RegionalPublicAvailabilityQualificationTest.java",
+        "src/test/java/kz/rm/inventory/SellerWarehouseScopeR0QualificationTest.java",
+        "src/test/java/kz/rm/inventory/StockBalanceQueryQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "storefront",
+      "javaFiles": 7,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+        "src/main/java/kz/rm/storefront/SellerOfferService.java",
+        "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+        "src/main/java/kz/rm/storefront/StorefrontOfferService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/storefront/PublishedOfferQrQualificationTest.java",
+        "src/test/java/kz/rm/storefront/SellerOfferQualificationTest.java",
+        "src/test/java/kz/rm/storefront/StorefrontManagementQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "autoorder",
+      "javaFiles": 5,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+        "src/main/java/kz/rm/autoorder/PublishedQrCheckoutService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/autoorder/AutoOrderR1QualificationTest.java",
+        "src/test/java/kz/rm/autoorder/CommercialOidcHttpQualificationTest.java",
+        "src/test/java/kz/rm/autoorder/PublishedQrCheckoutQualificationTest.java",
+        "src/test/java/kz/rm/autoorder/QrLegacyEmailFirstDisabledQualificationTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "fx",
+      "javaFiles": 28,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/fx/FxCalendarEvidenceService.java",
+        "src/main/java/kz/rm/fx/FxRateRefreshService.java",
+        "src/main/java/kz/rm/fx/FxRateSnapshotService.java",
+        "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+        "src/main/java/kz/rm/fx/TrustedNbrkIngestionService.java",
+        "src/main/java/kz/rm/fx/auto/FxAutoConsentRevocationService.java",
+        "src/main/java/kz/rm/fx/auto/FxAutoDraftApprovalService.java",
+        "src/main/java/kz/rm/fx/auto/FxAutoExecutionPreparationService.java",
+        "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+        "src/main/java/kz/rm/fx/auto/FxAutoPersistentDryRunService.java",
+        "src/main/java/kz/rm/fx/auto/FxAutoPolicyEnrollmentService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/fx/FxRateRefreshMockQualificationTest.java",
+        "src/test/java/kz/rm/fx/FxRateSnapshotQualificationTest.java",
+        "src/test/java/kz/rm/fx/NbrkRssXmlParserQualificationTest.java",
+        "src/test/java/kz/rm/fx/NbrkTradingCalendarPolicyTest.java",
+        "src/test/java/kz/rm/fx/SkuFxCandidateCalculatorTest.java",
+        "src/test/java/kz/rm/fx/SkuFxSellerApprovalQualificationTest.java",
+        "src/test/java/kz/rm/fx/TrustedKaseCalendarHttpClientTest.java",
+        "src/test/java/kz/rm/fx/TrustedNbrkHttpClientTransportQualificationTest.java",
+        "src/test/java/kz/rm/fx/TrustedNbrkIngestionQualificationTest.java",
+        "src/test/java/kz/rm/fx/auto/FxAutoDryRunTest.java",
+        "src/test/java/kz/rm/fx/auto/FxAutoOwnerAdmissionQualificationTest.java",
+        "src/test/java/kz/rm/fx/auto/FxAutoPolicySchemaPgTest.java",
+        "src/test/java/kz/rm/fx/auto/FxAutoRollingLimitEvaluatorTest.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "intelligence",
+      "javaFiles": 62,
+      "serviceSuffixFiles": [
+        "src/main/java/kz/rm/intelligence/AnalyticalJobService.java",
+        "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+        "src/main/java/kz/rm/intelligence/BusinessConclusionService.java",
+        "src/main/java/kz/rm/intelligence/BusinessFactorService.java",
+        "src/main/java/kz/rm/intelligence/BusinessObservationService.java",
+        "src/main/java/kz/rm/intelligence/CalendarPolicyService.java",
+        "src/main/java/kz/rm/intelligence/CanonicalFactDeliveryService.java",
+        "src/main/java/kz/rm/intelligence/GenerationRebuildService.java",
+        "src/main/java/kz/rm/intelligence/L1ProjectionService.java",
+        "src/main/java/kz/rm/intelligence/L2ProjectionService.java",
+        "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+        "src/main/java/kz/rm/intelligence/L3RollupService.java",
+        "src/main/java/kz/rm/intelligence/MetricQueryService.java",
+        "src/main/java/kz/rm/intelligence/MultidimensionalCoverageService.java",
+        "src/main/java/kz/rm/intelligence/MultidimensionalReadService.java",
+        "src/main/java/kz/rm/intelligence/NativeBookedCaptureService.java",
+        "src/main/java/kz/rm/intelligence/NativeBookedClosureService.java",
+        "src/main/java/kz/rm/intelligence/NativeBookedReportEvidenceService.java"
+      ],
+      "testFiles": [
+        "src/test/java/kz/rm/intelligence/AnalyticalJobFoundationQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/BusinessAnomalyQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/BusinessConclusionQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/BusinessFactorQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/BusinessInterpretationQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/BusinessTrendQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/CalendarPolicyQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/CanonicalFactEncodingTest.java",
+        "src/test/java/kz/rm/intelligence/DerivedMetricQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/DerivedPostgresQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/FeatureStoreJourneyEvidence.java",
+        "src/test/java/kz/rm/intelligence/IntelligenceB1ContractTest.java",
+        "src/test/java/kz/rm/intelligence/IntelligenceSourceSchemaQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/ReportDatasetDigestTest.java",
+        "src/test/java/kz/rm/intelligence/ReportStorageQualificationTest.java",
+        "src/test/java/kz/rm/intelligence/ReportTemplateJourneyEvidence.java",
+        "src/test/java/kz/rm/intelligence/SalesReportMaterializationEvidence.java",
+        "src/test/java/kz/rm/intelligence/SnapshotProofReuseEvidence.java"
+      ],
+      "sourceStatus": "SOURCE_PRESENT",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "finance",
+      "javaFiles": 1,
+      "serviceSuffixFiles": [],
+      "testFiles": [],
+      "sourceStatus": "MINIMAL_SOURCE",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "marketing",
+      "javaFiles": 1,
+      "serviceSuffixFiles": [],
+      "testFiles": [],
+      "sourceStatus": "MINIMAL_SOURCE",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "subscription",
+      "javaFiles": 1,
+      "serviceSuffixFiles": [],
+      "testFiles": [],
+      "sourceStatus": "MINIMAL_SOURCE",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    },
+    {
+      "domain": "evt",
+      "javaFiles": 0,
+      "serviceSuffixFiles": [],
+      "testFiles": [],
+      "sourceStatus": "NO_PACKAGE",
+      "functionalStatus": "METHOD_LEVEL_REVIEW_PENDING",
+      "qualification": "NOT_ASSERTED"
+    }
+  ],
+  "scenarioRegistry": "RM-USER-SCENARIO-MASTER-REGISTRY-v1.json",
+  "boundedMethodReview": {
+    "id": "SFC-R1.1A.1",
+    "reviewedSha": "8e6aceb559466e5778f88210a509ee594535750a",
+    "scope": "59 explicit base BSR only; source-level first IAM slice; not global R1.1 admission",
+    "baseline": {
+      "required": 59,
+      "candidateTestAnchors": 114,
+      "scenariosWithCandidateTests": 57,
+      "missingCandidateTests": [
+        "CORE-XD-04",
+        "CORE-XD-05"
+      ],
+      "ownerGroupReferencesResolved": 59,
+      "bodyReviewStarted": 6,
+      "bodyReviewPending": 53,
+      "fullyReviewed": 0,
+      "newQualified": 0
+    },
+    "sourceAnchors": [
+      {
+        "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+        "blob": "f49b3306a84488498cc99364c31c0af3924b1432",
+        "lines": "31-141"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+        "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+        "lines": "27-49"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/VerifiedActor.java",
+        "blob": "0dfa128453ae15244343e2c4c5df56181337a033",
+        "lines": "15-26"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "d302237b09a31f3a17a777a3f3d3c464c7adf9b1",
+        "lines": "25-41,74-82"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+        "blob": "e0563786cf6417819dfc0bfb66754a2fd5887a11",
+        "lines": "80-127,204-249"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/OidcJwtConfiguration.java",
+        "blob": "b693676127c18b2fdaa305e253d8e31cc9285040",
+        "lines": "23-62"
+      },
+      {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "edcfab40e1821644fe6a9501a379be1455a2c8fb",
+        "lines": "63-119,426-497 (selected excerpts)"
+      },
+      {
+        "path": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+        "blob": "b9ef5883eafae6919e951448de2b0d2c12e31b4a",
+        "lines": "33-164"
+      },
+      {
+        "path": "src/test/java/kz/rm/iam/R4LocalJwksIntegrationQualificationTest.java",
+        "blob": "4e40b77bb16229f545ba3fcde13f54e3f7078f7f",
+        "lines": "63-130"
+      }
+    ],
+    "scenarios": [
+      {
+        "key": "BSR:CORE-IAM-01",
+        "scope": "CORE_MVP (explicit base BSR)",
+        "contract": "REVIEWED_BOUNDED",
+        "method": "OidcJwtConfiguration.configureValidation -> OidcActorResolver.resolve -> EmailIdentityService.requestInitialVerification/verifyRegistration -> SelfServiceTenantOnboardingService.createFirstTenant/selectTenant -> MyAccessService.myTenants",
+        "observed": "Active OIDC-linked account row FOR UPDATE, current verified email, membership count under actor lock; replay checks tenant key, exact names/country, active owner and sole membership; five JDBC inserts in one @Transactional command: org, workspace, owner membership, enforced RBAC config, TENANT_PROVISIONED; no automatic CRM_READ grant; select derives tenant from actor membership.",
+        "review": "BODY_REVIEW_PARTIAL",
+        "evidence": "SUPPORTING_PARTIAL_NOT_RUN",
+        "admission": "HOLD",
+        "open": [
+          "Physical PostgreSQL DDL/FK/unique constraints and all competing membership/status writers not reviewed",
+          "Existing local JWKS test covers signed token through real onboarding and selection; replay/concurrency in separate tests use package-local actor fixture",
+          "Independent org/member/config/event delta and orphan oracle, injected rollback after partial writes, restart/replay with signed identity, cross-principal same tenant key contention and external IdP/email qualification not established"
+        ]
+      },
+      {
+        "key": "BSR:CORE-IAM-02",
+        "scope": "CORE_MVP (explicit base BSR)",
+        "contract": "REVIEWED_BOUNDED",
+        "method": "OidcActorResolver.resolve -> VerifiedActor.userId -> SelfServiceTenantOnboardingService.createFirstTenant/selectTenant -> MyAccessService.active/myTenants",
+        "observed": "Token issuer/audience/purpose/expiry validation, HUMAN active linked user; current account and verified email check before inserts, foreign provisioning key owner/payload mismatch denied, membership-scoped selection; negative fixture covers unverified/suspended/foreign and inactive prior membership.",
+        "review": "BODY_REVIEW_PARTIAL",
+        "evidence": "SUPPORTING_PARTIAL_NOT_RUN",
+        "admission": "HOLD",
+        "open": [
+          "Negative test asserts workspace/event counts but not independent full five-table delta and orphan invariant",
+          "Local JWKS negative claims tests are resolver-level; signed unverified/suspended/foreign end-to-end negative matrix and zero owner deltas pending",
+          "Review fresh read semantics vs concurrent revocation and org status policy; do not assert defect without normative and writer review"
+        ]
+      }
+    ],
+    "semanticReconciliation": [
+      "CORE-IAM-01/02 canonical scope REVIEW_REQUIRED is historical generic classification; explicit 59-case BSR denominator fixes these two as CORE_MVP for bounded audit only, no expansion or alias merge.",
+      "BSR old openRequirement signed route refined: existing R4LocalJwksIntegrationQualificationTest.localJwksFetchVerifiesSignatureIssuerAudienceExpirySubjectAndRejectsForeignKey covers local signed path; remaining issue is combined oracle/replay/negative/recovery and external admission, not absence of route.",
+      "Keep CORE-XD-04/05 missing candidate test mappings open; not established missing implementation."
+    ],
+    "next": "Complete IAM-01/02 DDL and competing writers/test oracle, then IAM-03/04/05/06. Keep 12-pass open; semantic global HOLD; P4.1A.5-Q independent.",
+    "increments": [
+      {
+        "id": "SFC-R1.1A.2",
+        "reviewedSha": "53926594c18489e7d95b710a2f777a2eb71cd307",
+        "testChangeSha": "91875ccdd972a0d48e15bf063960042179c98c70",
+        "status": "PARTIAL_SOURCE_REVIEW_TESTS_ADDED_NOT_RUN",
+        "schema": {
+          "path": "src/main/resources/db/changelog/db.changelog-master.sql",
+          "blob": "b313831228d1f482d8b8cf80219fa95bb0b6f655",
+          "anchors": [
+            "0008 lines 140-210: workspace PK, UNIQUE organization, FK organization/account, membership UNIQUE(org,user) and FKs; role/status checks",
+            "lines 1309-1379: RBAC config tenant PK/FK; tenant composite role/grant/event keys; PG immutable event trigger",
+            "0223 lines 8300-8320: PG workspace INSERT creates inactive native capture guard row (sixth effect)"
+          ],
+          "boundary": "DDL source inspected, not pg_catalog on a running database; first-membership rule is service-level, not global UNIQUE(user)."
+        },
+        "writers": [
+          {
+            "method": "PlatformTenantBootstrapService.provision",
+            "finding": "locks target account; privileged multi-tenant provisioning is distinct from first-tenant rule; current verified email not checked by this method despite comment, scope decision/review required, not classified bypass without normative review"
+          },
+          {
+            "method": "TenantMemberEnrollmentService.invite/accept",
+            "finding": "invite owner then workspace, nonlocking target status check and membership insert; accept target then workspace; FK implicit locks and invite vs first tenant need actual contention qualification; existing membership count includes INVITED, clarify normative eligibility"
+          },
+          {
+            "method": "GlobalAccountStatusService.suspendAccount / GlobalAccountDeletionService.deleteAccount",
+            "finding": "target FOR UPDATE, active-owner check, no new owner after committed suspend/delete through checked route; deletion retains references, scrubs live IAM, queues provider revocation (not ACK)"
+          },
+          {
+            "method": "TenantOwnershipTransferService.acceptTransfer / PlatformTenantRecoveryService.recoverOwner",
+            "finding": "successor account then workspace, membership promotion/demotion; reviewed selected writers only, repository-wide import/admin/direct SQL inventory not established"
+          }
+        ],
+        "tests": {
+          "path": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "added": [
+            "independentFootprintRejectsForeignAndUnverifiedRequestsAndPreservesReplay",
+            "ambientTransactionRollbackRemovesAllProvisioningRowsAndAllowsExactRetry",
+            "twoVerifiedPrincipalsCompetingForSameTenantKeyLeaveOnlyOneOrganization"
+          ],
+          "oracle": "fixture-unique organization legal name, membership by actor, tenant-key workspace/config/event/native capture plus joined identity/state, no functional roles; PG-only guard. Ambient rollback after service success, not injected mid-command crash; shared-key race accepts SecurityException or DataIntegrityViolationException with winner and no loser membership/orphan; NOT_RUN"
+        },
+        "scenarios": [
+          {
+            "key": "BSR:CORE-IAM-01",
+            "review": "BODY_REVIEW_PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "open": "signed replay/restart, PG actual constraints, mid-command injection and all competing writers"
+          },
+          {
+            "key": "BSR:CORE-IAM-02",
+            "review": "BODY_REVIEW_PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "open": "signed negative matrix, invite race and external admission"
+          },
+          {
+            "key": "BSR:CORE-IAM-03",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "TenantMemberEnrollmentService.invite/accept; VerifiedTenantRoleCommands.grant/assign; TenantRoleService grant/assign/lockAndAuthorize",
+            "observed": "owner/workspace fence, enforced RBAC, invited->active CAS, tenant role keys and explicit grants; no self-assignment; owner-only management",
+            "candidate": "UserRoleMatrixR31QualificationTest.urR31DualTenantMemberHasDifferentPermissionsAndRevocationIsLocal; BusMvpServiceJourneyQualificationTest",
+            "open": "signed combined journey, membership target account race, test-body and PG evidence"
+          },
+          {
+            "key": "BSR:CORE-IAM-04",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "TenantRoleService.revoke/unassign; TenantAuthorization.requireForCommand; SalesInventoryCommandService.confirm",
+            "observed": "exclusive workspace revoke vs shared command fence; fresh membership/grants; transactional confirmation + reserve + event",
+            "open": "member status writers, both commit orders for member suspend AND permission revoke, signed facade, independent ledger/status/event deltas"
+          },
+          {
+            "key": "BSR:CORE-IAM-05",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "GlobalAccountStatusService.suspendAccount; GlobalAccountDeletionService.deleteAccount; CrmBuyerLinkService.confirm/orderHistory; PublishedQrCheckoutService.checkoutVerified -> AutoOrderService.checkoutVerifiedPublishedQr",
+            "observed": "target-account lock, CRM buyer lock and dual seller grants, retained references; legacy email-first QR denied; checkout buyer-lock anchor found, full downstream body review pending",
+            "candidate": "PublishedQrCheckoutQualificationTest.qrMvpSuspendOrDeleteVersusCheckoutBothCommitOrders; CrmBuyerLinkQualificationTest.postgresBothCommitOrdersForDeleteVersusConfirm",
+            "open": "checkout full body, cross-domain lock graph, read-vs-delete, signed combined tests and execution"
+          },
+          {
+            "key": "BSR:CORE-IAM-06",
+            "review": "BODY_REVIEW_PARTIAL",
+            "methods": "WarehouseStaffScopeService.assign/revoke/requireAssigned; SalesOrderPreparationService.confirmPicked; SalesPickupHandoverService.preview/complete",
+            "observed": "tenant+warehouse+actor predicate, active location, scope shared lock vs revoke UPDATE; handover permissions + scope before replay/receipt",
+            "candidate": "QrWarehouseHandoverQualificationTest.qr06bPgHandoverCommitPrecedesConcurrentScopeRevocation / qr06bPgScopeRevocationCommitPrecedesHandoverAdmission / qualifyPickScopeBothCommitOrders",
+            "open": "full pick body, both commit-order test bodies and exact PG evidence"
+          }
+        ],
+        "semantic": "No global denominator or alias change. Candidate scope issues recorded only; P4.1A.5-Q independent. No runtime/schema/CI policy changes."
+      },
+      {
+        "id": "SFC-R1.1A.2-Q",
+        "reviewedSha": "097e80db5492d0dc4deee2264d60f55842a1125a",
+        "status": "QUALIFICATION_BLOCKED_EXECUTION_NOT_OBSERVED",
+        "execution": {
+          "combinedStatus": [],
+          "prWorkflowRuns": [],
+          "meaning": "connector PR-only run lookup and combined commit statuses do not establish push Actions status",
+          "local": "GitHub DNS inaccessible; Maven, PostgreSQL and Docker not present; no local execution",
+          "newPass": 0
+        },
+        "changes": [
+          {
+            "sha": "3821597b91d30eda4e4e893df6128b467c274849",
+            "path": ".github/workflows/rm-manual-module-tests.yml",
+            "finding": "R4-W0.1 listed as selectable but missing PG case; added existing four-suite parity only; no mandatory gate modification"
+          },
+          {
+            "sha": "7521aaf80f743bd6c5aab64c7c849e81c2b635ba",
+            "path": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+            "tests": [
+              "signedOnboardingDenialsAndReplayPreserveIndependentFootprint",
+              "postgresProvisioningConstraintsAndCaptureTriggerAreInstalledAndValidated"
+            ],
+            "status": "NOT_RUN"
+          },
+          {
+            "sha": "4c9ec98e5d6f0249a3dd4978f59e67ca78d79d04",
+            "path": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+            "tests": [
+              "postgresSalesConfirmationFencesActualMembershipSuspension"
+            ],
+            "status": "NOT_RUN"
+          }
+        ],
+        "scenarios": [
+          {
+            "key": "BSR:CORE-IAM-01",
+            "review": "PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "finding": "signed fixture and catalog probe added; physical catalog execution, restart and writer race pending"
+          },
+          {
+            "key": "BSR:CORE-IAM-02",
+            "review": "PARTIAL",
+            "evidence": "NEW_TEST_SOURCE_NOT_RUN",
+            "finding": "signed invalid tokens, foreign and suspended old actor, SQL footprint; suspension fixture is direct SQL, actual admin races separate"
+          },
+          {
+            "key": "BSR:CORE-IAM-03",
+            "review": "PARTIAL",
+            "finding": "BusMvpServiceJourneyQualificationTest already uses JourneySignedActorFixture (81–84), invite/accept/role/command (150–205); UserRoleMatrixR31QualificationTest 168–187 seeds second membership and shows A/B isolation; combined signed AB journey remains open"
+          },
+          {
+            "key": "BSR:CORE-IAM-04",
+            "review": "PARTIAL",
+            "finding": "TenantAccessStatusService.suspendMember locks owner then workspace and changes membership CAS with audit; restore locks accounts in UUID order then workspace; existing SalesInventoryRbacQualificationTest 582–617 already checks signed grant revoke both real PG commit orders using pg_blocking_pids and stock oracle; added actual member suspension variant, NOT_RUN"
+          },
+          {
+            "key": "BSR:CORE-IAM-05",
+            "review": "PARTIAL",
+            "finding": "AutoOrderService 100–108, 165–188, 310–340: checkout stripe -> buyer account share -> CURRENT verified email update lock -> seller workspace; existing PublishedQrCheckoutQualificationTest 331–390 uses actual admin commands, four orderings and SQL effect checks; full read/deletion cross-domain evidence remains open"
+          },
+          {
+            "key": "BSR:CORE-IAM-06",
+            "review": "PARTIAL",
+            "finding": "SalesOrderPreparationService 51–145 verifies grants, order, scope before replay; QrWarehouseHandoverQualificationTest 801–830 calls signed both-order pick helper with real PG blocking and SQL receipt/stock checks; execution and remaining scope variants unverified"
+          }
+        ],
+        "writerRisk": "Invite currently owner/workspace then target membership insert (implicit FK key-share) while accept target FOR UPDATE then workspace; potential lock cycle for same target/workspace if accept waits before INSERT. Need deterministic PG reproduction and shared writer inventory before lock policy change. Existing privileged provisioning normative audit explicitly requires active OIDC-linked owner; email comment discrepancy not a confirmed functional violation.",
+        "next": "Run RM Domain Security and PostgreSQL Qualification on final HEAD, or diagnostic R4-W0.1 PostgreSQL then full existing gates. Check JUnit XML names and no PG skips, both commit orders, fix observed failures. Do not move to ORG."
+      },
+      {
+        "id": "SFC-R1.1A.2-Q.1",
+        "reviewedSha": "5d224cb98d397335bf97fcece1e2bf9a1947d3ec",
+        "status": "SOURCE_FIX_COMMITTED_EXECUTION_BLOCKED",
+        "finding": "invite locks workspace before membership INSERT FK key-share on employee; accept locks employee FOR UPDATE before workspace. Source-level cycle; no observed database deadlock.",
+        "fixSha": "e587373ed6f039504972d36b5facc94d5dbc6a7b",
+        "fix": "Lock owner and employee account rows in UUID order before existing roleService.lockAndAuthorize workspace admission, recheck actor expiry and active linked employee; matches restoreMember order. No schema or permission change.",
+        "testSha": "520f26a98b341800a57c87d09c8a973becd95d99",
+        "test": "IamUserOnboardingProcessQualificationTest.postgresInviteWaitsForEmployeeBeforeWorkspaceAndAcceptCanProceed: signed actors, actual pg_blocking_pids, independent workspace NOWAIT, denied premature accept, invite then accept and replay, exact audit/membership and no implicit CRM grant. NOT_RUN.",
+        "remaining": "Reverse committed ordering, invite vs first-tenant/suspend/delete, full writer inventory and PG runtime; no global deadlock-free claim. Existing privileged admin guard interactions not fully qualified.",
+        "execution": "Current local Java 21 present; Maven/PG/Docker absent; git ls-remote DNS failed. Connector PR-only runs and combined statuses empty; push outcome unknown. No new qualified scenarios."
+      }
+    ]
+  }
+}

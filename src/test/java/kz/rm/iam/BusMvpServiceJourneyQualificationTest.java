@@ -376,6 +376,15 @@ class BusMvpServiceJourneyQualificationTest {
                 "Second regional warehouse",childKato==null?secondKato:childKato,"Second warehouse");
             assertThatThrownBy(()->dimensions.stock(staff,tenant,List.of(warehouse.id(),second.id()),from,until,31))
                 .isInstanceOf(SecurityException.class);
+            var b55=applicationContext.getBean(kz.rm.intelligence.BusinessConclusionService.class);
+            var endDay=java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+            var days=List.of(endDay.minusDays(1),endDay);
+            long b55Calendar=calendar.append(owner,tenant,"Etc/UTC",0).version();
+            var mixedWarehouses=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+                kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.STOCK_IN,b55Calendar,
+                kz.rm.intelligence.PeriodResolver.Code.D,endDay,null,null,published.id(),List.of(warehouse.id(),second.id()),null);
+            assertThatThrownBy(()->b55.concludePattern(staff,tenant,mixedWarehouses,days,1,BigDecimal.ONE,BigDecimal.ZERO,
+                1,new BigDecimal("3"),new BigDecimal("0.5"))).isInstanceOf(SecurityException.class);
             warehouseScope.assign(owner,tenant,second.id(),staffId);
             stock.receive(staff,tenant,second.id(),published.id(),"b4-second-region-"+UUID.randomUUID(),new BigDecimal("5"));
             var regions=dimensions.stock(staff,tenant,List.of(warehouse.id(),second.id()),from,until,31);
@@ -407,6 +416,44 @@ class BusMvpServiceJourneyQualificationTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("CAT_ASSIGNMENT_GROUP_NOT_FOUND");
             var otherGroup=groups.appendNode(otherStaff,otherTenant,CatalogItem.Kind.PRODUCT,"01","Other tenant group",null,0);
             assertThat(groups.assign(otherStaff,otherTenant,otherItem.id(),otherGroup.id(),0).groupId()).isEqualTo(otherGroup.id());
+            var foreignSku=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+                kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.STOCK_IN,b55Calendar,
+                kz.rm.intelligence.PeriodResolver.Code.D,endDay,null,null,otherItem.id(),List.of(warehouse.id()),null);
+            var foreignGroup=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+                kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.STOCK_IN,b55Calendar,
+                kz.rm.intelligence.PeriodResolver.Code.D,endDay,null,otherGroup.id(),published.id(),List.of(warehouse.id()),null);
+            for(var invalidScope:List.of(foreignSku,foreignGroup))
+                assertThatThrownBy(()->b55.concludePattern(staff,tenant,invalidScope,days,1,BigDecimal.ONE,BigDecimal.ZERO,
+                    1,new BigDecimal("3"),new BigDecimal("0.5"))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("NOT_FOUND");
+            long otherB55Calendar=calendar.append(otherOwner,otherTenant,"Etc/UTC",0).version();
+            var qA=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+                kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.BOOKED_ORDERS,b55Calendar,
+                kz.rm.intelligence.PeriodResolver.Code.D,endDay,null,null,null,List.of(),null);
+            var qB=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+                kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.BOOKED_ORDERS,otherB55Calendar,
+                kz.rm.intelligence.PeriodResolver.Code.D,endDay,null,null,null,List.of(),null);
+            ConclusionConcurrencyEvidence.twoTenants(b55,staff,tenant,qA,otherStaff,otherTenant,qB,days);
+            var r02=new kz.rm.intelligence.SalesReportMaterializationEvidence(applicationContext,jdbc,canonicalTransactions);
+            var lastClosed=endDay.withDayOfMonth(1).minusMonths(1);
+            r02.denied(otherStaff,otherTenant,otherB55Calendar,lastClosed);
+            roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.REPORT_GENERATE);
+            r02.denied(otherStaff,tenant,b55Calendar,lastClosed);
+            r02.emptyTenant(otherStaff,otherTenant,tenant,otherB55Calendar,lastClosed);
+            roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_UPLOAD);
+            roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_READ);
+            r02.privateReportFile(otherStaff,staff,otherTenant,otherB55Calendar,lastClosed,
+                ()->roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_ATTACH),
+                ()->roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_ATTACH));
+            roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_UPLOAD);
+            roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_READ);
+            roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.SALES_ORDER_READ);
+            r02.deniedReplay(otherStaff,otherTenant,otherB55Calendar,lastClosed);
+            r02.denied(otherStaff,otherTenant,otherB55Calendar,lastClosed);
+            roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.SALES_ORDER_READ);
+            roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.REPORT_GENERATE);
+            r02.deniedReplay(otherStaff,otherTenant,otherB55Calendar,lastClosed);
+            r02.denied(otherStaff,otherTenant,otherB55Calendar,lastClosed);
+
             assertThatThrownBy(()->dimensions.stock(otherStaff,otherTenant,List.of(warehouse.id()),from,until,31))
                 .isInstanceOf(SecurityException.class).hasMessage("WAREHOUSE_SCOPE_REQUIRED");
             assertThatThrownBy(()->jdbc.update("UPDATE crm.cat_group_node SET label=label WHERE tenant_id=? AND id=?",tenant,originalRoot))
@@ -476,6 +523,14 @@ class BusMvpServiceJourneyQualificationTest {
             assertThat(dimensions.stock(staff,tenant,List.of(warehouse.id()),from,until,31)).anySatisfy(row->{
                 assertThat(row.region()).isNull();assertThat(row.group().id()).isNull();assertThat(row.in()).isEqualByComparingTo("10");
             });
+            roles.grant(owner,tenant,role.id(),DomainPermission.REPORT_GENERATE);
+            roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.REPORT_GENERATE);
+            r02.scopedTemplates(staff,otherStaff,tenant,b55Calendar,warehouse.id(),published.id(),endDay);
+            r02.historicalAndConcurrent(staff,tenant,b55Calendar,otherStaff,otherTenant,otherB55Calendar,lastClosed,orderId);
+            r02.ownerTemplates(staff,otherStaff,tenant,b55Calendar,warehouse.id(),published.id(),endDay);
+            r02.accountingPolicyRevision(otherOwner,otherStaff,otherTenant,otherB55Calendar,lastClosed);
+            roles.revoke(owner,tenant,role.id(),DomainPermission.REPORT_GENERATE);
+            roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.REPORT_GENERATE);
             return;
         }
         if(scenario==CanonicalCase.L1){
@@ -507,6 +562,17 @@ class BusMvpServiceJourneyQualificationTest {
             String faultEmail="bus-fact-failure-"+UUID.randomUUID()+"@example.kz";
             CanonicalFactJourneyEvidence.checkoutAppendFailureOnPostgres(jdbc,canonicalTransactions,tenant,faultKey,
                 ()->checkout.checkout(store.slug(),faultEmail,faultKey,List.of(new AutoOrderService.Line(offer.id(),1))).order().orderId());
+            NativeBookedCaptureJourneyEvidence.qualify(jdbc,canonicalTransactions,
+                applicationContext.getBean(kz.rm.intelligence.NativeBookedCaptureService.class),
+                owner,staff,otherOwner,tenant,otherTenant,orderId,
+                ()->checkout.checkout(store.slug(),"native-"+UUID.randomUUID()+"@example.kz",
+                    "native-"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer.id(),1))).order().orderId());
+            long nativeCalendar=calendar.append(owner,tenant,"Asia/Almaty",0).version();
+            NativeBookedClosureJourneyEvidence.qualify(jdbc,canonicalTransactions,canonicalFacts,
+                applicationContext.getBean(kz.rm.intelligence.NativeBookedClosureService.class),
+                staff,otherOwner,tenant,otherTenant,orderId,nativeCalendar,
+                ()->checkout.checkout(store.slug(),"closure-"+UUID.randomUUID()+"@example.kz",
+                    "closure-"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer.id(),1))).order().orderId());
             return;
         }
         calendar.append(owner,tenant,"Etc/UTC",0);

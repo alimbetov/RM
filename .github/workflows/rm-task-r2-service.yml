@@ -25,7 +25,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: H2 task service behavioral tests
         run: mvn -B -ntp -Dtest=TaskServiceQualificationTest test
-      - name: Require thirty-five H2 cases and eighteen expected database skips
+      - name: Require thirty-eight H2 passes and nineteen expected database skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -33,14 +33,14 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.tasks.TaskServiceQualificationTest.xml')
           assert p.is_file(),p
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==53,len(cases)
-          assert sum(c.find('skipped') is not None for c in cases)==18
+          assert len(cases)==57,len(cases)
+          assert sum(c.find('skipped') is not None for c in cases)==19
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error'))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rm-task-h2-${{ github.sha }}
+          name: rm-task-h2-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error
   task-postgresql:
@@ -78,7 +78,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: PostgreSQL task lifecycle and concurrency
         run: mvn -B -ntp -Dtest=TaskServiceQualificationTest test
-      - name: Require all fifty-three PostgreSQL cases without skips
+      - name: Require all fifty-seven PostgreSQL cases without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -86,13 +86,13 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.tasks.TaskServiceQualificationTest.xml')
           assert p.is_file(),p
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==53,len(cases)
+          assert len(cases)==57,len(cases)
           assert not any(c.find(x) is not None for c in cases
                          for x in ('failure','error','skipped'))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rm-task-postgresql-${{ github.sha }}
+          name: rm-task-postgresql-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: error

@@ -1,0 +1,214 @@
+package kz.rm.tasks;
+
+import kz.rm.iam.*;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+
+import javax.sql.DataSource;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest(properties="rm.tasks.timing-projection.writer-enabled=true")
+class TaskTimingProjectionPgQualificationTest {
+    @Autowired TaskService tasks;
+    @Autowired UserAccountRepository users;
+    @Autowired OrganizationRepository organizations;
+    @Autowired WorkspaceRepository workspaces;
+    @Autowired OrganizationMembershipRepository memberships;
+    @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+
+    private record Tenant(UUID id, VerifiedActor manager,VerifiedActor staff,UUID orgId,VerifiedActor owner) {}
+
+    private VerifiedActor verified(UUID user) {
+        String subject=jdbc.queryForObject("""
+            SELECT external_subject FROM public.iam_user_account WHERE id=?
+            """,String.class,user);
+        JwtDecoder decoder=token->Jwt.withTokenValue(token)
+            .header("alg","RS256").subject(subject).issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(600)).build();
+        return new OidcActorResolver(decoder,users).resolve("task-test");
+    }
+
+    private Tenant tenant() {
+        UUID owner=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-owner-"+UUID.randomUUID(),"Task owner")).getId();
+        UUID manager=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-manager-"+UUID.randomUUID(),"Task manager")).getId();
+        UUID staff=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-staff-"+UUID.randomUUID(),"Task employee")).getId();
+        UUID org=organizations.saveAndFlush(new OrganizationEntity(UUID.randomUUID(),
+            "TASK LLP","TASK workspace","KZ")).getId();
+        UUID tenant=workspaces.saveAndFlush(
+            WorkspaceEntity.organization(UUID.randomUUID(),org)).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),org,owner,OrganizationMembershipEntity.Role.OWNER));
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),org,manager,OrganizationMembershipEntity.Role.MANAGER));
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),org,staff,OrganizationMembershipEntity.Role.MEMBER));
+        jdbc.update("UPDATE public.iam_workspace SET status='ACTIVE' WHERE id=?",tenant);
+        VerifiedActor a=verified(owner),b=verified(staff);
+        var managerRole=roles.createRole(a,tenant,
+            "TASK_M_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
+            "Task manager");
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_READ);
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.CRM_READ);
+        roles.assign(a,tenant,manager,managerRole.id());
+        var employee=roles.createRole(a,tenant,
+            "TASK_E_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
+            "Task employee");
+        roles.grant(a,tenant,employee.id(),DomainPermission.TASK_EXECUTE);
+        roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
+        roles.assign(a,tenant,staff,employee.id());
+        roles.enable(a,tenant);
+        return new Tenant(tenant,verified(manager),b,org,a);
+    }
+
+    @Autowired TaskTimingProjectionWriter writer;
+    @Autowired TaskTimingQueryService timing;
+    @Autowired TaskTimingProjectionBackfill backfill;
+    @Autowired TaskTimingProjectionReconciliation reconciliation;
+    @Test void qualificationLifecycleAndRecovery(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-fence-001");
+        assertThatThrownBy(()->reconciliation.qualify(t.id(),1)).hasMessage("TASK_PROJECTION_QUALIFICATION_FENCE");
+        var progress=reconciliation.advance(t.id(),10);
+        assertThat(progress.scanComplete()).isTrue();
+        var proof=reconciliation.qualify(t.id(),progress.epoch());
+        assertThat(proof.completeAtObservation()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("QUALIFIED");
+        assertThatThrownBy(()->jdbc.update("DELETE FROM crm.task_timing_reconciliation WHERE tenant_id=? AND observation_id=?",t.id(),proof.observationId())).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        reconciliation.revokeQualification(t.id(),progress.epoch());
+        assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("RECONCILING");
+        jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=TRUE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(reconciliation.qualify(t.id(),progress.epoch()).drift()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("RECONCILING");
+        var next=reconciliation.restart(t.id());
+        assertThat(next.epoch()).isEqualTo(progress.epoch()+1);
+        assertThatThrownBy(()->reconciliation.qualify(t.id(),progress.epoch())).hasMessage("TASK_PROJECTION_QUALIFICATION_FENCE");
+    }
+
+    @Test void generationCheckpointAndSemanticDrift(){
+        var t=tenant();var other=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-gen-001");
+        tasks.create(other.manager(),other.id(),"Review order",other.staff().userId(),DUE,"projection-gen-002");
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        var missing=reconciliation.observe(t.id());
+        assertThat(missing.total()).isEqualTo(1);
+        assertThat(missing.missing()).isEqualTo(1);
+        assertThat(missing.completeAtObservation()).isFalse();
+        var first=reconciliation.advance(t.id(),1);
+        assertThat(first.processed()).isEqualTo(1);
+        assertThat(first.checkpoint()).isEqualTo(x.id());
+        assertThat(reconciliation.advance(t.id(),1).scanComplete()).isTrue();
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=TRUE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        var drift=reconciliation.observe(t.id());
+        assertThat(drift.drift()).isEqualTo(1);
+        assertThat(drift.completeAtObservation()).isFalse();
+        assertThat(reconciliation.observe(other.id()).completeAtObservation()).isTrue();
+        assertThat(reconciliation.restart(t.id()).epoch()).isEqualTo(2);
+        // Same-version drift must not be silently overwritten by backfill.
+        assertThatThrownBy(()->reconciliation.advance(t.id(),1)).hasMessage("TASK_PROJECTION_CONFLICT");
+        var restarted=reconciliation.restart(t.id());
+        assertThat(restarted.processed()).isZero();
+        assertThat(restarted.checkpoint()).isNull();
+    }
+    private void parity(Tenant t,UUID task){
+        var reference=timing.getMine(t.manager(),t.id(),task);
+        var p=jdbc.queryForObject("SELECT * FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
+            (rs,n)->new TaskTimingProjection(t.id(),task,1,rs.getLong("source_version"),rs.getString("policy_version"),
+                TaskTimingProjection.StructuralCompletion.valueOf(rs.getString("completion_structural_code")),
+                TaskTimingQueryService.instant(rs,"completion_candidate_at"),
+                TaskTimingSnapshot.OriginalEvidence.valueOf(rs.getString("original_evidence")),
+                TaskTimingQueryService.instant(rs,"original_due_at"),rs.getObject("deadline_changed",Boolean.class)),t.id(),task);
+        assertThat(p.sourceVersion()).isEqualTo(reference.timing().sourceVersion());
+        assertThat(p.completionAt(reference.evaluatedAt())).isEqualTo(reference.timing().completionEvidenceCode());
+        assertThat(p.originalEvidence()).isEqualTo(reference.timing().originalEvidenceCode());
+        assertThat(p.originalDueAt()).isEqualTo(reference.timing().originalDueAt());
+        assertThat(p.deadlineChanged()).isEqualTo(reference.timing().deadlineChanged());
+        if(reference.timing().completionEvidenceCode()==TaskTimingSnapshot.CompletionEvidence.VALID)
+            assertThat(p.completionCandidateAt()).isEqualTo(reference.timing().completedAt());
+    }
+    @Test void backfillAndShadowParity(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-shadow-001");
+        parity(t,x.id());
+        tasks.start(t.staff(),t.id(),x.id(),0);parity(t,x.id());
+        tasks.block(t.staff(),t.id(),x.id(),1);parity(t,x.id());
+        tasks.resume(t.staff(),t.id(),x.id(),2);parity(t,x.id());
+        tasks.complete(t.staff(),t.id(),x.id(),3);parity(t,x.id());
+        tasks.archive(t.manager(),t.id(),x.id(),4);parity(t,x.id());
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(backfill.batch(t.id(),null,10).processed()).isEqualTo(1);
+        parity(t,x.id());
+        assertThat(backfill.batch(t.id(),x.id(),10).processed()).isZero();
+        var cutoff=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var f=new TaskCalendarQueryService.AppliedFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,
+            java.util.Set.of(TaskState.ARCHIVED),null,TaskCalendarQueryService.DateBasis.COMPLETED,
+            cutoff.atZone(java.time.ZoneOffset.UTC).toLocalDate().minusDays(1),
+            cutoff.atZone(java.time.ZoneOffset.UTC).toLocalDate().plusDays(1),"UTC",false,
+            cutoff.minusSeconds(86400),cutoff.plusSeconds(86400));
+        var q=TaskCalendarQueryService.prepareShadow(f,cutoff,t.id(),t.manager().userId(),10,null);
+        assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
+    }
+    private static final Instant DUE=Instant.parse("2027-02-01T08:00:00Z");
+    @org.junit.jupiter.api.BeforeEach void pgOnly() throws Exception {
+        try(var c=dataSource.getConnection()){
+            Assumptions.assumeTrue("PostgreSQL".equals(c.getMetaData().getDatabaseProductName()));
+        }
+    }
+    private long projected(Tenant t,UUID task){
+        return jdbc.queryForObject("SELECT source_version FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
+            Long.class,t.id(),task);
+    }
+    @Test void threeOwnerInsertFamiliesAndRollback(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-001");
+        assertThat(projected(t,x.id())).isZero();
+        tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-001");
+        assertThat(projected(t,x.id())).isZero();
+        tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(60),0,"projection-due-001");
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(60),0,"projection-due-001");
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            tasks.start(t.staff(),t.id(),x.id(),1);
+            assertThat(projected(t,x.id())).isEqualTo(2);
+            status.setRollbackOnly();
+        });
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),x.id())).isEqualTo(2);
+        tasks.start(t.staff(),t.id(),x.id(),1);
+        tasks.complete(t.staff(),t.id(),x.id(),2);
+        assertThat(projected(t,x.id())).isEqualTo(3);
+        var reference=timing.getMine(t.staff(),t.id(),x.id()).timing();
+        assertThat(jdbc.queryForObject("SELECT completion_structural_code FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",
+            String.class,t.id(),x.id())).isEqualTo("VALID");
+        assertThat(jdbc.queryForObject("SELECT original_due_at FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",
+            java.sql.Timestamp.class,t.id(),x.id()).toInstant()).isEqualTo(reference.originalDueAt());
+        var y=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-002");
+        tasks.requeue(t.manager(),t.id(),y.id(),0,"projection-requeue-001");
+        assertThat(projected(t,y.id())).isEqualTo(1);
+        assertThatThrownBy(()->writer.refresh(t.id(),x.id(),3)).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            assertThatThrownBy(()->writer.refresh(t.id(),x.id(),2)).hasMessage("TASK_PROJECTION_SOURCE_VERSION");
+            status.setRollbackOnly();
+        });
+    }
+}

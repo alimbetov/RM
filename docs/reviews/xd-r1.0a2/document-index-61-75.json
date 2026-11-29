@@ -1,0 +1,1323 @@
+{
+  "sourceSha": "a15989cdf0d85eb79b662c0d4ff658b79893fe89",
+  "policy": "Mechanical extraction; source authoritative; no semantic approval.",
+  "entries": [
+    {
+      "id": 61,
+      "path": "docs/spec/RM-MAIL-OTP-R1.md",
+      "blob": "160379b99a4bef02ce3e337faf8cd49c6a91e622",
+      "lines": 258,
+      "processCandidates": [
+        "UP-01",
+        "UP-03"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-MAIL-OTP-R1 — Email Verification OTP, Mail Outbox & Localized Templates"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Цель"
+        },
+        {
+          "line": 15,
+          "text": "## 2. Зафиксированные продуктовые решения"
+        },
+        {
+          "line": 32,
+          "text": "## 3. Границы архитектуры"
+        },
+        {
+          "line": 40,
+          "text": "### Логическая схема"
+        },
+        {
+          "line": 48,
+          "text": "## 4. Challenge, секреты и lifecycle"
+        },
+        {
+          "line": 59,
+          "text": "## 5. Сервисные контракты (R1, без контроллеров)"
+        },
+        {
+          "line": 69,
+          "text": "## 6. Будущий HTTP-контракт — только SPEC, не реализовывать сейчас"
+        },
+        {
+          "line": 76,
+          "text": "## 7. Transactional outbox и доставка"
+        },
+        {
+          "line": 86,
+          "text": "## 8. Интеграция KumoMTA (после R1)"
+        },
+        {
+          "line": 91,
+          "text": "## 9. Локализованные шаблоны"
+        },
+        {
+          "line": 108,
+          "text": "## 10. Пример базового английского шаблона"
+        },
+        {
+          "line": 117,
+          "text": "## 11. Минимальные изменения persistence / backward compatibility"
+        },
+        {
+          "line": 124,
+          "text": "## 12. Qualification / тесты (без внешнего провайдера)"
+        },
+        {
+          "line": 148,
+          "text": "## 13. Поэтапная реализация и gates"
+        },
+        {
+          "line": 155,
+          "text": "### Definition of Done для внутреннего R1"
+        },
+        {
+          "line": 164,
+          "text": "## 14. Исключения R1"
+        },
+        {
+          "line": 167,
+          "text": "## 15. R1.1 — обязательные дополнения по итогам технического и security review"
+        },
+        {
+          "line": 169,
+          "text": "### 15.1. Модель угроз, три разных вида retry и защита от перебора"
+        },
+        {
+          "line": 182,
+          "text": "### 15.2. Совместимость с существующей IAM R2.5 (особенно CHANGE_EMAIL/CHECKOUT)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Статус:** R1.1 REVIEWED SPEC / DESIGN ONLY (R1 preserved, acceptance amended). Дата: 2026-11-21. Ветка: base_dev. Java implementation: NOT STARTED. Production/public HTTP admission: HOLD."
+        },
+        {
+          "line": 28,
+          "text": "| SMTP/KumoMTA / real OIDC / public controllers | HOLD до отдельного release gate |"
+        },
+        {
+          "line": 35,
+          "text": "- R1 переиспользует public.iam_email_delivery_outbox для OTP/verification, расширяя её только необходимыми полями. Не создавать параллельный OTP outbox."
+        },
+        {
+          "line": 55,
+          "text": "4.7. Некорректная попытка должна увеличивать attempt_count в зафиксированной транзакции. Не бросать unchecked exception после UPDATE так, чтобы транзакция откатила запись счётчика. Конкурирующие проверки сериализовать по challenge и связанному lifecycle; PostgreSQL two-connection"
+        },
+        {
+          "line": 57,
+          "text": "4.9. Невозможна implicit emailVerification от OIDC claim. Для CHANGE_EMAIL обязательны VerifiedActor и впоследствии recent-auth / step-up MFA; публичный анонимный challenge никогда сам по себе не меняет email уже авторизованного пользователя."
+        },
+        {
+          "line": 81,
+          "text": "- Запретить отправку истёкшего, поглощённого или superseded OTP; проверить expiry повторно непосредственно перед send."
+        },
+        {
+          "line": 89,
+          "text": "Параметры transport: HTTPS/закрытая сеть, authentication (по deployment), timeouts, connection pool, configured sender domain, SPF/DKIM/DMARC вне Java; credentials только из secret manager/env. Обязательно проверить действующую редакцию provider API перед интеграцией. На этапе R1"
+        },
+        {
+          "line": 94,
+          "text": "| templateKey | Класс | Обязательные placeholders | R1 |"
+        },
+        {
+          "line": 104,
+          "text": "Placeholders: именованный allowlist по templateKey, типизация, required/optional, проверка пропущенных и лишних переменных; HTML escape по умолчанию, безопасное text rendering; URL только по allowlisted HTTPS host/scheme, никакие произвольные html/headers/template expressions из "
+        },
+        {
+          "line": 115,
+          "text": "**HTML:** семантическая вёрстка с role/text, крупным кодом, понятной подписью и plain-text alternative. Без web trackers и внешних обязательных изображений."
+        }
+      ],
+      "anchorCount": 29
+    },
+    {
+      "id": 62,
+      "path": "docs/spec/RM-MODULAR-DOMAIN-DB-R1.md",
+      "blob": "4e29cbefc70bcf2738819f72c5710d5a855bfb31",
+      "lines": 165,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-MODULAR-DOMAIN-DB-R1 — ТЗ по модульным доменам и префиксам таблиц"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Цель и границы"
+        },
+        {
+          "line": 15,
+          "text": "## 2. Каталог модулей и префиксов"
+        },
+        {
+          "line": 36,
+          "text": "## 3. Схемы PostgreSQL: без дублирования смысла"
+        },
+        {
+          "line": 44,
+          "text": "## 4. Единые имена полей"
+        },
+        {
+          "line": 60,
+          "text": "## 5. Минимальный внутренний модульный контракт"
+        },
+        {
+          "line": 74,
+          "text": "### Владелец данных / потоки"
+        },
+        {
+          "line": 85,
+          "text": "## 6. Миграции Liquibase и правила переименования"
+        },
+        {
+          "line": 94,
+          "text": "### Registry текущих исключений (проверено в ветке)"
+        },
+        {
+          "line": 115,
+          "text": "## 7. Правила ограничений / индексов / SQL"
+        },
+        {
+          "line": 123,
+          "text": "## 8. Приёмка ТЗ"
+        },
+        {
+          "line": 133,
+          "text": "## 9. Приоритеты реализации"
+        },
+        {
+          "line": 144,
+          "text": "## Масштабирование и максимальное партиционирование"
+        },
+        {
+          "line": 149,
+          "text": "## Четырёхъязычный стандарт RM — kk / ru / en / zh-Hans"
+        },
+        {
+          "line": 157,
+          "text": "## Поля, шифрование и жизненный цикл удаления"
+        },
+        {
+          "line": 162,
+          "text": "## Публичная витрина, автозаказ и покупательский кабинет"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 10,
+          "text": "- Каждый модуль владеет моделями, таблицами, миграциями и бизнес-операциями. Один бизнес-инвариант — один авторитетный модуль."
+        },
+        {
+          "line": 11,
+          "text": "- Новые таблицы названы `<module_prefix>_<entity_name>` даже при использовании PostgreSQL schemas; схема — отдельная граница доступа, **префикс — обязательный однозначный маркер домена**."
+        },
+        {
+          "line": 40,
+          "text": "Примеры: `crm.crm_customer`, `crm.crm_contact`, `crm_pii.crm_customer_secret`, `crm_pii.crm_contact_secret`, `crm.cat_item`, `crm.sales_order`, `crm.fin_invoice`. Файловый домен: **утверждённый целевой вариант R1** — `crm.file_object`, `crm.file_storage`, `crm.file_attachment`; о"
+        },
+        {
+          "line": 42,
+          "text": "Для security-зон `crm_pii` отдельные права DB role обязательны для реальной изоляции, а не только название схемы. **Schema + prefix не защищают от чужих запросов без IAM/RBAC, tenant scoping и grant.** KMS всегда использует `tenant_id` UUID."
+        },
+        {
+          "line": 46,
+          "text": "| Поле | Тип | Обязательность |"
+        },
+        {
+          "line": 58,
+          "text": "На PostgreSQL критические tenant-owned таблицы имеют `UNIQUE(tenant_id,id)` или `PRIMARY KEY(tenant_id,id)`. Любые cross-domain связи проверяются по обеим колонкам в СУБД, когда целевые таблицы допускают tenant-scoped FK; отсутствие FK компенсировать только документированным инва"
+        },
+        {
+          "line": 72,
+          "text": "Для маленьких модулей допускается не дробить пакеты по слоям до роста сложности; **важна граница модуля и владение таблицами**. Модуль не получает доступ к чужому `JpaRepository` напрямую: через узкий сервис/порт, API или domain event. Для первого релиза обычные синхронные Java в"
+        },
+        {
+          "line": 81,
+          "text": "- FINANCE владеет выставленными счетами/оплаченными суммами, не изменяет задним числом цену заказа."
+        },
+        {
+          "line": 119,
+          "text": "- Не делать обязательные HASH/LIST partitions на R1. Проверить `EXPLAIN (ANALYZE, BUFFERS)` на данных нужного объёма; при partitioning `PRIMARY KEY` и `UNIQUE` должны включать ключи partition."
+        },
+        {
+          "line": 128,
+          "text": "4. Переименования legacy-таблиц не изменяют существующих ID, KMS decrypt/reload и внешние REST контракты без адаптера."
+        }
+      ],
+      "anchorCount": 16
+    },
+    {
+      "id": 63,
+      "path": "docs/spec/RM-MVP-INTELLIGENCE-EVT-SCOPE-R1.md",
+      "blob": "f385df821b0083ece74c1efb76214d4fa9939717",
+      "lines": 136,
+      "processCandidates": [
+        "UP-23",
+        "UP-24",
+        "UP-25",
+        "UP-27"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-MVP-INTELLIGENCE-EVT-SCOPE-R1 — Intelligent Commerce MVP"
+        },
+        {
+          "line": 2,
+          "text": "## R1.1 — Analytics First + Event Foundation · stabilization checkpoint"
+        },
+        {
+          "line": 17,
+          "text": "## 1. Scope, priority and non-goals"
+        },
+        {
+          "line": 37,
+          "text": "## 2. Source-first implementation and ownership"
+        },
+        {
+          "line": 43,
+          "text": "## 3. INT-01 — analytical foundation"
+        },
+        {
+          "line": 51,
+          "text": "## 4. INT-02 — Customer 360 MVP"
+        },
+        {
+          "line": 55,
+          "text": "## 5. INT-03 — Warehouse 360 + ABC/XYZ MVP"
+        },
+        {
+          "line": 63,
+          "text": "## 6. EVT-01 — Event & Notification Builder MVP"
+        },
+        {
+          "line": 69,
+          "text": "## 7. Staged roadmap (implementation admission)"
+        },
+        {
+          "line": 86,
+          "text": "## 8. BUS-MVP-I1 — additional acceptance journey"
+        },
+        {
+          "line": 90,
+          "text": "## 9. Qualification matrix (32 planned families, not executed)"
+        },
+        {
+          "line": 129,
+          "text": "## 10. User acceptance and open decisions"
+        },
+        {
+          "line": 134,
+          "text": "## Reporting trigger candidate — design only (2026-11-28)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "**Status:** OWNER SELECTED / SCOPED MVP DEVELOPMENT / STAGED ADMISSION / PRODUCTION HOLD.  "
+        },
+        {
+          "line": 7,
+          "text": "Это письменное расширение MVP, а не доказательство реализации или release. Допускается разработка только описанных срезов после соответствующих входных gates. Остальные идеи остаются PARKED. Предложенные ниже числовые параметры и точные продуктовые метрики требуют утверждения в s"
+        },
+        {
+          "line": 9,
+          "text": "> **Общее ТЗ:** [RM-INTELLIGENT-COMMERCE-MASTER-R1](RM-INTELLIGENT-COMMERCE-MASTER-R1.md) — полный объединённый план Intelligence/EVT + Radar Vision; текущий CR и staged MVP scope не изменены. Radar expansion сохраняет Analytics First и отдельный resumption gate."
+        },
+        {
+          "line": 11,
+          "text": "> **Execution pointer clarification (2026-11-28, SFC-R1.0B.1):** The checkpoint below is historical. [DAG R1.2 operative amendment](RM-INTELLIGENT-COMMERCE-EXECUTION-DAG-R1.md#r12--operative-amendment) supersedes the R1.1 pause and gate ordering. This clarification does not expan"
+        },
+        {
+          "line": 13,
+          "text": "**Historical operational checkpoint (2026-11-25, owner): STABILIZATION FIRST.** [PR #9](https://github.com/alimbetov/RM/pull/9) base_dev → main remains open on reviewed SHA `e1bced6cf1538bdb9fb7ec22a354255456964e7a`. First close required exact-SHA service/PG/security/migration/CI"
+        },
+        {
+          "line": 15,
+          "text": "> **Дополнение к очереди 2026-11-25 (owner request: failing Radar tests interfere with core merge).** C3 performance temporarily manual-only (`workflow_dispatch`), not deleted, not marked PASS. Latest observed C3 +12.900% remains unresolved against 10%; current core code integrat"
+        },
+        {
+          "line": 28,
+          "text": "IDEA-06 advanced INSIGHT-to-EVT alerts, IDEA-05 Tribuo, IDEA-18 expanded Radar, IDEA-08/09 auctions/chat, IDEA-10 FX_AUTO expansion, IDEA-11–16 additional features remain in prior scopes. R0.1 Radar code and existing CI retained; planned enhancement deferred Analytics First, unre"
+        },
+        {
+          "line": 35,
+          "text": "Preceding post-MVP statements in INSIGHT/FIN/Bank are superseded only for the bounded INT/EVT slices in this CR; other prohibitions and all safety gates survive. Use existing contracts where compatible, record conflicts, no duplicate implementation."
+        },
+        {
+          "line": 59,
+          "text": "ABC uses selected positive metric (e.g. booked amount in one currency, or demand quantity within homogeneous units) and selected period. Sort descending metric + stable SKU key; cumulative share exact, boundaries/version approved; candidate A 80%, B next 15%, C remaining 5%, tie/"
+        },
+        {
+          "line": 65,
+          "text": "One configuration path: canonical trigger → scope → closed condition → eligible recipient → versioned template → delivery intent → bounded worker → receipt. Initial trigger candidates limited to verified order status changes (PLACED/CONFIRMED/READY_FOR_PICKUP), contract expiry an"
+        }
+      ],
+      "anchorCount": 14
+    },
+    {
+      "id": 64,
+      "path": "docs/spec/RM-MVP-ONBOARD-01-XLSX-SELLER-EDITS-TENANT-RBAC-R1.md",
+      "blob": "3af30633738ca4dd60b8f6c2c6c704a78bc6588a",
+      "lines": 196,
+      "processCandidates": [
+        "UP-02",
+        "UP-03",
+        "UP-10",
+        "UP-11"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-MVP-ONBOARD-01/R1 — XLSX-шаблоны и безопасные массовые редакции продавца"
+        },
+        {
+          "line": 10,
+          "text": "## 0. Нормативное условие старта и завершения"
+        },
+        {
+          "line": 18,
+          "text": "### Definition of Done"
+        },
+        {
+          "line": 26,
+          "text": "## 1. Разрешённая модель продавца, tenant и сотрудников"
+        },
+        {
+          "line": 37,
+          "text": "## 2. Ролевой контракт — только существующие IAM permissions"
+        },
+        {
+          "line": 56,
+          "text": "## 3. Обязательный gate до импорта — SELLER-EDIT-R0"
+        },
+        {
+          "line": 60,
+          "text": "### R0.A — каталог и предложения"
+        },
+        {
+          "line": 69,
+          "text": "### R0.B — tenant и сотрудники"
+        },
+        {
+          "line": 77,
+          "text": "### R0.C — INVENTORY"
+        },
+        {
+          "line": 87,
+          "text": "## 4. Версии XLSX шаблонов и границы данных"
+        },
+        {
+          "line": 109,
+          "text": "## 5. Публичный контракт сервисного import adapter (не REST)"
+        },
+        {
+          "line": 130,
+          "text": "## 6. Приёмочная матрица безопасности — R0 и R1"
+        },
+        {
+          "line": 171,
+          "text": "## 7. Исполнимая очередь и stop rules"
+        },
+        {
+          "line": 185,
+          "text": "## 8. Архитектурные решения, которые не пересматриваем"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 12,
+          "text": "**GATE-0 (обязателен до реализации):** на одной ревизии `base_dev` получен `SERVICE_FUNCTIONAL_COMPLETE@SHA` с W1–W6, восемью успешными группами CI, QA manifest, доказательствами 54 CORE-P0 и двух TASKS. При `HOLD` этот документ **не разблокирует разработку импорта и не меняет RC"
+        },
+        {
+          "line": 16,
+          "text": "**Первое условие качества: прежде чем открывать Excel-загрузку, пройти в хвост и в гриву весь набор обычных редакций продавца через существующие сервисы.** Права/tenant/склад, цены, SKU и история должны работать одинаково как при индивидуальном изменении, так и при batch-загрузке"
+        },
+        {
+          "line": 24,
+          "text": "- **Production admission остаётся `HOLD`**, пока не пройдены live IAM/OIDC и эксплуатационная приёмка."
+        },
+        {
+          "line": 29,
+          "text": "2. **Внутри tenant сотрудников делегирует owner/уполномоченный администратор через существующий `VerifiedTenantRoleCommands` / `TenantRoleService`**. Импортёр не создаёт «импорт-администратора» и не принимает `role`, `permissions`, `owner`, `actorId` или `userId` из XLSX. Он полу"
+        },
+        {
+          "line": 31,
+          "text": "4. **Связь со складом:** сотрудник, который фактически делает `INVENTORY.receive/correct`, должен иметь соответствующий `DomainPermission` и разрешённый `WarehouseStaffScopeService.requireAssigned` на *фактическом* warehouse. Не допускается отсутствие назначения, чужой warehouse,"
+        },
+        {
+          "line": 33,
+          "text": "6. **Cross-tenant отрицательный oracle:** tenant A и tenant B могут иметь одинаковые `SKU`, названия, цену, город/KATO и названия складов; это не объединяет их id. Доступ по `itemId/offerId/locationId` другого tenant запрещён, даже если значения документа идентичны."
+        },
+        {
+          "line": 34,
+          "text": "7. **Обязательный enforced RBAC:** до любого seller-edit apply или XLSX-import значение `public.iam_tenant_rbac_config.enforced` выбранного tenant должно быть `TRUE`; fallback membership roles недостаточен для допуска импорта. Если RBAC не включён, операции import/preview-to-appl"
+        },
+        {
+          "line": 39,
+          "text": "| Роль сотрудника в пользовательской документации | Существующие точные permissions (выдаются явно владельцем tenant) | Разрешено | Запрещено |"
+        },
+        {
+          "line": 56,
+          "text": "## 3. Обязательный gate до импорта — SELLER-EDIT-R0"
+        },
+        {
+          "line": 58,
+          "text": "**Релиз Excel запрещён, пока не выполнена полноценная матрица ручных сервисных редакций.** Требуется 3 уровня: допуск (IAM), фактическая доменная операция (CATALOG/STOREFRONT/INVENTORY) и доказательство результата (SQL oracle, audit, version, ledger)."
+        }
+      ],
+      "anchorCount": 23
+    },
+    {
+      "id": 65,
+      "path": "docs/spec/RM-MVP-SERVICE-FUNCTIONAL-CLOSURE-SIX-PACKAGES-R1.md",
+      "blob": "98cc9dd68f652054072a5544e3d648777a3dfed1",
+      "lines": 249,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-MVP-SVC-CLOSURE-R1 — единое ТЗ завершения функциональности сервисов (6 рабочих пакетов)"
+        },
+        {
+          "line": 10,
+          "text": "## 0. Единственная цель, нормативность и условие остановки"
+        },
+        {
+          "line": 23,
+          "text": "## 1. Результаты жёсткой исходной ревизии (не допущения)"
+        },
+        {
+          "line": 25,
+          "text": "### 1.1. Доказанная baseline и статус"
+        },
+        {
+          "line": 31,
+          "text": "### 1.2. Найденные разрывы и уже закрытые инварианты"
+        },
+        {
+          "line": 46,
+          "text": "### 1.3. Что нельзя менять"
+        },
+        {
+          "line": 50,
+          "text": "## 2. Жёсткие правила реализации шести пакетов"
+        },
+        {
+          "line": 60,
+          "text": "## 3. W1 — Verified QR list-price checkout"
+        },
+        {
+          "line": 85,
+          "text": "## 4. W2 — KZT-only public commerce admission"
+        },
+        {
+          "line": 103,
+          "text": "## 5. W3 — IAM × SALES × INVENTORY и утверждение DEC-LOC-03"
+        },
+        {
+          "line": 126,
+          "text": "## 6. W4 — BUS-MVP-J1: одна полная PostgreSQL сервисная вертикаль"
+        },
+        {
+          "line": 146,
+          "text": "## 7. W5 — QR-MVP-J1: покупка и торг до возврата"
+        },
+        {
+          "line": 161,
+          "text": "## 8. W6 — final service admission, 54 CORE-P0 и release SHA"
+        },
+        {
+          "line": 165,
+          "text": "### 8.1. Coverage registry: ровно 54 исходных CORE-P0 IDs"
+        },
+        {
+          "line": 188,
+          "text": "### 8.2. Последний exact-SHA CI gate"
+        },
+        {
+          "line": 205,
+          "text": "### 8.3. Допуск и стоп-условия"
+        },
+        {
+          "line": 218,
+          "text": "## 9. Исполнимая очередь задач и dependencies"
+        },
+        {
+          "line": 232,
+          "text": "## 10. Definition of Done (приёмочный протокол архитектора)"
+        },
+        {
+          "line": 244,
+          "text": "## 11. Передача следующему исполнителю / Codex"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 8,
+          "text": "**Граница:** `main`/production не изменять; R3.2B B1–B4, R3.2C, SLA/outbox/notifications, FX auto-pricing, packaging materials, finance/payments, delivery, ML — `POST-MVP`."
+        },
+        {
+          "line": 17,
+          "text": "**Остановить backend feature development**, как только оба пути доказаны настоящими PostgreSQL service-integration tests, все `CORE-P0` критические проверки связаны с исполняемыми evidence, а восемь обязательных exact-SHA workflows зелёные на **одной последней** ревизии. Никаких "
+        },
+        {
+          "line": 27,
+          "text": "На `0477115ea2294a91f35c601de6dce7adb48fd260` GitHub Actions run [45239831075](https://github.com/alimbetov/RM/actions/runs/45239831075) имеет `SUCCESS`, восемь обязательных workflow `SUCCESS`, exact-SHA Surefire verifier `qa01bGate=PASS`: **1792 тестовых выполнения, 0 failures, "
+        },
+        {
+          "line": 31,
+          "text": "### 1.2. Найденные разрывы и уже закрытые инварианты"
+        },
+        {
+          "line": 36,
+          "text": "| `AUD-02 / P0` | `checkoutAcceptedQuote(VerifiedActor,...)` уже требует ACTIVE account и один CURRENT verified email; пишет `buyer_user_id`. | Образец для W1; **не** переписывать quote engine и не создавать другой SALES aggregate. | W1/W5 |"
+        },
+        {
+          "line": 55,
+          "text": "4. Для каждого Wn: позитивная, негативная, tenant A/B, parallel commit A→B / B→A, retry/rollback и independent SQL oracle. Обязательный PostgreSQL `0 skipped` для специфических P0 методов. H2 не заменяет PG для гонок."
+        },
+        {
+          "line": 56,
+          "text": "5. Новые миграции — только additive и только при доказанной необходимости; **не редактировать применённые changesets**, не менять checksum, никогда не «чинить» CI отключением обязательных тестов."
+        },
+        {
+          "line": 57,
+          "text": "6. Изменение бизнес-правила документируется `CR-MVP-ID` с точным `J1 step / violated invariant`, проверенным исходником, тестом, решением владельца и SHA. Любое предложение без связи с J1 или P0 безопасности — `POST_MVP`."
+        },
+        {
+          "line": 64,
+          "text": "**Нормативное решение QRV-01:** анонимное чтение `PRODUCT_OFFER` остаётся разрешено и не создаёт identity/order. **Новый MVP list-price QR checkout доступен исключительно после `VerifiedActor` (валидный internal principal), ACTIVE OIDC-linked account и CURRENT verified email, при"
+        },
+        {
+          "line": 83,
+          "text": "**Приёмка W1:** нет reachable QR list-price user path, создающего new `PLACED` без verified buyer; у обоих QR checkout modes buyer owner подтверждён по `userId`; не изменились статусы и snapshots старых заказов. Дополнительный actor/PII leak test обязателен."
+        }
+      ],
+      "anchorCount": 30
+    },
+    {
+      "id": 66,
+      "path": "docs/spec/RM-ORG-CRM-R1.md",
+      "blob": "24277a95c0a6ff825dc6987a7b1ba5f5ec933848",
+      "lines": 160,
+      "processCandidates": [
+        "UP-02",
+        "UP-06"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-ORG-CRM-R1 — Organization CRM functional contracts"
+        },
+        {
+          "line": 7,
+          "text": "## Cross-cutting constraints"
+        },
+        {
+          "line": 16,
+          "text": "## 1. Clients and contacts"
+        },
+        {
+          "line": 23,
+          "text": "## 2. Orders"
+        },
+        {
+          "line": 31,
+          "text": "## 2A. Organization-specific product and service catalog — mandatory before orders"
+        },
+        {
+          "line": 35,
+          "text": "### Core entities"
+        },
+        {
+          "line": 48,
+          "text": "### Optional inventory extension, separate from catalog CRUD"
+        },
+        {
+          "line": 56,
+          "text": "### Required business behavior"
+        },
+        {
+          "line": 66,
+          "text": "### Qualification cases"
+        },
+        {
+          "line": 70,
+          "text": "## 3. Estimates"
+        },
+        {
+          "line": 78,
+          "text": "## 4. Management finance"
+        },
+        {
+          "line": 87,
+          "text": "## 5. Email communications"
+        },
+        {
+          "line": 97,
+          "text": "## 6. Tasks and history"
+        },
+        {
+          "line": 103,
+          "text": "## 7. Dashboards"
+        },
+        {
+          "line": 112,
+          "text": "## Entity order and release sequence"
+        },
+        {
+          "line": 131,
+          "text": "## 8. Территориальная привязка КАТО до районного уровня"
+        },
+        {
+          "line": 145,
+          "text": "## 9. Two data contours, localized KATO and HASH partitioning"
+        },
+        {
+          "line": 157,
+          "text": "## 10. File attachments as early foundation"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 26,
+          "text": "- `crm_order_line`: id, workspaceId, orderId, position, catalogItemId nullable, catalogVariantId nullable, skuSnapshot, nameSnapshot, descriptionSnapshot, quantity, unitSnapshot, unitPrice, discount, currency, total, costSnapshot nullable, rowVersion. Catalog FK must be same-work"
+        },
+        {
+          "line": 39,
+          "text": "| `crm_catalog_category` | id, workspaceId, parentId nullable, code, name, sortOrder, status | Unique `(workspace_id, code)`, parent must belong to same workspace, no cycles |"
+        },
+        {
+          "line": 72,
+          "text": "- `crm_estimate`: id, workspaceId, orderId, status DRAFT/SENT/ACCEPTED/REJECTED/SUPERSEDED, currentRevision."
+        },
+        {
+          "line": 135,
+          "text": "- Уровни 4–6 сохраняются в глобальном справочнике на случай истории и будущего расширения, но не допускаются для создания новых `org_location`."
+        },
+        {
+          "line": 149,
+          "text": "- Shared KATO: technical `Code` hidden in UI, labels `NameKaz`, `NameRus`, `NameEng` (Latin **transliteration**, not an official English translation). Source provenance/version must remain recoverable. Levels 2–3 remain the only eligible ones for new organization locations."
+        },
+        {
+          "line": 151,
+          "text": "- CRM split: schema `crm` holds workspace-scoped **non-PII** metadata, catalog, orders, estimates, invoices, tasks and references; schema `crm_pii` holds KMS-encrypted personal/contact data, sensitive addresses, notes and communication bodies. Separate DB roles and least-privileg"
+        },
+        {
+          "line": 153,
+          "text": "- Sensitive customer names and free-text values must be classified; do not assume customer displayName is safe plaintext. Mask or encrypt when it refers to an identifiable natural person."
+        }
+      ],
+      "anchorCount": 7
+    },
+    {
+      "id": 67,
+      "path": "docs/spec/RM-ORG-FUNCTIONAL-DEPTH-R1-12-PASSES.md",
+      "blob": "5bc62db9957b766cfd02ff1583564878f628906e",
+      "lines": 435,
+      "processCandidates": [
+        "UP-02",
+        "UP-03",
+        "UP-04"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 2,
+          "text": "# RM Platform — ORGANIZATION: глубокий аудит и ТЗ на функциональное завершение"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Цель и границы"
+        },
+        {
+          "line": 20,
+          "text": "## 2. Проверенное состояние исходников"
+        },
+        {
+          "line": 46,
+          "text": "## 3. Методика 12 последовательных проходов"
+        },
+        {
+          "line": 65,
+          "text": "## 4. Требования к операциям ORG-R1.1"
+        },
+        {
+          "line": 83,
+          "text": "## 5. Состояния и правила переходов"
+        },
+        {
+          "line": 96,
+          "text": "## 6. Перекрёстная согласованность и блокировки"
+        },
+        {
+          "line": 106,
+          "text": "## 7. Поиск, БД, аудит"
+        },
+        {
+          "line": 115,
+          "text": "## 8. Обязательная квалификация"
+        },
+        {
+          "line": 134,
+          "text": "## 9. Этапы реализации и DoD"
+        },
+        {
+          "line": 147,
+          "text": "## 10. Следующий пакет: проход 02/12"
+        },
+        {
+          "line": 154,
+          "text": "## 11. Дополнение после прохода 02/12: реальные бизнес-сценарии"
+        },
+        {
+          "line": 158,
+          "text": "### 11.1 Уточнение трёх целевых бизнес-путей"
+        },
+        {
+          "line": 166,
+          "text": "### 11.2 Новые междоменные риски и приоритеты"
+        },
+        {
+          "line": 175,
+          "text": "### 11.3 Уточнённая политика операций со складами"
+        },
+        {
+          "line": 186,
+          "text": "### 11.4 Изменение очереди реализации"
+        },
+        {
+          "line": 197,
+          "text": "## 12. Дополнение после прохода 03/12 — State Machine & Dependency Integrity"
+        },
+        {
+          "line": 202,
+          "text": "### DEC-ORG-03-A — утверждённое проектное правило R1"
+        },
+        {
+          "line": 210,
+          "text": "### Уточнение по source-level gaps"
+        },
+        {
+          "line": 217,
+          "text": "### PostgreSQL acceptance"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "**Статус:** ТЗ 01–07 СФОРМИРОВАНО; **ORG-R1.1 source implementation and 12 new tests committed** (6 lifecycle + 6 PG races). **Exact-SHA CI GREEN:** `69f757cf4d79c84d0198a6f2af432067a17007b2`, [workflow #44989157721](https://github.com/alimbetov/RM/actions/runs/44989157721). 314 "
+        },
+        {
+          "line": 13,
+          "text": "- IAM — юридическая организация (org_organization), workspace (iam_workspace), членство, VerifiedActor, роли и RBAC. Не создавать вторую систему регистрации/администрирования организации в ORGANIZATION."
+        },
+        {
+          "line": 18,
+          "text": "- Локация не является tenant; смена workspace_id или типа созданной локации запрещена в R1."
+        },
+        {
+          "line": 44,
+          "text": "Вывод: исходная зрелость **1/5** была оценена до реализации. Сегодня CRUD/lifecycle и шесть новых PostgreSQL конкурентных сценариев получили **GREEN на точном SHA 69f757**. Это значительное укрепление implementation confidence, но оценка полной production-зрелости требует populat"
+        },
+        {
+          "line": 79,
+          "text": "**Правила атрибутов (DEC-ORG-04-A):** name: `strip()+NFC`, 1..200 Unicode code points, без control/bidi override; addressLine: `null`/blank→NULL, иначе `strip()+NFC`, максимум 500 code points. `katoCode` — точная строка `[0-9]{2,16}` с ведущими нулями, при create/реальном изменен"
+        },
+        {
+          "line": 94,
+          "text": "**Решения DEC-ORG-03-A + DEC-ORG-05-B (проходы 03/05):** склад с ненулевым свободным остатком **можно** временно деактивировать при reserved=0, отсутствии ACTIVE reservations и отсутствии OPEN stocktakes. Новые receive/correct/reserve/confirm запрещены до реактивации. **Закрыть**"
+        },
+        {
+          "line": 99,
+          "text": "2. INVENTORY receive/correct/reserve и SALES confirm уже используют внутренний `StockEligibility` INVENTORY для проверки ACTIVE WAREHOUSE/PRODUCT, блокируя `org_location` в той же транзакции (`FOR UPDATE` на текущем HEAD). Не создавать параллельный проверяющий фасад в ORG: соглас"
+        },
+        {
+          "line": 108,
+          "text": "- Расширить LocationSearch необязательными katoCode и activeOnly, не сломав старый конструктор (type,status,name); исключить противоречивые комбинации status/activeOnly."
+        },
+        {
+          "line": 115,
+          "text": "## 8. Обязательная квалификация"
+        },
+        {
+          "line": 123,
+          "text": "| ORG-Q05 | onHand>0 при reserved=0 и отсутствии ACTIVE; отдельно reserved>0/ACTIVE reservation | Deactivate разрешён только в первом случае, close не разрешён при onHand>0; без частичной записи |"
+        }
+      ],
+      "anchorCount": 41
+    },
+    {
+      "id": 68,
+      "path": "docs/spec/RM-PARTITIONING-R1.md",
+      "blob": "62bf58a8f14d34854a6a32bfea0f5ed463a738da",
+      "lines": 153,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-PARTITIONING-R1 — максимальная готовность доменов к партиционированию PostgreSQL"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Нормативные правила"
+        },
+        {
+          "line": 17,
+          "text": "## 2. Матрица доменов и схем"
+        },
+        {
+          "line": 42,
+          "text": "## 3. Региональное партиционирование и поиск клиента"
+        },
+        {
+          "line": 46,
+          "text": "### 3.1. Альтернативы для `sales_order` / `inv_stock_movement`"
+        },
+        {
+          "line": 56,
+          "text": "### 3.2. Управление регионами"
+        },
+        {
+          "line": 63,
+          "text": "## 4. PostgreSQL DDL/integrity — обязательные ограничения"
+        },
+        {
+          "line": 75,
+          "text": "### Пример базовой partitioned event-таблицы (проектная иллюстрация, НЕ миграция)"
+        },
+        {
+          "line": 101,
+          "text": "## 5. Защищённый контур CRM_PII и файловый домен"
+        },
+        {
+          "line": 108,
+          "text": "## 6. План квалификации `RM-PART-QUAL-R1`"
+        },
+        {
+          "line": 125,
+          "text": "## 7. Этапность без переусложнения"
+        },
+        {
+          "line": 134,
+          "text": "## 8. Базовый порядок внедрения"
+        },
+        {
+          "line": 139,
+          "text": "## 9. Implemented qualification candidate: PostgreSQL audit RANGE → HASH"
+        },
+        {
+          "line": 148,
+          "text": "## 10. Ночной retention 3–5 лет"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Статус:** PROPOSED — техническое ТЗ; физических партиций в текущей ветке не создано."
+        },
+        {
+          "line": 44,
+          "text": "На операции фиксируются `tenant_id`, `region_zone_id`, `kato_code`, `location_id`, `customer_id`, `occurred_at` при наличии реальной территориальной привязки. `region_zone_id` — **снимок региона места проведения операции**, а не обязательно адрес клиента или регистрации организац"
+        },
+        {
+          "line": 54,
+          "text": "Региональные партиции **не означают поиск по расстоянию**. Для реального радиуса поиска требуются координаты локаций и пространственный индекс PostGIS. Для клиента, действующего в нескольких регионах, поиск полной истории без region должен оставаться быстрым — обязательно сравнит"
+        },
+        {
+          "line": 63,
+          "text": "## 4. PostgreSQL DDL/integrity — обязательные ограничения"
+        },
+        {
+          "line": 73,
+          "text": "9. Нельзя автоматически создавать новую физическую партицию из транзакции запроса. Динамический `CREATE TABLE` per tenant/region запрещён; child partitions управляются миграциями/административными задачами с проверками."
+        },
+        {
+          "line": 136,
+          "text": "[RM-IMPLEMENTATION-BASELINE-R1](RM-IMPLEMENTATION-BASELINE-R1.md) — единый порядок реализации до принятия решения о физическом партиционировании. В R1 проектируем partition-safe идентификаторы и временные/географические поля, используем индексы; нативные партиции запускаем только"
+        },
+        {
+          "line": 143,
+          "text": "The existing audit key becomes `PRIMARY KEY(tenant_id,occurred_at,id)`; existing references by `(tenant_id,id)` alone **must not be introduced**. This is a branch-level physical prototype with automated PostgreSQL integration tests, **not** a production partitioning approval. Bef"
+        },
+        {
+          "line": 145,
+          "text": "See [RM-LIQUIBASE-PARTITIONING-R1](../implementation/RM-LIQUIBASE-PARTITIONING-R1.md) for the actual SQL migration, test matrix and release HOLD."
+        },
+        {
+          "line": 150,
+          "text": "Нормативное дополнение: [RM-AUDIT-NIGHTLY-RETENTION-R1](../implementation/RM-AUDIT-NIGHTLY-RETENTION-R1.md). `rm:0020-audit-retention-governance` добавляет утверждаемую per-tenant политику `retention_years BETWEEN 3 AND 5`, legal holds и журнал очисток. PostgreSQL worker выполняе"
+        }
+      ],
+      "anchorCount": 9
+    },
+    {
+      "id": 69,
+      "path": "docs/spec/RM-QR-00-QR-01-CODE-TRACE-AND-GATES.md",
+      "blob": "a89703abaecb7979b530b517bd76b28496ddb385",
+      "lines": 69,
+      "processCandidates": [
+        "UP-11",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-00 / QR-01 — исходная трассировка и первая реализация"
+        },
+        {
+          "line": 8,
+          "text": "## 1. Фактический объём первой поставки"
+        },
+        {
+          "line": 19,
+          "text": "## 2. Source-to-command трассировка"
+        },
+        {
+          "line": 32,
+          "text": "## 3. Проверки кандидата"
+        },
+        {
+          "line": 44,
+          "text": "## 4. Открытые вопросы QR-00 и область дальнейшей разработки"
+        },
+        {
+          "line": 56,
+          "text": "## 6. QR-01B: durable idempotency and immutable receipts"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Ветка:** base_dev. **Статус:** CODE CANDIDATE, QUALIFICATION PENDING, PRODUCTION HOLD."
+        },
+        {
+          "line": 16,
+          "text": "- Текущая цена читается исключительно из crm.store_offer; issue/reprint/read ничего не изменяет в SALES/INVENTORY и не создаёт нового source of truth."
+        },
+        {
+          "line": 27,
+          "text": "| Автозаказ | AutoOrderService.checkout | SALES order and receipt | Не изменять на QR-01 |"
+        },
+        {
+          "line": 28,
+          "text": "| Фото | FILES CATALOG_ITEM | file_attachment + publication | QR-02 / HOLD |"
+        },
+        {
+          "line": 29,
+          "text": "| Геодоступность | ORG/GEO/INVENTORY | KATO + live stock | QR-02 / HOLD |"
+        },
+        {
+          "line": 30,
+          "text": "| Выдача | SALES/INVENTORY | order, reserve, movement | QR-05/06 / HOLD |"
+        },
+        {
+          "line": 42,
+          "text": "H2 не доказывает поведение FOR UPDATE в PostgreSQL. Exact-SHA CI и independent SQL oracle обязательны. Пока результаты не подтверждены, не объявлять QR-01 квалифицированным."
+        },
+        {
+          "line": 46,
+          "text": "1. В QR-01 issueOrGet естественно идемпотентен по (tenant,offer). R1.4 дополнительно предлагает requestKey+fingerprint для произвольных request replay. Этот интерфейс пока не реализован и требует отдельного утверждения или расширения; до этого полный QR-01 gate HOLD."
+        },
+        {
+          "line": 50,
+          "text": "5. Buyer identity не создаётся при scan. Текущий checkout сохраняет email-first flow; negotiated checkout и price revision acknowledgement — QR-03/04."
+        },
+        {
+          "line": 53,
+          "text": "**DoD:** exact-SHA compile + H2 migration + реальный PG concurrency/security + unchanged SALES/INVENTORY/FILES regression + approved issue idempotency. Production и новый HTTP transport запрещены без независимого решения."
+        }
+      ],
+      "anchorCount": 12
+    },
+    {
+      "id": 70,
+      "path": "docs/spec/RM-QR-02A-FILES-PUBLIC-PRODUCT-MEDIA.md",
+      "blob": "ff751822d39472b46e5a25c613c3914aedbcad75",
+      "lines": 37,
+      "processCandidates": [
+        "UP-09",
+        "UP-11",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-02A — FILES CATALOG_ITEM Public Product Media, service-first"
+        },
+        {
+          "line": 7,
+          "text": "## Contract"
+        },
+        {
+          "line": 19,
+          "text": "## State, permissions and keys"
+        },
+        {
+          "line": 29,
+          "text": "## Test matrix"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 10,
+          "text": "2. Verified seller must have both FILES_ATTACH and CATALOG_WRITE. Source uploaded_by must equal this seller actor; it cannot already have any active FILES attachment (especially CRM_CUSTOMER)."
+        },
+        {
+          "line": 24,
+          "text": "- Seller approved image publication is explicit boolean from authenticated service caller; future UI must require user confirmation, not infer consent from upload."
+        },
+        {
+          "line": 33,
+          "text": "- Existing FILES/CRM permissions, KMS, H2 and real PostgreSQL workflow must not regress."
+        },
+        {
+          "line": 34,
+          "text": "- Real RustFS + real ClamAV infrastructure, populated PostgreSQL migration, EXIF re-encode checks and exact SHA qualification must be recorded before full release. Synthetic scanner is NOT real AV proof."
+        },
+        {
+          "line": 36,
+          "text": "**Limitations:** No public transport, binary URL adapter, delivery photo, SERVICE media booking, paid badge or product search; those belong to later gates. Production remains HOLD."
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 71,
+      "path": "docs/spec/RM-QR-02B-LIVE-REGIONAL-AVAILABILITY.md",
+      "blob": "29cf5d0f41c098e502de234a45dfdd9a36d66651",
+      "lines": 29,
+      "processCandidates": [
+        "UP-11",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-02B — Live Regional Availability & Public Offer Search"
+        },
+        {
+          "line": 7,
+          "text": "## Authoritative contracts"
+        },
+        {
+          "line": 20,
+          "text": "## Positive and negative PostgreSQL evidence"
+        }
+      ],
+      "anchorExcerpts": [],
+      "anchorCount": 0
+    },
+    {
+      "id": 72,
+      "path": "docs/spec/RM-QR-03A-SERVICE-FIRST-CHECKOUT-ADMISSION.md",
+      "blob": "70f25049d0ccdd7db16f7c1713ba22e86d76ffda",
+      "lines": 30,
+      "processCandidates": [
+        "UP-15",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-03A — QR Product Card to Authoritative Email-First Checkout"
+        },
+        {
+          "line": 7,
+          "text": "## Invariants"
+        },
+        {
+          "line": 20,
+          "text": "## Qualification"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 4,
+          "text": "**Status:** service-first implementation candidate, production HOLD; no new controllers or identity bypass."
+        },
+        {
+          "line": 12,
+          "text": "4. The new overload's QrPriceAcknowledgement contains public ref, offer ID, expected row version, accepted unit price and currency. All are validated **after locking** existing checkout stripe → seller workspace → storefront → published offer/PRODUCT. The public ref must remain A"
+        },
+        {
+          "line": 18,
+          "text": "10. Future UI must present reconfirm screen on PRICE_RECONFIRM_REQUIRED, not implicitly retry at another price."
+        },
+        {
+          "line": 29,
+          "text": "**Limits:** The QR-HTTP web/mobile flow, live browser, email delivery and own-order QR remain HOLD. The same-source atomic price/admission check is delivered by AutoOrderService, not by a preliminary public-card read."
+        }
+      ],
+      "anchorCount": 4
+    },
+    {
+      "id": 73,
+      "path": "docs/spec/RM-QR-03B-ORDER-REFERENCE-VERIFIED-READS.md",
+      "blob": "10ff639dae7575692283269a728ed10ab52e6e46",
+      "lines": 54,
+      "processCandidates": [
+        "UP-16",
+        "UP-21"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-03B — Stable Order QR & Verified Buyer Status"
+        },
+        {
+          "line": 7,
+          "text": "## Verified source context"
+        },
+        {
+          "line": 15,
+          "text": "## New service and data model"
+        },
+        {
+          "line": 28,
+          "text": "## Ordering, concurrency, immutable facts"
+        },
+        {
+          "line": 36,
+          "text": "## Qualification scenarios"
+        },
+        {
+          "line": 48,
+          "text": "## Remaining decisions / deliberate exclusions"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Stage:** service-only candidate; exact-SHA PostgreSQL/H2 qualification required; PRODUCTION HOLD."
+        },
+        {
+          "line": 11,
+          "text": "- AuthenticatedBuyerOrders.history requires VerifiedActor and verified global email identity. QR-03B must preserve that boundary and must not require buyer membership of seller tenant."
+        },
+        {
+          "line": 13,
+          "text": "- sales_order is composite keyed (tenant_id,id); original order history owns total and line snapshots; QR is NOT a second order source of truth."
+        },
+        {
+          "line": 18,
+          "text": "- issueAtPlaced(tenant,orderId) MUST run inside the existing AUTOORDER transaction; no reference returned in the unverified email-first checkout response. It runs after existing order/receipt/email challenge writes and rolls back together with them."
+        },
+        {
+          "line": 46,
+          "text": "9. Must preserve all existing H2/PostgreSQL, SALES, INVENTORY, IAM, CRM, RustFS regression suites and pass exact-SHA manifest."
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 74,
+      "path": "docs/spec/RM-QR-04-NEGOTIATION-AND-ACCEPTED-QUOTE-CHECKOUT.md",
+      "blob": "9ae702bde59cb84fb5f7bba16bb2e250087a8c59",
+      "lines": 36,
+      "processCandidates": [
+        "UP-17",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-04A/04B — Price Negotiation and Accepted Quote Checkout"
+        },
+        {
+          "line": 6,
+          "text": "## QR-04A"
+        },
+        {
+          "line": 16,
+          "text": "## QR-04B"
+        },
+        {
+          "line": 25,
+          "text": "## PostgreSQL / Liquibase"
+        },
+        {
+          "line": 31,
+          "text": "## Qualification"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 35,
+          "text": "**PRODUCTION HOLD:** pending explicit commercial approval of 48h/three counters, seller discount floor, real OIDC/browser, migration/load qualification, payment and pickup contracts QR-05/06."
+        }
+      ],
+      "anchorCount": 1
+    },
+    {
+      "id": 75,
+      "path": "docs/spec/RM-QR-05-06-PREPARATION-HANDOVER-QUALIFICATION.md",
+      "blob": "9b9f9f10f4c609d6aac97967c684b19a4dee9a76",
+      "lines": 54,
+      "processCandidates": [
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-05/06 — Verified Preparation, One-Time Pickup and Exactly-Once Inventory Fulfillment"
+        },
+        {
+          "line": 7,
+          "text": "## QR-05: line-verified preparation"
+        },
+        {
+          "line": 20,
+          "text": "## Explicit warehouse scope"
+        },
+        {
+          "line": 24,
+          "text": "## QR-06: one-time credential"
+        },
+        {
+          "line": 35,
+          "text": "## DB / migrations"
+        },
+        {
+          "line": 41,
+          "text": "## Required evidence and failure injection"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 51,
+          "text": "- Runtime p95/p99, real OIDC/JWKS, signed canonical URL/domain, QR center circular badge phone scans, cross-pod lock failure injection and real staff floor acceptance stay HOLD."
+        }
+      ],
+      "anchorCount": 1
+    }
+  ]
+}

@@ -14,51 +14,80 @@ import java.util.UUID;
 @Service
 public class MyAccessService {
     private final JdbcTemplate jdbc;
+    private final TenantAuthorization authorization;
 
-    public MyAccessService(JdbcTemplate jdbc) {
+    public MyAccessService(JdbcTemplate jdbc,TenantAuthorization authorization) {
         this.jdbc = jdbc;
+        this.authorization = authorization;
     }
 
     public record Tenant(UUID tenantId, UUID organizationId,
                          String displayName, String membershipRole, boolean rbacEnforced) {}
 
+    // Global lists are a single statement snapshot: distinguish an inactive
+    // principal from a valid principal with no rows without a check/use gap.
     @Transactional(readOnly=true)
     public List<Tenant> myTenants(VerifiedActor actor) {
-        UUID userId = active(actor);
+        UUID userId = actorId(actor);
         return jdbc.query("""
-                SELECT w.id,w.organization_id,o.display_name,m.role,
-                       COALESCE(c.enforced,FALSE)
-                FROM public.iam_org_membership m
-                JOIN public.iam_workspace w ON w.organization_id=m.organization_id
-                JOIN public.org_organization o ON o.id=w.organization_id
-                LEFT JOIN public.iam_tenant_rbac_config c ON c.tenant_id=w.id
-                WHERE m.user_id=? AND m.status='ACTIVE'
-                  AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
-                ORDER BY o.display_name,w.id
-                """,(rs,n)->new Tenant(
-                    rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-                    rs.getString(3),rs.getString(4),rs.getBoolean(5)),userId);
+                SELECT t.tenant_id,t.organization_id,t.display_name,t.role,t.enforced
+                FROM public.iam_user_account u
+                LEFT JOIN (
+                    SELECT m.user_id,w.id AS tenant_id,w.organization_id,o.display_name,m.role,
+                           COALESCE(c.enforced,FALSE) AS enforced
+                    FROM public.iam_org_membership m
+                    JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                    JOIN public.org_organization o ON o.id=w.organization_id
+                    LEFT JOIN public.iam_tenant_rbac_config c ON c.tenant_id=w.id
+                    WHERE m.status='ACTIVE' AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
+                ) t ON t.user_id=u.id
+                WHERE u.id=? AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+                ORDER BY t.display_name,t.tenant_id
+                """,(org.springframework.jdbc.core.ResultSetExtractor<List<Tenant>>)rs->{
+                    if(!rs.next())throw new SecurityException("Account inactive");
+                    var result=new java.util.ArrayList<Tenant>();
+                    do {
+                        UUID tenant=rs.getObject(1,UUID.class);
+                        if(tenant!=null)result.add(new Tenant(tenant,rs.getObject(2,UUID.class),
+                                rs.getString(3),rs.getString(4),rs.getBoolean(5)));
+                    }while(rs.next());
+                    return List.copyOf(result);
+                },userId);
     }
 
     @Transactional(readOnly=true)
     public List<String> myGlobalRoles(VerifiedActor actor) {
-        UUID userId = active(actor);
+        UUID userId = actorId(actor);
         return jdbc.query("""
-                SELECT role FROM public.iam_global_role_assignment
-                WHERE user_id=? AND revoked_at IS NULL ORDER BY role
-                """,(rs,n)->rs.getString(1),userId);
+                SELECT a.role FROM public.iam_user_account u
+                LEFT JOIN public.iam_global_role_assignment a ON a.user_id=u.id AND a.revoked_at IS NULL
+                WHERE u.id=? AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+                ORDER BY a.role
+                """,(org.springframework.jdbc.core.ResultSetExtractor<List<String>>)rs->{
+                    if(!rs.next())throw new SecurityException("Account inactive");
+                    var result=new java.util.ArrayList<String>();
+                    do {
+                        String role=rs.getString(1);
+                        if(role!=null)result.add(role);
+                    }while(rs.next());
+                    return List.copyOf(result);
+                },userId);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional // PostgreSQL row locks require a writable transaction
     public List<String> myFunctionalRoles(VerifiedActor actor,UUID tenantId) {
-        UUID userId=active(actor);
+        UUID userId=actorId(actor);
         if(tenantId==null) throw new SecurityException("Tenant required");
+        authorization.lockActorAndTenant(userId,tenantId);
+        actor.userId();
         boolean hasMembership=jdbc.query("""
                 SELECT 1
                 FROM public.iam_workspace w
                 JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
                 WHERE w.id=? AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
                   AND m.user_id=? AND m.status='ACTIVE'
+                  AND EXISTS(SELECT 1 FROM public.iam_user_account u
+                             WHERE u.id=m.user_id AND u.principal_kind='HUMAN')
                 """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),
                 tenantId,userId);
         if(!hasMembership) throw new SecurityException("Active tenant membership required");
@@ -71,13 +100,8 @@ public class MyAccessService {
                 """,(rs,n)->rs.getString(1),tenantId,userId);
     }
 
-    private UUID active(VerifiedActor actor) {
+    private UUID actorId(VerifiedActor actor) {
         if(actor==null)throw new SecurityException("Verified principal required");
-        UUID userId=actor.userId();
-        String status=jdbc.query("""
-                SELECT status FROM public.iam_user_account WHERE id=?
-                """,rs->rs.next()?rs.getString(1):null,userId);
-        if(!"ACTIVE".equals(status))throw new SecurityException("Account inactive");
-        return userId;
+        return actor.userId();
     }
 }

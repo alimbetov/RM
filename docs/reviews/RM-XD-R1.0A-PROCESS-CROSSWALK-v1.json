@@ -1,0 +1,4010 @@
+{
+  "schema": "RM-XD-R1.0A-DERIVED-PROCESS-CROSSWALK/v1",
+  "source": {
+    "path": "docs/spec/RM-USER-SCENARIO-MASTER-REGISTRY-v1.json",
+    "blob": "cdbe409b6d7ae1a46d7133818461cefd07df7c26",
+    "reviewedSha": "b19f9ec12372fc2d763447d2e8829e6c5f817003",
+    "recordCount": 383
+  },
+  "policy": "Derived audit view only. One row per existing master key, primary/related candidate links or cross-cutting control; no new canonical scenario, scope, test or PASS. Titles and historical evidence remain in source. Scope and equivalence require semantic review.",
+  "status": "RECORD_INVENTORY_COMPLETE; CANDIDATE_MAPPING_COMPLETE; SEMANTIC_AND_SOURCE_REVIEW_PARTIAL; NOT_RUN",
+  "counts": {
+    "records": 383,
+    "unique": 383,
+    "unassigned": 0,
+    "crossCutting": 4,
+    "kindCounts": {
+      "ANALYTICAL_VARIANT": 99,
+      "SUPPORTING_CONTROL": 31,
+      "USER_JOURNEY_OR_VARIANT": 231,
+      "CROSS_CUTTING_CONTROL": 4,
+      "CAPABILITY_GROUP": 18
+    },
+    "byProcess": {
+      "UP-01": {
+        "primary": 10,
+        "related": 10
+      },
+      "UP-02": {
+        "primary": 17,
+        "related": 7
+      },
+      "UP-03": {
+        "primary": 11,
+        "related": 6
+      },
+      "UP-04": {
+        "primary": 1,
+        "related": 11
+      },
+      "UP-05": {
+        "primary": 1,
+        "related": 0
+      },
+      "UP-06": {
+        "primary": 28,
+        "related": 42
+      },
+      "UP-07": {
+        "primary": 26,
+        "related": 23
+      },
+      "UP-08": {
+        "primary": 11,
+        "related": 17
+      },
+      "UP-09": {
+        "primary": 18,
+        "related": 4
+      },
+      "UP-10": {
+        "primary": 8,
+        "related": 3
+      },
+      "UP-11": {
+        "primary": 12,
+        "related": 7
+      },
+      "UP-12": {
+        "primary": 2,
+        "related": 27
+      },
+      "UP-13": {
+        "primary": 5,
+        "related": 2
+      },
+      "UP-14": {
+        "primary": 7,
+        "related": 7
+      },
+      "UP-15": {
+        "primary": 11,
+        "related": 20
+      },
+      "UP-16": {
+        "primary": 11,
+        "related": 17
+      },
+      "UP-17": {
+        "primary": 3,
+        "related": 2
+      },
+      "UP-18": {
+        "primary": 12,
+        "related": 7
+      },
+      "UP-19": {
+        "primary": 2,
+        "related": 2
+      },
+      "UP-20": {
+        "primary": 6,
+        "related": 2
+      },
+      "UP-21": {
+        "primary": 15,
+        "related": 11
+      },
+      "UP-22": {
+        "primary": 19,
+        "related": 4
+      },
+      "UP-23": {
+        "primary": 20,
+        "related": 0
+      },
+      "UP-24": {
+        "primary": 0,
+        "related": 25
+      },
+      "UP-25": {
+        "primary": 94,
+        "related": 19
+      },
+      "UP-26": {
+        "primary": 0,
+        "related": 31
+      },
+      "UP-27": {
+        "primary": 0,
+        "related": 11
+      },
+      "UP-28": {
+        "primary": 0,
+        "related": 0
+      },
+      "UP-29": {
+        "primary": 19,
+        "related": 32
+      },
+      "UP-30": {
+        "primary": 10,
+        "related": 0
+      }
+    },
+    "pendingDocumentQueue": 118
+  },
+  "aliasReview": [
+    {
+      "refs": [
+        "BSR:CORE-IAM-01",
+        "CRM_JOURNEY:CRM-U01",
+        "CRM_SIM:CRM-SIM-001",
+        "DUAL:BIZ-IAM-01",
+        "R3:ORG-05"
+      ],
+      "note": "First-tenant goal overlaps; CRM-U01 includes staff grants, simulation and R3 differ in variants."
+    },
+    {
+      "refs": [
+        "BSR:BSR-TASK-01",
+        "BSR:BUS-TASK-01",
+        "CRM_JOURNEY:CRM-U06",
+        "R3:TSK-01",
+        "R3:TSK-02",
+        "R3:INT-04"
+      ],
+      "note": "Linked follow-up and general task lifecycle distinct; support relation not equivalence."
+    },
+    {
+      "refs": [
+        "BSR:BSR-TASK-02",
+        "BSR:BUS-TASK-02"
+      ],
+      "note": "Cancellation × completion vs revoked employee; explicitly NOT equivalent per BSR source."
+    },
+    {
+      "refs": [
+        "BSR:CORE-CRM-05",
+        "CRM_JOURNEY:CRM-U08",
+        "DUAL:SHR-BUYER-LINK-05",
+        "CRM_SIM:CRM-SIM-062"
+      ],
+      "note": "Verified buyer linkage; preserve revocation, disputed linkage and history variants."
+    },
+    {
+      "refs": [
+        "BSR:CORE-QR-04",
+        "DUAL:QR-LIST-PRICE-12",
+        "R3:SAL-01",
+        "BSR:CORE-XD-02"
+      ],
+      "note": "List checkout is one step of QR end-to-end, not equivalent to journey."
+    },
+    {
+      "refs": [
+        "BSR:CORE-PICK-04",
+        "BSR:CORE-PICK-05",
+        "DUAL:QR-HANDOVER-15",
+        "BSR:CORE-SAL-09"
+      ],
+      "note": "Concurrency, crash, proof/generic route different; no duplicate test deletion."
+    },
+    {
+      "refs": [
+        "BSR:CORE-RET-03",
+        "BSR:CORE-RET-05",
+        "DUAL:QR-RETURNS-16"
+      ],
+      "note": "Posting and retry distinct variants."
+    },
+    {
+      "refs": [
+        "BSR:BSR-INS-01",
+        "BSR:BSR-INS-02",
+        "B5:BS-036",
+        "B5:BS-037"
+      ],
+      "note": "Historical INSIGHT overlays and current INT scope cannot be merged by naming."
+    },
+    {
+      "refs": [
+        "BSR:BSR-FIN-01",
+        "BSR:BSR-FIN-02",
+        "R3:FIN-01",
+        "R3:FIN-02",
+        "CRM_SIM:CRM-SIM-092"
+      ],
+      "note": "Negative no-fake-payment invariant versus full post-MVP finance; no scope equivalence."
+    }
+  ],
+  "documentReviewQueue": [
+    "docs/architecture/IAM-CRM-R22E-DELETION-RETENTION-POLICY.md",
+    "docs/architecture/IAM-CRM-R22F-OIDC-REVOCATION-OUTBOX.md",
+    "docs/architecture/RM-B4.7-SAFE-REBUILD.md",
+    "docs/architecture/RM-B4.8-AUTHORIZED-ANALYTICAL-READ.md",
+    "docs/architecture/RM-B5-EXECUTION-HANDOFF-R1.md",
+    "docs/architecture/RM-B5.1-BUSINESS-OBSERVATION.md",
+    "docs/architecture/RM-B5.2-OBSERVED-SERIES-DYNAMICS.md",
+    "docs/architecture/RM-B5.3-PATTERN-ANOMALY.md",
+    "docs/architecture/RM-B5.4-FACTOR-EVIDENCE.md",
+    "docs/architecture/RM-B5.5-DETERMINISTIC-CONCLUSION.md",
+    "docs/architecture/RM-B5.5R-CONCLUSION-INTEGRITY.md",
+    "docs/architecture/RM-DEC-FUL-01-EXECUTION-CHANNEL-R1.md",
+    "docs/architecture/RM-DOMAIN-LAYER-BASELINE.md",
+    "docs/architecture/RM-DUAL-PRODUCT-FOUNDATION-R1.md",
+    "docs/architecture/RM-MATHEMATICAL-INTEGRITY-CONTRACT-R1.md",
+    "docs/architecture/RM-MATHEMATICAL-INTEGRITY-CONTRACT-R2.md",
+    "docs/architecture/RM-PLATFORM-STANDARD-R2.md",
+    "docs/design/RM-CI-R3-IMPACT-QUALIFICATION.md",
+    "docs/design/RM-CI-R3.6A-WORKFLOW-DEPENDENCY-INVENTORY.md",
+    "docs/design/RM-DEV-ACCEL-R1.md",
+    "docs/design/intelligent-commerce/DEC-B4-GEO-NOM-MULTIDIMENSIONAL.md",
+    "docs/design/intelligent-commerce/RM-B4.5D.0-BUSINESS-SCENARIO-BANK.md",
+    "docs/spec/RM-BSR-R1-SERVICE-SCENARIO-QUALIFICATION.md",
+    "docs/spec/RM-CATALOG-FUNCTIONAL-DEPTH-R1-12-PASSES.md",
+    "docs/spec/RM-COMMERCE-INVENTORY-COMPLETION-R1.md",
+    "docs/spec/RM-COMMERCIAL-GEO-REGION-QR-FULFILLMENT-R1.md",
+    "docs/spec/RM-COMPETE-R1-POST-STABILIZATION-KILLER-FEATURES.md",
+    "docs/spec/RM-CORE-FUNCTIONAL-CLOSURE-R1.md",
+    "docs/spec/RM-CRM-PERSIST-R1.2-CATEGORIES-CONTRACTS.md",
+    "docs/spec/RM-CRM-R1.3-CUSTOMER-CONTRACT-CRUD.md",
+    "docs/spec/RM-CRM-R1.4-CONTACT-CRUD-LIFECYCLE.md",
+    "docs/spec/RM-CUR-R1C-COMMERCE-ADMISSION.md",
+    "docs/spec/RM-CUR-R2A-IMMUTABLE-SKU-FX-APPROVAL.md",
+    "docs/spec/RM-CUR-R2B-SELLER-FX-PRICING-GUARDRAILS.md",
+    "docs/spec/RM-CUR-R2C-SMART-FX-SHIELD-CONTROLLED-AUTO-PRICING-R1.md",
+    "docs/spec/RM-CURRENCY-R1-TENANT-MARKET-CURRENCY-POLICY.md",
+    "docs/spec/RM-DOMAIN-FIELDS-PRIVACY-DELETE-R1.md",
+    "docs/spec/RM-DOMAIN-IMPLEMENTATION-PLAN-R1.md",
+    "docs/spec/RM-DOMAIN-MAP-R1.md",
+    "docs/spec/RM-EVENT-TRANSPORT-POSTGRES-OUTBOX-REDIS-READINESS-R1.md",
+    "docs/spec/RM-FILES-R1.0-SERVICE-CORE-IMPLEMENTATION-DECISIONS.md",
+    "docs/spec/RM-FILES-R1.md",
+    "docs/spec/RM-FX-PRICING-R1-SMART-FX-SELLING-PRICE.md",
+    "docs/spec/RM-FX-R1A3-TRUSTED-NBRK-INGESTION.md",
+    "docs/spec/RM-I18N-R1.md",
+    "docs/spec/RM-IAM-PII-R2.5-GLOBAL-PROFILE-EMAIL-VERIFICATION.md",
+    "docs/spec/RM-IDENTITY-ORG-CRM-R0.md",
+    "docs/spec/RM-IMPLEMENTATION-BASELINE-R1.md",
+    "docs/spec/RM-INSIGHT-FIN-ADAPT-R1-CRM-ANALYTICS-COMPUTATION.md",
+    "docs/spec/RM-INSIGHT-R1-OPERATIONAL-ANALYTICS-PERFORMANCE.md",
+    "docs/spec/RM-INTELLIGENT-COMMERCE-EXECUTION-DAG-R1.json",
+    "docs/spec/RM-INTELLIGENT-COMMERCE-EXECUTION-DAG-R1.md",
+    "docs/spec/RM-INTELLIGENT-COMMERCE-MASTER-R1.md",
+    "docs/spec/RM-INVENTORY-FUNCTIONAL-COMPLETION-R1.md",
+    "docs/spec/RM-INVENTORY-VALUATION-R1.md",
+    "docs/spec/RM-KF-RADAR-R0.1-OVERDUE-TASK-SIGNAL-R1.md",
+    "docs/spec/RM-KF-RADAR-R0.2-SMART-DEADLINE-REMINDER-TEXT-R1.md",
+    "docs/spec/RM-KF-RADAR-TASK-TIMING-CONTRACT-R1.md",
+    "docs/spec/RM-KMS-QUAL-R1.md",
+    "docs/spec/RM-KMS-SPEC-R1.md",
+    "docs/spec/RM-MAIL-OTP-R1.md",
+    "docs/spec/RM-MODULAR-DOMAIN-DB-R1.md",
+    "docs/spec/RM-MVP-INTELLIGENCE-EVT-SCOPE-R1.md",
+    "docs/spec/RM-MVP-ONBOARD-01-XLSX-SELLER-EDITS-TENANT-RBAC-R1.md",
+    "docs/spec/RM-MVP-SERVICE-FUNCTIONAL-CLOSURE-SIX-PACKAGES-R1.md",
+    "docs/spec/RM-ORG-CRM-R1.md",
+    "docs/spec/RM-ORG-FUNCTIONAL-DEPTH-R1-12-PASSES.md",
+    "docs/spec/RM-PARTITIONING-R1.md",
+    "docs/spec/RM-QR-00-QR-01-CODE-TRACE-AND-GATES.md",
+    "docs/spec/RM-QR-02A-FILES-PUBLIC-PRODUCT-MEDIA.md",
+    "docs/spec/RM-QR-02B-LIVE-REGIONAL-AVAILABILITY.md",
+    "docs/spec/RM-QR-03A-SERVICE-FIRST-CHECKOUT-ADMISSION.md",
+    "docs/spec/RM-QR-03B-ORDER-REFERENCE-VERIFIED-READS.md",
+    "docs/spec/RM-QR-04-NEGOTIATION-AND-ACCEPTED-QUOTE-CHECKOUT.md",
+    "docs/spec/RM-QR-05-06-PREPARATION-HANDOVER-QUALIFICATION.md",
+    "docs/spec/RM-QR-06B-CONCURRENT-HANDOVER-QUALIFICATION.md",
+    "docs/spec/RM-QR-07-08-RETURNS-AND-SERVICES-SERVICE-FIRST-R1.md",
+    "docs/spec/RM-QR-08-PACKAGING-SERVICE-FIRST-R0-R1-2026-11-22.md",
+    "docs/spec/RM-QR-R1-ALIGNMENT-BUSINESS-FLOWS-STATE-MACHINES-DTO-QA.md",
+    "docs/spec/RM-QR-R1.3-IMPLEMENTATION-BLUEPRINT-AND-QUALIFICATION.md",
+    "docs/spec/RM-QR-R1.4-CANONICAL-FUNCTIONAL-TECHNICAL-CONTRACT.md",
+    "docs/spec/RM-R2.1-COMMERCIAL-CORE-HARDENING-E2E-ADMISSION.md",
+    "docs/spec/RM-R3-FUNCTIONAL-COVERAGE-R1.md",
+    "docs/spec/RM-R3-USER-ROLE-CROSSWALK-v1.json",
+    "docs/spec/RM-R4-W0.1-REAL-IDENTITY-FIRST-TENANT.md",
+    "docs/spec/RM-RADAR-VISION-R1-INTELLIGENT-BUSINESS-CONTROL-CENTER.md",
+    "docs/spec/RM-SALES-AUTOORDER-FUNCTIONAL-DEPTH-R1-12-PASSES.md",
+    "docs/spec/RM-SEC-R1.0-UNIFIED-DOMAIN-AUTHORIZATION.md",
+    "docs/spec/RM-SEC-R1.1-TENANT-RBAC.md",
+    "docs/spec/RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md",
+    "docs/spec/RM-SERVICE-FIRST-SALES-INVENTORY-R1.2.md",
+    "docs/spec/RM-STOREFRONT-AUTOORDER-R1.md",
+    "docs/spec/RM-SVC-MATURITY-COMPLETION-R2.md",
+    "docs/spec/RM-SVC-R2-CONSOLIDATED-IMPLEMENTATION-PLAN.md",
+    "docs/spec/RM-SVC-R2-SERVICE-COMPLETION-CROSS-DOMAIN-CONSISTENCY.md",
+    "docs/spec/RM-SVC-R2A-FILTERING-PAGINATION-CONTRACT.md",
+    "docs/spec/RM-SVC-R2B-PREIMPLEMENTATION-DOMAIN-DECISIONS.md",
+    "docs/spec/RM-TASK-01B-CRM-INTERACTION-FOLLOWUP-R1.md",
+    "docs/spec/RM-TASK-01B-R2-LIFECYCLE-HARDENING.md",
+    "docs/spec/RM-TASK-01B-R3-CANCELLATION-RECONCILIATION.md",
+    "docs/spec/RM-TASK-01B-R3.1-QUEUE-RECONCILIATION-HARDENING.md",
+    "docs/spec/RM-TASK-01B-R3.2-OPERATIONAL-RECONCILIATION.md",
+    "docs/spec/RM-TASK-01B-R3.2B-SLA-POLICY-DURABLE-OUTBOX-FOUNDATION.md",
+    "docs/spec/RM-TASK-R2-SERVICE-FOUNDATION.md",
+    "docs/spec/RM-TENANT-CRUD-COMPLETION-R1.md",
+    "docs/spec/RM-TENANT-SERVICES-COMPLETION-R1.md",
+    "docs/spec/RM-UR-R3.1-JUNIT-CASES-v1.json",
+    "docs/spec/RM-UR-R3.2-JUNIT-CASES-v1.json",
+    "docs/spec/RM-UR-R3.3-JUNIT-CASES-v1.json",
+    "docs/spec/RM-UR-R3.4-PROOF-REVIEW.md",
+    "docs/spec/RM-UR-R3.5-MATURITY-REPORT-R1.md",
+    "docs/spec/RM-USER-ROLE-BUSINESS-SCENARIO-DIAGNOSTICS-R1.md",
+    "docs/strategy/RM-MVP-CLOSURE-FREEZE-R1.md",
+    "docs/strategy/RM-PRODUCT-STRATEGY-R2-SMB-QR.md",
+    "docs/strategy/RM-PRODUCT-TARGETS-AND-KILLER-FEATURES-R1.md",
+    "docs/strategy/RM-PROJECT-KNOWLEDGE-AND-CRM-SERVICE-ROADMAP-R1.md",
+    "docs/strategy/RM-STRATEGY-R4-FUNCTIONAL-GAP-PRIORITIZATION.md",
+    "docs/strategy/RM-STRATEGY-R4-GAP-PRIORITY-v1.json"
+  ],
+  "links": [
+    {
+      "ref": "B5:BS-001",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-002",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-003",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-004",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-005",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-006",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-007",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-008",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-009",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-010",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-011",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-012",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24"
+      ],
+      "reason": "Customer/identity interpretation case",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-013",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-014",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-015",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-016",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-017",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-018",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-019",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-020",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-021",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-022",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-023",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-024",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-025",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-026",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-027",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-028",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-029",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-030",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-031",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-032",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-033",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-034",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-035",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-036",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-037",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-038",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-039",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-040",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-041",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-042",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-043",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-044",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-045",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-046",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-047",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-048",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-049",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-050",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-051",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-052",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-053",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-054",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-055",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-056",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-057",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-058",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-059",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-060",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-061",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-062",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-063",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Data integrity, temporal/replay or workload case supporting analytical journey, not a separate user action",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-064",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-065",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-066",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-067",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-068",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-069",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-070",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-071",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-072",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-073",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-074",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-075",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-076",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-077",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-078",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-079",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-080",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-081",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-082",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-083",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-084",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-085",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-086",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-087",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-088",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-089",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-090",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24"
+      ],
+      "reason": "Customer/identity interpretation case",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-091",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-092",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-093",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Quality and comparability of observations",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-094",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Quality and comparability of observations",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-095",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Quality and comparability of observations",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-096",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Quality and comparability of observations",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-097",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "Quality and comparability of observations",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-098",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-099",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-100",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-101",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-102",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-103",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-24",
+        "UP-26"
+      ],
+      "reason": "Inventory/supply/fulfillment evidence and analytical interpretation, not an operational command",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-104",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-105",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-12",
+        "UP-29"
+      ],
+      "reason": "Commercial, FX or financial interpretation; authoritative financial evidence required",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-106",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-107",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "Decision eligibility and stale/unsupported evidence; no automatic action admission",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-108",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "Decision eligibility and stale/unsupported evidence; no automatic action admission",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-109",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "Decision eligibility and stale/unsupported evidence; no automatic action admission",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-110",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "Decision eligibility and stale/unsupported evidence; no automatic action admission",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-111",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "Decision eligibility and stale/unsupported evidence; no automatic action admission",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "B5:BS-112",
+      "kind": "ANALYTICAL_VARIANT",
+      "primary": "UP-25",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "B5 observation/trend/anomaly/factor/abstention scenario; scope unchanged",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-FILES-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-11"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-FILES-02",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-FIN-01",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-29",
+      "related": [
+        "UP-18",
+        "UP-20"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-FIN-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-21"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-FX-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-12",
+      "related": [
+        "UP-11",
+        "UP-15"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-FX-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-12",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-INS-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-23",
+      "related": [
+        "UP-25"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-INS-02",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-23",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-TASK-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BSR-TASK-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-07",
+        "UP-08"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BUS-TASK-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:BUS-TASK-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-03",
+        "UP-04"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CAT-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [
+        "UP-11"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CAT-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [
+        "UP-12"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CAT-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [
+        "UP-11"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CRM-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [
+        "UP-07",
+        "UP-08"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CRM-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CRM-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [
+        "UP-08",
+        "UP-15"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CRM-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-22"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CRM-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-CRM-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-IAM-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-IAM-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-IAM-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-IAM-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-15"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-IAM-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-01",
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-IAM-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [
+        "UP-03"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-INV-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-13",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-INV-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [
+        "UP-14",
+        "UP-29"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-ORG-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-14",
+      "related": [
+        "UP-02",
+        "UP-15"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-ORG-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-14",
+      "related": [
+        "UP-02",
+        "UP-15"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-PICK-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-PICK-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-PICK-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-PICK-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-PICK-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-14"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-17",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-17",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-QR-07",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-17"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-RET-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-20",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-RET-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-20",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-RET-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-20",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-RET-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-20",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-RET-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-20",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-11"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-19",
+      "related": [
+        "UP-18"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-07",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-19",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-08",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-09",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-SAL-10",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-18",
+      "related": [
+        "UP-03",
+        "UP-15"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-STO-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-STO-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-15",
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-STO-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-XD-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [
+        "UP-02",
+        "UP-03",
+        "UP-06",
+        "UP-07",
+        "UP-10",
+        "UP-13",
+        "UP-22"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-XD-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-18",
+        "UP-20"
+      ],
+      "reason": "BSR canonical/overlay/support key; candidate process link, not evidence of equivalence or PASS.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-XD-03",
+      "kind": "CROSS_CUTTING_CONTROL",
+      "primary": null,
+      "related": [],
+      "reason": "Applies to all relevant UP variants; not a standalone user journey.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-XD-04",
+      "kind": "CROSS_CUTTING_CONTROL",
+      "primary": null,
+      "related": [],
+      "reason": "Applies to all relevant UP variants; not a standalone user journey.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "BSR:CORE-XD-05",
+      "kind": "CROSS_CUTTING_CONTROL",
+      "primary": null,
+      "related": [],
+      "reason": "Applies to all relevant UP variants; not a standalone user journey.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-03"
+      ],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-22"
+      ],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08"
+      ],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U07",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U08",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-15"
+      ],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U09",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-29"
+      ],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U10",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U11",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [
+        "UP-08"
+      ],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_JOURNEY:CRM-U12",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [],
+      "reason": "CRM-U user journey candidate link.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-001",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-002",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-003",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-004",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-005",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-006",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-007",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [
+        "UP-02"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-008",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [
+        "UP-02"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-009",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-05",
+      "related": [
+        "UP-04"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-010",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-011",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-012",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-013",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-014",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-015",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-016",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-017",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-018",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-019",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-020",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-021",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-022",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-023",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-024",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-025",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-026",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-027",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-028",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-029",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-030",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-031",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-032",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-033",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-034",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-035",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-036",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-037",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-038",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-039",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-040",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-041",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-042",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-043",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-044",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-045",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-046",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-047",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-048",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-049",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-050",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-051",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-052",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-053",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-054",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-055",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-056",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-057",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-058",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-059",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-060",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-061",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-062",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-063",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-29"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-064",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-065",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-066",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-067",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-068",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-069",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-070",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-071",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-072",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-073",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-074",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-075",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-076",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-077",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-078",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-079",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-080",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-081",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-082",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-083",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-084",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-085",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-086",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-087",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-088",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08",
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-089",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-04",
+      "related": [
+        "UP-22"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-090",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-22",
+      "related": [
+        "UP-27"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-091",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-15",
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-092",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-15",
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-093",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-15",
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-094",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-15",
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-095",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-15",
+        "UP-21"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-096",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-097",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-098",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "CRM_SIM:CRM-SIM-099",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [
+        "UP-07"
+      ],
+      "reason": "CRM simulation title and sequence; verify exact role, variant and current scope in original source.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:BIZ-CRM-04",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-06",
+      "related": [
+        "UP-07",
+        "UP-08"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:BIZ-IAM-01",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-02",
+      "related": [
+        "UP-01"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:BIZ-ORG-03",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-02",
+      "related": [
+        "UP-14"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:BIZ-STAFF-02",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-18"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:BIZ-TASKS-LATER-18",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-22",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-HANDOVER-15",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-LIST-PRICE-12",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-16",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-NEGOTIATION-13",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-17",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-PACKAGING-OPT-19",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-18",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-PREPARATION-14",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-18",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-PUBLIC-11",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-11",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:QR-RETURNS-16",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-20",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-BUYER-LINK-05",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-21",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-CATALOG-06",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-10",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-CHECKOUT-08",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-16",
+      "related": [
+        "UP-15",
+        "UP-17"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-E2E-17",
+      "kind": "CROSS_CUTTING_CONTROL",
+      "primary": null,
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-INVENTORY-09",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-13",
+      "related": [
+        "UP-14",
+        "UP-15"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-OFFER-07",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-11",
+      "related": [],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "DUAL:SHR-SALES-LIFECYCLE-10",
+      "kind": "CAPABILITY_GROUP",
+      "primary": "UP-15",
+      "related": [
+        "UP-18",
+        "UP-19"
+      ],
+      "reason": "Dual-product capability, not equivalent to individual BSR variant.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:AUD-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:AUD-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:AUD-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:AUD-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CAT-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CAT-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [
+        "UP-11"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CAT-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [
+        "UP-11",
+        "UP-13"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CAT-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-10",
+      "related": [
+        "UP-29"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CRM-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CRM-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CRM-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CRM-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-08",
+      "related": [
+        "UP-06"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CRM-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:CRM-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-06",
+      "related": [
+        "UP-07",
+        "UP-08",
+        "UP-21"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIL-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIL-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIL-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIL-04",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIL-05",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-09",
+      "related": [],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIL-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-09",
+      "related": [
+        "UP-10",
+        "UP-15"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIN-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-15"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIN-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-21"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIN-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:FIN-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-29"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:GEO-01",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-02",
+      "related": [
+        "UP-14"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:GEO-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [
+        "UP-14"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:GEO-03",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-02",
+      "related": [],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:IAM-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:IAM-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-03",
+      "related": [
+        "UP-04",
+        "UP-15",
+        "UP-27"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:IAM-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-01",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:IAM-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-01",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:IAM-05",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:IAM-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-01",
+      "related": [
+        "UP-02"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INT-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [],
+      "reason": "R3 INT means CRM interaction, not RM Intelligence.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INT-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [],
+      "reason": "R3 INT means CRM interaction, not RM Intelligence.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INT-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-07",
+      "related": [],
+      "reason": "R3 INT means CRM interaction, not RM Intelligence.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INT-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08"
+      ],
+      "reason": "R3 INT means CRM interaction, not RM Intelligence.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-13",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [
+        "UP-19"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-14",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-14",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-05",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-14",
+      "related": [
+        "UP-29"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-06",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-13",
+      "related": [
+        "UP-14"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:INV-07",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-14",
+      "related": [
+        "UP-29"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:KMS-01",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [
+        "UP-06",
+        "UP-09"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:KMS-02",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [
+        "UP-09"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:KMS-03",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [
+        "UP-09"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:KMS-04",
+      "kind": "SUPPORTING_CONTROL",
+      "primary": "UP-01",
+      "related": [
+        "UP-09"
+      ],
+      "reason": "Infrastructure/data integrity support for stated user goals; no separate user operation implied.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:MKT-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [
+        "UP-07"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:MKT-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:MKT-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [
+        "UP-27"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:ORG-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:ORG-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-14",
+      "related": [
+        "UP-15"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:ORG-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-13",
+      "related": [
+        "UP-02"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:ORG-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:ORG-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-02",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-15"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [
+        "UP-18"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-15",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-21",
+      "related": [
+        "UP-16"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-06",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-16",
+      "related": [
+        "UP-18"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SAL-07",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-29",
+      "related": [
+        "UP-21"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:STO-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:STO-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-10"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:STO-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-12"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:STO-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [
+        "UP-03"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:STO-05",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-11",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SUB-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SUB-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:SUB-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-30",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:TSK-01",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:TSK-02",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-08"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:TSK-03",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [
+        "UP-26",
+        "UP-27"
+      ],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    },
+    {
+      "ref": "R3:TSK-04",
+      "kind": "USER_JOURNEY_OR_VARIANT",
+      "primary": "UP-22",
+      "related": [],
+      "reason": "R3 capability reference; exact ID namespace retained.",
+      "review": "CANDIDATE_LINK"
+    }
+  ]
+}

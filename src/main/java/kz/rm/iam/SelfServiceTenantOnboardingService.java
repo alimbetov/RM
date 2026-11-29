@@ -68,7 +68,7 @@ public class SelfServiceTenantOnboardingService {
                 SELECT count(*) FROM public.iam_org_membership
                 WHERE user_id=?
                 """,Integer.class,owner);
-        var existing = myAccess.myTenants(actor);
+        actor.userId();
         var requested = jdbc.query("""
                 SELECT w.organization_id, m.user_id, o.legal_name, o.display_name,
                        o.country_code, w.kind, w.status, m.role, m.status
@@ -92,8 +92,17 @@ public class SelfServiceTenantOnboardingService {
                     return new OnboardedTenant(tenantId,rs.getObject(1,UUID.class),owner);
                 }, owner, tenantId);
         if (requested != null) {
-            if (membershipCount != 1 || existing.size() != 1 || !tenantId.equals(existing.getFirst().tenantId())) {
-                throw new SecurityException("First tenant already exists");
+            // A matching active OWNER replay does not create a tenant.
+            // Later memberships in other organizations must not invalidate it.
+            // Keep the prior strict behavior for non-self-service provisioning.
+            if (membershipCount != 1) {
+                boolean ownProvisioning = jdbc.query("""
+                        SELECT 1 FROM public.iam_tenant_rbac_event
+                        WHERE tenant_id=? AND action_code='TENANT_PROVISIONED'
+                          AND actor_user_id=? AND target_user_id=?
+                        """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs -> rs.next(),
+                        tenantId,owner,owner);
+                if (!ownProvisioning) throw new SecurityException("First tenant already exists");
             }
             return requested;
         }

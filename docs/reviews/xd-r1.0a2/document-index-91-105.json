@@ -1,0 +1,1382 @@
+{
+  "sourceSha": "a15989cdf0d85eb79b662c0d4ff658b79893fe89",
+  "policy": "Mechanical extraction; source authoritative; no semantic approval.",
+  "entries": [
+    {
+      "id": 91,
+      "path": "docs/spec/RM-SERVICE-FIRST-SALES-INVENTORY-R1.2.md",
+      "blob": "4347a03bd9caaa0b884d208e75ea714c13314089",
+      "lines": 34,
+      "processCandidates": [
+        "UP-15",
+        "UP-13",
+        "UP-19",
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM — Service-first qualification policy and SALES-INVENTORY-R1.2"
+        },
+        {
+          "line": 5,
+          "text": "## Global rule: test service contracts before transport"
+        },
+        {
+          "line": 20,
+          "text": "## R1.2 — repeatable PostgreSQL contention micro-qualification"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 7,
+          "text": "Each service's acceptance record must cover: normal paths, invalid payloads, NULL/limits/precision, tenant isolation, authorized and unauthorized actor, revoked membership/account, idempotent retry and conflicting replay, transaction rollback, database constraints, concurrent upd"
+        },
+        {
+          "line": 25,
+          "text": "2. Submit each `confirm` **twice** concurrently through six workers. Exactly 12 first executions must apply; remaining calls must be idempotent. Verify 12 ACTIVE reservations, on_hand=40, reserved=12."
+        },
+        {
+          "line": 31,
+          "text": "**Metrics interpretation:** 24 confirmations and 24 terminal calls at six-way contention are *not* throughput or latency SLA certification. CI runners are variable. Store source SHA, job logs and sample sizes. Do not assert fixed p95/p99 thresholds or label this as 100/1,000 user"
+        },
+        {
+          "line": 33,
+          "text": "**Failure policy:** failure to compile, timeout, deadlock, wrong ledger count, oversell, mismatched tenant, duplicate event, or stale/replayed permit means HOLD. No controllers until service gates are verified."
+        }
+      ],
+      "anchorCount": 4
+    },
+    {
+      "id": 92,
+      "path": "docs/spec/RM-STOREFRONT-AUTOORDER-R1.md",
+      "blob": "255e6b468d965f8d9eef51aeae9957270fa9ae49",
+      "lines": 155,
+      "processCandidates": [
+        "UP-11",
+        "UP-15",
+        "UP-16"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-STOREFRONT-AUTOORDER-R1 — витрина организации, email-first автозаказ и отслеживание"
+        },
+        {
+          "line": 7,
+          "text": "## 1. Обязательные продуктовые правила"
+        },
+        {
+          "line": 18,
+          "text": "## 2. Архитектура: новые модульные таблицы с префиксами"
+        },
+        {
+          "line": 37,
+          "text": "## 3. Checkout, existing-user and new-user flows"
+        },
+        {
+          "line": 39,
+          "text": "### 3.1. Shared"
+        },
+        {
+          "line": 47,
+          "text": "### 3.2. New email / no account"
+        },
+        {
+          "line": 54,
+          "text": "### 3.3. Existing email / account"
+        },
+        {
+          "line": 60,
+          "text": "### 3.4. Failures, duplicates and privacy"
+        },
+        {
+          "line": 67,
+          "text": "## 4. Buyer account and seller access"
+        },
+        {
+          "line": 76,
+          "text": "## 5. Store settings UI"
+        },
+        {
+          "line": 89,
+          "text": "## 6. Four languages, soft delete, files, partitioning"
+        },
+        {
+          "line": 97,
+          "text": "## 7. Acceptance matrix"
+        },
+        {
+          "line": 112,
+          "text": "## 8. Implementation stages"
+        },
+        {
+          "line": 120,
+          "text": "## 9. AUTOORDER-R1.0A — минимальная регистрация и добровольная карточка покупателя"
+        },
+        {
+          "line": 134,
+          "text": "## 10. Фактический статус первой реализации (2026-11-21)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 4,
+          "text": "**Ветка:** `feat/rm-kms-r1-implementation`. Документ проектный; новые таблицы/REST по этому ТЗ не созданы."
+        },
+        {
+          "line": 7,
+          "text": "## 1. Обязательные продуктовые правила"
+        },
+        {
+          "line": 11,
+          "text": "- **Карточка клиента и дополнительные контакты необязательны при автозаказе.** Минимальный checkout: email + товары + явно выбранный способ исполнения/условия; имя, фамилия, телефон, дополнительные адреса, контактные лица и описание компании покупатель может добавить после подтве"
+        },
+        {
+          "line": 13,
+          "text": "- **Если проверенная учётная запись существует**, не создавать дубликат и **не выдавать доступ к ней или заказам только потому, что посетитель ввёл email**. После подтверждения владения email/login можно привязать новый заказ к существующему user ID."
+        },
+        {
+          "line": 33,
+          "text": "**Important nuance:** global account email uniqueness must be based on a **global IAM lookup/index**, with a separately managed purpose-specific keyed HMAC (or securely designed identity provider lookup) and collision-safe normalization. This is **not** the same as tenant-specifi"
+        },
+        {
+          "line": 45,
+          "text": "5. Use transactional outbox for verify/sign-in and order receipt notifications; retries must be idempotent and must not create duplicate users/orders. Email provider failure does not silently mark `verified`."
+        },
+        {
+          "line": 94,
+          "text": "- FILES uses stable `file_id`, local disk initially then RustFS; public product images must be explicitly approved. Personal files need KMS-backed encryption before production."
+        },
+        {
+          "line": 122,
+          "text": "**Подтверждённое UX-требование:** покупатель не обязан заполнять `Customer`/`Contact` при оформлении. Единственный обязательный идентификационный атрибут — **email**. Имя, телефон, дополнительные контакты и профиль организации остаются добровольными; специальные обязательные рекв"
+        },
+        {
+          "line": 124,
+          "text": "1. `iam_user_account` — глобальная учётная запись, `status=PENDING` до подтверждения email. Запрещено делать пользовательскую `display_name` обязательным полем публичной формы; технический placeholder в legacy IAM не является реальным ФИО и не должен попадать в счета/рассылки."
+        },
+        {
+          "line": 125,
+          "text": "2. `crm.crm_buyer_link` — связь `tenant_id` продавца и глобального `buyer_user_id`; link может появиться после верификации, но не является обязательной CRM-карточкой. `crm.crm_customer` создаётся по инициативе покупателя/при явно согласованной бизнес-процедуре, **не автоматически"
+        }
+      ],
+      "anchorCount": 14
+    },
+    {
+      "id": 93,
+      "path": "docs/spec/RM-SVC-MATURITY-COMPLETION-R2.md",
+      "blob": "27d9027b808f5097244fa4c4bd39e743e46d5787",
+      "lines": 243,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-SVC-MATURITY-COMPLETION-R2 — единый пул задач зрелости и согласованности сервисов"
+        },
+        {
+          "line": 10,
+          "text": "## 0. Приоритет источников и инварианты"
+        },
+        {
+          "line": 18,
+          "text": "## 1. Исходная матрица зрелости (оценка, не процент тестов)"
+        },
+        {
+          "line": 41,
+          "text": "## 2. Единые критерии каждой инженерной задачи"
+        },
+        {
+          "line": 52,
+          "text": "## 3. Wave 0 — стабилизация и входные квалификационные gates (P0)"
+        },
+        {
+          "line": 66,
+          "text": "## 4. Wave 1 — завершить CATALOG → STOREFRONT → SALES → INVENTORY (P0)"
+        },
+        {
+          "line": 84,
+          "text": "## 5. Wave 2 — связность CRM, ORGANIZATION, TASKS и FILES (P1)"
+        },
+        {
+          "line": 96,
+          "text": "## 6. Wave 3 — полноценная коммерческая учётная цепочка (P2)"
+        },
+        {
+          "line": 107,
+          "text": "## 7. Wave 4 — transport, эксплуатация и maturity 4→5 (P0 release gate, после Waves 0–2)"
+        },
+        {
+          "line": 117,
+          "text": "## 8. Матрица отрицательных сценариев — обязательный минимальный набор"
+        },
+        {
+          "line": 134,
+          "text": "## 9. Реестр решений до кодирования"
+        },
+        {
+          "line": 148,
+          "text": "## 10. Очередность и release milestones"
+        },
+        {
+          "line": 157,
+          "text": "## 11. Строгая шкала зрелости"
+        },
+        {
+          "line": 169,
+          "text": "## 12. Повторное согласование ТЗ с текущим RM-R2 (22.11.2026)"
+        },
+        {
+          "line": 173,
+          "text": "### 12.1 Выявленные разрывы и решение"
+        },
+        {
+          "line": 188,
+          "text": "### 12.2 Дополнительные обязательные эксплуатационные оговорки"
+        },
+        {
+          "line": 199,
+          "text": "### 12.3 Исполняемый процесс Codex / developers"
+        },
+        {
+          "line": 210,
+          "text": "## 13. Implementation increment STORE-R1.1A — tenant storefront lifecycle (2026-11-22)"
+        },
+        {
+          "line": 230,
+          "text": "## 14. STORE-R1.1B — код и QA на текущем кандидатном SHA (2026-11-22)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 7,
+          "text": "**Статус:** REVIEWED / ALIGNED SPEC, PLANNED / NOT IMPLEMENTED BY THIS DOCUMENT. **Release:** SERVICE-ONLY FEATURE FREEZE; HTTP/OIDC transport, production и merge в `main` — HOLD."
+        },
+        {
+          "line": 10,
+          "text": "## 0. Приоритет источников и инварианты"
+        },
+        {
+          "line": 45,
+          "text": "Обязательные сквозные правила:"
+        },
+        {
+          "line": 57,
+          "text": "| RM-INV-13 | P0 | **Diff-first qualification**, а не переписывание уже закрытого ORG-R1.1: уточнить непокрытые receive × deactivate и пересекающиеся INV-R1.3 сценарии; повторно запустить существующие confirm × deactivate и transfer × deactivate на текущем SHA | QA-01 | Список ре"
+        },
+        {
+          "line": 70,
+          "text": "| RM-CAT-01 | P0 | Safe `archive`: read-only INVENTORY usage blockers (onHand, reserved, active reservation, open stocktake) и STOREFRONT published-offer blocker; lock/order согласовать с StockEligibility и actual PG SQL | INV-14, ownership contract | Архивация запрещена до устра"
+        },
+        {
+          "line": 88,
+          "text": "| RM-ORG-12 | **Квалифицировать существующий** ORG-R1.1 lifecycle до R1.2: populated upgrades, непокрытые SALES/INV races, фильтры/pagination и recovery; не создавать второй lifecycle | INV-15, SALE-11 | Не ломать подтверждённые шесть PG race-тестов; ACTIVE/INACTIVE/CLOSED, no st"
+        },
+        {
+          "line": 93,
+          "text": "| RM-AUD-01 | Sanitized tenant audit query + evidence-source coverage, bounded filtering and legal hold governance | SEC-01 | Every audited command traceable; no unredacted PII; global admin not implicitly granted tenant data |"
+        },
+        {
+          "line": 113,
+          "text": "| RM-REL-03 | Load p95/p99, lock contention, pool pressure, retry/deadlock, concurrent tenant and SKU fanout | Defined workload ≥1000 operations, repeatable PG samples, no invented SLA, documented thresholds DECISION |"
+        },
+        {
+          "line": 117,
+          "text": "## 8. Матрица отрицательных сценариев — обязательный минимальный набор"
+        },
+        {
+          "line": 119,
+          "text": "| Test group | Сценарии | Инвариант |"
+        }
+      ],
+      "anchorCount": 20
+    },
+    {
+      "id": 94,
+      "path": "docs/spec/RM-SVC-R2-CONSOLIDATED-IMPLEMENTATION-PLAN.md",
+      "blob": "a09e89c73cdcf8e77b62e210b3ade09b9beeab0e",
+      "lines": 75,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-SVC-R2 — Consolidated Implementation Baseline"
+        },
+        {
+          "line": 7,
+          "text": "## Architecture decision"
+        },
+        {
+          "line": 16,
+          "text": "## Mandatory tenant boundary"
+        },
+        {
+          "line": 22,
+          "text": "## Functional domain commitments"
+        },
+        {
+          "line": 36,
+          "text": "## Implementation slices & qualification"
+        },
+        {
+          "line": 46,
+          "text": "## PERSIST-R1.0 acceptance"
+        },
+        {
+          "line": 55,
+          "text": "## PERSIST-R1.1 — Implementation and qualification addendum (2026-11-22)"
+        },
+        {
+          "line": 72,
+          "text": "## Sequence guardrails"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Supersedes conflicts between:** RM-SVC-R2, R2A, R2B, TENANT-ISO-R1 audit. Those specifications remain normative for their detailed domain contracts."
+        },
+        {
+          "line": 20,
+          "text": "No second customer copy, catalog copy, file metadata registry, or globally shared customer entity. For FILES owner access remains CRM-owned; only qualified COMPANY owner is supported. CRM Contact tenant-wide reading under CRM_PII_READ is documented; per-assignee portfolio scope m"
+        },
+        {
+          "line": 64,
+          "text": "3. Assert `findById(CrmContactKey(otherTenant, knownId))` is empty. Composite-key access **must not** bypass selected tenant."
+        },
+        {
+          "line": 65,
+          "text": "4. Assert metadata `CrmContactEntity` has no name/email/phone fields or encrypted envelope mappings; original PII must remain encrypted at rest and accessible only through authorized CRM query services."
+        },
+        {
+          "line": 68,
+          "text": "**Security caveat:** Spring Data `JpaRepository` exposes inherited `findAll`/`findById` and is **not** by itself an authorization boundary. Keep repository package-private/internal; never inject it into transport or other domains. Future tenant-scoped domain facades must authoriz"
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 95,
+      "path": "docs/spec/RM-SVC-R2-SERVICE-COMPLETION-CROSS-DOMAIN-CONSISTENCY.md",
+      "blob": "fbf0f6fd419e53ed2d5374b6e772ba5a59353e7d",
+      "lines": 250,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-SVC-R2 — Завершение бизнес-сервисов и междоменные инварианты"
+        },
+        {
+          "line": 11,
+          "text": "## 1. Решение и границы"
+        },
+        {
+          "line": 21,
+          "text": "## 2. Подтверждённый baseline и степень достоверности"
+        },
+        {
+          "line": 35,
+          "text": "## 3. Единый стандарт сервисных контрактов"
+        },
+        {
+          "line": 37,
+          "text": "### 3.1 Входные параметры и доверие"
+        },
+        {
+          "line": 46,
+          "text": "### 3.2 Command semantics"
+        },
+        {
+          "line": 55,
+          "text": "### 3.3 Read/search и пагинация"
+        },
+        {
+          "line": 65,
+          "text": "## 4. Матрица межсервисного владения и зависимостей"
+        },
+        {
+          "line": 81,
+          "text": "## 5. Этап RM-SVC-R2.0 — Contract Alignment & Correctness (P0)"
+        },
+        {
+          "line": 85,
+          "text": "### 5.1 FILES recovery quarantine race"
+        },
+        {
+          "line": 97,
+          "text": "### 5.2 Service-level consistency review"
+        },
+        {
+          "line": 106,
+          "text": "## 6. Этап RM-SVC-R2.1 — CRM & ORGANIZATION CRUD Completion (P0)"
+        },
+        {
+          "line": 108,
+          "text": "### 6.1 CRM Customer"
+        },
+        {
+          "line": 119,
+          "text": "### 6.2 CRM Contact"
+        },
+        {
+          "line": 127,
+          "text": "### 6.3 ORGANIZATION Location"
+        },
+        {
+          "line": 139,
+          "text": "## 7. Этап RM-SVC-R2.2 — FILES Media Completion (P0)"
+        },
+        {
+          "line": 141,
+          "text": "### 7.1 Сервисные операции"
+        },
+        {
+          "line": 151,
+          "text": "### 7.2 Хранение и согласованность"
+        },
+        {
+          "line": 163,
+          "text": "## 8. Этап RM-SVC-R2.3 — CATALOG Core + SALES/INVENTORY Agreement (P1)"
+        },
+        {
+          "line": 165,
+          "text": "### 8.1 CATALOG"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 1,
+          "text": "# RM-SVC-R2 — Завершение бизнес-сервисов и междоменные инварианты"
+        },
+        {
+          "line": 13,
+          "text": "RM сохраняет **модульный монолит**, существующие bounded contexts, PostgreSQL как источник истины для бизнес-состояния, Java/Spring Boot, JPA/JDBC по существующей архитектуре. В рамках RM-SVC-R2 **не создавать** новый микросервис FILES, общий generic CRUD engine, контроллеры, нов"
+        },
+        {
+          "line": 15,
+          "text": "Цель — превратить доступные операции `create/read/transition` в полные **предметные жизненные циклы** `create → get/list → update → archive/deactivate → restore/reactivate` там, где операции допустимы; для SALES, INVENTORY, FINANCE и AUDIT сохраняются **команды и неизменяемая ист"
+        },
+        {
+          "line": 17,
+          "text": "**Текущая политика FILES:** бинарные байты **без прикладного шифрования** по решению владельца продукта. Backend `LOCAL` по умолчанию, `RustFS` для новых загрузок по `RM_FILES_RUSTFS_ENABLED=true`; сохранённый provider/key определяет место чтения независимо от текущего флага. **Н"
+        },
+        {
+          "line": 19,
+          "text": "**Release gates:** `base_dev` only; `main` merge / production / новые HTTP endpoints — HOLD до отдельного решения. Применять принцип no controller before verified principal, реальные S2/security gates отдельно от технического GREEN."
+        },
+        {
+          "line": 30,
+          "text": "| INVENTORY | Движения, резервы, чтение остатков и настройки с `expectedVersion` | Transfer, stocktake, reconciliation, expiry; не допускать CRUD над balance |"
+        },
+        {
+          "line": 40,
+          "text": "- Права проверяет владелец домена **перед раскрытием факта существования объекта и перед побочным действием**. Tenant ID обязательно участвует в каждом DB-lookup/update."
+        },
+        {
+          "line": 49,
+          "text": "- Command DTO отделяет отсутствие поля от значения `null` (частичный PATCH только при явной семантике), валидирует размер, enum, нормализацию и запрещает смену tenant/ID/createdAt."
+        },
+        {
+          "line": 52,
+          "text": "- Изменения через жизненные состояния (`ACTIVE/ARCHIVED`, `ACTIVE/INACTIVE`, `DRAFT/CONFIRMED/...`) должны соответствовать матрице переходов; запрещены физическое удаление финансовой/складской/заказной истории и повторное подтверждение чужого состояния."
+        },
+        {
+          "line": 57,
+          "text": "**Обязательная детализация:** [RM-SVC-R2A — Единый контракт фильтрации, сортировки и cursor/keyset pagination](RM-SVC-R2A-FILTERING-PAGINATION-CONTRACT.md). Этот документ является нормативным для новых списков и расширяет краткие требования ниже: bounded legacy OFFSET, per-domain"
+        }
+      ],
+      "anchorCount": 29
+    },
+    {
+      "id": 96,
+      "path": "docs/spec/RM-SVC-R2A-FILTERING-PAGINATION-CONTRACT.md",
+      "blob": "90bc8f13e66495cfa5415c9ab1bb61365c850058",
+      "lines": 218,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-SVC-R2A — Единый контракт фильтрации, сортировки и пагинации"
+        },
+        {
+          "line": 10,
+          "text": "## 1. Проблема подтверждённого кода"
+        },
+        {
+          "line": 23,
+          "text": "## 2. Принципиальное решение"
+        },
+        {
+          "line": 33,
+          "text": "## 3. Обязательные универсальные DTO"
+        },
+        {
+          "line": 35,
+          "text": "### 3.1 Ввод"
+        },
+        {
+          "line": 52,
+          "text": "### 3.2 Ответ"
+        },
+        {
+          "line": 70,
+          "text": "## 4. Cursor: протокол и безопасность"
+        },
+        {
+          "line": 84,
+          "text": "## 5. SQL keyset и сортировка"
+        },
+        {
+          "line": 86,
+          "text": "### 5.1 Канонический сортировочный контракт"
+        },
+        {
+          "line": 120,
+          "text": "### 5.2 OFFSET compatibility"
+        },
+        {
+          "line": 124,
+          "text": "## 6. Доменные матрицы допустимых фильтров"
+        },
+        {
+          "line": 143,
+          "text": "## 6.1 CRM Customer — категория клиента и индикатор срока договора (новое требование)"
+        },
+        {
+          "line": 162,
+          "text": "## 6.2 CATALOG — отдельный код модели товара или услуги (новое требование)"
+        },
+        {
+          "line": 174,
+          "text": "## 7. Semantics при изменении данных между страницами"
+        },
+        {
+          "line": 181,
+          "text": "## 8. Приёмка и измеримая квалификация"
+        },
+        {
+          "line": 183,
+          "text": "### 8.1 Functional/property tests"
+        },
+        {
+          "line": 197,
+          "text": "### 8.2 CI gates и внедрение"
+        },
+        {
+          "line": 206,
+          "text": "## 9. Definition of Done"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 8,
+          "text": "**Границы:** Java/Spring Boot + PostgreSQL; никаких новых микросервисов, HTTP controllers, универсального динамического SQL framework, Elasticsearch или Redis ради пагинации. Production и merge в main — HOLD."
+        },
+        {
+          "line": 15,
+          "text": "| `CrmSearchService.contacts` | `ContactSearch(customerId,status,primaryOnly)`, decrypt selected contacts, `count(*)`, LIMIT/OFFSET | Добавить обязательную область customerId для object-level policy или отдельное разрешение tenant-wide; не расшифровывать записи, которые могут быт"
+        },
+        {
+          "line": 33,
+          "text": "## 3. Обязательные универсальные DTO"
+        },
+        {
+          "line": 72,
+          "text": "Использовать непрозрачный, версионированный, аутентифицированный token. На первом этапе допустим `base64url(payload).base64url(HMAC-SHA256)`, где HMAC-ключ берётся из отдельного server-side secret. **Не использовать** KMS data-encryption key CRM и не хранить tenant secrets в токе"
+        },
+        {
+          "line": 131,
+          "text": "| FILES Media/Attachment | ownerType, **ownerId required**, purpose, MIME/category, state, created range | created DESC/id DESC; gallery position separately | CRM/CATALOG/SALES owner port must admit; no detached, infected or unavailable bytes |"
+        },
+        {
+          "line": 141,
+          "text": "Новые поля возможны только через конкретное доменное ADR, тест селективности и инварианты owner access. Фильтры каталога/финансов/тасков пока **проектные**, не утверждение о существующих полях в БД."
+        },
+        {
+          "line": 152,
+          "text": "- `warningDays` — tenant setting, **по умолчанию 30**, разрешённый диапазон `1..365`; дополнительный critical threshold по умолчанию 7, `1..warningDays`. Вычисляемый индикатор **не сохранять ежедневно** в основной таблице."
+        },
+        {
+          "line": 160,
+          "text": "**Особые проверки:** 29/30/31 число месяца; дата сегодня; отсутствие договора; бессрочный; несколько договоров; прекращённый до окончания; 0/7/30 дней; foreign tenant; отсутствие доступа к договору; смена категории или договора между cursor-страницами; отсутствие PII в фильтрах/л"
+        },
+        {
+          "line": 164,
+          "text": "Сейчас `crm.cat_item` содержит `sku`, `kind`, `state`, но **не содержит** отдельного `modelCode`. Ввести `modelCode` как необязательный при создании DRAFT и обязательный по утверждаемой бизнес-политике перед PUBLISHED (для SERVICE допускается код типа услуги, например `INSTALLATI"
+        },
+        {
+          "line": 217,
+          "text": "**Рекомендованный порядок:** сначала `RM-SVC-R2.0A` (quarantine CAS), параллельно документационный `SEARCH-R0`; затем `SEARCH-R1 CRM` как первая реализованная cursor-вертикаль до массового CRUD. Не создавать второй search сервис."
+        }
+      ],
+      "anchorCount": 10
+    },
+    {
+      "id": 97,
+      "path": "docs/spec/RM-SVC-R2B-PREIMPLEMENTATION-DOMAIN-DECISIONS.md",
+      "blob": "d7d310800c3b1f091e7871b66caba91f6ae1c11b",
+      "lines": 150,
+      "processCandidates": [
+        "UP-06",
+        "UP-08",
+        "UP-10",
+        "UP-15"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-SVC-R2B — Предреализационное уточнение CRM/CATALOG/SEARCH"
+        },
+        {
+          "line": 8,
+          "text": "## A. Подтверждённые факты и архитектурные расхождения"
+        },
+        {
+          "line": 16,
+          "text": "## B. Решения к реализации (рекомендованы)"
+        },
+        {
+          "line": 18,
+          "text": "### B1. Категории CRM — ровно одна primary category"
+        },
+        {
+          "line": 32,
+          "text": "### B2. Договоры CRM — отдельный агрегат и явная дата окончания"
+        },
+        {
+          "line": 47,
+          "text": "### B3. Правило «сколько осталось» при нескольких договорах"
+        },
+        {
+          "line": 65,
+          "text": "### B4. Код модели в CATALOG"
+        },
+        {
+          "line": 77,
+          "text": "### B5. Фильтры и пагинация — без N+1 и неоднозначного cursor"
+        },
+        {
+          "line": 89,
+          "text": "## C. Сервисные контракты и ownership"
+        },
+        {
+          "line": 91,
+          "text": "### C1. CRM"
+        },
+        {
+          "line": 108,
+          "text": "### C2. CATALOG"
+        },
+        {
+          "line": 118,
+          "text": "## D. Минимальные миграции и порядок раскатки"
+        },
+        {
+          "line": 127,
+          "text": "## E. Обязательная приёмка (Definition of Done)"
+        },
+        {
+          "line": 141,
+          "text": "## F. Вопросы, требующие продуктового утверждения"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 45,
+          "text": "Минимальные операции: `createDraftContract`, `updateDraftContract`, `activateContract`, `terminateContract`, `getContract`, `listCustomerContracts`. После активации даты/номер нельзя свободно менять; продление оформлять новым договором или явной amendment/revision (второе — отдел"
+        },
+        {
+          "line": 59,
+          "text": "- `warningDays=30`, `criticalDays=7` — tenant settings (значения можно реализовать как конфигурацию существующего tenant setting, **не создавать новую общую платформу настроек**), 1..365 и 1..warningDays."
+        },
+        {
+          "line": 60,
+          "text": "- В summary обязательно `asOfDate`, `contractId`, `endsOn`, `remainingDays`, `indicator`, `activeContractCount`, `expiredContractCount`. Отсутствие даты = `remainingDays=null`; не записывать 0."
+        },
+        {
+          "line": 71,
+          "text": "- `model_code` не уникален на уровне `crm.cat_item`; `sku` остаётся tenant-unique. Указание model_code само по себе **не создаёт новый CatalogModel aggregate**."
+        },
+        {
+          "line": 84,
+          "text": "- Контрактные фильтры и метрики считаются **в PostgreSQL до LIMIT+1**, одним scope-safe SQL/query plan. Допустим `LEFT JOIN LATERAL`/CTE/агрегат по договору; не загружать/расшифровывать каждого клиента для фильтрации, не допускать N+1."
+        },
+        {
+          "line": 85,
+          "text": "- Default sort `created_at DESC,id DESC`; optional expiry sort `ends_on ASC,id ASC` (nulls last), **другой тип и содержимое cursor**. Для фильтров, зависящих от `asOfDate`, cursor обязан фиксировать `asOfDate` и интерпретировать фильтры на тот же день при следующих страницах; не "
+        },
+        {
+          "line": 127,
+          "text": "## E. Обязательная приёмка (Definition of Done)"
+        },
+        {
+          "line": 131,
+          "text": "| Categories | Категория чужого tenant, inactive category, CAS конфликт, удаление категории с назначенными клиентами запрещено |"
+        },
+        {
+          "line": 139,
+          "text": "**Release decision:** ТЗ **READY FOR DESIGN APPROVAL**, но **NOT IMPLEMENTED** и **NOT PRODUCTION-ADMITTED**. Доступность реального search/contract/modelCode наступает лишь после Java/DDL реализации и CI на точном SHA."
+        }
+      ],
+      "anchorCount": 9
+    },
+    {
+      "id": 98,
+      "path": "docs/spec/RM-TASK-01B-CRM-INTERACTION-FOLLOWUP-R1.md",
+      "blob": "6e549ab36a0c3adc4dc5771e2839ede9133bbdb5",
+      "lines": 37,
+      "processCandidates": [
+        "UP-07",
+        "UP-08",
+        "UP-22"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01B/R1 — CRM Interaction → Task Follow-up"
+        },
+        {
+          "line": 5,
+          "text": "## Business journey"
+        },
+        {
+          "line": 9,
+          "text": "## Implementation boundaries"
+        },
+        {
+          "line": 19,
+          "text": "## Qualification"
+        },
+        {
+          "line": 28,
+          "text": "## Explicitly deferred"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** `base_dev` · **Date:** 2026-11-23 · **Scope:** Java/Spring service + PostgreSQL/Liquibase + synthetic E2E only · **Release:** HOLD until exact-SHA CI."
+        },
+        {
+          "line": 26,
+          "text": "- Specialized TASKS suite: **22 PostgreSQL executed / zero skipped**; H2: **22 discovered, six PostgreSQL-only skipped**. The mandatory exact-SHA admission verifier must check that same evidence."
+        },
+        {
+          "line": 33,
+          "text": "- Real OIDC/JWKS, populated upgrade tests and production readiness require independent admission. Production HOLD."
+        }
+      ],
+      "anchorCount": 3
+    },
+    {
+      "id": 99,
+      "path": "docs/spec/RM-TASK-01B-R2-LIFECYCLE-HARDENING.md",
+      "blob": "1b8cb72a3ae76f65f707c557e9071993a9ebb03c",
+      "lines": 35,
+      "processCandidates": [
+        "UP-07",
+        "UP-22"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01B/R2 — CRM Follow-up Lifecycle Hardening"
+        },
+        {
+          "line": 5,
+          "text": "## Approved business behavior"
+        },
+        {
+          "line": 13,
+          "text": "## Data changes"
+        },
+        {
+          "line": 17,
+          "text": "## Required qualification"
+        },
+        {
+          "line": 28,
+          "text": "## QA process repair"
+        },
+        {
+          "line": 32,
+          "text": "## Next R2 slice"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23. **Branch:** `base_dev`. **Scope:** service-only, Java/Spring, PostgreSQL/H2; no controllers/UI. **Production:** HOLD."
+        },
+        {
+          "line": 7,
+          "text": "1. **CRM Interaction cancellation:** An already-linked task is not silently cancelled, deleted, reassigned, or archived. The immutable link and task event history survive source `CANCELLED` and `COMPLETED`. Workers may finish their current task. Managers must explicitly decide fu"
+        },
+        {
+          "line": 8,
+          "text": "2. **Due date:** `TaskService.reschedule(actor, tenant, taskId, dueAt, expectedVersion, requestKey)` is restricted to current `TASK_MANAGE`. Allowed in `OPEN`, `IN_PROGRESS`, `BLOCKED`; forbidden for `COMPLETED` or `ARCHIVED`. A CAS increments the same canonical task row version "
+        },
+        {
+          "line": 20,
+          "text": "- T24: terminal task rejects reschedule; old command receipt after subsequent transitions rejects as superseded."
+        },
+        {
+          "line": 26,
+          "text": "Full TASKS matrix: **28 discovered tests**, **20 H2 executed / 8 PostgreSQL-only skipped**, **28 PostgreSQL executed / 0 skipped**. Exact-SHA CI must include TASKS evidence and all mandatory domain workflows. A green targeted suite is not production admission."
+        },
+        {
+          "line": 34,
+          "text": "Follow-up lifecycle reconciliation after source cancellation, possible `CANCELLED` task state, secure confidential notes with KMS/AAD/key rotation, owner-only requeue, scheduled reminders and notification outbox need separately approved designs. Do not add these by implication. R"
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 100,
+      "path": "docs/spec/RM-TASK-01B-R3-CANCELLATION-RECONCILIATION.md",
+      "blob": "4edb8a0138466a0dda2265ac6b27bf647acf0c80",
+      "lines": 39,
+      "processCandidates": [
+        "UP-07",
+        "UP-19",
+        "UP-22"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01B/R3 — Cancellation, Queue and CRM Reconciliation"
+        },
+        {
+          "line": 5,
+          "text": "## Business decisions"
+        },
+        {
+          "line": 13,
+          "text": "## Schema / ownership"
+        },
+        {
+          "line": 20,
+          "text": "## Mandatory qualification"
+        },
+        {
+          "line": 33,
+          "text": "## Out of scope / next hardening"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23 · **Branch:** `base_dev` · **Admission:** candidate, exact-SHA pending · **Production:** HOLD."
+        },
+        {
+          "line": 8,
+          "text": "2. `QUEUED` is an unassigned task: manager may return `OPEN` or `BLOCKED` task to queue; the prior assignee immediately loses task ownership and execution access. An `IN_PROGRESS` task must first transition to `BLOCKED`; this avoids silently abandoning active work. Managers can e"
+        },
+        {
+          "line": 10,
+          "text": "4. Task cancellation and queue transitions use a caller-provided `requestKey` for recoverable exactly-once *database effects* and immutable `crm.task_event` evidence; after a newer task transition, a replay returns `TASK_RECEIPT_SUPERSEDED` rather than pretending to return histor"
+        },
+        {
+          "line": 31,
+          "text": "**Specialized release gate:** 36 discovered TASKS scenarios; PostgreSQL 36 executed / 0 skipped; H2 26 executed / 10 PostgreSQL-only skipped; all errors/failures zero. Additionally, all mandatory cross-domain workflows and the aggregate exact-SHA evidence workflow must succeed ag"
+        },
+        {
+          "line": 37,
+          "text": "- Real OIDC/JWKS, external CRM cancellation tests, load/recovery, REST/UI and production admission remain **HOLD**."
+        }
+      ],
+      "anchorCount": 5
+    },
+    {
+      "id": 101,
+      "path": "docs/spec/RM-TASK-01B-R3.1-QUEUE-RECONCILIATION-HARDENING.md",
+      "blob": "481da5c4b1f027bff2a157ac67bc6be1c2a446aa",
+      "lines": 35,
+      "processCandidates": [
+        "UP-07",
+        "UP-22"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01B/R3.1 — Manager Queue & CRM Reconciliation Hardening"
+        },
+        {
+          "line": 5,
+          "text": "## Dependencies and baseline"
+        },
+        {
+          "line": 9,
+          "text": "## New service contracts"
+        },
+        {
+          "line": 17,
+          "text": "## Test matrix"
+        },
+        {
+          "line": 26,
+          "text": "## Deferred hardening"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** `base_dev` · **Date:** 2026-11-23 · **Scope:** Spring service + H2/PostgreSQL + evidence CI; no REST/UI; no new aggregate or branch. **Production:** HOLD."
+        },
+        {
+          "line": 13,
+          "text": "3. **Cursor semantics:** the UUID cursor is an **exclusive lower bound**, not a snapshot token. New rows with UUID below the current cursor, or rows leaving the queue between page reads, can affect cross-page completeness. Pages are individually authorized and tenant-scoped; clie"
+        },
+        {
+          "line": 24,
+          "text": "**Admission:** 42 cases discovered; PostgreSQL executes all 42 without failures/skips; H2 executes 30 and skips 12 PostgreSQL-only cases. The matching six-workflow QA01B exact-SHA verifier must verify these tests and all other mandatory domain artifacts on the **same commit SHA**"
+        },
+        {
+          "line": 32,
+          "text": "- External OIDC/JWKS, controller/UI, production admission. **HOLD**."
+        }
+      ],
+      "anchorCount": 4
+    },
+    {
+      "id": 102,
+      "path": "docs/spec/RM-TASK-01B-R3.2-OPERATIONAL-RECONCILIATION.md",
+      "blob": "d0c9978b1167b2231cb9e779011bfb3f9210ff8a",
+      "lines": 81,
+      "processCandidates": [
+        "UP-07",
+        "UP-22"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01B/R3.2 — Operational Reconciliation, SLA Policy & Outbox Architecture"
+        },
+        {
+          "line": 5,
+          "text": "## Dependencies and admission"
+        },
+        {
+          "line": 9,
+          "text": "## Problem statement"
+        },
+        {
+          "line": 13,
+          "text": "## R3.2 implemented snapshot boundary"
+        },
+        {
+          "line": 21,
+          "text": "## Qualification"
+        },
+        {
+          "line": 37,
+          "text": "## Следующий инженерный этап — R3.2B (актуальное исполняемое ТЗ)"
+        },
+        {
+          "line": 45,
+          "text": "## Proposed SLA — **not yet approved for execution**"
+        },
+        {
+          "line": 61,
+          "text": "## Reliable notification outbox — **design, not running code**"
+        },
+        {
+          "line": 73,
+          "text": "## Remaining gates"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23. **Branch:** `base_dev`. **Scope:** Java/Spring service and immutable PostgreSQL snapshot foundation; SLA and outbox are documented design contracts, not enabled runtime. **Production:** HOLD."
+        },
+        {
+          "line": 18,
+          "text": "- A snapshot is **evidence, not a command**. Captured task state/version may be stale. Reconciliation must call existing `TaskService.cancelForSource` with fresh current IAM and row-version CAS; no bypass of `TASK_MANAGE`, `CRM_READ` or source-status check. No implicit cancellati"
+        },
+        {
+          "line": 67,
+          "text": "2. Delivery is **at-least-once**, never claim exactly-once external delivery. An external consumer must deduplicate on immutable event UUID / idempotency key."
+        },
+        {
+          "line": 68,
+          "text": "3. Retry with bounded exponential backoff and jitter; durable attempts/error classification, terminal dead-letter state and explicit operator replay. No holding DB lock during network calls."
+        },
+        {
+          "line": 76,
+          "text": "- PostgreSQL populated upgrade, source-status races, post-commit replay and digest validation now have new qualification code/CI; **mark qualified only after final-head exact-SHA PASS**. Genuine external notification worker delivery/recovery remains R3.2B and is not implemented."
+        },
+        {
+          "line": 80,
+          "text": "- No controllers/UI, no `main` merge, production **HOLD**."
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 103,
+      "path": "docs/spec/RM-TASK-01B-R3.2B-SLA-POLICY-DURABLE-OUTBOX-FOUNDATION.md",
+      "blob": "27c0a3c5db9ee2e27a94712d95a2c0a982a027c8",
+      "lines": 246,
+      "processCandidates": [
+        "UP-07",
+        "UP-22",
+        "UP-27"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01B/R3.2B — SLA Policy & Durable Outbox Foundation"
+        },
+        {
+          "line": 13,
+          "text": "## 0. Цель, инженерное решение и смежные документы"
+        },
+        {
+          "line": 34,
+          "text": "### Evidence baseline: actually present vs not yet implemented"
+        },
+        {
+          "line": 47,
+          "text": "## 1. Product behavior and state boundaries"
+        },
+        {
+          "line": 61,
+          "text": "## 2. Policy and governance decisions (blocking R3.2C activation)"
+        },
+        {
+          "line": 78,
+          "text": "## 3. Proposed PostgreSQL model — ADDITIVE; choose unused changeset IDs at implementation time"
+        },
+        {
+          "line": 82,
+          "text": "### 3.1 `crm.task_review_sla_policy_revision` (immutable configuration)"
+        },
+        {
+          "line": 88,
+          "text": "### 3.2 `crm.task_review_obligation` (operational projection)"
+        },
+        {
+          "line": 95,
+          "text": "### 3.3 `crm.task_notification_outbox` (durable routing intent and delivery state)"
+        },
+        {
+          "line": 103,
+          "text": "### 3.4 Outbox vs snapshot references"
+        },
+        {
+          "line": 107,
+          "text": "## 4. Atomic source transaction and catch-up semantics"
+        },
+        {
+          "line": 124,
+          "text": "## 5. SLA evaluation and human decision flow (no scheduler in B)"
+        },
+        {
+          "line": 139,
+          "text": "## 6. Outbox lifecycle, transaction algorithm and fencing"
+        },
+        {
+          "line": 141,
+          "text": "### 6.1 Closed states and transition table"
+        },
+        {
+          "line": 157,
+          "text": "### 6.2 Required claim/ack mechanics"
+        },
+        {
+          "line": 167,
+          "text": "## 7. Security, source of truth and privacy"
+        },
+        {
+          "line": 177,
+          "text": "## 8. PostgreSQL / Liquibase migration and performance contract"
+        },
+        {
+          "line": 186,
+          "text": "## 9. Deterministic test matrix (planned cases, not executed)"
+        },
+        {
+          "line": 213,
+          "text": "## 10. Explicit acceptance gates"
+        },
+        {
+          "line": 227,
+          "text": "## 11. Implementation task breakdown for Codex (future work; not performed by this spec)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 7,
+          "text": "**STOP:** новые REST-контроллеры/UI, автоматическая отмена задач, реальные отправки, планировщик, почтовый/SMS/push-провайдер, Redis/Kafka/второй TASKS aggregate, новый branch, merge `main`. **Production: HOLD.**"
+        },
+        {
+          "line": 9,
+          "text": "> **R32B-T00 source review (2026-11-23):** [Contract & Dependency Qualification](../reviews/RM-TASK-R32B-T00-CONTRACT-DEPENDENCY-QUALIFICATION-2026-11-23.md). Проверено: CRM `cancel()` записывает immutable `CANCELLED` event в той же транзакции. **Source contract corrected:** введ"
+        },
+        {
+          "line": 11,
+          "text": "> **POST-MVP PAUSE (2026-11-23):** согласно [RM-MVP-CLOSURE-FREEZE-R1](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md), **R3.2B B1–B4 и R3.2C не входят в первый пользовательский MVP**. Продолжать разрешено только уже введённые обязательные R3.2A/T00 exact-SHA PostgreSQL квалификации и м"
+        },
+        {
+          "line": 25,
+          "text": "**Нормативные источники (не изменять прежние решения):**"
+        },
+        {
+          "line": 51,
+          "text": "**BIZ-R32B-02: No automatic task cancellation.** `PENDING_REVIEW / OVERDUE_REVIEW / ACKNOWLEDGED` are states of a **separate TASKS operational review record**, not `TaskState`. A manager must still inspect the live task and explicitly call existing `TaskService.cancelForSource` w"
+        },
+        {
+          "line": 53,
+          "text": "**BIZ-R32B-03: No task or source.** A cancelled CRM source with zero linked pending tasks must not create fake work. Policy must explicitly decide whether an empty cancellation creates a closed `NOT_APPLICABLE` audit record or no obligation; for foundation default is **no actiona"
+        },
+        {
+          "line": 70,
+          "text": "| `SLA-06` Consent/routing | route `INTERNAL_MANAGER_REVIEW` may be stored as opaque code; email/SMS/push consent, destination and sender must be approved separately | security/legal/operations |"
+        },
+        {
+          "line": 71,
+          "text": "| `SLA-07` Retention | task history, snapshot, source event, SLA revision, review evidence and outbox attempts each need retention, legal hold and backup/PITR policy | security/legal |"
+        },
+        {
+          "line": 86,
+          "text": "**Important immutability:** policy parameters/revisions never UPDATE/DELETE after publication; retiring an active policy uses a separate append-only policy activation/retirement event or versioned pointer, not a mutating “immutable approved row”. A distinct `crm.task_review_sla_p"
+        },
+        {
+          "line": 91,
+          "text": "- Unique `(tenant_id,source_event_id,policy_family)` or `(tenant_id,source_event_id)` when only one policy family. Enforce tenant-composite FKs to `crm.customer_interaction_event`, `crm.customer_interaction`, approved policy and current tenant; source event action **must** be `CA"
+        }
+      ],
+      "anchorCount": 35
+    },
+    {
+      "id": 104,
+      "path": "docs/spec/RM-TASK-R2-SERVICE-FOUNDATION.md",
+      "blob": "77dbbd81d3b32b1d5920c730d2b044748541a598",
+      "lines": 57,
+      "processCandidates": [
+        "UP-22"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TASK-01A — Employee Task Lifecycle, Service-First R2"
+        },
+        {
+          "line": 5,
+          "text": "## Goal / explicit business journey"
+        },
+        {
+          "line": 11,
+          "text": "## Commands and access"
+        },
+        {
+          "line": 20,
+          "text": "## Data ownership and consistency"
+        },
+        {
+          "line": 26,
+          "text": "## Acceptance tests"
+        },
+        {
+          "line": 36,
+          "text": "## Next RM-TASK-01B (not implemented)"
+        },
+        {
+          "line": 43,
+          "text": "## RM-TASK-01A.1 — targeted technical review and hardening (2026-11-23)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Date:** 2026-11-23 · **Branch:** `base_dev` · **Status:** candidate; exact-SHA qualification pending · **Production:** HOLD"
+        },
+        {
+          "line": 14,
+          "text": "- `TASK_EXECUTE`: only the current assigned employee may start/block/resume/complete. Must be ACTIVE account/member within the same selected tenant."
+        },
+        {
+          "line": 24,
+          "text": "No names, phone, email, contact notes, tokens or secret payloads go into task event or request fingerprint. Plain `title` must contain operational non-sensitive text; confidential description/CRM PII requires separate encrypted-field design. The SQL schema is not yet a mandatory "
+        },
+        {
+          "line": 36,
+          "text": "## Next RM-TASK-01B (not implemented)"
+        },
+        {
+          "line": 38,
+          "text": "After 01A passes: owner-scoped CRM interaction follow-up linkage with composite tenant FK and authenticated CRM permission; accept/reject/return-to-queue behavior and reassignment policy must be decided, plus due-date filters, employee portfolio, notification outbox, IAM revoke/s"
+        },
+        {
+          "line": 40,
+          "text": "**Core constraints:** one branch `base_dev`, no controllers or main merge, no Redis or microservices, production HOLD."
+        },
+        {
+          "line": 48,
+          "text": "- Before assignment or creation, lock the target assignee's global `iam_user_account` row until transaction commit: PostgreSQL `FOR SHARE` (allowing concurrent admitted employee reads), H2 `FOR UPDATE` compatibility. Require `ACTIVE`, then tenant-scoped `ACTIVE` membership. For r"
+        },
+        {
+          "line": 54,
+          "text": "**Remaining non-blocking decisions before RM-TASK-01B:** confidential free-text titles are currently not encrypted or classified by server-side business semantics; callers must restrict their contents to non-sensitive operational descriptions. Do not place CRM PII in task titles."
+        }
+      ],
+      "anchorCount": 8
+    },
+    {
+      "id": 105,
+      "path": "docs/spec/RM-TENANT-CRUD-COMPLETION-R1.md",
+      "blob": "829e686a6a4a261133074e310ff100ba8eee7b08",
+      "lines": 185,
+      "processCandidates": [
+        "UP-02",
+        "UP-03",
+        "UP-04"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-TENANT-CRUD-COMPLETION-R1 — аудит и адресное завершение tenant-isolated сервисов"
+        },
+        {
+          "line": 9,
+          "text": "## 0. Место документа и исходные источники"
+        },
+        {
+          "line": 21,
+          "text": "## 1. Цель и границы"
+        },
+        {
+          "line": 31,
+          "text": "## 2. Оценка предыдущего ТЗ и исправления"
+        },
+        {
+          "line": 40,
+          "text": "## 3. Фактическая матрица внутренней функциональности на базовом SHA"
+        },
+        {
+          "line": 66,
+          "text": "## 4. Обязательные invariant и security contract"
+        },
+        {
+          "line": 81,
+          "text": "## 5. Решение OWNER: отдельная продуктовая развилка (P0-DECISION)"
+        },
+        {
+          "line": 95,
+          "text": "## 6. Приоритетный пул задач (не дублировать готовый код)"
+        },
+        {
+          "line": 115,
+          "text": "### Очерёдность"
+        },
+        {
+          "line": 125,
+          "text": "## 7. Задачи в формате инженерных карточек"
+        },
+        {
+          "line": 127,
+          "text": "### TCRUD-00 — Method-level Inventory"
+        },
+        {
+          "line": 132,
+          "text": "### TCRUD-02 — PII response"
+        },
+        {
+          "line": 136,
+          "text": "### TCRUD-03 — Tenant negative qualification"
+        },
+        {
+          "line": 141,
+          "text": "### TCRUD-06/07 — CRM requalification"
+        },
+        {
+          "line": 144,
+          "text": "### TCRUD-11 — FILES qualification"
+        },
+        {
+          "line": 147,
+          "text": "## 8. Приёмка, ошибки и эксплуатационные критерии"
+        },
+        {
+          "line": 161,
+          "text": "## 9. Открытые продуктовые решения"
+        },
+        {
+          "line": 174,
+          "text": "## 10. Ближайшая исполняемая задача Codex"
+        },
+        {
+          "line": 179,
+          "text": "## 11. Wave 0 implementation record — TCRUD-00 / TCRUD-02"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 13,
+          "text": "- `docs/spec/RM-SVC-R2-SERVICE-COMPLETION-CROSS-DOMAIN-CONSISTENCY.md` — междоменные инварианты;"
+        },
+        {
+          "line": 36,
+          "text": "4. Предыдущее предложение «OWNER получает базовые grants автоматически» **не согласовано** с R2: OWNER не имеет wildcard; `TenantRoleService.assign` запрещает self-assignment. Нужна отдельная продуктовая развилка, см. §5."
+        },
+        {
+          "line": 38,
+          "text": "6. Отдельно различать: `PRESENT` (метод реально есть), `TESTED` (тест привязан к SHA и запущен), `QUALIFIED` (негативные/конкурентные PG E2E), `NOT IMPLEMENTED` и `DECISION REQUIRED`. Здесь `PRESENT` — наличие исходников, а не результат запуска CI."
+        },
+        {
+          "line": 42,
+          "text": "Обозначения: `✓` — подтверждён исходный код; `част.` — имеются отдельные операции, но нет полного предметного lifecycle; `—` — соответствующий сервисный контракт не подтверждён; `n/a` — физическое изменение/удаление запрещено предметной моделью. **Статус CI не присваивается этой "
+        },
+        {
+          "line": 48,
+          "text": "| IAM Tenant Role | ✓ | ✓ | grant/revoke/activate/assign | deactivate | `TenantRoleService`; self-assignment запрещён |"
+        },
+        {
+          "line": 58,
+          "text": "| INVENTORY Balance | derived | ✓ | domain commands | n/a | receive/adjust/reserve/release/fulfill; прямой CRUD запрещён |"
+        },
+        {
+          "line": 66,
+          "text": "## 4. Обязательные invariant и security contract"
+        },
+        {
+          "line": 76,
+          "text": "- **TI-09 — Source-of-truth.** CRM владеет customer/contact, SALES — order, INVENTORY — reservations/balance, FILES — files/links, IAM — membership/grants. Междоменные изменения только через узкие ports; не создавать дубль CRM Customer в SALES и не приравнивать IAM buyerUserId к "
+        },
+        {
+          "line": 83,
+          "text": "**Текущая утверждённая модель:** OWNER имеет только неделегируемый `TENANT_RBAC_MANAGE`; обычные бизнес permissions выдаются через tenant role, wildcard запрещён. `TenantRoleService.assign` отвергает назначение роли самому себе. `PlatformTenantBootstrapService.provision` создаёт "
+        },
+        {
+          "line": 91,
+          "text": "| C. Явный self-assignment OWNER | Специальная команда самоназначения с дополнительными safeguards, историей и revocation-инвариантами | Меняет существующее правило «no self-assignment»; НЕ внедрять до формального approval и полноценной security qualification |"
+        }
+      ],
+      "anchorCount": 15
+    }
+  ]
+}

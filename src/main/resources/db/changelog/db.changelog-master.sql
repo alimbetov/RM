@@ -7035,3 +7035,2247 @@ CREATE CONSTRAINT TRIGGER trg_int_activation_pointer AFTER INSERT OR UPDATE OR D
 REVOKE ALL ON FUNCTION crm.int_assert_active_pointer() FROM PUBLIC;
 REVOKE ALL ON crm.int_active_generation,crm.int_projection_lifecycle FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'INT_ACTIVATION_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0224-int-analytics-job-run dbms:postgresql splitStatements:false
+-- R1.1A storage only; no scheduler execution or runtime grants.
+CREATE TABLE crm.int_analytics_job_run (
+  tenant_id uuid NOT NULL,
+  job_id uuid NOT NULL,
+  job_type varchar(16) NOT NULL CHECK (job_type IN ('NIGHT','INTRADAY')),
+  scheduled_slot timestamptz NOT NULL,
+  scheduled_at timestamptz NOT NULL,
+  business_day date NOT NULL,
+  calendar_version bigint NOT NULL,
+  zone_id varchar(64) NOT NULL,
+  from_day date,
+  until_day date,
+  generation_id uuid, -- allocated before generation creation; verify binding at execution
+  expected_previous uuid,
+  active_proof_id uuid,
+  source_revision bigint CHECK (source_revision >= 0),
+  actual_as_of timestamptz,
+  status varchar(16) NOT NULL CHECK (status IN
+    ('PENDING','RUNNING','COMPLETED','FAILED','BLOCKED','SKIPPED')),
+  next_attempt_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  lease_owner uuid,
+  lease_until timestamptz,
+  cluster_slot smallint CHECK (cluster_slot BETWEEN 1 AND 4),
+  attempt_token bigint NOT NULL DEFAULT 0 CHECK (attempt_token >= 0),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  consecutive_failures integer NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
+  last_error_code varchar(96),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (tenant_id,job_id),
+  UNIQUE (tenant_id,job_type,scheduled_slot),
+  FOREIGN KEY (tenant_id,calendar_version)
+    REFERENCES crm.int_calendar_policy(tenant_id,version),
+  FOREIGN KEY (tenant_id,generation_id,active_proof_id)
+    REFERENCES crm.int_dim_coverage_proof(tenant_id,generation_id,proof_id),
+  CHECK ((job_type='NIGHT' AND generation_id IS NOT NULL
+       AND from_day IS NOT NULL AND until_day IS NOT NULL AND from_day < until_day)
+      OR (job_type='INTRADAY' AND generation_id IS NULL AND from_day IS NULL
+       AND until_day IS NULL AND expected_previous IS NULL AND active_proof_id IS NULL)),
+  CHECK ((status='RUNNING' AND lease_owner IS NOT NULL AND lease_until IS NOT NULL
+       AND cluster_slot IS NOT NULL)
+      OR (status<>'RUNNING' AND lease_owner IS NULL AND lease_until IS NULL
+       AND cluster_slot IS NULL)),
+  CHECK (active_proof_id IS NULL OR status='COMPLETED'),
+  CHECK (status<>'COMPLETED' OR (actual_as_of IS NOT NULL
+       AND source_revision IS NOT NULL
+       AND (job_type<>'NIGHT' OR active_proof_id IS NOT NULL)))
+);
+CREATE INDEX idx_int_analytics_job_due
+ ON crm.int_analytics_job_run(next_attempt_at,scheduled_slot,tenant_id)
+ WHERE status='PENDING';
+-- Hard DB ceiling = four logical slots; initial admission uses slots 1..2 only.
+-- Expired RUNNING retains its slot until reclaimed or fenced terminal transition.
+CREATE UNIQUE INDEX uq_int_analytics_job_running_slot
+ ON crm.int_analytics_job_run(cluster_slot) WHERE status='RUNNING';
+-- At most one logical RUNNING job per tenant, across NIGHT and INTRADAY.
+CREATE UNIQUE INDEX uq_int_analytics_job_tenant_running
+ ON crm.int_analytics_job_run(tenant_id) WHERE status='RUNNING';
+CREATE INDEX idx_int_analytics_job_expired
+ ON crm.int_analytics_job_run(lease_until,cluster_slot) WHERE status='RUNNING';
+-- Prevent two nightly runs for the same logical business day even across calendar revisions.
+CREATE UNIQUE INDEX uq_int_analytics_job_night_day
+ ON crm.int_analytics_job_run(tenant_id,business_day)
+ WHERE job_type='NIGHT' AND status<>'SKIPPED';
+-- Never run two unfinished NIGHT generations for one tenant.
+CREATE UNIQUE INDEX uq_int_analytics_job_night_open
+ ON crm.int_analytics_job_run(tenant_id)
+ WHERE job_type='NIGHT' AND status IN ('PENDING','RUNNING','BLOCKED','FAILED');
+REVOKE ALL ON crm.int_analytics_job_run FROM PUBLIC;
+
+CREATE FUNCTION crm.int_analytics_job_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+   IF NEW.status<>'PENDING' OR NEW.attempt_token<>0 OR NEW.attempts<>0
+      OR NEW.consecutive_failures<>0 THEN
+     RAISE EXCEPTION 'INT_JOB_INITIAL_STATE' USING ERRCODE='23514';
+   END IF;
+   RETURN NEW;
+ END IF;
+ IF (OLD.tenant_id,OLD.job_id,OLD.job_type,OLD.scheduled_slot,OLD.scheduled_at,
+     OLD.business_day,OLD.calendar_version,OLD.zone_id,OLD.from_day,OLD.until_day,
+     OLD.generation_id,OLD.expected_previous,OLD.created_at)
+    IS DISTINCT FROM
+    (NEW.tenant_id,NEW.job_id,NEW.job_type,NEW.scheduled_slot,NEW.scheduled_at,
+     NEW.business_day,NEW.calendar_version,NEW.zone_id,NEW.from_day,NEW.until_day,
+     NEW.generation_id,NEW.expected_previous,NEW.created_at) THEN
+   RAISE EXCEPTION 'INT_JOB_SCOPE_IMMUTABLE' USING ERRCODE='23514';
+ END IF;
+ IF OLD.status IN ('COMPLETED','SKIPPED') THEN
+   RAISE EXCEPTION 'INT_JOB_TERMINAL_IMMUTABLE' USING ERRCODE='23514';
+ END IF;
+ IF NEW.status='RUNNING' AND (OLD.status<>'RUNNING'
+      OR NEW.attempt_token<>OLD.attempt_token) THEN
+   IF OLD.status NOT IN ('PENDING','RUNNING')
+      OR (OLD.status='RUNNING' AND (OLD.lease_until>clock_timestamp()
+          OR NEW.cluster_slot<>OLD.cluster_slot))
+      OR NEW.attempt_token<>OLD.attempt_token+1
+      OR NEW.attempts<>OLD.attempts+1
+      OR NEW.lease_until<=clock_timestamp() THEN
+     RAISE EXCEPTION 'INT_JOB_CLAIM_FENCE' USING ERRCODE='23514';
+   END IF;
+ ELSIF NEW.attempt_token<>OLD.attempt_token OR NEW.attempts<>OLD.attempts
+      OR (NEW.status='RUNNING' AND
+          (NEW.lease_owner IS DISTINCT FROM OLD.lease_owner
+           OR NEW.cluster_slot IS DISTINCT FROM OLD.cluster_slot
+           OR OLD.lease_until<=clock_timestamp()
+           OR NEW.lease_until<=clock_timestamp())) THEN
+   RAISE EXCEPTION 'INT_JOB_ATTEMPT_FENCE' USING ERRCODE='23514';
+ END IF;
+ IF NEW.status='COMPLETED' AND (OLD.status<>'RUNNING'
+      OR OLD.lease_until<=clock_timestamp()) THEN
+   RAISE EXCEPTION 'INT_JOB_COMPLETION_FENCE' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END; $$;
+REVOKE ALL ON FUNCTION crm.int_analytics_job_guard() FROM PUBLIC;
+CREATE TRIGGER trg_int_analytics_job_guard BEFORE INSERT OR UPDATE ON crm.int_analytics_job_run
+ FOR EACH ROW EXECUTE FUNCTION crm.int_analytics_job_guard();
+--rollback DO $$ BEGIN IF EXISTS(SELECT 1 FROM crm.int_analytics_job_run) THEN RAISE EXCEPTION 'INT_JOB_ROLLBACK_UNSAFE'; END IF; END; $$;
+--rollback DROP TABLE crm.int_analytics_job_run;
+--rollback DROP FUNCTION crm.int_analytics_job_guard();
+
+
+--changeset rm:0225-iam-principal-kind
+-- Existing human accounts retain their user semantics. Deployment inventory
+-- must approve classification of any existing workload account separately.
+ALTER TABLE public.iam_user_account ADD COLUMN principal_kind VARCHAR(16) DEFAULT 'HUMAN' NOT NULL;
+ALTER TABLE public.iam_user_account ADD CONSTRAINT ck_iam_principal_kind CHECK(principal_kind IN ('HUMAN','SERVICE'));
+--rollback ALTER TABLE public.iam_user_account DROP CONSTRAINT ck_iam_principal_kind;
+--rollback ALTER TABLE public.iam_user_account DROP COLUMN principal_kind;
+
+--changeset rm:0226-int-intraday-result dbms:postgresql splitStatements:false
+CREATE FUNCTION public.iam_principal_kind_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF OLD.principal_kind='SERVICE' AND (NEW.principal_kind<>'SERVICE' OR NEW.external_subject IS DISTINCT FROM OLD.external_subject)
+ THEN RAISE EXCEPTION 'IAM_SERVICE_CLASSIFICATION_IMMUTABLE' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.iam_principal_kind_guard() FROM PUBLIC;
+CREATE TRIGGER trg_iam_principal_kind BEFORE UPDATE OF principal_kind,external_subject ON public.iam_user_account
+ FOR EACH ROW EXECUTE FUNCTION public.iam_principal_kind_guard();
+-- No runtime GRANT or service account provisioning in this changeset.
+CREATE TABLE crm.int_intraday_result (
+ tenant_id uuid NOT NULL,job_id uuid NOT NULL,
+ schema_version smallint NOT NULL DEFAULT 1 CHECK(schema_version=1),
+ consumer_code varchar(48) NOT NULL DEFAULT 'INTRADAY_SNAPSHOT_STORE_V1' CHECK(consumer_code='INTRADAY_SNAPSHOT_STORE_V1'),
+ service_account_id uuid NOT NULL,scope_version bigint NOT NULL CHECK(scope_version>0),
+ scope_digest char(64) NOT NULL CHECK(scope_digest ~ '^[0-9a-f]{64}$'),
+ metric_code varchar(32) NOT NULL DEFAULT 'BOOKED_ORDERS' CHECK(metric_code='BOOKED_ORDERS'),
+ method_version integer NOT NULL DEFAULT 1 CHECK(method_version=1),
+ day_start timestamptz NOT NULL,day_end timestamptz NOT NULL CHECK(day_start<day_end),
+ actual_as_of timestamptz,read_observed_at timestamptz,source_revision bigint CHECK(source_revision>=0),
+ metric_value bigint CHECK(metric_value>0),quality varchar(16) CHECK(quality IN ('PARTIAL','MISSING')),
+ quality_reason varchar(64),result_digest char(64) CHECK(result_digest ~ '^[0-9a-f]{64}$'),acknowledged_at timestamptz,
+ PRIMARY KEY(tenant_id,job_id),FOREIGN KEY(tenant_id,job_id) REFERENCES crm.int_analytics_job_run(tenant_id,job_id),
+ CHECK((acknowledged_at IS NULL AND actual_as_of IS NULL AND read_observed_at IS NULL AND source_revision IS NULL
+   AND metric_value IS NULL AND quality IS NULL AND quality_reason IS NULL AND result_digest IS NULL)
+ OR (acknowledged_at IS NOT NULL AND actual_as_of IS NOT NULL AND read_observed_at IS NOT NULL
+   AND source_revision IS NOT NULL AND quality IS NOT NULL AND quality_reason IS NOT NULL AND result_digest IS NOT NULL
+   AND day_start<=actual_as_of AND actual_as_of<day_end AND actual_as_of<=read_observed_at
+   AND read_observed_at<=acknowledged_at
+   AND ((quality='PARTIAL' AND metric_value IS NOT NULL AND quality_reason='PERIOD_NOT_CLOSED')
+     OR (quality='MISSING' AND metric_value IS NULL AND quality_reason='NO_QUALIFIED_OBSERVATION'))))
+);
+REVOKE ALL ON crm.int_intraday_result FROM PUBLIC;
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM crm.int_analytics_job_run WHERE job_type='INTRADAY' AND status='COMPLETED')
+ THEN RAISE EXCEPTION 'INT_INTRADAY_LEGACY_COMPLETED_REQUIRES_RECONCILIATION'; END IF;
+END $$;
+
+CREATE FUNCTION crm.int_intraday_result_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+DECLARE j crm.int_analytics_job_run%ROWTYPE;
+BEGIN
+ SELECT * INTO j FROM crm.int_analytics_job_run WHERE tenant_id=NEW.tenant_id AND job_id=NEW.job_id;
+ IF NOT FOUND OR j.job_type<>'INTRADAY' OR j.scheduled_slot<NEW.day_start OR j.scheduled_slot>=NEW.day_end
+ THEN RAISE EXCEPTION 'INT_INTRADAY_PARENT' USING ERRCODE='23514'; END IF;
+ IF TG_OP='INSERT' THEN
+   IF j.status<>'PENDING' OR NEW.acknowledged_at IS NOT NULL
+   THEN RAISE EXCEPTION 'INT_INTRADAY_INITIAL_STATE' USING ERRCODE='23514'; END IF;
+ ELSE
+   IF OLD.acknowledged_at IS NOT NULL OR NEW.acknowledged_at IS NULL
+    OR (OLD.tenant_id,OLD.job_id,OLD.schema_version,OLD.consumer_code,OLD.service_account_id,OLD.scope_version,
+        OLD.scope_digest,OLD.metric_code,OLD.method_version,OLD.day_start,OLD.day_end)
+       IS DISTINCT FROM
+       (NEW.tenant_id,NEW.job_id,NEW.schema_version,NEW.consumer_code,NEW.service_account_id,NEW.scope_version,
+        NEW.scope_digest,NEW.metric_code,NEW.method_version,NEW.day_start,NEW.day_end)
+    OR j.status<>'RUNNING' OR j.lease_until<=clock_timestamp() OR NEW.actual_as_of<j.scheduled_slot
+   THEN RAISE EXCEPTION 'INT_INTRADAY_IMMUTABLE_OR_FENCE' USING ERRCODE='23514'; END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_intraday_guard BEFORE INSERT OR UPDATE ON crm.int_intraday_result
+ FOR EACH ROW EXECUTE FUNCTION crm.int_intraday_result_guard();
+CREATE TRIGGER trg_int_intraday_no_delete BEFORE DELETE ON crm.int_intraday_result
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_intraday_no_truncate BEFORE TRUNCATE ON crm.int_intraday_result
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+
+CREATE FUNCTION crm.int_intraday_assert_pair() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+ SET search_path=pg_catalog,pg_temp AS $$
+DECLARE t uuid; j_id uuid; j crm.int_analytics_job_run%ROWTYPE; r crm.int_intraday_result%ROWTYPE;
+BEGIN
+ IF TG_TABLE_NAME='int_analytics_job_run' THEN
+   IF TG_OP='DELETE' THEN
+     IF OLD.job_type<>'INTRADAY' THEN RETURN NULL; END IF;
+   ELSE
+     IF NEW.job_type<>'INTRADAY' THEN RETURN NULL; END IF;
+   END IF;
+ END IF;
+ IF TG_OP='DELETE' THEN t:=OLD.tenant_id;j_id:=OLD.job_id;
+ ELSE t:=NEW.tenant_id;j_id:=NEW.job_id; END IF;
+ SELECT * INTO j FROM crm.int_analytics_job_run WHERE tenant_id=t AND job_id=j_id;
+ SELECT * INTO r FROM crm.int_intraday_result WHERE tenant_id=t AND job_id=j_id;
+ IF (r.job_id IS NOT NULL AND (j.job_id IS NULL OR j.job_type<>'INTRADAY'))
+ OR (j.job_type='INTRADAY' AND
+      ((j.status='COMPLETED') IS DISTINCT FROM (r.acknowledged_at IS NOT NULL)
+       OR (j.status='COMPLETED' AND (j.actual_as_of,j.source_revision) IS DISTINCT FROM (r.actual_as_of,r.source_revision))))
+ THEN RAISE EXCEPTION 'INT_INTRADAY_ATOMIC_PAIR' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_int_intraday_job_pair AFTER INSERT OR UPDATE OR DELETE ON crm.int_analytics_job_run
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.int_intraday_assert_pair();
+CREATE CONSTRAINT TRIGGER trg_int_intraday_result_pair AFTER INSERT OR UPDATE OR DELETE ON crm.int_intraday_result
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.int_intraday_assert_pair();
+
+CREATE FUNCTION crm.int_intraday_register(t uuid,j uuid,actor uuid,v bigint,d text,b timestamptz,e timestamptz)
+ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ -- Registration is not authorization to read. Nevertheless reject any
+ -- foreign or overprivileged service account before creating a request.
+ IF NOT EXISTS(SELECT 1 FROM public.iam_user_account u
+    JOIN public.iam_workspace x ON x.id=t
+    JOIN public.org_organization org ON org.id=x.organization_id
+    JOIN public.iam_org_membership m ON m.organization_id=x.organization_id AND m.user_id=u.id
+    JOIN public.iam_tenant_rbac_config cfg ON cfg.tenant_id=x.id
+    WHERE u.id=actor AND u.status='ACTIVE' AND u.principal_kind='SERVICE'
+      AND x.kind='ORGANIZATION' AND x.status='ACTIVE' AND org.status='ACTIVE'
+      AND m.status='ACTIVE' AND m.role='MEMBER' AND cfg.enforced
+      AND EXISTS(SELECT 1 FROM public.iam_tenant_user_role a
+        JOIN public.iam_tenant_role rr ON rr.tenant_id=a.tenant_id AND rr.id=a.role_id
+        JOIN public.iam_tenant_role_permission p ON p.tenant_id=rr.tenant_id AND p.role_id=rr.id
+        WHERE a.tenant_id=t AND a.user_id=actor AND rr.active AND p.permission_code='SALES_ORDER_READ')
+      AND NOT EXISTS(SELECT 1 FROM public.iam_tenant_user_role a
+        JOIN public.iam_tenant_role rr ON rr.tenant_id=a.tenant_id AND rr.id=a.role_id
+        JOIN public.iam_tenant_role_permission p ON p.tenant_id=rr.tenant_id AND p.role_id=rr.id
+        WHERE a.tenant_id=t AND a.user_id=actor AND rr.active AND p.permission_code<>'SALES_ORDER_READ'))
+ THEN RAISE EXCEPTION 'INT_INTRADAY_SERVICE_ACCOUNT' USING ERRCODE='23514'; END IF;
+ INSERT INTO crm.int_intraday_result(tenant_id,job_id,service_account_id,scope_version,scope_digest,day_start,day_end)
+ VALUES(t,j,actor,v,d,b,e);
+ RETURN true;
+END $$;
+
+CREATE FUNCTION crm.int_intraday_ack(t uuid,j uuid,w uuid,tok bigint,sl integer,actor uuid,d text,
+ a timestamptz,o timestamptz,rev bigint,n bigint,q text,reason text,digest text,ack timestamptz,deadline timestamptz)
+ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE job crm.int_analytics_job_run%ROWTYPE;
+BEGIN
+ SELECT * INTO job FROM crm.int_analytics_job_run WHERE tenant_id=t AND job_id=j FOR UPDATE;
+ IF NOT FOUND OR job.job_type<>'INTRADAY' OR job.status<>'RUNNING' OR job.lease_owner IS DISTINCT FROM w
+ OR job.attempt_token<>tok OR job.cluster_slot<>sl OR job.lease_until<=clock_timestamp()
+ OR clock_timestamp()>=deadline OR ack>clock_timestamp()
+ OR NOT EXISTS(SELECT 1 FROM public.iam_workspace x JOIN public.org_organization org ON org.id=x.organization_id
+    WHERE x.id=t AND x.kind='ORGANIZATION' AND x.status='ACTIVE' AND org.status='ACTIVE')
+ OR job.calendar_version IS DISTINCT FROM (SELECT p.version FROM crm.int_calendar_policy p
+    WHERE p.tenant_id=t AND p.effective_from<=clock_timestamp() ORDER BY p.version DESC LIMIT 1)
+ OR NOT EXISTS(SELECT 1 FROM public.iam_user_account u
+    JOIN public.iam_workspace x ON x.id=t
+    JOIN public.iam_org_membership m ON m.organization_id=x.organization_id AND m.user_id=u.id
+    JOIN public.iam_tenant_rbac_config cfg ON cfg.tenant_id=x.id
+    WHERE u.id=actor AND u.status='ACTIVE' AND u.principal_kind='SERVICE'
+      AND m.status='ACTIVE' AND m.role='MEMBER' AND cfg.enforced
+      AND EXISTS(SELECT 1 FROM public.iam_tenant_user_role a
+        JOIN public.iam_tenant_role rr ON rr.tenant_id=a.tenant_id AND rr.id=a.role_id
+        JOIN public.iam_tenant_role_permission p ON p.tenant_id=rr.tenant_id AND p.role_id=rr.id
+        WHERE a.tenant_id=t AND a.user_id=actor AND rr.active AND p.permission_code='SALES_ORDER_READ')
+      AND NOT EXISTS(SELECT 1 FROM public.iam_tenant_user_role a
+        JOIN public.iam_tenant_role rr ON rr.tenant_id=a.tenant_id AND rr.id=a.role_id
+        JOIN public.iam_tenant_role_permission p ON p.tenant_id=rr.tenant_id AND p.role_id=rr.id
+        WHERE a.tenant_id=t AND a.user_id=actor AND rr.active AND p.permission_code<>'SALES_ORDER_READ'))
+ THEN RAISE EXCEPTION 'INT_INTRADAY_ACK_FENCE' USING ERRCODE='23514'; END IF;
+ UPDATE crm.int_intraday_result SET actual_as_of=a,read_observed_at=o,source_revision=rev,
+  metric_value=n,quality=q,quality_reason=reason,result_digest=digest,acknowledged_at=ack
+ WHERE tenant_id=t AND job_id=j AND service_account_id=actor AND scope_digest=d
+  AND acknowledged_at IS NULL AND clock_timestamp()<day_end AND deadline<=day_end;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_INTRADAY_RESULT_FENCE' USING ERRCODE='23514'; END IF;
+ UPDATE crm.int_analytics_job_run SET status='COMPLETED',actual_as_of=a,source_revision=rev,
+  consecutive_failures=0,last_error_code=NULL,lease_owner=NULL,lease_until=NULL,cluster_slot=NULL,updated_at=clock_timestamp()
+ WHERE tenant_id=t AND job_id=j AND status='RUNNING' AND lease_owner=w AND attempt_token=tok
+  AND cluster_slot=sl AND lease_until>clock_timestamp() AND clock_timestamp()<deadline;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_INTRADAY_COMPLETION_FENCE' USING ERRCODE='23514'; END IF;
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION crm.int_intraday_result_guard(),crm.int_intraday_assert_pair(),
+ crm.int_intraday_register(uuid,uuid,uuid,bigint,text,timestamptz,timestamptz),
+ crm.int_intraday_ack(uuid,uuid,uuid,bigint,integer,uuid,text,timestamptz,timestamptz,bigint,bigint,text,text,text,timestamptz,timestamptz)
+ FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_INTRADAY_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0227-int-report-storage-foundation dbms:postgresql splitStatements:false
+-- RM-ARS-R1 P3/P4: dormant storage foundation. No runtime grants, scheduler,
+-- publication, automatic cleanup or report authorization admission.
+CREATE SCHEMA reporting;
+REVOKE ALL ON SCHEMA reporting FROM PUBLIC;
+
+CREATE TABLE reporting.int_report_instance (
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ instance_id uuid NOT NULL,
+ idempotency_key varchar(128) NOT NULL CHECK(length(trim(idempotency_key))>0),
+ request_digest varchar(64) NOT NULL CHECK(request_digest ~ '^[0-9a-f]{64}$'),
+ scope_digest varchar(64) NOT NULL CHECK(scope_digest ~ '^[0-9a-f]{64}$'),
+ report_code varchar(32) NOT NULL,
+ template_version varchar(64) NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,instance_id),
+ UNIQUE(tenant_id,idempotency_key)
+);
+CREATE INDEX idx_int_report_instance_created
+ ON reporting.int_report_instance(tenant_id,created_at DESC,instance_id);
+
+-- Durable catalog/tombstone identity; future dates are precreated, not allocatable.
+CREATE TABLE reporting.int_report_partition_day (
+ staging_date date PRIMARY KEY,
+ child_oid oid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ retired_at timestamptz,
+ CHECK(retired_at IS NULL OR retired_at>=created_at)
+);
+
+CREATE TABLE reporting.int_report_dataset_attempt (
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ dataset_id uuid NOT NULL,
+ staging_date date NOT NULL REFERENCES reporting.int_report_partition_day(staging_date),
+ allocated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ scope_digest varchar(64) NOT NULL CHECK(scope_digest ~ '^[0-9a-f]{64}$'),
+ PRIMARY KEY(tenant_id,dataset_id),
+ UNIQUE(tenant_id,dataset_id,staging_date),
+ CHECK(staging_date=(allocated_at AT TIME ZONE 'UTC')::date)
+);
+
+CREATE TABLE reporting.int_report_dataset (
+ staging_date date NOT NULL,
+ tenant_id uuid NOT NULL,
+ dataset_id uuid NOT NULL,
+ row_key bigint NOT NULL CHECK(row_key>0),
+ metric_code varchar(64) NOT NULL,
+ method_version bigint NOT NULL CHECK(method_version>0),
+ from_inclusive timestamptz NOT NULL,
+ until_exclusive timestamptz NOT NULL CHECK(until_exclusive>from_inclusive),
+ dimensions jsonb NOT NULL CHECK(jsonb_typeof(dimensions)='array'),
+ unit_code varchar(64) NOT NULL,
+ currency varchar(3) CHECK(currency ~ '^[A-Z]{3}$'),
+ metric_value numeric CHECK(metric_value NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)),
+ quality_code varchar(16) NOT NULL CHECK(quality_code IN ('READY','PARTIAL','MISSING','STALE','NOT_MEASURABLE')),
+ quality_reason varchar(128),
+ PRIMARY KEY(staging_date,tenant_id,dataset_id,row_key),
+ FOREIGN KEY(tenant_id,dataset_id,staging_date)
+ REFERENCES reporting.int_report_dataset_attempt(tenant_id,dataset_id,staging_date)
+) PARTITION BY RANGE(staging_date);
+
+-- No DEFAULT partition. No redundant tenant/date/dataset index: the PK covers
+-- equality predicates followed by ordered row_key pagination.
+REVOKE ALL ON ALL TABLES IN SCHEMA reporting FROM PUBLIC;
+
+-- Foundation identities are immutable. State/consumer/publication extensions
+-- must be introduced by subsequent reviewed changesets, not by runtime grants.
+CREATE TRIGGER trg_int_report_instance_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_instance
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_attempt_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_dataset_attempt
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_row_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_dataset
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_dataset_no_truncate BEFORE TRUNCATE ON reporting.int_report_dataset
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+
+-- Narrow maintenance primitive, owner-only until separate privilege qualification.
+-- Two-int advisory namespace 1380794706 reserved here for report lifecycle.
+-- Serialize creation on a fixed maintenance key, then date key. Never recreate
+-- a catalogued missing/retired child. Reject unexpected existing relation.
+CREATE FUNCTION reporting.int_report_ensure_day(d date) RETURNS boolean
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE today date; child text; actual oid; registered reporting.int_report_partition_day%ROWTYPE;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock(1380794706,-2147483648);
+ today:=(clock_timestamp() AT TIME ZONE 'UTC')::date;
+ IF d<today OR d>today+2 THEN RAISE EXCEPTION 'INT_REPORT_DATE_HORIZON'; END IF;
+ PERFORM pg_advisory_xact_lock(1380794706,d-date '1970-01-01');
+ today:=(clock_timestamp() AT TIME ZONE 'UTC')::date;
+ IF d<today OR d>today+2 THEN RAISE EXCEPTION 'INT_REPORT_DATE_HORIZON'; END IF;
+ child:='int_report_dataset_'||to_char(d,'YYYYMMDD');
+ actual:=to_regclass(format('reporting.%I',child));
+ SELECT * INTO registered FROM reporting.int_report_partition_day WHERE staging_date=d;
+ IF FOUND THEN
+   IF registered.retired_at IS NOT NULL OR actual IS DISTINCT FROM registered.child_oid
+      OR NOT EXISTS(SELECT 1 FROM pg_inherits WHERE inhrelid=actual
+          AND inhparent='reporting.int_report_dataset'::regclass)
+   THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_DRIFT'; END IF;
+   -- Repeat creation is deliberately not a catalog/grant certification.
+   RETURN false;
+ END IF;
+ IF actual IS NOT NULL THEN RAISE EXCEPTION 'INT_REPORT_UNREGISTERED_PARTITION'; END IF;
+ EXECUTE format('CREATE TABLE reporting.%I PARTITION OF reporting.int_report_dataset FOR VALUES FROM (%L) TO (%L)',child,d,d+1);
+ EXECUTE format('REVOKE ALL ON reporting.%I FROM PUBLIC',child);
+ actual:=to_regclass(format('reporting.%I',child));
+ INSERT INTO reporting.int_report_partition_day(staging_date,child_oid) VALUES(d,actual);
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION reporting.int_report_ensure_day(date) FROM PUBLIC;
+-- No automatic invocation, no DROP routine. Caller must set bounded lock and
+-- statement timeouts; full bounds/index/grant reconciliation and pin/consumer
+-- lifecycle are prerequisites for admission.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_STORAGE_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0228-int-report-dataset-build-consumer dbms:postgresql splitStatements:false
+-- Dormant owner-only build primitives. No runtime IAM grants, publication,
+-- terminal abandonment, pin API or DROP admission. 10k rows/attempt and 10min
+-- build lease are bounded experiment limits, not production SLA/configuration.
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM reporting.int_report_dataset_attempt)
+ THEN RAISE EXCEPTION 'INT_REPORT_LEGACY_ATTEMPT_REQUIRES_RECONCILIATION'; END IF;
+END $$;
+ALTER TABLE reporting.int_report_dataset_attempt
+ ADD COLUMN source_manifest_digest varchar(64) NOT NULL CHECK(source_manifest_digest ~ '^[0-9a-f]{64}$'),
+ ADD COLUMN expected_rows bigint NOT NULL CHECK(expected_rows BETWEEN 0 AND 10000),
+ ADD COLUMN expected_digest varchar(64) NOT NULL CHECK(expected_digest ~ '^[0-9a-f]{64}$'),
+ ADD COLUMN build_state varchar(16) NOT NULL CHECK(build_state IN ('BUILDING','VALIDATING','READY')),
+ ADD COLUMN build_owner uuid NOT NULL,
+ ADD COLUMN build_token bigint NOT NULL CHECK(build_token=1),
+ ADD COLUMN build_until timestamptz NOT NULL,
+ ADD COLUMN observed_rows bigint,
+ ADD COLUMN observed_digest varchar(64),
+ ADD COLUMN ready_at timestamptz,
+ ADD CONSTRAINT ck_int_report_build_evidence CHECK(
+ (build_state IN ('BUILDING','VALIDATING') AND observed_rows IS NULL AND observed_digest IS NULL AND ready_at IS NULL)
+ OR (build_state='READY' AND observed_rows IS NOT NULL AND observed_digest IS NOT NULL
+     AND observed_rows=expected_rows AND observed_digest=expected_digest AND ready_at IS NOT NULL));
+DROP TRIGGER trg_int_report_attempt_immutable ON reporting.int_report_dataset_attempt;
+CREATE TRIGGER trg_int_report_attempt_identity BEFORE UPDATE OF tenant_id,dataset_id,staging_date,allocated_at,
+ scope_digest,source_manifest_digest,expected_rows,expected_digest,build_owner,build_token,build_until
+ OR DELETE ON reporting.int_report_dataset_attempt FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+
+CREATE FUNCTION reporting.int_report_build_transition() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+   IF NEW.build_state<>'BUILDING' OR NEW.build_until<=clock_timestamp()
+   THEN RAISE EXCEPTION 'INT_REPORT_BUILD_INITIAL'; END IF;
+ ELSE
+   IF NOT ((OLD.build_state='BUILDING' AND NEW.build_state='VALIDATING')
+       OR (OLD.build_state='VALIDATING' AND NEW.build_state='READY'))
+      OR OLD.build_until<=clock_timestamp()
+   THEN RAISE EXCEPTION 'INT_REPORT_BUILD_TRANSITION'; END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_build_transition BEFORE INSERT OR UPDATE ON reporting.int_report_dataset_attempt
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_build_transition();
+
+-- All admitted callers must take the shared day fence in a separate SQL
+-- statement BEFORE touching staging relations; no runtime caller admitted yet.
+CREATE FUNCTION reporting.int_report_assert_day(d date) RETURNS void
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE child oid;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ SELECT child_oid INTO child FROM reporting.int_report_partition_day
+ WHERE staging_date=d AND retired_at IS NULL;
+ IF NOT FOUND OR child IS DISTINCT FROM to_regclass(format('reporting.%I','int_report_dataset_'||to_char(d,'YYYYMMDD')))::oid
+    OR NOT EXISTS(SELECT 1 FROM pg_inherits WHERE inhparent='reporting.int_report_dataset'::regclass AND inhrelid=child)
+ THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_UNAVAILABLE'; END IF;
+END $$;
+
+CREATE FUNCTION reporting.int_report_allocate(t uuid,a uuid,d date,w uuid,s text,src text,n bigint,dig text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE now_at timestamptz;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ now_at:=clock_timestamp();
+ IF d<>(now_at AT TIME ZONE 'UTC')::date THEN RAISE EXCEPTION 'INT_REPORT_ALLOCATION_DATE'; END IF;
+ INSERT INTO reporting.int_report_dataset_attempt(tenant_id,dataset_id,staging_date,allocated_at,scope_digest,
+ source_manifest_digest,expected_rows,expected_digest,build_state,build_owner,build_token,build_until)
+ VALUES(t,a,d,now_at,s,src,n,dig,'BUILDING',w,1,now_at+interval '10 minutes');
+ RETURN true;
+END $$;
+
+CREATE FUNCTION reporting.int_report_lock_build(t uuid,a uuid,d date,w uuid,tok bigint,required_state text)
+ RETURNS reporting.int_report_dataset_attempt LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt WHERE tenant_id=t AND dataset_id=a AND staging_date=d FOR NO KEY UPDATE;
+ IF NOT FOUND OR b.build_state IS DISTINCT FROM required_state OR b.build_owner IS DISTINCT FROM w
+ OR b.build_token IS DISTINCT FROM tok OR b.build_until<=clock_timestamp()
+ THEN RAISE EXCEPTION 'INT_REPORT_BUILD_FENCE'; END IF;
+ RETURN b;
+END $$;
+
+CREATE FUNCTION reporting.int_report_row_insert_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE;
+BEGIN
+ -- Direct owner INSERT is not a supported API. This last-line guard prevents
+ -- mutation after freeze; owner-only append routine supplies the worker fence.
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt
+ WHERE tenant_id=NEW.tenant_id AND dataset_id=NEW.dataset_id AND staging_date=NEW.staging_date FOR NO KEY UPDATE;
+ IF NOT FOUND OR b.build_state<>'BUILDING' OR b.build_until<=clock_timestamp()
+ OR NEW.row_key>b.expected_rows THEN RAISE EXCEPTION 'INT_REPORT_ROW_BUILD_STATE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_row_insert BEFORE INSERT ON reporting.int_report_dataset
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_row_insert_guard();
+
+CREATE FUNCTION reporting.int_report_append(t uuid,a uuid,d date,w uuid,tok bigint,
+ k bigint,metric text,method bigint,lo timestamptz,hi timestamptz,dims jsonb,u text,c text,v numeric,q text,r text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; oldrow reporting.int_report_dataset%ROWTYPE;
+BEGIN
+ b:=reporting.int_report_lock_build(t,a,d,w,tok,'BUILDING');
+ IF k IS NULL OR k<1 OR k>b.expected_rows THEN RAISE EXCEPTION 'INT_REPORT_ROW_RANGE'; END IF;
+ SELECT * INTO oldrow FROM reporting.int_report_dataset
+ WHERE staging_date=d AND tenant_id=t AND dataset_id=a AND row_key=k;
+ IF FOUND THEN
+   IF (oldrow.metric_code,oldrow.method_version,oldrow.from_inclusive,oldrow.until_exclusive,oldrow.dimensions,
+       oldrow.unit_code,oldrow.currency,oldrow.metric_value,oldrow.quality_code,oldrow.quality_reason)
+      IS DISTINCT FROM (metric,method,lo,hi,dims,u,c,v,q,r)
+   THEN RAISE EXCEPTION 'INT_REPORT_ROW_REPLAY_CONFLICT'; END IF;
+   RETURN false;
+ END IF;
+ INSERT INTO reporting.int_report_dataset(staging_date,tenant_id,dataset_id,row_key,metric_code,method_version,
+ from_inclusive,until_exclusive,dimensions,unit_code,currency,metric_value,quality_code,quality_reason)
+ VALUES(d,t,a,k,metric,method,lo,hi,dims,u,c,v,q,r);
+ RETURN true;
+END $$;
+
+CREATE FUNCTION reporting.int_report_freeze(t uuid,a uuid,d date,w uuid,tok bigint)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; n bigint;
+BEGIN
+ b:=reporting.int_report_lock_build(t,a,d,w,tok,'BUILDING');
+ SELECT count(*) INTO n FROM reporting.int_report_dataset WHERE staging_date=d AND tenant_id=t AND dataset_id=a;
+ -- Unique ordinal and 1..expected_rows bound make equal count sufficient
+ -- for ordinal completeness, not for analytical/source completeness.
+ IF n<>b.expected_rows THEN RAISE EXCEPTION 'INT_REPORT_ROW_COUNT'; END IF;
+ UPDATE reporting.int_report_dataset_attempt SET build_state='VALIDATING' WHERE tenant_id=t AND dataset_id=a;
+ RETURN true;
+END $$;
+
+-- Trusted owner-side validator only: observed digest must be independently
+-- recomputed by Java from frozen typed rows; SQL does not calculate the digest.
+CREATE FUNCTION reporting.int_report_seal(t uuid,a uuid,d date,w uuid,tok bigint,n bigint,dig text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE;
+BEGIN
+ b:=reporting.int_report_lock_build(t,a,d,w,tok,'VALIDATING');
+ IF n IS DISTINCT FROM b.expected_rows OR dig IS DISTINCT FROM b.expected_digest
+ THEN RAISE EXCEPTION 'INT_REPORT_VALIDATION_MISMATCH'; END IF;
+ UPDATE reporting.int_report_dataset_attempt SET build_state='READY',observed_rows=n,observed_digest=dig,
+ ready_at=clock_timestamp() WHERE tenant_id=t AND dataset_id=a;
+ RETURN true;
+END $$;
+
+CREATE TABLE reporting.int_report_consumer (
+ tenant_id uuid NOT NULL,instance_id uuid NOT NULL,consumer_id uuid NOT NULL,
+ dataset_id uuid NOT NULL,staging_date date NOT NULL,
+ state varchar(24) NOT NULL DEFAULT 'REGISTERED' CHECK(state IN ('REGISTERED','ACTIVE','PUBLISHED_PENDING_ACK','PUBLISHED_ACK','ABANDONED')),
+ token bigint NOT NULL DEFAULT 0 CHECK(token>=0),
+ lease_owner uuid,lease_until timestamptz,
+ publication_digest varchar(64) CHECK(publication_digest ~ '^[0-9a-f]{64}$'),
+ published_at timestamptz,terminal_at timestamptz,
+ PRIMARY KEY(tenant_id,instance_id,consumer_id),
+ FOREIGN KEY(tenant_id,instance_id) REFERENCES reporting.int_report_instance(tenant_id,instance_id),
+ FOREIGN KEY(tenant_id,dataset_id,staging_date) REFERENCES reporting.int_report_dataset_attempt(tenant_id,dataset_id,staging_date),
+ CHECK((state='REGISTERED' AND token=0 AND lease_owner IS NULL AND lease_until IS NULL)
+ OR (state='ACTIVE' AND token>0 AND lease_owner IS NOT NULL AND lease_until IS NOT NULL)
+ OR (state IN ('PUBLISHED_PENDING_ACK','PUBLISHED_ACK','ABANDONED') AND lease_owner IS NULL AND lease_until IS NULL)),
+ CHECK((state IN ('PUBLISHED_PENDING_ACK','PUBLISHED_ACK') AND publication_digest IS NOT NULL AND published_at IS NOT NULL)
+ OR (state IN ('REGISTERED','ACTIVE','ABANDONED') AND publication_digest IS NULL AND published_at IS NULL)),
+ CHECK((state IN ('PUBLISHED_ACK','ABANDONED') AND terminal_at IS NOT NULL)
+ OR (state IN ('REGISTERED','ACTIVE','PUBLISHED_PENDING_ACK') AND terminal_at IS NULL))
+);
+CREATE INDEX idx_int_report_consumer_dataset ON reporting.int_report_consumer(staging_date,tenant_id,dataset_id);
+CREATE TRIGGER trg_int_report_consumer_identity BEFORE UPDATE OF tenant_id,instance_id,consumer_id,dataset_id,staging_date
+ OR DELETE ON reporting.int_report_consumer FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+
+CREATE FUNCTION reporting.int_report_register_consumer(t uuid,i uuid,c uuid,a uuid,d date)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt WHERE tenant_id=t AND dataset_id=a AND staging_date=d FOR NO KEY UPDATE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM reporting.int_report_instance
+ WHERE tenant_id=t AND instance_id=i AND scope_digest=b.scope_digest)
+ THEN RAISE EXCEPTION 'INT_REPORT_CONSUMER_SCOPE'; END IF;
+ INSERT INTO reporting.int_report_consumer(tenant_id,instance_id,consumer_id,dataset_id,staging_date)
+ VALUES(t,i,c,a,d);
+ RETURN true;
+END $$;
+
+-- Claim is not a render pin or publication permit. Those APIs remain gated.
+CREATE FUNCTION reporting.int_report_claim_consumer(t uuid,i uuid,c uuid,a uuid,d date,w uuid)
+ RETURNS bigint LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; x reporting.int_report_consumer%ROWTYPE; now_at timestamptz;
+BEGIN
+ IF d IS NULL OR w IS NULL THEN RAISE EXCEPTION 'INT_REPORT_CLAIM_INPUT'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt WHERE tenant_id=t AND dataset_id=a AND staging_date=d FOR NO KEY UPDATE;
+ IF NOT FOUND OR b.build_state<>'READY' THEN RAISE EXCEPTION 'INT_REPORT_DATASET_NOT_READY'; END IF;
+ SELECT * INTO x FROM reporting.int_report_consumer WHERE tenant_id=t AND instance_id=i AND consumer_id=c
+ AND dataset_id=a AND staging_date=d FOR NO KEY UPDATE;
+ now_at:=clock_timestamp();
+ IF NOT FOUND OR NOT (x.state='REGISTERED' OR (x.state='ACTIVE' AND x.lease_until<=now_at))
+ THEN RAISE EXCEPTION 'INT_REPORT_CONSUMER_FENCE'; END IF;
+ UPDATE reporting.int_report_consumer SET state='ACTIVE',token=token+1,lease_owner=w,lease_until=now_at+interval '5 minutes'
+ WHERE tenant_id=t AND instance_id=i AND consumer_id=c RETURNING token INTO x.token;
+ RETURN x.token;
+END $$;
+
+-- Diagnostic only. Never use as a deletion permit: publication ACK, pins,
+-- abandonment policy, holds, orphan reconciliation and catalog certification
+-- have not been implemented. Therefore no partition is eligible in this slice.
+CREATE FUNCTION reporting.int_report_retention_blockers(d date) RETURNS text[]
+ LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
+ SELECT array_remove(ARRAY[
+ 'RETENTION_NOT_ADMITTED',
+ CASE WHEN d IS NULL OR d>=(statement_timestamp() AT TIME ZONE 'UTC')::date THEN 'NOT_SEALED' END,
+ CASE WHEN EXISTS(SELECT 1 FROM reporting.int_report_dataset_attempt a WHERE a.staging_date=d AND a.build_state<>'READY') THEN 'BUILD_INCOMPLETE' END,
+ CASE WHEN EXISTS(SELECT 1 FROM reporting.int_report_consumer c WHERE c.staging_date=d AND c.state NOT IN ('PUBLISHED_ACK','ABANDONED')) THEN 'CONSUMER_PENDING' END,
+ CASE WHEN EXISTS(SELECT 1 FROM reporting.int_report_dataset_attempt a WHERE a.staging_date=d
+ AND NOT EXISTS(SELECT 1 FROM reporting.int_report_consumer c WHERE c.tenant_id=a.tenant_id AND c.dataset_id=a.dataset_id AND c.staging_date=d)) THEN 'NO_CONSUMER_DISPOSITION' END
+ ]::text[],NULL)
+$$;
+REVOKE ALL ON ALL TABLES IN SCHEMA reporting FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA reporting FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_BUILD_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0229-int-report-resource-batch-catalog dbms:postgresql splitStatements:false
+-- Dormant owner-only experiment. No runtime grants or DROP. Storage budget
+-- is conservative, not physical heap/TOAST size or canonical digest length.
+-- Existing 0227/0228 checksums remain unchanged.
+CREATE FUNCTION reporting.int_report_row_budget(metric text,u text,r text,dims jsonb,v numeric)
+ RETURNS integer LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog,pg_temp AS $$
+DECLARE x jsonb; n integer; text_value text;
+BEGIN
+ IF metric IS NULL OR u IS NULL OR dims IS NULL OR jsonb_typeof(dims)<>'array'
+ OR length(metric)>64 OR length(u)>64 OR length(r)>128
+ OR metric !~ '^[A-Za-z0-9_.:-]+$' OR u !~ '^[A-Za-z0-9_.:-]+$'
+ OR (r IS NOT NULL AND r !~ '^[A-Za-z0-9_.:-]+$')
+ THEN RAISE EXCEPTION 'INT_REPORT_ROW_BUDGET'; END IF;
+ IF jsonb_array_length(dims)>32 THEN RAISE EXCEPTION 'INT_REPORT_DIMENSION_BUDGET'; END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(dims) LOOP
+   IF jsonb_typeof(x)<>'array' THEN RAISE EXCEPTION 'INT_REPORT_DIMENSION_SHAPE'; END IF;
+   IF jsonb_array_length(x)<>3 OR jsonb_typeof(x->0) IS DISTINCT FROM 'string'
+    OR jsonb_typeof(x->1) IS DISTINCT FROM 'string' OR jsonb_typeof(x->2) IS DISTINCT FROM 'string'
+    OR length(x->>0)>128 OR length(x->>1)>128
+    OR (x->>0) !~ '^[A-Za-z0-9_.:-]+$' OR (x->>1) !~ '^[A-Za-z0-9_.:-]+$'
+    OR (x->>2) !~ '^[1-9][0-9]{0,18}$'
+   THEN RAISE EXCEPTION 'INT_REPORT_DIMENSION_SHAPE'; END IF;
+   IF (x->>2)::numeric>9223372036854775807::numeric THEN RAISE EXCEPTION 'INT_REPORT_DIMENSION_VERSION'; END IF;
+ END LOOP;
+ IF v IS NOT NULL THEN
+   IF v IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)
+   THEN RAISE EXCEPTION 'INT_REPORT_DECIMAL_BUDGET'; END IF;
+   -- Conservative bound on PostgreSQL numeric output BEFORE text conversion.
+   -- Reject extreme stored scale even if trailing zeros would normalize away.
+   IF scale(v)>16384 OR abs(v)>=1e16384::numeric THEN RAISE EXCEPTION 'INT_REPORT_DECIMAL_BUDGET'; END IF;
+   text_value:=v::text;
+   IF length(text_value)>16384 THEN RAISE EXCEPTION 'INT_REPORT_DECIMAL_BUDGET'; END IF;
+ END IF;
+ -- 512 bytes covers row key, method, timestamps, quality, currency,
+ -- JSON punctuation and frame. JSONB display spaces and original numeric
+ -- scale overestimate canonical v1 for admitted ASCII fields.
+ n:=512+octet_length(metric)+octet_length(u)+coalesce(octet_length(r),0)
+     +octet_length(dims::text)+coalesce(octet_length(text_value),0);
+ IF n>16384 THEN RAISE EXCEPTION 'INT_REPORT_ROW_BYTE_BUDGET'; END IF;
+ RETURN n;
+END $$;
+
+-- Store an independently computed conservative per-row budget; do not trust
+-- caller-supplied byte counts. Backfill is deliberately not implicit.
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM reporting.int_report_dataset_attempt)
+ THEN RAISE EXCEPTION 'INT_REPORT_RESOURCE_UPGRADE_REQUIRES_EMPTY_ATTEMPTS'; END IF;
+END $$;
+ALTER TABLE reporting.int_report_dataset ADD COLUMN storage_budget_bytes integer
+ GENERATED ALWAYS AS (reporting.int_report_row_budget(metric_code,unit_code,quality_reason,dimensions,metric_value)) STORED;
+ALTER TABLE reporting.int_report_dataset ADD CONSTRAINT ck_int_report_storage_budget
+ CHECK(storage_budget_bytes BETWEEN 1 AND 16384);
+
+-- Catalog guard: verify exact daily bound, no DEFAULT, valid attached PK
+-- and no explicit non-owner child ACL. Parent owner is not a runtime role.
+-- DateStyle normalized so catalog bound rendering is deterministic.
+CREATE OR REPLACE FUNCTION reporting.int_report_assert_day(d date) RETURNS void
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp SET DateStyle='ISO, YMD' AS $$
+DECLARE child oid; parent_oid oid:='reporting.int_report_dataset'::regclass; bound text;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ SELECT child_oid INTO child FROM reporting.int_report_partition_day WHERE staging_date=d AND retired_at IS NULL;
+ IF NOT FOUND OR child IS DISTINCT FROM to_regclass(format('reporting.%I','int_report_dataset_'||to_char(d,'YYYYMMDD')))::oid
+    OR NOT EXISTS(SELECT 1 FROM pg_inherits WHERE inhparent=parent_oid AND inhrelid=child)
+ THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_UNAVAILABLE'; END IF;
+ SELECT pg_get_expr(relpartbound,oid) INTO bound FROM pg_class WHERE oid=child AND relkind='r' AND relispartition;
+ IF bound IS DISTINCT FROM format('FOR VALUES FROM (%L) TO (%L)',d::text,(d+1)::text)
+ OR EXISTS(SELECT 1 FROM pg_partitioned_table WHERE partrelid=parent_oid AND partdefid<>0)
+ THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_BOUNDS'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_index pi JOIN pg_inherits inh ON inh.inhparent=pi.indexrelid
+ JOIN pg_index ci ON ci.indexrelid=inh.inhrelid
+ WHERE pi.indrelid=parent_oid AND pi.indisprimary AND pi.indisvalid AND pi.indisready
+ AND ci.indrelid=child AND ci.indisprimary AND ci.indisvalid AND ci.indisready)
+ THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_INDEX'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_class c CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) acl
+ WHERE c.oid IN (child,parent_oid) AND acl.grantee<>c.relowner)
+ THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_ACL'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_attribute att CROSS JOIN LATERAL aclexplode(att.attacl) acl
+ JOIN pg_class c ON c.oid=att.attrelid
+ WHERE att.attrelid IN (child,parent_oid) AND acl.grantee<>c.relowner)
+ THEN RAISE EXCEPTION 'INT_REPORT_PARTITION_COLUMN_ACL'; END IF;
+END $$;
+
+-- Keep one maintenance authority. Existing routine is now private to the
+-- owner; wrapper validates the result under its exclusive date fence.
+ALTER FUNCTION reporting.int_report_ensure_day(date) RENAME TO int_report_ensure_day_internal;
+CREATE FUNCTION reporting.int_report_ensure_day(d date) RETURNS boolean
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp SET DateStyle='ISO, YMD' AS $$
+DECLARE created boolean;
+BEGIN
+ created:=reporting.int_report_ensure_day_internal(d);
+ PERFORM reporting.int_report_assert_day(d);
+ RETURN created;
+END $$;
+
+-- Canonical SQL ingress format: strict array of objects (no tenant/date
+-- fields), exact numeric strings, UTC timestamp text with <=6 fractions.
+-- Bounds are checked before expanding the recordset. No ON CONFLICT DO NOTHING.
+CREATE FUNCTION reporting.int_report_append_batch(t uuid,a uuid,d date,w uuid,tok bigint, payload jsonb)
+ RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; n integer; inserted integer;
+ existing_bytes bigint; new_bytes bigint;
+BEGIN
+ IF payload IS NULL OR jsonb_typeof(payload)<>'array' THEN RAISE EXCEPTION 'INT_REPORT_BATCH_SHAPE'; END IF;
+ IF jsonb_array_length(payload) NOT BETWEEN 1 AND 256 OR octet_length(payload::text)>4194304
+ THEN RAISE EXCEPTION 'INT_REPORT_BATCH_BUDGET'; END IF;
+ b:=reporting.int_report_lock_build(t,a,d,w,tok,'BUILDING');
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(payload) e(x)
+ WHERE CASE WHEN jsonb_typeof(x)<>'object' THEN true ELSE
+   NOT (x ?& ARRAY['row_key','metric_code','method_version','from_inclusive','until_exclusive',
+       'dimensions','unit_code','currency','metric_value','quality_code','quality_reason'])
+   OR (x - ARRAY['row_key','metric_code','method_version','from_inclusive','until_exclusive',
+       'dimensions','unit_code','currency','metric_value','quality_code','quality_reason'])<>'{}'::jsonb
+   OR jsonb_typeof(x->'row_key') IS DISTINCT FROM 'number'
+   OR jsonb_typeof(x->'method_version') IS DISTINCT FROM 'number'
+   OR jsonb_typeof(x->'metric_code') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(x->'unit_code') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(x->'quality_code') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(x->'currency') NOT IN ('null','string')
+   OR jsonb_typeof(x->'quality_reason') NOT IN ('null','string')
+   OR jsonb_typeof(x->'metric_value') NOT IN ('null','string')
+   OR (x->>'metric_value' IS NOT NULL AND (length(x->>'metric_value')>16384
+       OR (x->>'metric_value') !~ '^-?[0-9]+(\.[0-9]+)?$'))
+   OR jsonb_typeof(x->'from_inclusive') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(x->'until_exclusive') IS DISTINCT FROM 'string'
+   OR (x->>'from_inclusive') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+   OR (x->>'until_exclusive') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'
+ END) THEN RAISE EXCEPTION 'INT_REPORT_BATCH_SHAPE'; END IF;
+ SELECT count(DISTINCT (x->>'row_key')::bigint) INTO n FROM jsonb_array_elements(payload) e(x);
+ IF n<>jsonb_array_length(payload) THEN RAISE EXCEPTION 'INT_REPORT_BATCH_DUPLICATE_KEY'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_to_recordset(payload) AS x(row_key bigint)
+ WHERE row_key IS NULL OR row_key<1 OR row_key>b.expected_rows)
+ THEN RAISE EXCEPTION 'INT_REPORT_ROW_RANGE'; END IF;
+ -- Compare typed values, including NULL; numeric equality ignores scale.
+ IF EXISTS(SELECT 1 FROM jsonb_to_recordset(payload) AS x(row_key bigint,metric_code text,method_version bigint,
+ from_inclusive timestamptz,until_exclusive timestamptz,dimensions jsonb,unit_code text,currency text,
+ metric_value numeric,quality_code text,quality_reason text)
+ JOIN reporting.int_report_dataset y ON y.staging_date=d AND y.tenant_id=t AND y.dataset_id=a AND y.row_key=x.row_key
+ WHERE (y.metric_code,y.method_version,y.from_inclusive,y.until_exclusive,y.dimensions,y.unit_code,y.currency,
+ y.metric_value,y.quality_code,y.quality_reason) IS DISTINCT FROM
+ (x.metric_code,x.method_version,x.from_inclusive,x.until_exclusive,x.dimensions,x.unit_code,x.currency,
+ x.metric_value,x.quality_code,x.quality_reason))
+ THEN RAISE EXCEPTION 'INT_REPORT_ROW_REPLAY_CONFLICT'; END IF;
+ SELECT coalesce(sum(storage_budget_bytes),0) INTO existing_bytes FROM reporting.int_report_dataset
+ WHERE staging_date=d AND tenant_id=t AND dataset_id=a;
+ SELECT coalesce(sum(reporting.int_report_row_budget(x.metric_code,x.unit_code,x.quality_reason,x.dimensions,x.metric_value)),0)
+ INTO new_bytes FROM jsonb_to_recordset(payload) AS x(row_key bigint,metric_code text,unit_code text,quality_reason text,dimensions jsonb,metric_value numeric)
+ WHERE NOT EXISTS(SELECT 1 FROM reporting.int_report_dataset y WHERE y.staging_date=d AND y.tenant_id=t AND y.dataset_id=a AND y.row_key=x.row_key);
+ IF existing_bytes+new_bytes+1024>33554432 THEN RAISE EXCEPTION 'INT_REPORT_DATASET_BYTE_BUDGET'; END IF;
+ INSERT INTO reporting.int_report_dataset(staging_date,tenant_id,dataset_id,row_key,metric_code,method_version,
+ from_inclusive,until_exclusive,dimensions,unit_code,currency,metric_value,quality_code,quality_reason)
+ SELECT d,t,a,x.row_key,x.metric_code,x.method_version,x.from_inclusive,x.until_exclusive,x.dimensions,x.unit_code,x.currency,
+ x.metric_value,x.quality_code,x.quality_reason
+ FROM jsonb_to_recordset(payload) AS x(row_key bigint,metric_code text,method_version bigint,from_inclusive timestamptz,
+ until_exclusive timestamptz,dimensions jsonb,unit_code text,currency text,metric_value numeric,quality_code text,quality_reason text)
+ WHERE NOT EXISTS(SELECT 1 FROM reporting.int_report_dataset y WHERE y.staging_date=d AND y.tenant_id=t AND y.dataset_id=a AND y.row_key=x.row_key)
+ ORDER BY x.row_key;
+ GET DIAGNOSTICS inserted=ROW_COUNT;
+ IF b.build_until<=clock_timestamp() THEN RAISE EXCEPTION 'INT_REPORT_BUILD_FENCE'; END IF;
+ RETURN inserted;
+END $$;
+
+-- Legacy owner-side append delegates to the same bounded ingress. Timestamp
+-- formatting fixed to UTC microseconds; v::text retains exact numeric value.
+CREATE OR REPLACE FUNCTION reporting.int_report_append(t uuid,a uuid,d date,w uuid,tok bigint,
+ k bigint,metric text,method bigint,lo timestamptz,hi timestamptz,dims jsonb,u text,c text,v numeric,q text,r text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ PERFORM reporting.int_report_row_budget(metric,u,r,dims,v);
+ RETURN reporting.int_report_append_batch(t,a,d,w,tok,jsonb_build_array(jsonb_build_object(
+ 'row_key',k,'metric_code',metric,'method_version',method,
+ 'from_inclusive',to_char(lo AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+ 'until_exclusive',to_char(hi AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+ 'dimensions',dims,'unit_code',u,'currency',c,'metric_value',v::text,'quality_code',q,'quality_reason',r)))=1;
+END $$;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA reporting FROM PUBLIC;
+-- Owner DML remains outside admitted API; cumulative budget enforced by
+-- serialized ingress, not a claim of enforcement against the database owner.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_BATCH_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0230-int-report-request-recovery dbms:postgresql splitStatements:false
+-- Dormant owner-side request identity and attempt binding. No runtime grants,
+-- publication permit, cleanup or reactivation of an expired build token.
+CREATE TABLE reporting.int_report_request_attempt (
+ tenant_id uuid NOT NULL, instance_id uuid NOT NULL, dataset_id uuid NOT NULL,
+ staging_date date NOT NULL, selected_at timestamptz,
+ PRIMARY KEY(tenant_id,instance_id,dataset_id),
+ UNIQUE(tenant_id,dataset_id),
+ FOREIGN KEY(tenant_id,instance_id) REFERENCES reporting.int_report_instance(tenant_id,instance_id),
+ FOREIGN KEY(tenant_id,dataset_id,staging_date)
+ REFERENCES reporting.int_report_dataset_attempt(tenant_id,dataset_id,staging_date)
+);
+CREATE UNIQUE INDEX uq_int_report_request_selected
+ ON reporting.int_report_request_attempt(tenant_id,instance_id) WHERE selected_at IS NOT NULL;
+CREATE TRIGGER trg_int_report_request_attempt_identity
+ BEFORE UPDATE OF tenant_id,instance_id,dataset_id,staging_date OR DELETE
+ ON reporting.int_report_request_attempt FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_request_attempt_no_truncate BEFORE TRUNCATE
+ ON reporting.int_report_request_attempt FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+
+CREATE FUNCTION reporting.int_report_request_selection_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+   IF NEW.selected_at IS NOT NULL THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_INITIAL'; END IF;
+ ELSE
+   IF OLD.selected_at IS NOT NULL OR NEW.selected_at IS NULL OR NOT EXISTS(
+     SELECT 1 FROM reporting.int_report_dataset_attempt a
+     WHERE a.tenant_id=NEW.tenant_id AND a.dataset_id=NEW.dataset_id AND a.staging_date=NEW.staging_date
+       AND a.build_state='READY')
+   THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_TRANSITION'; END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM reporting.int_report_instance i
+   JOIN reporting.int_report_dataset_attempt a ON a.tenant_id=i.tenant_id AND a.scope_digest=i.scope_digest
+   WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.instance_id
+     AND a.dataset_id=NEW.dataset_id AND a.staging_date=NEW.staging_date)
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_request_selection BEFORE INSERT OR UPDATE ON reporting.int_report_request_attempt
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_request_selection_guard();
+
+-- READ COMMITTED: conflict resolution and lookup are distinct statements.
+CREATE FUNCTION reporting.int_report_register_request(t uuid,i uuid,k text,req text,s text,code text,ver text)
+ RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE x reporting.int_report_instance%ROWTYPE;
+BEGIN
+ INSERT INTO reporting.int_report_instance(tenant_id,instance_id,idempotency_key,request_digest,scope_digest,report_code,template_version)
+ VALUES(t,i,k,req,s,code,ver) ON CONFLICT(tenant_id,idempotency_key) DO NOTHING;
+ SELECT * INTO x FROM reporting.int_report_instance WHERE tenant_id=t AND idempotency_key=k;
+ IF NOT FOUND OR (x.request_digest,x.scope_digest,x.report_code,x.template_version)
+ IS DISTINCT FROM (req,s,code,ver) THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_CONFLICT'; END IF;
+ RETURN x.instance_id;
+END $$;
+
+-- Shared date fence first; lock only the logical request, never a previous
+-- attempt under this lock. New attempt and durable binding commit together.
+CREATE FUNCTION reporting.int_report_allocate_request(t uuid,i uuid,a uuid,d date,w uuid,s text,src text,n bigint,dig text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i AND scope_digest=s FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF EXISTS(SELECT 1 FROM reporting.int_report_request_attempt l
+   JOIN reporting.int_report_dataset_attempt b USING(tenant_id,dataset_id,staging_date)
+   WHERE l.tenant_id=t AND l.instance_id=i
+   AND (l.selected_at IS NOT NULL OR b.build_state='READY' OR b.build_until>clock_timestamp()))
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ALREADY_HAS_RESULT_OR_ACTIVE_ATTEMPT'; END IF;
+ PERFORM reporting.int_report_allocate(t,a,d,w,s,src,n,dig);
+ INSERT INTO reporting.int_report_request_attempt(tenant_id,instance_id,dataset_id,staging_date) VALUES(t,i,a,d);
+ RETURN true;
+END $$;
+
+-- Select exactly one READY attempt. No publication or access admission.
+-- Day -> attempt -> instance; never acquire another day fence here.
+CREATE FUNCTION reporting.int_report_select_request(t uuid,i uuid,a uuid,d date)
+ RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE chosen uuid;
+BEGIN
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ PERFORM 1 FROM reporting.int_report_dataset_attempt
+ WHERE tenant_id=t AND dataset_id=a AND staging_date=d AND build_state='READY' FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_DATASET_NOT_READY'; END IF;
+ PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i FOR NO KEY UPDATE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM reporting.int_report_request_attempt
+ WHERE tenant_id=t AND instance_id=i AND dataset_id=a AND staging_date=d)
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ SELECT dataset_id INTO chosen FROM reporting.int_report_request_attempt
+ WHERE tenant_id=t AND instance_id=i AND selected_at IS NOT NULL;
+ IF FOUND THEN RETURN chosen; END IF;
+ UPDATE reporting.int_report_request_attempt SET selected_at=clock_timestamp()
+ WHERE tenant_id=t AND instance_id=i AND dataset_id=a AND staging_date=d AND selected_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_LOST'; END IF;
+ RETURN a;
+END $$;
+REVOKE ALL ON reporting.int_report_request_attempt FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA reporting FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_REQUEST_RECOVERY_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0231-int-report-source-evidence dbms:postgresql splitStatements:false
+-- Preserve exact v1 framed evidence, not a coverage certificate. Owner-only.
+CREATE TABLE reporting.int_report_source_evidence (
+ tenant_id uuid NOT NULL,dataset_id uuid NOT NULL,staging_date date NOT NULL,
+ scope_bytes bytea NOT NULL CHECK(octet_length(scope_bytes) BETWEEN 1 AND 65536),
+ source_bytes bytea NOT NULL CHECK(octet_length(source_bytes) BETWEEN 1 AND 1048576),
+ canonical_bytes bigint NOT NULL CHECK(canonical_bytes BETWEEN 1 AND 33554432),
+ PRIMARY KEY(tenant_id,dataset_id),
+ FOREIGN KEY(tenant_id,dataset_id,staging_date)
+ REFERENCES reporting.int_report_dataset_attempt(tenant_id,dataset_id,staging_date)
+);
+CREATE FUNCTION reporting.int_report_source_evidence_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM reporting.int_report_dataset_attempt a
+   JOIN reporting.int_report_request_attempt l USING(tenant_id,dataset_id,staging_date)
+   WHERE a.tenant_id=NEW.tenant_id AND a.dataset_id=NEW.dataset_id AND a.staging_date=NEW.staging_date
+     AND a.build_state='BUILDING' AND a.build_until>clock_timestamp()
+     AND a.scope_digest=encode(sha256(NEW.scope_bytes),'hex')
+     AND a.source_manifest_digest=encode(sha256(NEW.source_bytes),'hex'))
+ THEN RAISE EXCEPTION 'INT_REPORT_SOURCE_EVIDENCE_MISMATCH'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_source_evidence_guard BEFORE INSERT ON reporting.int_report_source_evidence
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_source_evidence_guard();
+CREATE TRIGGER trg_int_report_source_evidence_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_source_evidence
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_source_evidence_no_truncate BEFORE TRUNCATE ON reporting.int_report_source_evidence
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_source_evidence FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_source_evidence_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_SOURCE_EVIDENCE_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0232-int-report-seal-allocation-fence dbms:postgresql splitStatements:false
+-- Serialize READY transition of a bound attempt with replacement allocation.
+-- Existing order: shared day -> attempt -> instance. Allocation takes only
+-- day -> instance -> NEW attempt; it never locks an older attempt.
+CREATE OR REPLACE FUNCTION reporting.int_report_seal(t uuid,a uuid,d date,w uuid,tok bigint,n bigint,dig text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; i uuid;
+BEGIN
+ b:=reporting.int_report_lock_build(t,a,d,w,tok,'VALIDATING');
+ SELECT instance_id INTO i FROM reporting.int_report_request_attempt
+ WHERE tenant_id=t AND dataset_id=a AND staging_date=d;
+ IF FOUND THEN
+   IF current_setting('transaction_isolation')<>'read committed'
+   THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ISOLATION'; END IF;
+   PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i FOR NO KEY UPDATE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+   -- The instance lock may have delayed us past the original build lease.
+   IF b.build_until<=clock_timestamp() THEN RAISE EXCEPTION 'INT_REPORT_BUILD_FENCE'; END IF;
+   IF EXISTS(SELECT 1 FROM reporting.int_report_request_attempt l
+     JOIN reporting.int_report_dataset_attempt x USING(tenant_id,dataset_id,staging_date)
+     WHERE l.tenant_id=t AND l.instance_id=i AND l.dataset_id<>a
+       AND (x.build_state='READY' OR l.selected_at IS NOT NULL OR x.build_until>clock_timestamp()))
+   THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SUPERSEDED'; END IF;
+ END IF;
+ IF n IS DISTINCT FROM b.expected_rows OR dig IS DISTINCT FROM b.expected_digest
+ THEN RAISE EXCEPTION 'INT_REPORT_VALIDATION_MISMATCH'; END IF;
+ UPDATE reporting.int_report_dataset_attempt SET build_state='READY',observed_rows=n,observed_digest=dig,
+ ready_at=clock_timestamp() WHERE tenant_id=t AND dataset_id=a;
+ RETURN true;
+END $$;
+
+CREATE OR REPLACE FUNCTION reporting.int_report_allocate_request(t uuid,i uuid,a uuid,d date,w uuid,s text,src text,n bigint,dig text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed'
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ISOLATION'; END IF;
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i AND scope_digest=s FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF EXISTS(SELECT 1 FROM reporting.int_report_request_attempt l
+   JOIN reporting.int_report_dataset_attempt b USING(tenant_id,dataset_id,staging_date)
+   WHERE l.tenant_id=t AND l.instance_id=i
+   AND (l.selected_at IS NOT NULL OR b.build_state='READY' OR b.build_until>clock_timestamp()))
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ALREADY_HAS_RESULT_OR_ACTIVE_ATTEMPT'; END IF;
+ PERFORM reporting.int_report_allocate(t,a,d,w,s,src,n,dig);
+ INSERT INTO reporting.int_report_request_attempt(tenant_id,instance_id,dataset_id,staging_date) VALUES(t,i,a,d);
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION reporting.int_report_seal(uuid,uuid,date,uuid,bigint,bigint,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_allocate_request(uuid,uuid,uuid,date,uuid,text,text,bigint,text) FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_REQUEST_FENCE_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0233-int-report-terminal-attempt-recovery dbms:postgresql splitStatements:false
+-- Owner-side terminal disposition only. No deletion admission or consumer abandonment.
+-- Three total attempts is a bounded pilot policy, not a runtime SLA.
+ALTER TABLE reporting.int_report_request_attempt ADD COLUMN abandoned_at timestamptz,
+ ADD COLUMN abandon_reason varchar(32),
+ ADD CONSTRAINT ck_int_report_request_disposition CHECK(
+ (abandoned_at IS NULL AND abandon_reason IS NULL) OR
+ (abandoned_at IS NOT NULL AND abandon_reason IS NOT NULL
+ AND abandon_reason='LEASE_EXPIRED' AND selected_at IS NULL));
+
+CREATE OR REPLACE FUNCTION reporting.int_report_request_selection_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE;
+BEGIN
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt a
+ WHERE a.tenant_id=NEW.tenant_id AND a.dataset_id=NEW.dataset_id AND a.staging_date=NEW.staging_date;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM reporting.int_report_instance i
+ WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.instance_id AND i.scope_digest=b.scope_digest)
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF TG_OP='INSERT' THEN
+   IF NEW.selected_at IS NOT NULL OR NEW.abandoned_at IS NOT NULL OR NEW.abandon_reason IS NOT NULL
+   THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_INITIAL'; END IF;
+ ELSE
+   IF OLD.selected_at IS NOT NULL OR OLD.abandoned_at IS NOT NULL
+   THEN RAISE EXCEPTION 'INT_REPORT_DISPOSITION_IMMUTABLE'; END IF;
+   IF NEW.selected_at IS NOT NULL AND NEW.abandoned_at IS NULL AND NEW.abandon_reason IS NULL THEN
+     IF b.build_state<>'READY' THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_TRANSITION'; END IF;
+   ELSIF NEW.selected_at IS NULL AND NEW.abandoned_at IS NOT NULL AND NEW.abandon_reason='LEASE_EXPIRED' THEN
+     IF b.build_state='READY' OR b.build_until>clock_timestamp()
+       OR NEW.abandoned_at<b.build_until
+       OR NEW.abandoned_at>clock_timestamp()
+       OR EXISTS(SELECT 1 FROM reporting.int_report_consumer c
+          WHERE c.tenant_id=NEW.tenant_id AND c.dataset_id=NEW.dataset_id AND c.staging_date=NEW.staging_date)
+     THEN RAISE EXCEPTION 'INT_REPORT_ABANDONMENT_DENIED'; END IF;
+   ELSE RAISE EXCEPTION 'INT_REPORT_SELECTION_TRANSITION';
+   END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+
+-- Day -> old attempt -> instance. Never hold two dates or lock an old
+-- attempt from allocation. Check committed state and lease after locks.
+CREATE FUNCTION reporting.int_report_abandon_request_attempt(t uuid,i uuid,a uuid,d date)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; l reporting.int_report_request_attempt%ROWTYPE;
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed'
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ISOLATION'; END IF;
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt
+ WHERE tenant_id=t AND dataset_id=a AND staging_date=d FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ SELECT * INTO l FROM reporting.int_report_request_attempt
+ WHERE tenant_id=t AND instance_id=i AND dataset_id=a AND staging_date=d;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF l.abandoned_at IS NOT NULL OR l.selected_at IS NOT NULL OR b.build_state='READY'
+ OR b.build_until>clock_timestamp() THEN RETURN false; END IF;
+ IF EXISTS(SELECT 1 FROM reporting.int_report_consumer c WHERE c.tenant_id=t AND c.dataset_id=a AND c.staging_date=d)
+ THEN RAISE EXCEPTION 'INT_REPORT_ABANDONMENT_DENIED'; END IF;
+ UPDATE reporting.int_report_request_attempt SET abandoned_at=clock_timestamp(),abandon_reason='LEASE_EXPIRED'
+ WHERE tenant_id=t AND instance_id=i AND dataset_id=a AND abandoned_at IS NULL AND selected_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_DISPOSITION_LOST'; END IF;
+ RETURN true;
+END $$;
+
+CREATE OR REPLACE FUNCTION reporting.int_report_allocate_request(t uuid,i uuid,a uuid,d date,w uuid,s text,src text,n bigint,dig text)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed'
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ISOLATION'; END IF;
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i AND scope_digest=s FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF EXISTS(SELECT 1 FROM reporting.int_report_request_attempt l
+   JOIN reporting.int_report_dataset_attempt b USING(tenant_id,dataset_id,staging_date)
+   WHERE l.tenant_id=t AND l.instance_id=i
+   AND (l.selected_at IS NOT NULL OR b.build_state='READY' OR b.build_until>clock_timestamp()))
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ALREADY_HAS_RESULT_OR_ACTIVE_ATTEMPT'; END IF;
+ IF EXISTS(SELECT 1 FROM reporting.int_report_request_attempt l
+   WHERE l.tenant_id=t AND l.instance_id=i AND l.abandoned_at IS NULL)
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_DISPOSITION_REQUIRED'; END IF;
+ IF (SELECT count(*) FROM reporting.int_report_request_attempt l WHERE l.tenant_id=t AND l.instance_id=i)>=3
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_RETRY_EXHAUSTED'; END IF;
+ PERFORM reporting.int_report_allocate(t,a,d,w,s,src,n,dig);
+ INSERT INTO reporting.int_report_request_attempt(tenant_id,instance_id,dataset_id,staging_date) VALUES(t,i,a,d);
+ RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION reporting.int_report_abandon_request_attempt(uuid,uuid,uuid,date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_request_selection_guard() FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_allocate_request(uuid,uuid,uuid,date,uuid,text,text,bigint,text) FROM PUBLIC;
+-- Retention remains NOT_ADMITTED: an abandoned binding is not a partition drop permit.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_ATTEMPT_DISPOSITION_FORWARD_ONLY'; END; $$;
+
+
+--changeset rm:0234-int-report-terminal-evidence-hardening dbms:postgresql splitStatements:false
+-- Owner-side only. Explicit cancellation of an unselected READY result
+-- is NOT lease expiry, deletion admission, or revocation of published files.
+ALTER TABLE reporting.int_report_request_attempt DROP CONSTRAINT ck_int_report_request_disposition;
+ALTER TABLE reporting.int_report_request_attempt ADD CONSTRAINT ck_int_report_request_disposition CHECK(
+ (abandoned_at IS NULL AND abandon_reason IS NULL) OR
+ (abandoned_at IS NOT NULL AND abandon_reason IS NOT NULL
+ AND abandon_reason IN ('LEASE_EXPIRED','UNSELECTED_READY_CANCELLED') AND selected_at IS NULL));
+
+CREATE OR REPLACE FUNCTION reporting.int_report_request_selection_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE;
+BEGIN
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt a
+ WHERE a.tenant_id=NEW.tenant_id AND a.dataset_id=NEW.dataset_id AND a.staging_date=NEW.staging_date;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM reporting.int_report_instance i
+ WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.instance_id AND i.scope_digest=b.scope_digest)
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF TG_OP='INSERT' THEN
+   IF NEW.selected_at IS NOT NULL OR NEW.abandoned_at IS NOT NULL OR NEW.abandon_reason IS NOT NULL
+   THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_INITIAL'; END IF;
+ ELSE
+   IF OLD.selected_at IS NOT NULL OR OLD.abandoned_at IS NOT NULL
+   THEN RAISE EXCEPTION 'INT_REPORT_DISPOSITION_IMMUTABLE'; END IF;
+   IF NEW.selected_at IS NOT NULL AND NEW.abandoned_at IS NULL AND NEW.abandon_reason IS NULL THEN
+     IF b.build_state<>'READY' THEN RAISE EXCEPTION 'INT_REPORT_SELECTION_TRANSITION'; END IF;
+   ELSIF NEW.selected_at IS NULL AND NEW.abandoned_at IS NOT NULL THEN
+     IF NEW.abandoned_at>clock_timestamp() OR EXISTS(SELECT 1 FROM reporting.int_report_consumer c
+         WHERE c.tenant_id=NEW.tenant_id AND c.dataset_id=NEW.dataset_id AND c.staging_date=NEW.staging_date)
+     THEN RAISE EXCEPTION 'INT_REPORT_ABANDONMENT_DENIED'; END IF;
+     IF NEW.abandon_reason='LEASE_EXPIRED' THEN
+       IF b.build_state='READY' OR b.build_until>clock_timestamp() OR NEW.abandoned_at<b.build_until
+       THEN RAISE EXCEPTION 'INT_REPORT_ABANDONMENT_DENIED'; END IF;
+     ELSIF NEW.abandon_reason='UNSELECTED_READY_CANCELLED' THEN
+       IF b.build_state<>'READY' OR NEW.abandoned_at<b.ready_at
+       THEN RAISE EXCEPTION 'INT_REPORT_ABANDONMENT_DENIED'; END IF;
+     ELSE RAISE EXCEPTION 'INT_REPORT_SELECTION_TRANSITION';
+     END IF;
+   ELSE RAISE EXCEPTION 'INT_REPORT_SELECTION_TRANSITION';
+   END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+
+-- Bounded owner maintenance discovery; intentionally independent of actor
+-- request digest and current business policy. No implicit cancellation.
+CREATE FUNCTION reporting.int_report_disposition_candidates(t uuid,d date,n integer)
+ RETURNS TABLE(instance_id uuid,dataset_id uuid,reason text)
+ LANGUAGE plpgsql STABLE SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF t IS NULL OR d IS NULL OR n IS NULL OR n NOT BETWEEN 1 AND 256
+ THEN RAISE EXCEPTION 'INT_REPORT_DISPOSITION_INPUT'; END IF;
+ RETURN QUERY SELECT l.instance_id,l.dataset_id,
+   CASE WHEN a.build_state='READY' THEN 'UNSELECTED_READY_CANCELLED' ELSE 'LEASE_EXPIRED' END
+ FROM reporting.int_report_request_attempt l JOIN reporting.int_report_dataset_attempt a USING(tenant_id,dataset_id,staging_date)
+ WHERE l.tenant_id=t AND l.staging_date=d AND l.selected_at IS NULL AND l.abandoned_at IS NULL
+   AND (a.build_state='READY' OR a.build_until<=statement_timestamp())
+   AND NOT EXISTS(SELECT 1 FROM reporting.int_report_consumer c
+       WHERE c.tenant_id=l.tenant_id AND c.dataset_id=l.dataset_id AND c.staging_date=l.staging_date)
+ ORDER BY l.instance_id,l.dataset_id LIMIT n;
+END $$;
+
+CREATE FUNCTION reporting.int_report_cancel_unselected_ready(t uuid,i uuid,a uuid,d date)
+ RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE b reporting.int_report_dataset_attempt%ROWTYPE; l reporting.int_report_request_attempt%ROWTYPE;
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed'
+ THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_ISOLATION'; END IF;
+ IF d IS NULL THEN RAISE EXCEPTION 'INT_REPORT_DATE_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(1380794706,d-date '1970-01-01');
+ PERFORM reporting.int_report_assert_day(d);
+ SELECT * INTO b FROM reporting.int_report_dataset_attempt
+ WHERE tenant_id=t AND dataset_id=a AND staging_date=d FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ PERFORM 1 FROM reporting.int_report_instance WHERE tenant_id=t AND instance_id=i FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ SELECT * INTO l FROM reporting.int_report_request_attempt
+ WHERE tenant_id=t AND instance_id=i AND dataset_id=a AND staging_date=d;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_REQUEST_SCOPE'; END IF;
+ IF l.selected_at IS NOT NULL OR l.abandoned_at IS NOT NULL OR b.build_state<>'READY' THEN RETURN false; END IF;
+ IF EXISTS(SELECT 1 FROM reporting.int_report_consumer c WHERE c.tenant_id=t AND c.dataset_id=a AND c.staging_date=d)
+ THEN RAISE EXCEPTION 'INT_REPORT_ABANDONMENT_DENIED'; END IF;
+ UPDATE reporting.int_report_request_attempt SET abandoned_at=clock_timestamp(),abandon_reason='UNSELECTED_READY_CANCELLED'
+ WHERE tenant_id=t AND instance_id=i AND dataset_id=a AND staging_date=d AND selected_at IS NULL AND abandoned_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_DISPOSITION_LOST'; END IF;
+ RETURN true;
+END $$;
+
+-- Bound attempts must be selected for their own instance before any consumer
+-- is registered. Serialize with cancellation using the same attempt lock.
+CREATE FUNCTION reporting.int_report_consumer_binding_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE l reporting.int_report_request_attempt%ROWTYPE;
+BEGIN
+ PERFORM 1 FROM reporting.int_report_dataset_attempt
+ WHERE tenant_id=NEW.tenant_id AND dataset_id=NEW.dataset_id AND staging_date=NEW.staging_date FOR NO KEY UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INT_REPORT_CONSUMER_SCOPE'; END IF;
+ SELECT * INTO l FROM reporting.int_report_request_attempt
+ WHERE tenant_id=NEW.tenant_id AND dataset_id=NEW.dataset_id AND staging_date=NEW.staging_date;
+ IF FOUND THEN
+   IF l.instance_id<>NEW.instance_id OR l.selected_at IS NULL OR l.abandoned_at IS NOT NULL
+   THEN RAISE EXCEPTION 'INT_REPORT_CONSUMER_SELECTION_REQUIRED'; END IF;
+ ELSIF EXISTS(SELECT 1 FROM reporting.int_report_instance i
+   WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.instance_id AND i.report_code='RM-R02')
+ THEN RAISE EXCEPTION 'INT_REPORT_CONSUMER_SELECTION_REQUIRED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_consumer_binding BEFORE INSERT ON reporting.int_report_consumer
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_consumer_binding_guard();
+
+-- Mandatory evidence for the real accounting pilot (not low-level storage
+-- fixtures). Even a direct owner READY UPDATE must have matching evidence.
+CREATE FUNCTION reporting.int_report_accounting_evidence_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.build_state='READY' AND EXISTS(
+   SELECT 1 FROM reporting.int_report_request_attempt l
+   JOIN reporting.int_report_instance i USING(tenant_id,instance_id)
+   WHERE l.tenant_id=NEW.tenant_id AND l.dataset_id=NEW.dataset_id AND l.staging_date=NEW.staging_date
+     AND i.report_code='RM-R02')
+ AND NOT EXISTS(SELECT 1 FROM reporting.int_report_source_evidence e
+   WHERE e.tenant_id=NEW.tenant_id AND e.dataset_id=NEW.dataset_id AND e.staging_date=NEW.staging_date
+     AND NEW.scope_digest=encode(sha256(e.scope_bytes),'hex')
+     AND NEW.source_manifest_digest=encode(sha256(e.source_bytes),'hex')
+     AND substring(e.source_bytes FROM 1 FOR 18)=convert_to('15:RM-ARS-SOURCE-3','UTF8'))
+ THEN RAISE EXCEPTION 'INT_REPORT_ACCOUNTING_EVIDENCE_REQUIRED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_accounting_evidence BEFORE UPDATE OF build_state ON reporting.int_report_dataset_attempt
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_accounting_evidence_guard();
+
+REVOKE ALL ON FUNCTION reporting.int_report_disposition_candidates(uuid,date,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_cancel_unselected_ready(uuid,uuid,uuid,date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_consumer_binding_guard() FROM PUBLIC;
+REVOKE ALL ON FUNCTION reporting.int_report_accounting_evidence_guard() FROM PUBLIC;
+-- No scheduler, runtime grant, automatic READY cancellation or partition deletion.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_TERMINAL_EVIDENCE_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0223-s1-native-booked-capture dbms:postgresql splitStatements:false
+-- Prospective, opt-in system-of-record boundary for committed native RM orders only.
+-- A single guard row per workspace, not an order/event/coverage ledger.
+CREATE TABLE crm.int_native_booked_capture (
+ tenant_id UUID PRIMARY KEY REFERENCES public.iam_workspace(id),
+ started_at TIMESTAMPTZ,
+ activated_by UUID REFERENCES public.iam_user_account(id),
+ policy_version INTEGER NOT NULL DEFAULT 1 CHECK(policy_version=1),
+ CHECK((started_at IS NULL)=(activated_by IS NULL))
+);
+-- Prevent a workspace INSERT in the gap between seeding and installing its trigger.
+LOCK TABLE public.iam_workspace IN SHARE ROW EXCLUSIVE MODE;
+INSERT INTO crm.int_native_booked_capture(tenant_id) SELECT id FROM public.iam_workspace;
+CREATE FUNCTION crm.int_native_capture_init() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ INSERT INTO crm.int_native_booked_capture(tenant_id) VALUES(NEW.id);
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_native_capture_init AFTER INSERT ON public.iam_workspace
+ FOR EACH ROW EXECUTE FUNCTION crm.int_native_capture_init();
+CREATE FUNCTION crm.int_native_capture_transition() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP<>'UPDATE' THEN RAISE EXCEPTION 'S1_NATIVE_CAPTURE_IMMUTABLE'; END IF;
+ IF OLD.started_at IS NOT NULL OR NEW.tenant_id<>OLD.tenant_id OR
+    NEW.policy_version<>OLD.policy_version OR NEW.activated_by IS NULL
+ THEN RAISE EXCEPTION 'S1_NATIVE_CAPTURE_IMMUTABLE'; END IF;
+ -- UPDATE holds the exclusive row fence. All source inserts hold FOR SHARE.
+ NEW.started_at:=clock_timestamp();
+ IF EXISTS(SELECT 1 FROM crm.sales_order o WHERE o.tenant_id=NEW.tenant_id AND o.created_at>=NEW.started_at)
+ OR EXISTS(SELECT 1 FROM crm.sales_order_status_event e WHERE e.tenant_id=NEW.tenant_id
+    AND e.event_type='PLACED' AND e.occurred_at>=NEW.started_at)
+ THEN RAISE EXCEPTION 'S1_NATIVE_EXISTING_FUTURE_SOURCE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_native_capture_transition BEFORE UPDATE OR DELETE ON crm.int_native_booked_capture
+ FOR EACH ROW EXECUTE FUNCTION crm.int_native_capture_transition();
+CREATE TRIGGER trg_int_native_capture_no_truncate BEFORE TRUNCATE ON crm.int_native_booked_capture
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE FUNCTION crm.int_native_capture_fence() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE boundary timestamptz; header_time timestamptz;
+BEGIN
+ IF TG_TABLE_NAME='sales_order_status_event' THEN
+   IF NEW.event_type<>'PLACED' THEN RETURN NEW; END IF;
+ END IF;
+ -- Row exists from workspace creation; FOR SHARE detects concurrent activation
+ -- even under RR (serialization failure rather than an obsolete inactive policy).
+ SELECT started_at INTO STRICT boundary FROM crm.int_native_booked_capture WHERE tenant_id=NEW.tenant_id FOR SHARE;
+ IF boundary IS NULL THEN RETURN NEW; END IF;
+ IF TG_TABLE_NAME='sales_order' THEN
+   IF NEW.created_at<boundary OR NEW.created_at>clock_timestamp()+interval '5 minutes' OR NEW.status<>'PLACED'
+   THEN RAISE EXCEPTION 'S1_NATIVE_ORDER_BOUNDARY'; END IF;
+ ELSE
+   SELECT created_at INTO STRICT header_time FROM crm.sales_order WHERE tenant_id=NEW.tenant_id AND id=NEW.order_id FOR UPDATE;
+   IF header_time<boundary OR NEW.occurred_at<>header_time
+      OR EXISTS(SELECT 1 FROM crm.sales_order_status_event WHERE tenant_id=NEW.tenant_id AND order_id=NEW.order_id AND event_type='PLACED')
+   THEN RAISE EXCEPTION 'S1_NATIVE_PLACED_IDENTITY'; END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_native_order_fence BEFORE INSERT ON crm.sales_order
+ FOR EACH ROW EXECUTE FUNCTION crm.int_native_capture_fence();
+CREATE TRIGGER trg_int_native_event_fence BEFORE INSERT ON crm.sales_order_status_event
+ FOR EACH ROW EXECUTE FUNCTION crm.int_native_capture_fence();
+-- Protect both the old and new tenant against moving an old row into an active
+-- capture range. Lock guard rows in canonical tenant order.
+CREATE FUNCTION crm.int_native_header_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE target uuid; boundary timestamptz;
+BEGIN
+ target:=OLD.tenant_id;
+ IF TG_OP='UPDATE' THEN
+   IF NEW.tenant_id=OLD.tenant_id AND NEW.id=OLD.id AND NEW.created_at=OLD.created_at THEN RETURN NEW; END IF;
+   target:=NEW.tenant_id;
+ END IF;
+ FOR boundary IN SELECT started_at FROM crm.int_native_booked_capture
+    WHERE tenant_id IN (OLD.tenant_id,target) ORDER BY tenant_id FOR SHARE LOOP
+   IF boundary IS NOT NULL THEN RAISE EXCEPTION 'S1_NATIVE_HEADER_IDENTITY'; END IF;
+ END LOOP;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_native_header_guard BEFORE UPDATE OF tenant_id,id,created_at OR DELETE ON crm.sales_order
+ FOR EACH ROW EXECUTE FUNCTION crm.int_native_header_guard();
+CREATE TRIGGER trg_int_native_header_no_truncate BEFORE TRUNCATE ON crm.sales_order
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+
+-- Checkout receipts are durable evidence in the activated tenant. Existing
+-- inactive tenant row mutations are not newly forbidden; global TRUNCATE is unsafe.
+CREATE FUNCTION crm.int_native_checkout_receipt_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE target uuid; boundary timestamptz;
+BEGIN
+ target:=OLD.tenant_id;
+ IF TG_OP='UPDATE' THEN target:=NEW.tenant_id; END IF;
+ FOR boundary IN SELECT started_at FROM crm.int_native_booked_capture
+    WHERE tenant_id IN (OLD.tenant_id,target) ORDER BY tenant_id FOR SHARE LOOP
+   IF boundary IS NOT NULL THEN RAISE EXCEPTION 'S1_NATIVE_CHECKOUT_RECEIPT_IMMUTABLE'; END IF;
+ END LOOP;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_native_checkout_receipt_guard BEFORE UPDATE OR DELETE ON crm.sales_checkout_receipt
+ FOR EACH ROW EXECUTE FUNCTION crm.int_native_checkout_receipt_guard();
+CREATE TRIGGER trg_int_native_checkout_receipt_no_truncate BEFORE TRUNCATE ON crm.sales_checkout_receipt
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE INDEX idx_int_native_checkout_receipt_order ON crm.sales_checkout_receipt(tenant_id,order_id);
+CREATE FUNCTION crm.int_native_order_complete() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE boundary timestamptz;
+BEGIN
+ SELECT started_at INTO STRICT boundary FROM crm.int_native_booked_capture WHERE tenant_id=NEW.tenant_id FOR SHARE;
+ IF boundary IS NULL THEN RETURN NULL; END IF;
+ IF NOT EXISTS(SELECT 1 FROM crm.sales_order o WHERE o.tenant_id=NEW.tenant_id AND o.id=NEW.id AND o.booked_snapshot_sealed)
+ OR NOT EXISTS(SELECT 1 FROM crm.sales_order_line l WHERE l.tenant_id=NEW.tenant_id AND l.order_id=NEW.id)
+ OR (SELECT count(*) FROM crm.sales_order_status_event e WHERE e.tenant_id=NEW.tenant_id AND e.order_id=NEW.id AND e.event_type='PLACED')<>1
+ OR NOT EXISTS(SELECT 1 FROM crm.sales_order_status_event e JOIN crm.int_canonical_fact f
+   ON f.tenant_id=e.tenant_id AND f.source_id=e.id AND f.subject_id=e.order_id AND f.owner_module='SALES'
+      AND f.source_kind='ORDER_PLACED' AND f.occurred_at=e.occurred_at AND f.recorded_at IS NULL
+      AND f.source_version IS NULL AND f.schema_version=2
+   WHERE e.tenant_id=NEW.tenant_id AND e.order_id=NEW.id AND e.event_type='PLACED' AND e.occurred_at=NEW.created_at)
+ OR NOT EXISTS(SELECT 1 FROM crm.sales_checkout_receipt r WHERE r.tenant_id=NEW.tenant_id AND r.order_id=NEW.id)
+ THEN RAISE EXCEPTION 'S1_NATIVE_ORDER_TRANSACTION_INCOMPLETE'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_int_native_order_complete AFTER INSERT ON crm.sales_order
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.int_native_order_complete();
+REVOKE ALL ON crm.int_native_booked_capture FROM PUBLIC;
+REVOKE ALL ON FUNCTION crm.int_native_capture_init(),crm.int_native_capture_transition(),crm.int_native_capture_fence(),
+ crm.int_native_header_guard(),crm.int_native_order_complete(),crm.int_native_checkout_receipt_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN IF EXISTS(SELECT 1 FROM crm.int_native_booked_capture WHERE started_at IS NOT NULL) THEN RAISE EXCEPTION 'S1_NATIVE_CAPTURE_ROLLBACK_UNSAFE'; END IF; END; $$;
+--rollback DROP TRIGGER trg_int_native_order_complete ON crm.sales_order;
+--rollback DROP FUNCTION crm.int_native_order_complete();
+--rollback DROP INDEX crm.idx_int_native_checkout_receipt_order;
+--rollback DROP TRIGGER trg_int_native_checkout_receipt_no_truncate ON crm.sales_checkout_receipt;
+--rollback DROP TRIGGER trg_int_native_checkout_receipt_guard ON crm.sales_checkout_receipt;
+--rollback DROP FUNCTION crm.int_native_checkout_receipt_guard();
+--rollback DROP TRIGGER trg_int_native_header_no_truncate ON crm.sales_order;
+--rollback DROP TRIGGER trg_int_native_header_guard ON crm.sales_order;
+--rollback DROP FUNCTION crm.int_native_header_guard();
+--rollback DROP TRIGGER trg_int_native_event_fence ON crm.sales_order_status_event;
+--rollback DROP TRIGGER trg_int_native_order_fence ON crm.sales_order;
+--rollback DROP FUNCTION crm.int_native_capture_fence();
+--rollback DROP TRIGGER trg_int_native_capture_init ON public.iam_workspace;
+--rollback DROP FUNCTION crm.int_native_capture_init();
+--rollback DROP TABLE crm.int_native_booked_capture;
+--rollback DROP FUNCTION crm.int_native_capture_transition();
+
+--changeset rm:0235-int-report-private-file-intent dbms:postgresql splitStatements:false
+-- Owner-only immutable linkage before publication; no runtime grants or attachment.
+CREATE TABLE reporting.int_report_file_intent (
+ tenant_id uuid NOT NULL, instance_id uuid NOT NULL, dataset_id uuid NOT NULL,
+ format_code varchar(8) NOT NULL CHECK(format_code IN ('XLSX','PDF')),
+ file_id uuid NOT NULL, requester_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ scope_digest varchar(64) NOT NULL CHECK(scope_digest ~ '^[0-9a-f]{64}$'),
+ source_digest varchar(64) NOT NULL CHECK(source_digest ~ '^[0-9a-f]{64}$'),
+ dataset_digest varchar(64) NOT NULL CHECK(dataset_digest ~ '^[0-9a-f]{64}$'),
+ renderer_version varchar(64) NOT NULL CHECK(length(trim(renderer_version))>0),
+ content_digest varchar(64) NOT NULL CHECK(content_digest ~ '^[0-9a-f]{64}$'),
+ size_bytes bigint NOT NULL CHECK(size_bytes BETWEEN 1 AND CASE WHEN format_code='XLSX' THEN 2097152 ELSE 26214400 END),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,instance_id,format_code),
+ UNIQUE(tenant_id,file_id),
+ FOREIGN KEY(tenant_id,instance_id,dataset_id)
+    REFERENCES reporting.int_report_request_attempt(tenant_id,instance_id,dataset_id),
+ FOREIGN KEY(tenant_id,file_id) REFERENCES crm.file_object(tenant_id,id)
+);
+CREATE TRIGGER trg_int_report_file_intent_immutable BEFORE UPDATE OR DELETE
+ ON reporting.int_report_file_intent FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_file_intent_no_truncate BEFORE TRUNCATE
+ ON reporting.int_report_file_intent FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_file_intent FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INT_REPORT_FILE_INTENT_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0236-int-report-v1-terminal-fence dbms:postgresql splitStatements:false
+-- Migration history through 0235 is unchanged.
+-- Terminal namespaces cannot acquire new V1 pointers.
+CREATE FUNCTION crm.int_report_file_terminal_guard() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF OLD.content_class='CONFIDENTIAL' AND EXISTS(
+    SELECT 1 FROM reporting.int_report_file_intent i WHERE i.tenant_id=OLD.tenant_id AND i.file_id=OLD.id) THEN
+   IF TG_OP='DELETE' THEN RAISE EXCEPTION 'REPORT_FILE_RETENTION_NOT_ADMITTED'; END IF;
+   IF (NEW.tenant_id,NEW.id,NEW.uploaded_by,NEW.request_key,NEW.content_class,NEW.mime_type,NEW.size_bytes,NEW.sha256)
+      IS DISTINCT FROM (OLD.tenant_id,OLD.id,OLD.uploaded_by,OLD.request_key,OLD.content_class,OLD.mime_type,OLD.size_bytes,OLD.sha256)
+      OR (OLD.state IN ('AVAILABLE','REJECTED','DELETING','DELETED') AND
+          (NEW.processing_token IS NOT NULL OR
+           (NEW.state<>OLD.state AND NOT (OLD.state='AVAILABLE' AND NEW.state='REJECTED'))))
+   THEN RAISE EXCEPTION 'REPORT_FILE_TERMINAL_OR_IDENTITY'; END IF;
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_file_terminal_guard BEFORE UPDATE OR DELETE ON crm.file_object
+ FOR EACH ROW EXECUTE FUNCTION crm.int_report_file_terminal_guard();
+CREATE FUNCTION crm.int_report_v1_pointer_guard() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE f crm.file_object%ROWTYPE; wanted text;
+BEGIN
+ IF TG_OP='INSERT' THEN
+   IF EXISTS(SELECT 1 FROM reporting.int_report_file_intent i WHERE i.tenant_id=NEW.tenant_id AND i.file_id=NEW.file_id) THEN
+     SELECT * INTO STRICT f FROM crm.file_object WHERE tenant_id=NEW.tenant_id AND id=NEW.file_id FOR UPDATE;
+     wanted:=(CASE WHEN NEW.provider='RUSTFS' THEN 'rustfs/' ELSE '' END)
+        ||NEW.tenant_id::text||'/'||NEW.file_id::text||'/final-v1-'||f.processing_token::text;
+     IF f.state<>'STAGED' OR f.scan_status<>'SCANNING' OR f.processing_token IS NULL
+         OR f.processing_started_at+interval '15 minutes'<=clock_timestamp()
+         OR f.content_class<>'CONFIDENTIAL' OR NEW.encrypted_format_version<>1
+         OR NEW.state<>'ACTIVE' OR NEW.storage_key IS DISTINCT FROM wanted
+     THEN RAISE EXCEPTION 'REPORT_FILE_POINTER_FENCE'; END IF;
+   ELSIF NEW.encrypted_format_version=1 THEN
+     RAISE EXCEPTION 'REPORT_FILE_INTENT_REQUIRED';
+   END IF;
+   RETURN NEW;
+ END IF;
+ IF OLD.encrypted_format_version=1 OR (TG_OP='UPDATE' AND NEW.encrypted_format_version=1)
+ THEN RAISE EXCEPTION 'REPORT_FILE_POINTER_IMMUTABLE'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_v1_pointer_guard BEFORE INSERT OR UPDATE OR DELETE ON crm.file_storage
+ FOR EACH ROW EXECUTE FUNCTION crm.int_report_v1_pointer_guard();
+REVOKE ALL ON FUNCTION crm.int_report_file_terminal_guard(),crm.int_report_v1_pointer_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_FILE_TERMINAL_FENCE_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0237-evt-versioned-draft-policy dbms:postgresql splitStatements:false
+-- No ACTIVE state or dispatch grants in this development increment.
+CREATE TABLE crm.evt_rule (
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ id uuid NOT NULL,
+ current_revision bigint NOT NULL CHECK(current_revision>0),
+ row_version bigint NOT NULL CHECK(row_version>=0),
+ state varchar(12) NOT NULL CHECK(state IN ('DRAFT','PAUSED','ARCHIVED')),
+ PRIMARY KEY(tenant_id,id)
+);
+-- One stable template identity per rule; revision is pinned, never "latest".
+CREATE TABLE crm.evt_template_revision (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL CHECK(revision>0),
+ body text NOT NULL CHECK(octet_length(body) BETWEEN 1 AND 4096),
+ PRIMARY KEY(tenant_id,rule_id,revision),
+ FOREIGN KEY(tenant_id,rule_id) REFERENCES crm.evt_rule(tenant_id,id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE crm.evt_rule_revision (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL CHECK(revision>0),
+ exact_order_id uuid, audience_count integer NOT NULL CHECK(audience_count BETWEEN 1 AND 100),
+ PRIMARY KEY(tenant_id,rule_id,revision),
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_template_revision(tenant_id,rule_id,revision)
+);
+ALTER TABLE crm.evt_template_revision ADD CONSTRAINT fk_evt_template_rule_revision
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+ DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE crm.evt_rule ADD CONSTRAINT fk_evt_current_revision
+ FOREIGN KEY(tenant_id,id,current_revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+ DEFERRABLE INITIALLY DEFERRED;
+CREATE TABLE crm.evt_rule_recipient (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL,
+ user_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ PRIMARY KEY(tenant_id,rule_id,revision,user_id),
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+);
+CREATE TABLE crm.evt_policy_event (
+ tenant_id uuid NOT NULL, rule_id uuid NOT NULL, row_version bigint NOT NULL CHECK(row_version>=0),
+ revision bigint NOT NULL, actor_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ action_code varchar(16) NOT NULL CHECK(action_code IN ('CREATED','REVISED','PAUSED','REOPENED','ARCHIVED')),
+ state varchar(12) NOT NULL CHECK(state IN ('DRAFT','PAUSED','ARCHIVED')),
+ occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,rule_id,row_version),
+ FOREIGN KEY(tenant_id,rule_id,revision) REFERENCES crm.evt_rule_revision(tenant_id,rule_id,revision)
+);
+CREATE FUNCTION crm.evt_revision_insert_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE h crm.evt_rule%ROWTYPE;
+BEGIN
+ SELECT * INTO h FROM crm.evt_rule WHERE tenant_id=NEW.tenant_id AND id=NEW.rule_id FOR UPDATE;
+ IF FOUND THEN
+   IF h.state<>'DRAFT' OR NEW.revision<>h.current_revision+1 THEN
+     RAISE EXCEPTION 'EVT_REVISION_SEALED';
+   END IF;
+ ELSIF NEW.revision<>1 THEN RAISE EXCEPTION 'EVT_REVISION_SEQUENCE';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE FUNCTION crm.evt_head_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE expected_count integer;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_RULE_ARCHIVE_ONLY'; END IF;
+ IF TG_OP='INSERT' THEN
+   IF NEW.current_revision<>1 OR NEW.row_version<>0 OR NEW.state<>'DRAFT' THEN
+     RAISE EXCEPTION 'EVT_RULE_INITIAL_STATE';
+   END IF;
+ ELSE
+   IF (NEW.tenant_id,NEW.id) IS DISTINCT FROM (OLD.tenant_id,OLD.id)
+      OR OLD.state='ARCHIVED' OR NEW.row_version<>OLD.row_version+1
+      OR NOT ((OLD.state='DRAFT' AND NEW.state='DRAFT' AND NEW.current_revision=OLD.current_revision+1)
+        OR (NEW.current_revision=OLD.current_revision AND
+            ((OLD.state='DRAFT' AND NEW.state IN ('PAUSED','ARCHIVED'))
+             OR (OLD.state='PAUSED' AND NEW.state IN ('DRAFT','ARCHIVED')))))
+   THEN RAISE EXCEPTION 'EVT_RULE_TRANSITION'; END IF;
+ END IF;
+ SELECT audience_count INTO STRICT expected_count FROM crm.evt_rule_revision
+   WHERE tenant_id=NEW.tenant_id AND rule_id=NEW.id AND revision=NEW.current_revision;
+ IF expected_count<>(SELECT count(*) FROM crm.evt_rule_recipient
+   WHERE tenant_id=NEW.tenant_id AND rule_id=NEW.id AND revision=NEW.current_revision)
+ THEN RAISE EXCEPTION 'EVT_AUDIENCE_INCOMPLETE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE FUNCTION crm.evt_revision_committed_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.evt_rule WHERE tenant_id=NEW.tenant_id AND id=NEW.rule_id
+               AND current_revision>=NEW.revision)
+ THEN RAISE EXCEPTION 'EVT_UNSEALED_REVISION'; END IF;
+ RETURN NULL;
+END $$;
+CREATE FUNCTION crm.evt_reject_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'EVT_HISTORY_IMMUTABLE'; END $$;
+CREATE TRIGGER trg_evt_template_insert BEFORE INSERT ON crm.evt_template_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_insert_guard();
+CREATE TRIGGER trg_evt_revision_insert BEFORE INSERT ON crm.evt_rule_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_insert_guard();
+CREATE TRIGGER trg_evt_recipient_insert BEFORE INSERT ON crm.evt_rule_recipient
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_insert_guard();
+CREATE TRIGGER trg_evt_head BEFORE INSERT OR UPDATE OR DELETE ON crm.evt_rule
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_head_guard();
+CREATE CONSTRAINT TRIGGER trg_evt_revision_commit AFTER INSERT ON crm.evt_rule_revision
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.evt_revision_committed_guard();
+CREATE TRIGGER trg_evt_template_immutable BEFORE UPDATE OR DELETE ON crm.evt_template_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_revision_immutable BEFORE UPDATE OR DELETE ON crm.evt_rule_revision
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_recipient_immutable BEFORE UPDATE OR DELETE ON crm.evt_rule_recipient
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_policy_event_immutable BEFORE UPDATE OR DELETE ON crm.evt_policy_event
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_head_no_truncate BEFORE TRUNCATE ON crm.evt_rule
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_template_no_truncate BEFORE TRUNCATE ON crm.evt_template_revision
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_revision_no_truncate BEFORE TRUNCATE ON crm.evt_rule_revision
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_recipient_no_truncate BEFORE TRUNCATE ON crm.evt_rule_recipient
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_policy_event_no_truncate BEFORE TRUNCATE ON crm.evt_policy_event
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_rule,crm.evt_rule_revision,crm.evt_template_revision,crm.evt_rule_recipient,crm.evt_policy_event FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_POLICY_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0238-evt-simulation-intent-and-attempt dbms:postgresql splitStatements:false
+-- Strictly SIMULATION, not runtime delivery. No scheduler, worker grant or active policy.
+CREATE TABLE crm.evt_delivery_intent (
+ tenant_id uuid NOT NULL, id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL,
+ recipient_id uuid NOT NULL, source_id uuid NOT NULL,
+ owner_module varchar(16) NOT NULL DEFAULT 'SALES' CHECK(owner_module='SALES'),
+ source_kind varchar(32) NOT NULL DEFAULT 'ORDER_PLACED' CHECK(source_kind='ORDER_PLACED'),
+ mode varchar(16) NOT NULL DEFAULT 'SIMULATION' CHECK(mode='SIMULATION'),
+ state varchar(16) NOT NULL DEFAULT 'PENDING' CHECK(state IN ('PENDING','LEASED','SIMULATED','DEAD','UNKNOWN')),
+ attempt_count integer NOT NULL DEFAULT 0 CHECK(attempt_count BETWEEN 0 AND 4),
+ next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ lease_token uuid, lease_actor uuid, leased_until timestamptz,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,rule_id,revision,recipient_id,source_id),
+ FOREIGN KEY(tenant_id,rule_id,revision,recipient_id) REFERENCES crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id),
+ FOREIGN KEY(tenant_id,owner_module,source_kind,source_id) REFERENCES crm.int_canonical_fact(tenant_id,owner_module,source_kind,source_id),
+ CHECK((state='LEASED' AND lease_token IS NOT NULL AND lease_actor IS NOT NULL AND leased_until IS NOT NULL AND attempt_count>0)
+    OR (state<>'LEASED' AND lease_token IS NULL AND lease_actor IS NULL AND leased_until IS NULL)),
+ CHECK(state<>'PENDING' OR attempt_count<4)
+);
+CREATE INDEX idx_evt_intent_due ON crm.evt_delivery_intent(tenant_id,next_attempt_at,id) WHERE state='PENDING';
+CREATE INDEX idx_evt_intent_lease ON crm.evt_delivery_intent(tenant_id,leased_until,id) WHERE state='LEASED';
+CREATE TABLE crm.evt_delivery_attempt (
+ tenant_id uuid NOT NULL, intent_id uuid NOT NULL, attempt_no integer NOT NULL CHECK(attempt_no BETWEEN 1 AND 4),
+ lease_token uuid NOT NULL, actor_id uuid NOT NULL,
+ started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ result varchar(16) NOT NULL DEFAULT 'CLAIMED' CHECK(result IN ('CLAIMED','ACCEPTED','RETRYABLE','PERMANENT','UNKNOWN','EXPIRED')),
+ finished_at timestamptz,
+ PRIMARY KEY(tenant_id,intent_id,attempt_no),
+ UNIQUE(tenant_id,lease_token),
+ FOREIGN KEY(tenant_id,intent_id) REFERENCES crm.evt_delivery_intent(tenant_id,id),
+ CHECK((result='CLAIMED')=(finished_at IS NULL))
+);
+CREATE FUNCTION crm.evt_attempt_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_ATTEMPT_IMMUTABLE'; END IF;
+ IF (NEW.tenant_id,NEW.intent_id,NEW.attempt_no,NEW.lease_token,NEW.actor_id,NEW.started_at)
+      IS DISTINCT FROM (OLD.tenant_id,OLD.intent_id,OLD.attempt_no,OLD.lease_token,OLD.actor_id,OLD.started_at)
+      OR OLD.result<>'CLAIMED' OR NEW.result='CLAIMED'
+ THEN RAISE EXCEPTION 'EVT_ATTEMPT_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_attempt_guard BEFORE UPDATE OR DELETE ON crm.evt_delivery_attempt
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_attempt_guard();
+CREATE FUNCTION crm.evt_intent_identity_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_INTENT_IMMUTABLE'; END IF;
+ IF (NEW.tenant_id,NEW.id,NEW.rule_id,NEW.revision,NEW.recipient_id,NEW.source_id,NEW.owner_module,NEW.source_kind,NEW.mode,NEW.created_at)
+    IS DISTINCT FROM (OLD.tenant_id,OLD.id,OLD.rule_id,OLD.revision,OLD.recipient_id,OLD.source_id,OLD.owner_module,OLD.source_kind,OLD.mode,OLD.created_at)
+    OR OLD.state IN ('SIMULATED','DEAD','UNKNOWN')
+ THEN RAISE EXCEPTION 'EVT_INTENT_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_intent_guard BEFORE UPDATE OR DELETE ON crm.evt_delivery_intent
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_intent_identity_guard();
+CREATE TRIGGER trg_evt_intent_no_truncate BEFORE TRUNCATE ON crm.evt_delivery_intent
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_attempt_no_truncate BEFORE TRUNCATE ON crm.evt_delivery_attempt
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_delivery_intent,crm.evt_delivery_attempt FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_SIMULATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0239-evt-qualification-inapp dbms:postgresql splitStatements:false
+-- Canonical receipt and candidate commit together. No autonomous delivery or ACTIVE rules.
+CREATE TABLE crm.evt_event_candidate (
+ tenant_id uuid NOT NULL, source_id uuid NOT NULL,
+ consumer_code varchar(96) NOT NULL DEFAULT 'evt:placed:qualification:v1'
+    CHECK(consumer_code='evt:placed:qualification:v1'),
+ owner_module varchar(16) NOT NULL DEFAULT 'SALES' CHECK(owner_module='SALES'),
+ source_kind varchar(32) NOT NULL DEFAULT 'ORDER_PLACED' CHECK(source_kind='ORDER_PLACED'),
+ PRIMARY KEY(tenant_id,source_id),
+ FOREIGN KEY(tenant_id,consumer_code,owner_module,source_kind,source_id)
+   REFERENCES crm.int_fact_consumer_receipt(tenant_id,consumer_code,owner_module,source_kind,source_id)
+   DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE crm.evt_notification (
+ tenant_id uuid NOT NULL, id uuid NOT NULL, rule_id uuid NOT NULL, revision bigint NOT NULL,
+ recipient_id uuid NOT NULL, source_id uuid NOT NULL,
+ mode varchar(16) NOT NULL DEFAULT 'QUALIFICATION' CHECK(mode='QUALIFICATION'),
+ plain_text text NOT NULL CHECK(octet_length(plain_text) BETWEEN 1 AND 8192),
+ created_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), read_at timestamptz,
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,rule_id,revision,recipient_id,source_id),
+ FOREIGN KEY(tenant_id,rule_id,revision,recipient_id)
+   REFERENCES crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id),
+ FOREIGN KEY(tenant_id,source_id) REFERENCES crm.evt_event_candidate(tenant_id,source_id),
+ CHECK(read_at IS NULL OR read_at>=created_at)
+);
+CREATE INDEX idx_evt_inbox_recipient ON crm.evt_notification(tenant_id,recipient_id,created_at DESC,id);
+CREATE FUNCTION crm.evt_notification_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'EVT_NOTIFICATION_IMMUTABLE'; END IF;
+ IF (NEW.tenant_id,NEW.id,NEW.rule_id,NEW.revision,NEW.recipient_id,NEW.source_id,NEW.mode,
+     NEW.plain_text,NEW.created_by,NEW.created_at)
+    IS DISTINCT FROM
+    (OLD.tenant_id,OLD.id,OLD.rule_id,OLD.revision,OLD.recipient_id,OLD.source_id,OLD.mode,
+     OLD.plain_text,OLD.created_by,OLD.created_at)
+    OR OLD.read_at IS NOT NULL OR NEW.read_at IS NULL
+ THEN RAISE EXCEPTION 'EVT_NOTIFICATION_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_candidate_immutable BEFORE UPDATE OR DELETE ON crm.evt_event_candidate
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_candidate_no_truncate BEFORE TRUNCATE ON crm.evt_event_candidate
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_notification_guard BEFORE UPDATE OR DELETE ON crm.evt_notification
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_notification_guard();
+CREATE TRIGGER trg_evt_notification_no_truncate BEFORE TRUNCATE ON crm.evt_notification
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_event_candidate,crm.evt_notification FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_INAPP_QUALIFICATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0240-evt-tenant-relational-hardening dbms:postgresql splitStatements:false
+-- Current membership admission for NEW recipients only; historical revisions
+-- remain immutable when membership later changes. Account -> workspace -> head.
+CREATE FUNCTION crm.evt_recipient_tenant_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE org uuid;
+BEGIN
+ PERFORM 1 FROM public.iam_user_account u
+ WHERE u.id=NEW.user_id AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+ FOR SHARE OF u;
+ IF NOT FOUND THEN RAISE EXCEPTION 'EVT_RECIPIENT_ACCOUNT_DENIED'; END IF;
+ SELECT w.organization_id INTO org FROM public.iam_workspace w
+ WHERE w.id=NEW.tenant_id AND w.kind='ORGANIZATION' AND w.status='ACTIVE' FOR SHARE OF w;
+ IF org IS NULL OR NOT EXISTS(SELECT 1 FROM public.iam_org_membership m
+      WHERE m.organization_id=org AND m.user_id=NEW.user_id AND m.status='ACTIVE')
+ THEN RAISE EXCEPTION 'EVT_RECIPIENT_TENANT_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_00_recipient_tenant_guard BEFORE INSERT ON crm.evt_rule_recipient
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_recipient_tenant_guard();
+-- A canonical callback inserts candidate before receipt; validate at COMMIT.
+CREATE FUNCTION crm.evt_candidate_applied_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.int_fact_consumer_receipt r
+      WHERE (r.tenant_id,r.consumer_code,r.owner_module,r.source_kind,r.source_id)=
+            (NEW.tenant_id,NEW.consumer_code,NEW.owner_module,NEW.source_kind,NEW.source_id)
+        AND r.disposition='APPLIED' AND r.schema_version=2)
+ THEN RAISE EXCEPTION 'EVT_CANDIDATE_RECEIPT_NOT_APPLIED'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_evt_candidate_applied AFTER INSERT ON crm.evt_event_candidate
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.evt_candidate_applied_guard();
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM crm.evt_event_candidate c
+ LEFT JOIN crm.int_fact_consumer_receipt r
+ ON (r.tenant_id,r.consumer_code,r.owner_module,r.source_kind,r.source_id)=
+    (c.tenant_id,c.consumer_code,c.owner_module,c.source_kind,c.source_id)
+ WHERE r.disposition IS DISTINCT FROM 'APPLIED' OR r.schema_version IS DISTINCT FROM 2)
+ THEN RAISE EXCEPTION 'EVT_EXISTING_CANDIDATE_INVALID'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION crm.evt_recipient_tenant_guard(),crm.evt_candidate_applied_guard() FROM PUBLIC;
+--rollback DROP TRIGGER trg_evt_candidate_applied ON crm.evt_event_candidate;
+--rollback DROP FUNCTION crm.evt_candidate_applied_guard();
+--rollback DROP TRIGGER trg_evt_00_recipient_tenant_guard ON crm.evt_rule_recipient;
+--rollback DROP FUNCTION crm.evt_recipient_tenant_guard();
+
+--changeset rm:0241-evt-worker-scope dbms:postgresql splitStatements:false
+-- Provisioning is operator-controlled and disabled by default. A workload
+-- account cannot be reassigned to another tenant; rotate account instead.
+CREATE TABLE public.iam_evt_worker_scope (
+ account_id uuid PRIMARY KEY REFERENCES public.iam_user_account(id),
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ enabled boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX idx_iam_evt_worker_scope_tenant ON public.iam_evt_worker_scope(tenant_id);
+CREATE FUNCTION public.iam_evt_worker_scope_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP IN ('DELETE','TRUNCATE') THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_DISABLE_ONLY'; END IF;
+ IF (NEW.account_id,NEW.tenant_id,NEW.created_at) IS DISTINCT FROM
+    (OLD.account_id,OLD.tenant_id,OLD.created_at)
+ THEN RAISE EXCEPTION 'EVT_WORKER_SCOPE_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_iam_evt_worker_scope_guard BEFORE UPDATE OR DELETE ON public.iam_evt_worker_scope
+ FOR EACH ROW EXECUTE FUNCTION public.iam_evt_worker_scope_guard();
+CREATE TRIGGER trg_iam_evt_worker_scope_no_truncate BEFORE TRUNCATE ON public.iam_evt_worker_scope
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_evt_worker_scope_guard();
+REVOKE ALL ON public.iam_evt_worker_scope FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.iam_evt_worker_scope_guard() FROM PUBLIC;
+--rollback DROP TABLE public.iam_evt_worker_scope;
+--rollback DROP FUNCTION public.iam_evt_worker_scope_guard();
+
+--changeset rm:0242-evt-tenant-resource-budget dbms:postgresql splitStatements:false
+-- Qualification defaults; not production capacity or SLA.
+CREATE TABLE crm.evt_tenant_resource_budget (
+ tenant_id uuid PRIMARY KEY REFERENCES public.iam_workspace(id),
+ max_outstanding integer NOT NULL DEFAULT 1000 CHECK(max_outstanding BETWEEN 1 AND 10000),
+ max_live_leases integer NOT NULL DEFAULT 16 CHECK(max_live_leases BETWEEN 1 AND 100),
+ max_discovery_per_minute integer NOT NULL DEFAULT 60 CHECK(max_discovery_per_minute BETWEEN 1 AND 600),
+ discovery_window timestamptz NOT NULL DEFAULT date_trunc('minute',clock_timestamp()),
+ discovery_count integer NOT NULL DEFAULT 0 CHECK(discovery_count BETWEEN 0 AND 600)
+);
+CREATE INDEX idx_evt_outstanding ON crm.evt_delivery_intent(tenant_id,id)
+ WHERE state IN ('PENDING','LEASED');
+CREATE INDEX idx_evt_attempt_started ON crm.evt_delivery_attempt(tenant_id,started_at);
+REVOKE ALL ON crm.evt_tenant_resource_budget FROM PUBLIC;
+--rollback DROP INDEX crm.idx_evt_attempt_started;
+--rollback DROP INDEX crm.idx_evt_outstanding;
+--rollback DROP TABLE crm.evt_tenant_resource_budget;
+
+--changeset rm:0243-evt-typed-condition-revision dbms:postgresql splitStatements:false
+-- Existing revisions keep exactly their legacy AllPlaced/ExactOrder semantics.
+ALTER TABLE crm.evt_rule_revision
+ ADD COLUMN event_owner varchar(16) NOT NULL DEFAULT 'SALES' CHECK(event_owner='SALES'),
+ ADD COLUMN event_kind varchar(32) NOT NULL DEFAULT 'ORDER_PLACED' CHECK(event_kind='ORDER_PLACED'),
+ ADD COLUMN event_schema_version integer NOT NULL DEFAULT 2 CHECK(event_schema_version=2),
+ ADD COLUMN condition_schema_version integer NOT NULL DEFAULT 1 CHECK(condition_schema_version IN (1,2)),
+ ADD COLUMN condition_expression text,
+ ADD CONSTRAINT ck_evt_condition_contract CHECK(
+    (condition_schema_version=1 AND condition_expression IS NULL)
+    OR (condition_schema_version=2 AND exact_order_id IS NULL AND condition_expression IS NOT NULL
+        AND octet_length(condition_expression) BETWEEN 1 AND 4096));
+-- Existing immutable-revision trigger also protects the new columns.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_TYPED_REVISION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0244-evt-sales-draft-source-binding dbms:postgresql splitStatements:false
+ALTER TABLE crm.evt_rule_revision DROP CONSTRAINT evt_rule_revision_event_kind_check;
+ALTER TABLE crm.evt_rule_revision ADD CONSTRAINT ck_evt_sales_rule_kind
+ CHECK(event_kind IN ('ORDER_PLACED','ORDER_CONFIRMED','ORDER_COMPLETED','ORDER_CANCELLED'));
+-- Non-PLACED revisions are preview-only. Enforce at SQL boundary as well.
+CREATE FUNCTION crm.evt_placed_effect_revision_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.evt_rule_revision r
+   WHERE r.tenant_id=NEW.tenant_id AND r.rule_id=NEW.rule_id AND r.revision=NEW.revision
+     AND r.event_owner='SALES' AND r.event_kind='ORDER_PLACED' AND r.event_schema_version=2)
+ THEN RAISE EXCEPTION 'EVT_DELIVERY_SOURCE_NOT_ADMITTED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_intent_placed_revision BEFORE INSERT ON crm.evt_delivery_intent
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_placed_effect_revision_guard();
+CREATE TRIGGER trg_evt_notification_placed_revision BEFORE INSERT ON crm.evt_notification
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_placed_effect_revision_guard();
+REVOKE ALL ON FUNCTION crm.evt_placed_effect_revision_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_SALES_DRAFT_BINDING_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0245-evt-inventory-draft-source-binding dbms:postgresql splitStatements:false
+ALTER TABLE crm.evt_rule_revision DROP CONSTRAINT evt_rule_revision_event_owner_check;
+ALTER TABLE crm.evt_rule_revision DROP CONSTRAINT ck_evt_sales_rule_kind;
+ALTER TABLE crm.evt_rule_revision ADD CONSTRAINT ck_evt_rule_owner_kind CHECK (
+ (event_owner='SALES' AND event_kind IN ('ORDER_PLACED','ORDER_CONFIRMED','ORDER_COMPLETED','ORDER_CANCELLED'))
+ OR (event_owner='INVENTORY' AND event_kind='STOCK_MOVEMENT' AND condition_schema_version=2 AND exact_order_id IS NULL));
+-- Preserve 0244 PLACED-only effect triggers.
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_INVENTORY_DRAFT_BINDING_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0246-evt-durable-evaluation-receipt dbms:postgresql splitStatements:false
+-- Qualification-only, per explicitly selected immutable revision and recipient.
+-- No action intent, no consumer cursor, no implicit replay or activation.
+CREATE TABLE crm.evt_evaluation_receipt (
+ tenant_id uuid NOT NULL,id uuid NOT NULL,owner_module varchar(16) NOT NULL,source_kind varchar(32) NOT NULL,source_id uuid NOT NULL,
+ rule_id uuid NOT NULL,revision bigint NOT NULL,recipient_id uuid NOT NULL,
+ source_digest varchar(64) NOT NULL CHECK(source_digest ~ '^[0-9a-f]{64}$'),
+ source_schema_version integer NOT NULL CHECK(source_schema_version=2),
+ evaluation_semantics_version integer NOT NULL DEFAULT 1 CHECK(evaluation_semantics_version=1),
+ outcome varchar(12) NOT NULL CHECK(outcome IN ('MATCHED','NO_MATCH','UNKNOWN')),
+ evaluated_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,owner_module,source_kind,source_id,rule_id,revision,recipient_id),
+ FOREIGN KEY(tenant_id,owner_module,source_kind,source_id) REFERENCES crm.int_canonical_fact(tenant_id,owner_module,source_kind,source_id),
+ FOREIGN KEY(tenant_id,rule_id,revision,recipient_id) REFERENCES crm.evt_rule_recipient(tenant_id,rule_id,revision,user_id)
+);
+CREATE FUNCTION crm.evt_evaluation_binding_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.evt_rule_revision r WHERE r.tenant_id=NEW.tenant_id AND r.rule_id=NEW.rule_id
+   AND r.revision=NEW.revision AND r.event_owner=NEW.owner_module AND r.event_kind=NEW.source_kind AND r.event_schema_version=NEW.source_schema_version)
+ OR NOT EXISTS(SELECT 1 FROM crm.int_canonical_fact f WHERE f.tenant_id=NEW.tenant_id AND f.owner_module=NEW.owner_module
+   AND f.source_kind=NEW.source_kind AND f.source_id=NEW.source_id AND f.schema_version=NEW.source_schema_version AND f.digest=NEW.source_digest)
+ THEN RAISE EXCEPTION 'EVT_EVALUATION_BINDING_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_evaluation_binding BEFORE INSERT ON crm.evt_evaluation_receipt FOR EACH ROW EXECUTE FUNCTION crm.evt_evaluation_binding_guard();
+CREATE TRIGGER trg_evt_evaluation_immutable BEFORE UPDATE OR DELETE ON crm.evt_evaluation_receipt FOR EACH ROW EXECUTE FUNCTION crm.evt_reject_mutation();
+CREATE TRIGGER trg_evt_evaluation_no_truncate BEFORE TRUNCATE ON crm.evt_evaluation_receipt FOR EACH STATEMENT EXECUTE FUNCTION crm.evt_reject_mutation();
+REVOKE ALL ON crm.evt_evaluation_receipt FROM PUBLIC;
+REVOKE ALL ON FUNCTION crm.evt_evaluation_binding_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_EVALUATION_RECEIPT_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0247-inventory-i01-qualification-foundation dbms:postgresql splitStatements:false
+-- Internal manual qualification only. No implicit units for populated stock, no event delivery.
+CREATE TABLE crm.inv_quantity_basis (
+ tenant_id uuid NOT NULL,item_id uuid NOT NULL,revision bigint NOT NULL CHECK(revision=1),
+ unit_code varchar(32) NOT NULL CHECK(unit_code ~ '^[A-Z][A-Z0-9_]{0,31}$'),
+ approved_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,item_id),
+ UNIQUE(tenant_id,item_id,revision),
+ FOREIGN KEY(tenant_id,item_id) REFERENCES crm.cat_item(tenant_id,id)
+);
+CREATE TABLE crm.inv_i01_policy_revision (
+ tenant_id uuid NOT NULL,location_id uuid NOT NULL,item_id uuid NOT NULL,revision bigint NOT NULL CHECK(revision>0),
+ basis_revision bigint NOT NULL,enabled boolean NOT NULL,
+ critical_qty numeric(19,4) NOT NULL,warning_qty numeric(19,4) NOT NULL,recovery_qty numeric(19,4) NOT NULL,
+ approved_by uuid NOT NULL REFERENCES public.iam_user_account(id),approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,location_id,item_id,revision),
+ FOREIGN KEY(tenant_id,location_id,item_id) REFERENCES crm.inv_stock_balance(tenant_id,location_id,item_id),
+ FOREIGN KEY(tenant_id,item_id,basis_revision) REFERENCES crm.inv_quantity_basis(tenant_id,item_id,revision),
+ CHECK(critical_qty>=0 AND critical_qty<warning_qty AND warning_qty<recovery_qty)
+);
+CREATE TABLE crm.inv_i01_signal_state (
+ tenant_id uuid NOT NULL,location_id uuid NOT NULL,item_id uuid NOT NULL,
+ policy_revision bigint NOT NULL,source_version bigint NOT NULL CHECK(source_version>=0),
+ transition_revision bigint NOT NULL CHECK(transition_revision>=0),
+ severity varchar(12) CHECK(severity IN ('NORMAL','WARNING','CRITICAL')),
+ quality varchar(16) NOT NULL CHECK(quality IN ('READY','UNKNOWN','STALE','NOT_CONFIGURED','OUT_OF_SCOPE')),
+ available_qty numeric(19,4) CHECK(available_qty>=0),evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,location_id,item_id),
+ FOREIGN KEY(tenant_id,location_id,item_id,policy_revision) REFERENCES crm.inv_i01_policy_revision(tenant_id,location_id,item_id,revision),
+ CHECK((quality='READY' AND severity IS NOT NULL AND available_qty IS NOT NULL) OR (quality<>'READY' AND available_qty IS NULL))
+);
+CREATE TABLE crm.inv_i01_signal_transition (
+ tenant_id uuid NOT NULL,location_id uuid NOT NULL,item_id uuid NOT NULL,
+ revision bigint NOT NULL CHECK(revision>0),id uuid NOT NULL,policy_revision bigint NOT NULL,
+ source_version bigint NOT NULL CHECK(source_version>=0),
+ previous_severity varchar(12) CHECK(previous_severity IN ('NORMAL','WARNING','CRITICAL')),
+ current_severity varchar(12) NOT NULL CHECK(current_severity IN ('NORMAL','WARNING','CRITICAL')),
+ on_hand numeric(19,4) NOT NULL,reserved numeric(19,4) NOT NULL,available_qty numeric(19,4) NOT NULL,
+ evaluated_by uuid NOT NULL REFERENCES public.iam_user_account(id),evaluated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,location_id,item_id,revision),
+ UNIQUE(tenant_id,id),UNIQUE(tenant_id,location_id,item_id,policy_revision,source_version),
+ FOREIGN KEY(tenant_id,location_id,item_id) REFERENCES crm.inv_i01_signal_state(tenant_id,location_id,item_id),
+ FOREIGN KEY(tenant_id,location_id,item_id,policy_revision) REFERENCES crm.inv_i01_policy_revision(tenant_id,location_id,item_id,revision),
+ CHECK(previous_severity IS DISTINCT FROM current_severity),
+ CHECK(previous_severity IS NOT NULL OR current_severity<>'NORMAL'),
+ CHECK(on_hand>=reserved AND reserved>=0 AND available_qty=on_hand-reserved)
+);
+CREATE FUNCTION crm.inv_i01_reject_mutation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN RAISE EXCEPTION 'INV_I01_IMMUTABLE'; END $$;
+-- Prevent direct binding of an already-populated SKU, as well as the service path.
+CREATE FUNCTION crm.inv_i01_basis_insert_guard() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ PERFORM 1 FROM crm.cat_item WHERE tenant_id=NEW.tenant_id AND id=NEW.item_id AND kind='PRODUCT' AND state<>'ARCHIVED' FOR UPDATE;
+ IF NOT FOUND OR EXISTS(SELECT 1 FROM crm.inv_stock_balance WHERE tenant_id=NEW.tenant_id AND item_id=NEW.item_id)
+     OR EXISTS(SELECT 1 FROM crm.inv_stock_movement WHERE tenant_id=NEW.tenant_id AND item_id=NEW.item_id)
+ THEN RAISE EXCEPTION 'INV_I01_OWNER_BASIS_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_inv_basis_insert_guard BEFORE INSERT ON crm.inv_quantity_basis FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_basis_insert_guard();
+REVOKE ALL ON FUNCTION crm.inv_i01_basis_insert_guard() FROM PUBLIC;
+CREATE TRIGGER trg_inv_i01_state_no_delete BEFORE DELETE ON crm.inv_i01_signal_state FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_state_no_truncate BEFORE TRUNCATE ON crm.inv_i01_signal_state FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_basis_immutable BEFORE UPDATE OR DELETE ON crm.inv_quantity_basis FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_basis_no_truncate BEFORE TRUNCATE ON crm.inv_quantity_basis FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_policy_immutable BEFORE UPDATE OR DELETE ON crm.inv_i01_policy_revision FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_policy_no_truncate BEFORE TRUNCATE ON crm.inv_i01_policy_revision FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_transition_immutable BEFORE UPDATE OR DELETE ON crm.inv_i01_signal_transition FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+CREATE TRIGGER trg_inv_i01_transition_no_truncate BEFORE TRUNCATE ON crm.inv_i01_signal_transition FOR EACH STATEMENT EXECUTE FUNCTION crm.inv_i01_reject_mutation();
+REVOKE ALL ON crm.inv_quantity_basis,crm.inv_i01_policy_revision,crm.inv_i01_signal_state,crm.inv_i01_signal_transition FROM PUBLIC;
+REVOKE ALL ON FUNCTION crm.inv_i01_reject_mutation() FROM PUBLIC;
+-- The transition is the durable evidence for future consumers, not a mutable
+-- balance snapshot. Fence its insertion to the exact current owner position,
+-- latest enabled policy, and state written in the same transaction.
+CREATE FUNCTION crm.inv_i01_transition_binding_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE prior_severity varchar(12); prior_revision bigint; expected_severity varchar(12);
+        critical numeric; warning numeric; recovery numeric;
+BEGIN
+ PERFORM 1 FROM crm.inv_stock_balance b
+ WHERE (b.tenant_id,b.location_id,b.item_id)=(NEW.tenant_id,NEW.location_id,NEW.item_id)
+   AND (b.row_version,b.on_hand,b.reserved)=(NEW.source_version,NEW.on_hand,NEW.reserved)
+ FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INV_I01_TRANSITION_SOURCE_MISMATCH'; END IF;
+ SELECT p.critical_qty,p.warning_qty,p.recovery_qty INTO critical,warning,recovery
+ FROM crm.inv_i01_policy_revision p
+ WHERE (p.tenant_id,p.location_id,p.item_id,p.revision)=(NEW.tenant_id,NEW.location_id,NEW.item_id,NEW.policy_revision)
+   AND p.enabled AND NOT EXISTS(SELECT 1 FROM crm.inv_i01_policy_revision newer
+    WHERE (newer.tenant_id,newer.location_id,newer.item_id)=(p.tenant_id,p.location_id,p.item_id) AND newer.revision>p.revision);
+ IF NOT FOUND THEN RAISE EXCEPTION 'INV_I01_TRANSITION_POLICY_MISMATCH'; END IF;
+ PERFORM 1 FROM crm.inv_i01_signal_state s
+ WHERE (s.tenant_id,s.location_id,s.item_id)=(NEW.tenant_id,NEW.location_id,NEW.item_id)
+   AND (s.policy_revision,s.source_version,s.transition_revision,s.severity,s.available_qty)=
+       (NEW.policy_revision,NEW.source_version,NEW.revision,NEW.current_severity,NEW.available_qty)
+   AND s.quality='READY';
+ IF NOT FOUND THEN RAISE EXCEPTION 'INV_I01_TRANSITION_STATE_MISMATCH'; END IF;
+ SELECT t.revision,t.current_severity INTO prior_revision,prior_severity
+ FROM crm.inv_i01_signal_transition t
+ WHERE (t.tenant_id,t.location_id,t.item_id)=(NEW.tenant_id,NEW.location_id,NEW.item_id)
+ ORDER BY t.revision DESC LIMIT 1;
+ IF coalesce(prior_revision,0)+1<>NEW.revision
+    OR (prior_revision IS NOT NULL AND prior_severity IS DISTINCT FROM NEW.previous_severity)
+    OR (prior_revision IS NULL AND NEW.previous_severity IS NOT NULL AND NEW.previous_severity<>'NORMAL')
+ THEN RAISE EXCEPTION 'INV_I01_TRANSITION_HISTORY_MISMATCH'; END IF;
+ expected_severity:=CASE
+   WHEN NEW.available_qty>=recovery THEN 'NORMAL'
+   WHEN NEW.available_qty<=critical THEN 'CRITICAL'
+   WHEN NEW.previous_severity='CRITICAL' AND NEW.available_qty<=warning THEN 'CRITICAL'
+   WHEN NEW.available_qty<=warning OR NEW.previous_severity IN ('WARNING','CRITICAL') THEN 'WARNING'
+   ELSE 'NORMAL' END;
+ IF expected_severity<>NEW.current_severity THEN RAISE EXCEPTION 'INV_I01_TRANSITION_SEVERITY_MISMATCH'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_inv_i01_transition_binding BEFORE INSERT ON crm.inv_i01_signal_transition
+ FOR EACH ROW EXECUTE FUNCTION crm.inv_i01_transition_binding_guard();
+REVOKE ALL ON FUNCTION crm.inv_i01_transition_binding_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'INV_I01_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0248-task-timing-projection-foundation dbms:postgresql
+CREATE TABLE crm.task_timing_projection (
+ tenant_id UUID NOT NULL, task_id UUID NOT NULL,
+ generation BIGINT NOT NULL CHECK(generation>0),
+ source_version BIGINT NOT NULL CHECK(source_version>=0),
+ policy_version VARCHAR(40) NOT NULL CHECK(policy_version='TASK_TIMELINESS_V1'),
+ completion_structural_code VARCHAR(24) NOT NULL CHECK(completion_structural_code IN ('NOT_APPLICABLE','MISSING','INVALID','VALID')),
+ completion_candidate_at TIMESTAMP WITH TIME ZONE,
+ original_evidence VARCHAR(24) NOT NULL CHECK(original_evidence IN ('UNKNOWN','KNOWN_NO_DEADLINE','KNOWN')),
+ original_due_at TIMESTAMP WITH TIME ZONE, deadline_changed BOOLEAN,
+ refreshed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,task_id,generation),
+ FOREIGN KEY(tenant_id,task_id) REFERENCES crm.task_item(tenant_id,id),
+ FOREIGN KEY(tenant_id,task_id,source_version) REFERENCES crm.task_event(tenant_id,task_id,new_version),
+ CHECK((completion_structural_code='VALID')=(completion_candidate_at IS NOT NULL)),
+ CHECK((original_evidence='KNOWN')=(original_due_at IS NOT NULL))
+);
+REVOKE ALL ON crm.task_timing_projection FROM PUBLIC;
+--rollback DROP TABLE crm.task_timing_projection;
+
+--changeset rm:0249-task-timing-projection-completion-index dbms:postgresql
+CREATE INDEX idx_task_timing_projection_completed
+ ON crm.task_timing_projection(tenant_id,generation,completion_candidate_at,task_id)
+ WHERE completion_structural_code='VALID';
+--rollback DROP INDEX crm.idx_task_timing_projection_completed;
+
+--changeset rm:0250-task-timing-generation-qualification dbms:postgresql
+CREATE TABLE crm.task_timing_generation (
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ generation BIGINT NOT NULL CHECK(generation=1),
+ policy_version VARCHAR(40) NOT NULL CHECK(policy_version='TASK_TIMELINESS_V1'),
+ checkpoint UUID,
+ scan_complete BOOLEAN NOT NULL DEFAULT FALSE,
+ processed BIGINT NOT NULL DEFAULT 0 CHECK(processed>=0),
+ scan_epoch BIGINT NOT NULL DEFAULT 1 CHECK(scan_epoch>0),
+ PRIMARY KEY(tenant_id,generation)
+);
+CREATE TABLE crm.task_timing_reconciliation (
+ tenant_id UUID NOT NULL, generation BIGINT NOT NULL,
+ observation_id UUID NOT NULL, scan_epoch BIGINT NOT NULL CHECK(scan_epoch>0),
+ observed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ total BIGINT NOT NULL CHECK(total>=0),
+ matched BIGINT NOT NULL CHECK(matched>=0),
+ missing BIGINT NOT NULL CHECK(missing>=0),
+ stale BIGINT NOT NULL CHECK(stale>=0),
+ drift BIGINT NOT NULL CHECK(drift>=0),
+ source_gap BIGINT NOT NULL CHECK(source_gap>=0),
+ PRIMARY KEY(tenant_id,generation,observation_id),
+ FOREIGN KEY(tenant_id,generation) REFERENCES crm.task_timing_generation(tenant_id,generation),
+ CHECK(total=matched+missing+stale+drift+source_gap)
+);
+REVOKE ALL ON crm.task_timing_generation,crm.task_timing_reconciliation FROM PUBLIC;
+--rollback DROP TABLE crm.task_timing_reconciliation;
+--rollback DROP TABLE crm.task_timing_generation;
+
+--changeset rm:0251-task-timing-qualification-lifecycle dbms:postgresql splitStatements:false
+ALTER TABLE crm.task_timing_generation ADD COLUMN lifecycle VARCHAR(16) NOT NULL DEFAULT 'BUILDING';
+ALTER TABLE crm.task_timing_generation ADD COLUMN qualified_observation_id UUID;
+UPDATE crm.task_timing_generation SET lifecycle='RECONCILING' WHERE scan_complete;
+ALTER TABLE crm.task_timing_generation ADD CONSTRAINT ck_task_timing_generation_lifecycle
+ CHECK((lifecycle='BUILDING' AND NOT scan_complete AND qualified_observation_id IS NULL)
+    OR (lifecycle='RECONCILING' AND scan_complete AND qualified_observation_id IS NULL)
+    OR (lifecycle='QUALIFIED' AND scan_complete AND qualified_observation_id IS NOT NULL));
+ALTER TABLE crm.task_timing_reconciliation ADD CONSTRAINT uq_task_timing_observation_epoch
+ UNIQUE(tenant_id,generation,observation_id,scan_epoch);
+ALTER TABLE crm.task_timing_generation ADD CONSTRAINT fk_task_timing_generation_proof
+ FOREIGN KEY(tenant_id,generation,qualified_observation_id,scan_epoch)
+ REFERENCES crm.task_timing_reconciliation(tenant_id,generation,observation_id,scan_epoch);
+CREATE FUNCTION crm.task_timing_reject_observation_mutation() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN RAISE EXCEPTION 'TASK_TIMING_OBSERVATION_IMMUTABLE'; END $$;
+CREATE TRIGGER trg_task_timing_observation_immutable BEFORE UPDATE OR DELETE ON crm.task_timing_reconciliation
+ FOR EACH ROW EXECUTE FUNCTION crm.task_timing_reject_observation_mutation();
+CREATE TRIGGER trg_task_timing_observation_no_truncate BEFORE TRUNCATE ON crm.task_timing_reconciliation
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.task_timing_reject_observation_mutation();
+CREATE FUNCTION crm.task_timing_qualification_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.lifecycle='QUALIFIED' AND NOT EXISTS(
+   SELECT 1 FROM crm.task_timing_reconciliation r
+   WHERE (r.tenant_id,r.generation,r.observation_id,r.scan_epoch)=
+         (NEW.tenant_id,NEW.generation,NEW.qualified_observation_id,NEW.scan_epoch)
+     AND r.total>0 AND r.total=r.matched AND r.missing=0 AND r.stale=0 AND r.drift=0 AND r.source_gap=0)
+ THEN RAISE EXCEPTION 'TASK_TIMING_QUALIFICATION_PROOF_INVALID'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_task_timing_qualification_guard BEFORE INSERT OR UPDATE ON crm.task_timing_generation
+ FOR EACH ROW EXECUTE FUNCTION crm.task_timing_qualification_guard();
+REVOKE ALL ON FUNCTION crm.task_timing_reject_observation_mutation(),crm.task_timing_qualification_guard() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'TASK_TIMING_QUALIFICATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0252-task-unavailable-assignee-recovery-reason
+-- Preserve the canonical BLOCKED transition and distinguish the manager's
+-- recovery decision with immutable evidence, without rewriting old events.
+ALTER TABLE crm.task_event DROP CONSTRAINT ck_task_event_reason;
+ALTER TABLE crm.task_event ADD CONSTRAINT ck_task_event_reason CHECK (
+ reason_code IS NULL OR reason_code IN ('MANAGER_CANCELLED','SOURCE_CANCELLED','RETURNED_TO_QUEUE')
+ OR (reason_code='ASSIGNEE_UNAVAILABLE' AND action_code='BLOCKED'
+     AND from_state IS NOT NULL AND from_state='IN_PROGRESS' AND to_state='BLOCKED'
+     AND previous_assignee_user_id IS NOT NULL AND next_assignee_user_id IS NOT NULL
+     AND previous_assignee_user_id=next_assignee_user_id)
+);
+-- Downgrade is deliberately rejected if immutable recovery evidence exists.
+--rollback ALTER TABLE crm.task_event DROP CONSTRAINT ck_task_event_reason;
+--rollback ALTER TABLE crm.task_event ADD CONSTRAINT ck_task_event_reason CHECK (reason_code IS NULL OR reason_code IN ('MANAGER_CANCELLED','SOURCE_CANCELLED','RETURNED_TO_QUEUE'));
+
+--changeset rm:0253-sales-ready-no-show-reverse-pick
+-- No old changeset or commercial snapshot is rewritten.
+ALTER TABLE crm.sales_order DROP CONSTRAINT ck_sales_order_status;
+ALTER TABLE crm.sales_order ADD CONSTRAINT ck_sales_order_status CHECK (
+ status IN ('PLACED','CONFIRMED','PREPARING','READY_FOR_PICKUP','REVERSE_PICK_PENDING',
+            'OUT_FOR_DELIVERY','COMPLETED','CANCELLED','REJECTED'));
+ALTER TABLE crm.sales_preparation_receipt DROP CONSTRAINT ck_sales_prep_action;
+ALTER TABLE crm.sales_preparation_receipt ADD CONSTRAINT ck_sales_prep_action CHECK (
+ action_code IN ('START','PICK','READY','NO_SHOW_START','REVERSE_PICK','NO_SHOW_COMPLETE'));
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT uq_sales_pick_exact_evidence
+ UNIQUE(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity);
+CREATE TABLE crm.sales_reverse_pick_line (
+ tenant_id UUID NOT NULL, order_id UUID NOT NULL, order_line_id UUID NOT NULL,
+ warehouse_id UUID NOT NULL, item_id UUID NOT NULL, quantity INTEGER NOT NULL,
+ confirmed_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ confirmed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,order_line_id),
+ CONSTRAINT fk_reverse_pick_original FOREIGN KEY(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity)
+ REFERENCES crm.sales_order_pick_confirmation(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity)
+);
+CREATE INDEX idx_reverse_pick_order ON crm.sales_reverse_pick_line(tenant_id,order_id,warehouse_id);
+-- Forward-only once recovery evidence exists: no destructive downgrade.
+
+--changeset rm:0254-sales-reverse-pick-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_reverse_pick_immutable BEFORE UPDATE OR DELETE ON crm.sales_reverse_pick_line
+ FOR EACH ROW EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+CREATE TRIGGER trg_reverse_pick_no_truncate BEFORE TRUNCATE ON crm.sales_reverse_pick_line
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+
+--changeset rm:0255-sales-preparation-exception-hold
+-- Existing status, reservation and immutable pick evidence are preserved.
+ALTER TABLE crm.sales_preparation_receipt DROP CONSTRAINT ck_sales_prep_action;
+ALTER TABLE crm.sales_preparation_receipt ADD CONSTRAINT ck_sales_prep_action CHECK (
+ action_code IN ('START','PICK','READY','NO_SHOW_START','REVERSE_PICK','NO_SHOW_COMPLETE',
+                 'EXCEPTION_OPEN','EXCEPTION_CLOSE','CHANGE_DECLINE','CHANGE_START'));
+CREATE TABLE crm.sales_preparation_exception (
+ tenant_id UUID NOT NULL, id UUID NOT NULL, order_id UUID NOT NULL,
+ active_order_id UUID, warehouse_id UUID NOT NULL, line_id UUID,
+ reason_code VARCHAR(24) NOT NULL, opened_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ opened_at TIMESTAMP WITH TIME ZONE NOT NULL, opened_version BIGINT NOT NULL,
+ resolved_by UUID REFERENCES public.iam_user_account(id), resolved_at TIMESTAMP WITH TIME ZONE,
+ resolution_code VARCHAR(24), verified_quantity INTEGER,
+ PRIMARY KEY(tenant_id,id),
+ UNIQUE(tenant_id,active_order_id),
+ FOREIGN KEY(tenant_id,order_id) REFERENCES crm.sales_order(tenant_id,id),
+ FOREIGN KEY(tenant_id,order_id,line_id) REFERENCES crm.sales_order_line(tenant_id,order_id,id),
+ FOREIGN KEY(tenant_id,warehouse_id) REFERENCES public.org_location(workspace_id,id),
+ CHECK (reason_code IN ('DAMAGED_ITEM','MISSING_ITEM','INTERRUPTED','REVERSE_SHORTAGE','BUYER_CHANGE')),
+ CHECK ((reason_code IN ('DAMAGED_ITEM','MISSING_ITEM','REVERSE_SHORTAGE') AND line_id IS NOT NULL)
+     OR (reason_code IN ('INTERRUPTED','BUYER_CHANGE') AND line_id IS NULL)),
+ CHECK (opened_version>0),
+ CHECK ((active_order_id IS NOT NULL AND active_order_id=order_id AND resolved_by IS NULL
+     AND resolved_at IS NULL AND resolution_code IS NULL AND verified_quantity IS NULL)
+     OR (active_order_id IS NULL AND resolved_by IS NOT NULL AND resolved_at IS NOT NULL
+     AND resolution_code IS NOT NULL AND verified_quantity IS NOT NULL AND verified_quantity BETWEEN 0 AND 1000
+     AND ((reason_code='BUYER_CHANGE' AND resolution_code IN ('CANCEL_AND_REORDER','CHANGE_DECLINED'))
+          OR (reason_code<>'BUYER_CHANGE' AND resolution_code='PHYSICAL_RECHECK'))))
+);
+CREATE INDEX idx_sales_preparation_exception_order ON crm.sales_preparation_exception(tenant_id,order_id);
+-- Forward-only operational evidence; do not erase incidents.
+
+--changeset rm:0256-sales-preparation-exception-history dbms:postgresql splitStatements:false
+CREATE FUNCTION crm.guard_preparation_exception_history() RETURNS trigger LANGUAGE plpgsql AS $exception_guard$
+BEGIN
+ IF TG_OP <> 'UPDATE' THEN RAISE EXCEPTION 'PREPARATION_EXCEPTION_IMMUTABLE'; END IF;
+ IF OLD.active_order_id IS NULL OR NEW.active_order_id IS NOT NULL
+   OR ROW(OLD.tenant_id,OLD.id,OLD.order_id,OLD.warehouse_id,OLD.line_id,OLD.reason_code,
+          OLD.opened_by,OLD.opened_at,OLD.opened_version)
+      IS DISTINCT FROM ROW(NEW.tenant_id,NEW.id,NEW.order_id,NEW.warehouse_id,NEW.line_id,NEW.reason_code,
+          NEW.opened_by,NEW.opened_at,NEW.opened_version)
+ THEN RAISE EXCEPTION 'PREPARATION_EXCEPTION_IMMUTABLE'; END IF;
+ RETURN NEW;
+END;
+$exception_guard$;
+CREATE TRIGGER trg_preparation_exception_history BEFORE UPDATE OR DELETE ON crm.sales_preparation_exception
+ FOR EACH ROW EXECUTE FUNCTION crm.guard_preparation_exception_history();
+CREATE TRIGGER trg_preparation_exception_no_truncate BEFORE TRUNCATE ON crm.sales_preparation_exception
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+
+--changeset rm:0257-picking-assignment-and-generations
+-- Existing orders/picks/reversals belong to generation 1; no history rewrite.
+ALTER TABLE crm.sales_order ADD COLUMN picking_generation INTEGER DEFAULT 1 NOT NULL;
+ALTER TABLE crm.sales_order ADD CONSTRAINT ck_sales_picking_generation CHECK(picking_generation>=1);
+ALTER TABLE crm.sales_order_pick_confirmation ADD COLUMN picking_generation INTEGER DEFAULT 1 NOT NULL;
+ALTER TABLE crm.sales_reverse_pick_line ADD COLUMN picking_generation INTEGER DEFAULT 1 NOT NULL;
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT ck_pick_generation CHECK(picking_generation>=1);
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT ck_reverse_pick_generation CHECK(picking_generation>=1);
+ALTER TABLE crm.sales_reverse_pick_line DROP CONSTRAINT fk_reverse_pick_original;
+ALTER TABLE crm.sales_order_pick_confirmation DROP CONSTRAINT uq_sales_pick_exact_evidence;
+ALTER TABLE crm.sales_order_pick_confirmation DROP CONSTRAINT uq_sales_pick_line;
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT uq_sales_pick_line UNIQUE(tenant_id,order_line_id,picking_generation);
+ALTER TABLE crm.sales_order_pick_confirmation ADD CONSTRAINT uq_sales_pick_exact_evidence
+ UNIQUE(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,picking_generation);
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT fk_reverse_pick_original
+ FOREIGN KEY(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,picking_generation)
+ REFERENCES crm.sales_order_pick_confirmation(tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,picking_generation);
+ALTER TABLE crm.sales_preparation_receipt DROP CONSTRAINT ck_sales_prep_action;
+ALTER TABLE crm.sales_preparation_receipt ADD CONSTRAINT ck_sales_prep_action CHECK (
+ action_code IN ('START','PICK','READY','NO_SHOW_START','REVERSE_PICK','NO_SHOW_COMPLETE',
+ 'EXCEPTION_OPEN','EXCEPTION_CLOSE','CHANGE_DECLINE','CHANGE_START','PICK_ASSIGN','REPACK_RETURN','REPACK_RESTART'));
+CREATE TABLE crm.sales_picking_assignment (
+ tenant_id UUID NOT NULL, order_id UUID NOT NULL, assigned_version BIGINT NOT NULL,
+ warehouse_id UUID NOT NULL, assigned_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ previous_picker UUID REFERENCES public.iam_user_account(id),
+ assigned_to UUID NOT NULL REFERENCES public.iam_user_account(id),
+ assigned_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,order_id,assigned_version),
+ FOREIGN KEY(tenant_id,order_id) REFERENCES crm.sales_order(tenant_id,id),
+ FOREIGN KEY(tenant_id,warehouse_id) REFERENCES public.org_location(workspace_id,id),
+ CHECK(assigned_version>0),
+ CHECK(previous_picker IS NULL OR previous_picker<>assigned_to)
+);
+-- Forward-only once additional generations or assignment history exist.
+
+--changeset rm:0258-reverse-pick-generation-pk-pg dbms:postgresql
+ALTER TABLE crm.sales_reverse_pick_line DROP CONSTRAINT sales_reverse_pick_line_pkey;
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT pk_sales_reverse_pick_generation PRIMARY KEY(tenant_id,order_line_id,picking_generation);
+
+--changeset rm:0259-reverse-pick-generation-pk-h2 dbms:h2
+ALTER TABLE crm.sales_reverse_pick_line DROP PRIMARY KEY;
+ALTER TABLE crm.sales_reverse_pick_line ADD CONSTRAINT pk_sales_reverse_pick_generation PRIMARY KEY(tenant_id,order_line_id,picking_generation);
+
+--changeset rm:0260-picking-assignment-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_picking_assignment_immutable BEFORE UPDATE OR DELETE ON crm.sales_picking_assignment
+ FOR EACH ROW EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+CREATE TRIGGER trg_picking_assignment_no_truncate BEFORE TRUNCATE ON crm.sales_picking_assignment
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();

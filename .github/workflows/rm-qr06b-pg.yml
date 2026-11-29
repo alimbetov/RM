@@ -10,6 +10,8 @@ on:
       - 'src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java'
       - 'src/test/java/kz/rm/sales/QrHandoverProcessWorker.java'
       - 'src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java'
+      # Ownership handoff changes actor authorization across commercial journeys.
+      - 'src/test/java/kz/rm/iam/IamAdminOwnerGovernanceQualificationTest.java'
       - 'src/main/resources/db/changelog/**'
       - '.github/workflows/rm-qr06b-pg.yml'
   workflow_dispatch:
@@ -350,4 +352,102 @@ jobs:
           path: |
             target/surefire-reports/
             target/qr06b-b35-evidence/
+          if-no-files-found: error
+
+  xd-noshow-populated-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+    steps:
+      - name: Checkout pre-0253 historical source
+        uses: actions/checkout@v4
+        with:
+          ref: 5263d5a8270d2a2a6933bb8cd0e6719d49a2facb
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Seed historical ready and completed orders
+        run: mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr05PreparingAndReadyRequireFullPickWithoutDebitingStock+qr06PreviewDoesNotConsumeAndCompletedHandoverDebitsOnce' test
+      - name: Record historical row and migration snapshots
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/xd-noshow-upgrade
+          cat > /tmp/xd-noshow-upgrade/snapshot.sh <<'SH'
+          set -euo pipefail
+          export LC_ALL=C
+          psqlq() { docker exec "$PG_SERVICE_ID" psql -X -v ON_ERROR_STOP=1 -U rm -d rm_test -At -F '|' -c "$1"; }
+          snap() { psqlq "$2" | sort > "/tmp/xd-noshow-upgrade/$1.$3"; }
+          snap orders "SELECT tenant_id,id,status,total_amount,currency,row_version,fulfillment_mode FROM crm.sales_order" "$1"
+          snap lines "SELECT tenant_id,id,order_id,offer_id,catalog_item_id_snapshot,quantity,unit_price_snapshot,currency FROM crm.sales_order_line" "$1"
+          snap picks "SELECT tenant_id,id,order_id,order_line_id,warehouse_id,item_id,quantity,picked_by,picked_at FROM crm.sales_order_pick_confirmation" "$1"
+          snap reserves "SELECT tenant_id,id,order_id,order_line_id,location_id,item_id,quantity,state,row_version FROM crm.inv_stock_reservation" "$1"
+          snap balances "SELECT tenant_id,location_id,item_id,on_hand,reserved,row_version FROM crm.inv_stock_balance" "$1"
+          snap events "SELECT tenant_id,id,order_id,event_type,occurred_at FROM crm.sales_order_status_event" "$1"
+          snap checksums "SELECT id,author,filename,md5sum FROM public.databasechangelog" "$1"
+          SH
+          bash /tmp/xd-noshow-upgrade/snapshot.sh before
+          for name in orders lines picks reserves balances events checksums; do test -s "/tmp/xd-noshow-upgrade/$name.before"; done
+          grep -q 'READY_FOR_PICKUP' /tmp/xd-noshow-upgrade/orders.before
+          grep -q 'COMPLETED' /tmp/xd-noshow-upgrade/orders.before
+          psql_cmd=(docker exec "$PG_SERVICE_ID" psql -X -v ON_ERROR_STOP=1 -U rm -d rm_test -At)
+          "${psql_cmd[@]}" -c "SELECT count(*) FROM public.databasechangelog WHERE id IN ('0253-sales-ready-no-show-reverse-pick','0254-sales-reverse-pick-immutable')" | grep -qx 0
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: true
+      - name: Migrate populated PostgreSQL and run no-show journey
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#xdNoShowReadyOrderReversePickReleasesOnlyAfterEveryLine' test
+      - name: Prove historical rows and checksums preserved
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          bash /tmp/xd-noshow-upgrade/snapshot.sh after
+          for name in orders lines picks reserves balances events checksums; do
+            comm -23 "/tmp/xd-noshow-upgrade/$name.before" "/tmp/xd-noshow-upgrade/$name.after" > "/tmp/xd-noshow-upgrade/$name.missing"
+            test ! -s "/tmp/xd-noshow-upgrade/$name.missing"
+          done
+          psql_cmd=(docker exec "$PG_SERVICE_ID" psql -X -v ON_ERROR_STOP=1 -U rm -d rm_test -At)
+          "${psql_cmd[@]}" -c "SELECT count(*) FROM public.databasechangelog WHERE id IN ('0253-sales-ready-no-show-reverse-pick','0254-sales-reverse-pick-immutable')" | grep -qx 2
+          "${psql_cmd[@]}" -c "SELECT count(*) FROM pg_trigger WHERE tgname IN ('trg_reverse_pick_immutable','trg_reverse_pick_no_truncate') AND NOT tgisinternal" | grep -qx 2
+          "${psql_cmd[@]}" -c "SELECT count(*) FROM pg_constraint WHERE conname='fk_reverse_pick_original' AND convalidated" | grep -qx 1
+          mkdir -p target/xd-noshow-upgrade
+          cp /tmp/xd-noshow-upgrade/*.before /tmp/xd-noshow-upgrade/*.after target/xd-noshow-upgrade/
+          printf '%s\n' "$GITHUB_SHA" > target/xd-noshow-upgrade/exact-sha.txt
+      - name: Preserve populated migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xd-noshow-populated-${{ github.sha }}
+          path: |
+            target/surefire-reports/
+            target/xd-noshow-upgrade/
           if-no-files-found: error

@@ -1,0 +1,1385 @@
+{
+  "sourceSha": "a15989cdf0d85eb79b662c0d4ff658b79893fe89",
+  "policy": "Mechanical extraction; source authoritative; no semantic approval.",
+  "entries": [
+    {
+      "id": 76,
+      "path": "docs/spec/RM-QR-06B-CONCURRENT-HANDOVER-QUALIFICATION.md",
+      "blob": "4dc6d27018d2696bfa654d5b2b1121235ecad538",
+      "lines": 81,
+      "processCandidates": [
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-06B — Concurrent & Resilient Physical Handover Qualification"
+        },
+        {
+          "line": 7,
+          "text": "## 1. Purpose and baseline"
+        },
+        {
+          "line": 15,
+          "text": "## 2. Transaction and authorization contract"
+        },
+        {
+          "line": 28,
+          "text": "## 3. Test matrix"
+        },
+        {
+          "line": 46,
+          "text": "## 4. Load qualification protocol"
+        },
+        {
+          "line": 52,
+          "text": "## 5. Evidence and admission"
+        },
+        {
+          "line": 66,
+          "text": "## 6. Execution sequence"
+        },
+        {
+          "line": 74,
+          "text": "### Open decisions and risks"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Status:** SPEC / EVIDENCE PENDING. **Date:** 2026-11-22. **Target:** `base_dev`. **Production admission:** HOLD."
+        },
+        {
+          "line": 11,
+          "text": "Invariant: for each (tenant, order, handover operation) at most one durable successful handover; the same completion must not generate duplicate inventory movement, debit or receipt. No partial transition of order, reservations, inventory movement or receipt."
+        },
+        {
+          "line": 20,
+          "text": "4. Maintain uniqueness for one successful handover per order, plus uniqueness of stock movement against its business source; concurrency control must be enforced by DB state and constraints, not only JVM locks or caches."
+        },
+        {
+          "line": 21,
+          "text": "5. Never make token or QR raw contents the sole idempotency identity. Repeated request with a different requestKey for a completed order must not debit again."
+        },
+        {
+          "line": 24,
+          "text": "8. Lock ordering must be explicit and shared with IAM revoke, stock adjustment, and reconciliation. Deadlocks may retry a bounded full transaction; no partial retry of debit alone."
+        },
+        {
+          "line": 48,
+          "text": "Use repeatable PostgreSQL data; separate uncontended baseline from hot-order contention (single QR), multi-order contention, and mixed workload. Proposed **test profiles, not SLO commitments**: concurrent clients 10/50/100/250, per profile 3 repeated runs after warm-up; 2 separat"
+        },
+        {
+          "line": 50,
+          "text": "Any deadlock, timeout or cancellation must be classified and tested for safe retry; do not conceal them in aggregate successful throughput."
+        },
+        {
+          "line": 64,
+          "text": "**Gate QR-06B = PASS** only if each mandatory scenario passes on the exact candidate SHA and has persisted evidence. Otherwise **HOLD**. External OIDC (issuer/JWKS/revoke), real physical scanners, public HTTPS/TLS and separately approved handover policy remain independent gates. "
+        },
+        {
+          "line": 77,
+          "text": "- Expiry clock and exact boundary semantics must be demonstrated in code and tests."
+        },
+        {
+          "line": 80,
+          "text": "- Agree operational SLO thresholds independently after workload evidence."
+        }
+      ],
+      "anchorCount": 10
+    },
+    {
+      "id": 77,
+      "path": "docs/spec/RM-QR-07-08-RETURNS-AND-SERVICES-SERVICE-FIRST-R1.md",
+      "blob": "1c1d54dcc1e90e56bb2102b6d2d658765f5cea8a",
+      "lines": 87,
+      "processCandidates": [
+        "UP-20",
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM — QR-07 / QR-08: Returns & Services, Service-First R1"
+        },
+        {
+          "line": 8,
+          "text": "## Confirmed boundaries in current code"
+        },
+        {
+          "line": 15,
+          "text": "## QR-07 — Returns & Claims"
+        },
+        {
+          "line": 17,
+          "text": "### Contract and states"
+        },
+        {
+          "line": 27,
+          "text": "### Minimal service operations"
+        },
+        {
+          "line": 36,
+          "text": "### QR-07 P0 test matrix"
+        },
+        {
+          "line": 46,
+          "text": "## QR-08 — Delivery, Packaging and Add-on Services"
+        },
+        {
+          "line": 50,
+          "text": "### Service families"
+        },
+        {
+          "line": 56,
+          "text": "### Contracts and state machines"
+        },
+        {
+          "line": 60,
+          "text": "### QR-08 P0 test matrix"
+        },
+        {
+          "line": 69,
+          "text": "## Implementation sequence and definition of done"
+        },
+        {
+          "line": 84,
+          "text": "## Release policy"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Status:** implementation-ready design proposal; **NOT IMPLEMENTED, NOT ADMITTED**.  "
+        },
+        {
+          "line": 6,
+          "text": "**Prerequisite:** complete QR-06B B3.5 sustainable-capacity qualification, external identity/network/device admission where required, and maintain production HOLD until separately approved."
+        },
+        {
+          "line": 10,
+          "text": "- `SalesPickupHandoverService.complete` is the source of truth for physical handover; order becomes `COMPLETED` only after authorized fulfillment, stock movement, pickup credential consumption, immutable proof/receipt and event in one PostgreSQL transaction."
+        },
+        {
+          "line": 11,
+          "text": "- `SalesInventoryCommandService.cancel` explicitly prohibits cancellation of `COMPLETED`, `READY_FOR_PICKUP`, `OUT_FOR_DELIVERY`, `REJECTED`. **A return must NOT be implemented as cancel() or by changing completed sales history back to a pre-handover state.**"
+        },
+        {
+          "line": 25,
+          "text": "Do **not** restore inventory at `REQUESTED`, `APPROVED` or `AWAITING_RECEIPT`. Physical receipt and inspection are separately authorized events. Partial returns per order line are allowed; every return quantity must remain bounded by `original fulfilled quantity − already accepte"
+        },
+        {
+          "line": 44,
+          "text": "Financial refund/exchange must be a **separate independently qualified integration contract**; do not create fictitious payment posting or imply a payment provider exists."
+        },
+        {
+          "line": 48,
+          "text": "Keep **service offers/fulfillment** separate from physical inventory and from CRM contract identity. Introduce tenant-scoped `OrderServiceLine` snapshot and `ServiceFulfillment` ledger; service SKUs must not create or consume warehouse stock unless explicitly backed by a physical"
+        },
+        {
+          "line": 82,
+          "text": "**Architecture rules:** no new controller before service acceptance; do not duplicate orders, product catalog, inventory balances, IAM global users, or fulfillment receipts. Use existing namespaces and ownership boundaries. Liquibase migrations and PostgreSQL integration tests mu"
+        }
+      ],
+      "anchorCount": 8
+    },
+    {
+      "id": 78,
+      "path": "docs/spec/RM-QR-08-PACKAGING-SERVICE-FIRST-R0-R1-2026-11-22.md",
+      "blob": "cb154b02740983cd82c113a31bc5f1fd254bbf7c",
+      "lines": 47,
+      "processCandidates": [
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM QR-08/R0–R1 — Packaging Foundation"
+        },
+        {
+          "line": 5,
+          "text": "## Domain boundaries"
+        },
+        {
+          "line": 14,
+          "text": "## Inventory material consumption"
+        },
+        {
+          "line": 27,
+          "text": "## R0 milestones"
+        },
+        {
+          "line": 34,
+          "text": "## R1 milestones"
+        },
+        {
+          "line": 42,
+          "text": "## Commercial and operational admission"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 25,
+          "text": "- failed debit or IAM revocation must roll back all changes, with no partial kit consumption."
+        },
+        {
+          "line": 44,
+          "text": "Price, tax, service catalog, returned packaging waste, environmental recycling rules and cancellation/refund method need separate policy approvals. Actual scanner/proof, external OIDC, HTTPS and real staff devices remain production HOLD. Packaging service can be implemented with "
+        }
+      ],
+      "anchorCount": 2
+    },
+    {
+      "id": 79,
+      "path": "docs/spec/RM-QR-R1-ALIGNMENT-BUSINESS-FLOWS-STATE-MACHINES-DTO-QA.md",
+      "blob": "3000f831df265a3437f50f68c6b60c012fafd740",
+      "lines": 700,
+      "processCandidates": [
+        "UP-11",
+        "UP-16",
+        "UP-17",
+        "UP-18",
+        "UP-19",
+        "UP-20"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-R1 — согласование QR-бизнес-процессов, state machines, DTO и тестов"
+        },
+        {
+          "line": 12,
+          "text": "## 1. Цель и границы"
+        },
+        {
+          "line": 27,
+          "text": "## 2. Source-derived фактическая реализация и GAP"
+        },
+        {
+          "line": 44,
+          "text": "## 3. Закрытый QR purpose registry"
+        },
+        {
+          "line": 63,
+          "text": "## 4. Бизнес-процессы, окончательный перечень"
+        },
+        {
+          "line": 97,
+          "text": "## 5. State machines — не смешивать независимые статусы"
+        },
+        {
+          "line": 115,
+          "text": "## 6. Service-only контракты (предлагаемые)"
+        },
+        {
+          "line": 137,
+          "text": "## 7. Типизированные DTO / команды без транспортного слоя"
+        },
+        {
+          "line": 159,
+          "text": "## 8. Модель хранения, tenant isolation и секреты"
+        },
+        {
+          "line": 175,
+          "text": "## 9. PostgreSQL negative / race qualification matrix"
+        },
+        {
+          "line": 221,
+          "text": "## 10. Реализация по этапам — завершение одного процесса до следующего"
+        },
+        {
+          "line": 239,
+          "text": "## 11. Решения и неразрешённые продуктовые политики"
+        },
+        {
+          "line": 263,
+          "text": "## 12. R1.1 — нормативная детализация и решения по противоречиям"
+        },
+        {
+          "line": 290,
+          "text": "## 13. Подробные бизнес-контракты и поведение на границах"
+        },
+        {
+          "line": 292,
+          "text": "### 13.1 BP-01/02 — публикация, QR-карточка, фото, регион"
+        },
+        {
+          "line": 304,
+          "text": "### 13.2 BP-03 — заказать по опубликованной цене"
+        },
+        {
+          "line": 312,
+          "text": "### 13.3 BP-04/05 — предложить цену, ответить, согласовать"
+        },
+        {
+          "line": 322,
+          "text": "### 13.4 BP-06 — checkout по согласованной цене"
+        },
+        {
+          "line": 330,
+          "text": "### 13.5 BP-07/08 — QR заказа, confirm и исторический склад"
+        },
+        {
+          "line": 336,
+          "text": "### 13.6 BP-09/10 — подготовка и одноразовая выдача"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Статус:** DRAFT R1.4 / см. новый канонический контракт R1.4, не реализация. **Дата:** 2026-11-22. **Ветка:** base_dev. **Source-review SHA:** 98b2607e231e6c84a04eea0a104f49ab60f36320 (source audit for R1.1). **Production:** HOLD."
+        },
+        {
+          "line": 20,
+          "text": "- PLACED не резервирует. CONFIRMED резервирует все PRODUCT lines на одном выбранном ACTIVE WAREHOUSE. On-hand уменьшается только при исполнении через INVENTORY. Никакое сканирование, открытие карточки или начало торга не изменяет баланс."
+        },
+        {
+          "line": 22,
+          "text": "- Публичная цена принадлежит STOREFRONT; цена, принятая покупателем, становится immutable SALES line snapshot. Персональное ценовое предложение никогда не изменяет общую цену каталога/витрины."
+        },
+        {
+          "line": 25,
+          "text": "- Никакой QR не создаёт прав на чтение приватных заказов, получение товара, чтение FILES или изменение склада без отдельной проверенной политики."
+        },
+        {
+          "line": 53,
+          "text": "| SERVICE_OFFER | Клиент | Фото и условия услуги | Публичная публикация; service checkout HOLD | P2 |"
+        },
+        {
+          "line": 71,
+          "text": "**BP-04 Предложить цену.** Verified buyer (или ограниченный pending intent с email proof до seller acceptance) создаёт PriceProposal с offer, количеством, предлагаемой ценой за единицу, валютой, expiry и seller tenant. Создание proposal не меняет STOREFRONT price или склад, не со"
+        },
+        {
+          "line": 85,
+          "text": "**BP-11 Плохая связь/утерянный QR/делегирование.** R1 online only, offline stock fulfillment запрещён. При утере пользователь проходит buyer proof, получает новый credential, старый отзывается. Screenshot может быть переслан: краткий TTL, одноразовость, staff admission и, при нео"
+        },
+        {
+          "line": 87,
+          "text": "**BP-12 Неявка и отмена.** Expired pickup token != CANCELLED order. No-show policy задаёт срок хранения/напоминания и возможное уполномоченное освобождение резерва. Текущий cancel не разрешает READY_FOR_PICKUP: если разрешить такую отмену, разрабатывать отдельный согласованный SA"
+        },
+        {
+          "line": 93,
+          "text": "**BP-15 QR услуги (R2).** SERVICE_OFFER открывает публичную карточку, но SERVICE checkout пока HOLD до service fulfillment: scheduling, provider, region, slot/capacity, service-checkin, completion, cancellation. Сам SERVICE не уменьшает stock. Если нужны материалы, они являются о"
+        },
+        {
+          "line": 109,
+          "text": "| PickupHandover | Только immutable успешный receipt; отказ не создаёт receipt | SALES |"
+        }
+      ],
+      "anchorCount": 49
+    },
+    {
+      "id": 80,
+      "path": "docs/spec/RM-QR-R1.3-IMPLEMENTATION-BLUEPRINT-AND-QUALIFICATION.md",
+      "blob": "d4f8ebb8816b75fa1e17b1972ad8578552a8d888",
+      "lines": 453,
+      "processCandidates": [
+        "UP-11",
+        "UP-16",
+        "UP-17",
+        "UP-18",
+        "UP-19",
+        "UP-20"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-R1.3 — Implementation Blueprint & Evidence Contract"
+        },
+        {
+          "line": 12,
+          "text": "## 1. Source-to-target delta: concrete non-implemented features and verification anchors"
+        },
+        {
+          "line": 36,
+          "text": "## 2. Business outcome, bounded capabilities, and explicit deferrals"
+        },
+        {
+          "line": 42,
+          "text": "## 3. Actors and trust boundaries: no buyer-as-seller, no QR-as-auth"
+        },
+        {
+          "line": 56,
+          "text": "## 4. Identifier registry, lifecycle and privacy contract"
+        },
+        {
+          "line": 79,
+          "text": "## 5. Seven independent state spaces: exact guards and prohibitions"
+        },
+        {
+          "line": 81,
+          "text": "### 5.1 Published offer and QR alias"
+        },
+        {
+          "line": 87,
+          "text": "### 5.2 Negotiation state machine R1"
+        },
+        {
+          "line": 106,
+          "text": "### 5.3 Product order, reservations and pickup"
+        },
+        {
+          "line": 123,
+          "text": "### 5.4 PickupCredential and RMA"
+        },
+        {
+          "line": 129,
+          "text": "## 6. Contract-level commands, results, preconditions and redaction"
+        },
+        {
+          "line": 163,
+          "text": "## 7. Field-level PostgreSQL design and constraints"
+        },
+        {
+          "line": 167,
+          "text": "### 7.1 STOREFRONT"
+        },
+        {
+          "line": 178,
+          "text": "### 7.2 SALES — bargaining"
+        },
+        {
+          "line": 188,
+          "text": "### 7.3 SALES — order reference, pickup secret and immutable receipt"
+        },
+        {
+          "line": 196,
+          "text": "### 7.4 GEO + SALES origin snapshot"
+        },
+        {
+          "line": 202,
+          "text": "### 7.5 FILES and returns"
+        },
+        {
+          "line": 208,
+          "text": "### 7.6 Constraints, keys and populated upgrade"
+        },
+        {
+          "line": 216,
+          "text": "## 8. Lock graph, transaction protocols and concurrency proof"
+        },
+        {
+          "line": 222,
+          "text": "### 8.1 First confirm and origin capture"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "**Production:** HOLD. **No new controllers / no microservices / no main merge / no new branch**."
+        },
+        {
+          "line": 16,
+          "text": "| AutoOrderService.checkout(slug,email,idempotencyKey,List<Line>) | Existing email-first order creation, per offer integer qty 1..1000, up to 100 submitted lines; merge duplicate offers; one seller; validate PUBLISHED PRODUCT; server-owned price; status PLACED; checkout receipt +"
+        },
+        {
+          "line": 17,
+          "text": "| AutoOrderService.verifyEmail | Email challenge proof, pending buyer account may precede verified ownership | Public QR card needs no identity. Buyer-owned order history/proposals require verified buyer proof and verified association; PLACED creation must not imply verified owne"
+        },
+        {
+          "line": 19,
+          "text": "| FileAttachmentService | CRM_CUSTOMER owner, FILES/CRM read policy; cannot serve arbitrary product gallery | New typed CATALOG_ITEM media owner policy, safe public variants and no CRM bypass. Before proof, card displays placeholder instead of leaking file bytes |"
+        },
+        {
+          "line": 23,
+          "text": "| SalesInventoryCommandService.cancel | READY_FOR_PICKUP explicitly rejected | No-show cancellation is not implemented; no TTL-triggered auto-release |"
+        },
+        {
+          "line": 24,
+          "text": "| StockEligibility | PostgreSQL FOR SHARE location/item owner locks, WAREHOUSE ACTIVE + PRODUCT admissibility | GPS edit and confirm must see one owner revision in same transaction; preserve warehouse close/reconciliation races |"
+        },
+        {
+          "line": 30,
+          "text": "| crm.sales_checkout_receipt | idempotency key unique per seller tenant + request SHA | Quote checkout must preserve this cross-pod idempotency quality; no dual source of receipt identity |"
+        },
+        {
+          "line": 40,
+          "text": "For completeness of the entire vision, explicitly catalog deferred processes: return with inspected condition and typed stock receipt (R1.2 delivery), services by appointment/provider capacity (R2), QR packages/multi-parcel/partial order (R2), shipment/courier/POD (R2), warehouse"
+        },
+        {
+          "line": 52,
+          "text": "**Warehouse staff:** VerifiedActor + selected seller tenant + selected warehouse + authenticated grants SALES_ORDER_FULFILL and INVENTORY_FULFILL + object-scoped warehouse assignment. Existing generic tenant RBAC does not imply an employee may work in any warehouse. Multi-warehou"
+        },
+        {
+          "line": 65,
+          "text": "| SERVICE_OFFER | STOREFRONT | Nonsecret offer ref for service card | Public read, checkout HOLD | No SERVICE reservation |"
+        }
+      ],
+      "anchorCount": 32
+    },
+    {
+      "id": 81,
+      "path": "docs/spec/RM-QR-R1.4-CANONICAL-FUNCTIONAL-TECHNICAL-CONTRACT.md",
+      "blob": "c8ed84d8062d76bb37ee66a54a0c65d0bb805845",
+      "lines": 519,
+      "processCandidates": [
+        "UP-11",
+        "UP-16",
+        "UP-17",
+        "UP-18",
+        "UP-19",
+        "UP-20"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-QR-R1.4 — Canonical Functional & Technical Contract"
+        },
+        {
+          "line": 15,
+          "text": "## 1. Цели и продуктовая полнота"
+        },
+        {
+          "line": 23,
+          "text": "## 2. Подтверждённый baseline и новая работа"
+        },
+        {
+          "line": 49,
+          "text": "## 3. Полный реестр назначений QR и приоритетов"
+        },
+        {
+          "line": 68,
+          "text": "## 4. Обязательные бизнес-правила BR-001…BR-050"
+        },
+        {
+          "line": 123,
+          "text": "## 5. Use-case cards с предусловиями, потоками и постусловиями"
+        },
+        {
+          "line": 125,
+          "text": "### UC-QR-01 Seller QR publication and reprint"
+        },
+        {
+          "line": 129,
+          "text": "### UC-QR-02 Public card resolution"
+        },
+        {
+          "line": 133,
+          "text": "### UC-QR-03 List-price checkout"
+        },
+        {
+          "line": 137,
+          "text": "### UC-QR-04 PriceProposal and counteroffer"
+        },
+        {
+          "line": 141,
+          "text": "### UC-QR-05 AcceptedQuote checkout"
+        },
+        {
+          "line": 145,
+          "text": "### UC-QR-06 Order reference and buyer history"
+        },
+        {
+          "line": 149,
+          "text": "### UC-QR-07 Confirm warehouse and origin snapshot"
+        },
+        {
+          "line": 153,
+          "text": "### UC-QR-08 Prepare and issue pickup"
+        },
+        {
+          "line": 157,
+          "text": "### UC-QR-09 Staff scan, preview and physical handover"
+        },
+        {
+          "line": 161,
+          "text": "### UC-QR-10 Return and inspection"
+        },
+        {
+          "line": 165,
+          "text": "### UC-QR-11 Delivery, packages and services (future typed boundaries)"
+        },
+        {
+          "line": 169,
+          "text": "### UC-QR-12 Warehouse location and stocktake (future typed boundaries)"
+        },
+        {
+          "line": 173,
+          "text": "## 6. Unified state machines: explicit admissible transitions"
+        },
+        {
+          "line": 175,
+          "text": "### 6.1 Published offer and public QR"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Версия:** DRAFT R1.4 / READY FOR ENGINEERING REVIEW, NOT IMPLEMENTED."
+        },
+        {
+          "line": 4,
+          "text": "**Дата:** 2026-11-22. **Ветка:** base_dev. **Source inspection:** 65d1f8fc0983b646c9d6d1b354d4aa33f2ba1dd5 and reinspection of current base_dev before publication. **Production:** HOLD."
+        },
+        {
+          "line": 11,
+          "text": "2. принятые действующие бизнес-инварианты SALES/INVENTORY;"
+        },
+        {
+          "line": 19,
+          "text": "**Верхние критерии качества:** неизменяемая история согласованных цен и выдач, отсутствие oversell, ноль двойных списаний/возвратов, ноль cross-tenant доступа и PII exposure, воспроизводимость аварийного восстановления, доступность печатного QR и доказуемые PostgreSQL инварианты."
+        },
+        {
+          "line": 27,
+          "text": "| AutoOrderService.checkout | PUBLIC seller slug + email-first idempotent PLACED, price/server SKU snapshot, integer quantity 1..1000 and duplicate merge | QR alias→offer checkout coordinator; защита price acknowledgement по версии; не изменять текущую семантику заказа |"
+        },
+        {
+          "line": 35,
+          "text": "| SalesInventoryCommandService.cancel | READY_FOR_PICKUP forbidden | No-show/reschedule separate HOLD decision |"
+        },
+        {
+          "line": 38,
+          "text": "| PostgreSQL DDL | sales_order has mandatory pending_email_identity_id, buyer_user_id nullable; store_offer server price; reserved balance numeric | AcceptedQuote checkout must supply legitimate IAM email identity and verified buyer; new fields/tables additive |"
+        },
+        {
+          "line": 40,
+          "text": "**Исходные коллизии, запрещённые к игнорированию:**"
+        },
+        {
+          "line": 45,
+          "text": "- Existing PRODUCT qty — integer; crm.inv_stock_balance.quantity NUMERIC(19,4). Это не разрешение принимать произвольное дробное quantity в checkout."
+        },
+        {
+          "line": 68,
+          "text": "## 4. Обязательные бизнес-правила BR-001…BR-050"
+        }
+      ],
+      "anchorCount": 41
+    },
+    {
+      "id": 82,
+      "path": "docs/spec/RM-R2.1-COMMERCIAL-CORE-HARDENING-E2E-ADMISSION.md",
+      "blob": "4383cc8a4b89553b89948e83ac56345fbff3e29c",
+      "lines": 138,
+      "processCandidates": [
+        "UP-10",
+        "UP-11",
+        "UP-15",
+        "UP-16",
+        "UP-18"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-R2.1 — Commercial Core Hardening & E2E Admission Specification"
+        },
+        {
+          "line": 10,
+          "text": "## 1. Objective and existing evidence"
+        },
+        {
+          "line": 18,
+          "text": "## 2. Invariants and exclusions"
+        },
+        {
+          "line": 27,
+          "text": "## 3. Work package RM-SEC-09A — Seller tenant checkout admission (P0)"
+        },
+        {
+          "line": 44,
+          "text": "## 4. Work package RM-STORE-09B — Canonical offer/storefront facade semantics (P0)"
+        },
+        {
+          "line": 59,
+          "text": "## 5. Work package RM-INV-16 — Concurrency-correct durable stock reconciliation (P0)"
+        },
+        {
+          "line": 76,
+          "text": "## 6. Work package RM-QA-01B — Single-head evidence manifest (P0)"
+        },
+        {
+          "line": 88,
+          "text": "## 7. Work package RM-SALES-10A — Bounded seller detail and buyer history (P1)"
+        },
+        {
+          "line": 96,
+          "text": "## 8. Work package RM-STORE-10A — Offer price history (P1)"
+        },
+        {
+          "line": 103,
+          "text": "## 9. Work package RM-E2E-04 — Level-4 user journey gate (P1 / separate release work)"
+        },
+        {
+          "line": 111,
+          "text": "## 10. Delivery order and dependency gates"
+        },
+        {
+          "line": 124,
+          "text": "## 11. Required delivery artifacts"
+        },
+        {
+          "line": 133,
+          "text": "## 12. Explicit stop conditions"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 7,
+          "text": "**Status:** SPECIFIED / IMPLEMENTATION PENDING / PRODUCTION HOLD  "
+        },
+        {
+          "line": 14,
+          "text": "At baseline, service-level `CATALOG → STOREFRONT → CHECKOUT → SALES → INVENTORY → RECONCILIATION` was exercised under synthetic identity (commercial PostgreSQL 5/5). H2 284 passed/85 skipped, PostgreSQL 351 passed/18 skipped were reported in CI for current SHA. The SALES populate"
+        },
+        {
+          "line": 21,
+          "text": "2. One order has one seller tenant. Buyer is not required to be seller-tenant member. Actor must be verified per trusted entry policy; seller authorization must stay distinct from buyer admission. Tenant A/B/AB isolation and object ownership are mandatory."
+        },
+        {
+          "line": 22,
+          "text": "3. Checkout shall retain immutable offer revision, SKU, quantity, accepted unit price and currency. Subsequent price changes never rewrite existing orders. Reservation happens on seller confirmation; no double debit on replay."
+        },
+        {
+          "line": 32,
+          "text": "- Every *new* order creation must resolve seller workspace from the authoritative IAM workspace state, not client-supplied status or cached view."
+        },
+        {
+          "line": 34,
+          "text": "- Check occurs before order/line creation or any durable side effect. Concurrency with `suspend` must be fenced by the same existing IAM workspace lock/transaction protocol used for tenant commands: serializable business outcome—either checkout is admitted first or suspension win"
+        },
+        {
+          "line": 35,
+          "text": "- Buyer must not be required to have seller-tenant membership; authorization to view/purchase must be distinct from permission to manage the seller workspace."
+        },
+        {
+          "line": 36,
+          "text": "- Existing accepted orders remain intact after suspension. Decide separately (do not silently change) whether and which existing seller fulfillment commands are allowed while suspended. Exact idempotent replay of an already committed order must not create another order; document "
+        },
+        {
+          "line": 38,
+          "text": "- Denial type must be stable at service level, with transport HTTP mapping deferred until qualified public adapter exists."
+        },
+        {
+          "line": 50,
+          "text": "- Canonical application command for each storefront/offer state transition. Legacy facade strictly delegates; it MUST NOT independently persist storefront, offer, price or audit changes."
+        }
+      ],
+      "anchorCount": 22
+    },
+    {
+      "id": 83,
+      "path": "docs/spec/RM-R3-FUNCTIONAL-COVERAGE-R1.md",
+      "blob": "12611b3992e14d6b0a5a5615b5b81d7717b99a7e",
+      "lines": 59,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-R3-FUNCTIONAL-COVERAGE-R1 — evidence-based functional matrix"
+        },
+        {
+          "line": 5,
+          "text": "## Scope and truth boundary"
+        },
+        {
+          "line": 17,
+          "text": "## Exact-SHA evidence contract"
+        },
+        {
+          "line": 29,
+          "text": "## Metrics"
+        },
+        {
+          "line": 39,
+          "text": "## Updating the catalogue"
+        },
+        {
+          "line": 47,
+          "text": "## Current exclusions"
+        },
+        {
+          "line": 52,
+          "text": "## UR-R3.4 canonical proof review"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** `base_dev`. **Status:** curated first-wave R3 catalogue and CI qualification framework; **production admission HOLD**."
+        },
+        {
+          "line": 8,
+          "text": "75 explicitly enumerated capabilities across the 15 `DomainModule` contexts, with CRM Interaction evaluated separately, yielding **16 assessment rows**. The denominator is **75 catalogued requirements, not all imaginable CRM/ERP functions**, so its percentage must never be market"
+        },
+        {
+          "line": 13,
+          "text": "- `delivery=PLANNED` claims no implementation and counts as not implemented even if an enum or table for the future domain already exists."
+        },
+        {
+          "line": 37,
+          "text": "A successful `RM-QA-01B` is a **necessary evidence gate, not production admission**. Real OIDC, user workflow, independent security review, recovery and performance still require their own approvals. All manifests carry `productionAdmission=HOLD`."
+        },
+        {
+          "line": 56,
+          "text": "See [UR-R3.4 Proof Review](RM-UR-R3.4-PROOF-REVIEW.md) for each test's concrete assertions and qualification limits. `FIL-05` is allowed to point to the separately validated `rustfs-real-infra-e2e-surefire` artifact containing a genuine RustFS + ClamAV integration method. Its pre"
+        },
+        {
+          "line": 58,
+          "text": "The count of **verified** requirements is calculated from current-SHA Surefire evidence after `RM-QA-01B=PASS`; until then the five bindings are *declared, not verified*. `KMS-03` checks fail-closed Java deployment guard policy, not live HSM or production distributed fencing. `PR"
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 84,
+      "path": "docs/spec/RM-R3-USER-ROLE-CROSSWALK-v1.json",
+      "blob": "b82ffbb5442d2f5ebc3fc600cb55f4343ea048f7",
+      "lines": 2525,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [],
+      "anchorExcerpts": [
+        {
+          "line": 2094,
+          "text": "      \"title\": \"Retention policy and legal hold enforcement\","
+        },
+        {
+          "line": 2109,
+          "text": "        \"test\": \"threeAndFiveYearPoliciesAndLegalHoldsAreEnforced\""
+        },
+        {
+          "line": 2141,
+          "text": "        \"test\": \"governanceLockTriggersProtectHoldAndPolicyWrites\""
+        }
+      ],
+      "anchorCount": 3
+    },
+    {
+      "id": 85,
+      "path": "docs/spec/RM-R4-W0.1-REAL-IDENTITY-FIRST-TENANT.md",
+      "blob": "2d13f9f5d2d063bbbd78083dabd8ab33eaff1176",
+      "lines": 43,
+      "processCandidates": [
+        "UP-01",
+        "UP-02",
+        "UP-03"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-R4-W0.1 — Trusted Identity and First-Tenant Onboarding"
+        },
+        {
+          "line": 5,
+          "text": "## Existing source-of-truth"
+        },
+        {
+          "line": 13,
+          "text": "## New internal workflow"
+        },
+        {
+          "line": 24,
+          "text": "## Identity testing tiers"
+        },
+        {
+          "line": 30,
+          "text": "## PostgreSQL invariants"
+        },
+        {
+          "line": 38,
+          "text": "## Admission"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** `base_dev`. **Scope:** internal Java services and evidence gates only. **Production HOLD**. The source R3-v1 requirement catalogue remains at 75, with `IAM-06` and `ORG-05` still `PLANNED` pending real external OIDC/email delivery and end-user entrypoint acceptance."
+        },
+        {
+          "line": 28,
+          "text": "- **R4-W0.1-EXTERNAL HOLD:** a provider-controlled HTTPS OIDC discovery/JWKS, actual authorization-code/PKCE login with token exchange, issuer signing-key rotation, browser callbacks, real email transport and account recovery are not covered by the local JWKS test. These require "
+        }
+      ],
+      "anchorCount": 2
+    },
+    {
+      "id": 86,
+      "path": "docs/spec/RM-RADAR-VISION-R1-INTELLIGENT-BUSINESS-CONTROL-CENTER.md",
+      "blob": "3bc05775051f5bf3e26947030864528b3a9e3b8e",
+      "lines": 229,
+      "processCandidates": [
+        "UP-26",
+        "UP-27"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-RADAR-VISION-R1 — Intelligent Business Control Center"
+        },
+        {
+          "line": 2,
+          "text": "## Стратегическое техническое задание R1.2 — Analytics First / Stabilization First"
+        },
+        {
+          "line": 11,
+          "text": "## 0A. Current R0.1 evidence and stabilization checkpoint (2026-11-25)"
+        },
+        {
+          "line": 21,
+          "text": "## 0. Owner roadmap decision — Analytics First (2026-11-25)"
+        },
+        {
+          "line": 34,
+          "text": "## 1. Продуктовая цель и scope"
+        },
+        {
+          "line": 47,
+          "text": "## 2. Исходное состояние и граница доказательств"
+        },
+        {
+          "line": 51,
+          "text": "## 3. Roadmap и границы релизов"
+        },
+        {
+          "line": 66,
+          "text": "## 4. Каталог детерминированных сигналов"
+        },
+        {
+          "line": 96,
+          "text": "## 5. Архитектура R1.0: предлагаемое разделение ответственности"
+        },
+        {
+          "line": 123,
+          "text": "## 6. Signal identity, ordering, lifecycle, completeness"
+        },
+        {
+          "line": 131,
+          "text": "## 7. Security, privacy, audit"
+        },
+        {
+          "line": 135,
+          "text": "## 8. User journeys and presentation contract (design only)"
+        },
+        {
+          "line": 141,
+          "text": "## 9. Predictive Radar R2.0 and Action Advisor R3.0"
+        },
+        {
+          "line": 147,
+          "text": "## 10. Performance and operations — non-negotiable gates"
+        },
+        {
+          "line": 151,
+          "text": "## 11. Product validation and economic evidence"
+        },
+        {
+          "line": 155,
+          "text": "## 12. Qualification matrix — 48 future scenario families (not executed tests)"
+        },
+        {
+          "line": 210,
+          "text": "## 13. Delivery and approval"
+        },
+        {
+          "line": 214,
+          "text": "## 14. Open decisions before coding"
+        },
+        {
+          "line": 218,
+          "text": "## 15. Revision log"
+        },
+        {
+          "line": 227,
+          "text": "## Reporting lifecycle provider — design only (2026-11-28)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 6,
+          "text": "**Статус:** SPEC_EXISTS / DOC-ONLY / POST-MVP PARKED / IMPLEMENTATION NOT AUTHORIZED / PRODUCTION HOLD.  "
+        },
+        {
+          "line": 13,
+          "text": "> **Дополнение к очереди 2026-11-25 (owner request: failing Radar tests interfere with core merge).** C3 performance temporarily manual-only (`workflow_dispatch`), not deleted, not marked PASS. Latest observed C3 +12.900% remains unresolved against 10%; current core code integrat"
+        },
+        {
+          "line": 15,
+          "text": "**Operational priority (2026-11-25, owner): STABILIZATION FIRST.** [PR #9](https://github.com/alimbetov/RM/pull/9) base_dev → main remains open on reviewed SHA `e1bced6cf1538bdb9fb7ec22a354255456964e7a`. First close required exact-SHA service/PG/security/migration/CI gates, then "
+        },
+        {
+          "line": 19,
+          "text": "Current R0.1 mandatory qualification remains HOLD; F2 PASS is not whole R0.1D PASS. Keep original 137 baseline target and 60 RAD/CAL families; R0.2/R1+ still DEFERRED_ANALYTICS_FIRST, explicit separate owner resumption and A1–A6 per provider after qualified data. C3 resource coun"
+        },
+        {
+          "line": 23,
+          "text": "Владелец предложил отложить доработку Radar до развития аналитической базы: Radar должен получать достоверные показатели и исторические факты, а не создавать конкурирующий расчётный контур. **IDEA-18: DEFERRED / ANALYTICS_FIRST / POST-MVP PARKED.** Пауза плановых расширений и сам"
+        },
+        {
+          "line": 36,
+          "text": "RM Radar развивается из оперативного контроля сроков TASK в единый центр действий продавца и руководителя: **что требует внимания, почему, каков подтверждённый бизнес-эффект, что можно сделать сейчас**. Не отдельный продукт и не третий обязательный MVP journey. Первичные аудитори"
+        },
+        {
+          "line": 55,
+          "text": "| R0.1 | Сохранить Task Radar; текущие mandatory defects сейчас, полный R0.1D до расширения, 60 RAD/CAL семейств | HOLD / обязательная регрессия | существующий scope | R0.1D, текущие CI, 200ms/10%; без waiver |"
+        },
+        {
+          "line": 57,
+          "text": "| R1.0 | Universal Business Signal Engine (минимальный контракт + композиция) | после INSIGHT | 9/4 | Analytics First A1–A6 для первого provider; R0.1D; post-MVP scope decision; G1/domain review |"
+        },
+        {
+          "line": 64,
+          "text": "Нумерация относится к **RM-RADAR-VISION**, не переименовывает исторические KF-03 milestones. CRM contract-expiration (бывший KF R0.2) входит в будущий R1.2 только после отдельного допуска. R0.2-SMART-DEADLINE остаётся самостоятельным контрактом. R1.0 не создаётся «на вырост»: сна"
+        },
+        {
+          "line": 70,
+          "text": "| ID / signal | Триггер и обязательные факты | Действие и ограничения |"
+        }
+      ],
+      "anchorCount": 20
+    },
+    {
+      "id": 87,
+      "path": "docs/spec/RM-SALES-AUTOORDER-FUNCTIONAL-DEPTH-R1-12-PASSES.md",
+      "blob": "4edfb2557eae570743b7ac0a384a744a5704ad5a",
+      "lines": 300,
+      "processCandidates": [
+        "UP-15",
+        "UP-16",
+        "UP-17",
+        "UP-18",
+        "UP-19"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM — SALES / AutoOrder Functional Depth R1: 12 проходов и ТЗ функциональной зрелости"
+        },
+        {
+          "line": 5,
+          "text": "## 1. Бизнес-цель и конкретный результат"
+        },
+        {
+          "line": 11,
+          "text": "## 2. Проверенная цепочка: от частного к общему"
+        },
+        {
+          "line": 27,
+          "text": "## 3. Сквозной перекрёстный анализ зависимостей"
+        },
+        {
+          "line": 42,
+          "text": "## 4. Двенадцатипроходная карта (реальный статус каждого шага)"
+        },
+        {
+          "line": 61,
+          "text": "## 5. Реестр разрывов с приоритетами"
+        },
+        {
+          "line": 82,
+          "text": "## 6. Предлагаемые точные контракты сервиса (subject to passes 02–04)"
+        },
+        {
+          "line": 86,
+          "text": "### SALES read side (`AuthenticatedSalesQueries`)"
+        },
+        {
+          "line": 94,
+          "text": "### SALES commands (`AuthenticatedSalesCommands`)"
+        },
+        {
+          "line": 100,
+          "text": "### AutoOrder (`AutoOrderService`)"
+        },
+        {
+          "line": 106,
+          "text": "### CATALOG→STOREFRONT"
+        },
+        {
+          "line": 110,
+          "text": "## 7. Persistence / migration rules"
+        },
+        {
+          "line": 118,
+          "text": "## 8. PostgreSQL qualification matrix (proposed)"
+        },
+        {
+          "line": 141,
+          "text": "## 9. Приоритет реализации после предметных решений"
+        },
+        {
+          "line": 153,
+          "text": "## 10. Предметные решения к согласованию (не скрытые assumptions)"
+        },
+        {
+          "line": 166,
+          "text": "## 11. Что строго не делать"
+        },
+        {
+          "line": 170,
+          "text": "## 12. Следующий проход (03/12)"
+        },
+        {
+          "line": 177,
+          "text": "## 13. PASS 02 / Method trace — дополнения к ТЗ (2026-11-22)"
+        },
+        {
+          "line": 193,
+          "text": "## 14. PASS 03 — PostgreSQL integrity / безопасный immutable SKU snapshot (2026-11-22)"
+        },
+        {
+          "line": 206,
+          "text": "## 15. PASS 04 — команды, state machine и резервы (2026-11-22)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**ID:** RM-SALES-AUTO-FUNC-R1. **Сервис:** SALES / AutoOrder (единый заказ продавца, не отдельные микросервисы). **Ветка:** `base_dev`. **Source-review baseline:** `169e4e2a0d641463984837ad76cea8aa70d9f265` (2026-11-22); перед реализацией обязательно повторно сверить HEAD. **Стат"
+        },
+        {
+          "line": 7,
+          "text": "Продавец управляет заказом от поступления до выполнения; покупатель оформляет заказ через опубликованную витрину с обязательным email и получает доступ к истории **после доказательства email и отдельного OIDC-входа**. Один `sales_order` принадлежит ровно одному tenant-продавцу; с"
+        },
+        {
+          "line": 20,
+          "text": "| Сотрудник отменяет | `cancel` → SALES_CANCEL + INVENTORY_RELEASE, release ACTIVE, status event | Реализован | Запрещён после fulfill; нет `reject` с причиной, клиентского cancellation contract, reason actor в event |"
+        },
+        {
+          "line": 32,
+          "text": "| CATALOG | `cat_item` PUBLISHED + versioned `cat_price` + locale | STOREFRONT `store_offer` | Сейчас `CatalogItemService.publish` не создаёт/обновляет оффер; предлагается явная tenant-scoped projection, без второго прайс-движка |"
+        },
+        {
+          "line": 38,
+          "text": "| CRM | `Customer`, Contact + PII permission | optional link to SELLER order | **Не создавать** CRM customer при checkout; future explicit tenant-scoped link verified by CRM owner |"
+        },
+        {
+          "line": 40,
+          "text": "| FILES | typed-owner attachment policy | SALES document attachments later | Не допускать SALES_ORDER owner без отдельного типизированного owner policy и негативного binary-stream теста |"
+        },
+        {
+          "line": 73,
+          "text": "| SALES-P1-04 | P1 | Нет reason/actor у `sales_order_status_event`; нет operational SLA | Добавить необязательные actor_user_id/reason_code при новых переходах, сохранить legacy event и PII-free audit |"
+        },
+        {
+          "line": 84,
+          "text": "Сохранять существующие сервисы и значения разрешений. Новый слой только при реальном владельце данных; не создавать отдельный OrderEngine, workflow framework, Kafka/RabbitMQ, distributed saga, payment abstraction или второй каталог."
+        },
+        {
+          "line": 92,
+          "text": "`search(...)`: сохранить существующий `status/fromInclusive/toExclusive/page/size` и default createdAt DESC,id DESC. Добавить orderId exact только при необходимости; total count с тем же tenant predicate. Размер 1..100 и fail fast для чрезмерного OFFSET. Не создавать универсальны"
+        },
+        {
+          "line": 114,
+          "text": "3. `sales_order` total equals SUM(line qty*price) and single ISO currency in application; distinct order rows + receipt and status event must commit atomically. No direct mutable price re-evaluation on confirm."
+        }
+      ],
+      "anchorCount": 24
+    },
+    {
+      "id": 88,
+      "path": "docs/spec/RM-SEC-R1.0-UNIFIED-DOMAIN-AUTHORIZATION.md",
+      "blob": "6d1c0e1e6947d37feda8a88e239182ede4babd29",
+      "lines": 101,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM SEC-R1.0 — единая система безопасности доменов"
+        },
+        {
+          "line": 7,
+          "text": "## 1. Цель и границы"
+        },
+        {
+          "line": 18,
+          "text": "## 2. SEC-R1.0 контракт"
+        },
+        {
+          "line": 35,
+          "text": "## 3. Матрица доменов — обязательные будущие permission contracts"
+        },
+        {
+          "line": 57,
+          "text": "## 4. Архитектурные границы"
+        },
+        {
+          "line": 67,
+          "text": "## 5. Реализация в текущем изменении"
+        },
+        {
+          "line": 77,
+          "text": "## 6. Критерии приёмки"
+        },
+        {
+          "line": 90,
+          "text": "## 7. Follow-up R1.1/R1.2"
+        },
+        {
+          "line": 98,
+          "text": "## 8. CI-R1.0 минимальный интеграционный gate"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 5,
+          "text": "**Состояние:** SEC-R1.0 internal authorization foundation implemented; **HTTP/OIDC admission and production S2 HOLD**."
+        },
+        {
+          "line": 35,
+          "text": "## 3. Матрица доменов — обязательные будущие permission contracts"
+        },
+        {
+          "line": 55,
+          "text": "Матрица выше — **scope для разработки**, не автоматически разрешённые действия. По умолчанию запрещены, пока не добавлены в enum/политику, тесты и доверенный вход."
+        },
+        {
+          "line": 85,
+          "text": "7. Crypto/decrypted PII не появляется в исключениях/логах; доменные операции запрещаются **до** дешифрования и выдачи ключа."
+        },
+        {
+          "line": 87,
+          "text": "9. Ни один публичный HTTP endpoint не принимает caller-provided actorId. Пока нет OIDC mapping, публичный admission остаётся HOLD."
+        },
+        {
+          "line": 100,
+          "text": "В том же PR workflow `.github/workflows/kms-r1-qualification.yml` настроен запускать H2 и PostgreSQL тесты при push в `main` (ранее только в старую feature-ветку), а также при pull request. Это **базовый trigger**, не завершённая защита branch ruleset: required status checks, зап"
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 89,
+      "path": "docs/spec/RM-SEC-R1.1-TENANT-RBAC.md",
+      "blob": "e47a04b4ec8a98669501f594ac942317cb31102c",
+      "lines": 73,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM SEC-R1.1 — tenant-scoped functional RBAC"
+        },
+        {
+          "line": 5,
+          "text": "## Goal"
+        },
+        {
+          "line": 9,
+          "text": "## Database — additive Liquibase"
+        },
+        {
+          "line": 22,
+          "text": "## Security decisions and services"
+        },
+        {
+          "line": 38,
+          "text": "### Provisioning and rollout"
+        },
+        {
+          "line": 47,
+          "text": "## Permission catalogue"
+        },
+        {
+          "line": 51,
+          "text": "## Acceptance evidence"
+        },
+        {
+          "line": 63,
+          "text": "## SEC-R1.1 stabilization — no overengineering (2026-11-21)"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 3,
+          "text": "**Branch:** feat/sec-r1-unified-domain-authorization, PR #2. **Status:** implemented internal service and Liquibase qualification candidate; public API/OIDC/production HOLD. Do not merge until CI succeeds."
+        },
+        {
+          "line": 7,
+          "text": "An organization may define multiple independent functional roles (director, sales manager, warehouse operator, accountant). A role is defined in and confined to **one `tenant_id = iam_workspace.id`**, not a global IAM role, KATO region or another organization's role. A user may h"
+        },
+        {
+          "line": 24,
+          "text": "`TenantAuthorization.require(actorId,tenantId,DomainPermission)` always validates active IAM user, active organization workspace and active organization membership before checking RBAC. When RBAC is enforced, permission must be present through an active tenant-owned assigned func"
+        },
+        {
+          "line": 36,
+          "text": "Rules: no role assignment/revocation for oneself; target must have active IAM user and active membership in this tenant; roles and permissions must refer to the *same* tenant; duplicate grants/assignments are no-op; audit events only for committed changes. API actorId must be der"
+        },
+        {
+          "line": 61,
+          "text": "**Release:** internal API built; public endpoints and production admission remain HOLD."
+        },
+        {
+          "line": 72,
+          "text": "- Current limit: authorization is performed for new operations and reflects committed RBAC edits on subsequent checks. Full atomic revocation against an already-running business transaction, OIDC principal binding and database least-privilege remain independent production gates a"
+        }
+      ],
+      "anchorCount": 6
+    },
+    {
+      "id": 90,
+      "path": "docs/spec/RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md",
+      "blob": "3fb1953932932406a7d8107e442fb0f164ae6626",
+      "lines": 41,
+      "processCandidates": [
+        "CROSS_CUTTING"
+      ],
+      "status": "READ_INDEXED_SEMANTIC_REVIEW_OPEN",
+      "sections": [
+        {
+          "line": 1,
+          "text": "# RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1 — циклическое глубокое ревью одного сервиса"
+        },
+        {
+          "line": 5,
+          "text": "## Принцип"
+        },
+        {
+          "line": 9,
+          "text": "## Двенадцать проходов"
+        },
+        {
+          "line": 26,
+          "text": "## Артефакты каждого цикла"
+        },
+        {
+          "line": 34,
+          "text": "## Разрешённые состояния"
+        },
+        {
+          "line": 38,
+          "text": "## Текущий цикл"
+        }
+      ],
+      "anchorExcerpts": [
+        {
+          "line": 11,
+          "text": "| Pass | Контрольный вопрос | Обязательное доказательство |"
+        },
+        {
+          "line": 15,
+          "text": "| 03 | Соответствуют ли aggregate/schema/JPA/JDBC и tenant FK предмету? | Таблицы, индексы, инварианты, stale schema, populated migration |"
+        },
+        {
+          "line": 23,
+          "text": "| 11 | Какие учётные/финансовые/юридические инварианты нужны и какие ещё НЕ реализованы? | Truthful feature boundary, evidence, no fake accounting/PII |"
+        },
+        {
+          "line": 36,
+          "text": "\\`DECLARED\\` (тип/DDL) → \\`IMPLEMENTED\\` (эффект в коде) → \\`TESTED\\` (positive/negative) → \\`QUALIFIED\\` (PostgreSQL/full owner/tenant/migration matrix) → \\`ADMITTED\\` (внешняя эксплуатационная безопасность). \\`HOLD\\` — для заранее отключённых функций. Нельзя задним числом объяв"
+        }
+      ],
+      "anchorCount": 4
+    }
+  ]
+}

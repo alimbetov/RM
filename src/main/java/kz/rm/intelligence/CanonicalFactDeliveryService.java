@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 @Service
 public class CanonicalFactDeliveryService {
     public static final int MAX_BATCH = 500;
+    public static final String EVT_DISCOVERY_CONSUMER = "evt:placed:qualification:v1";
     public static final Duration MAX_SLICE = Duration.ofDays(31);
     private static final Set<String> SOURCE_ERRORS=Set.of(
         "CANONICAL_FACT_CONFLICT","CANONICAL_SOURCE_NOT_FOUND","CANONICAL_ORDER_NOT_FOUND",
@@ -81,6 +82,9 @@ public class CanonicalFactDeliveryService {
     private final JdbcTemplate jdbc;
     private final PlatformTransactionManager manager;
     private final CanonicalFactAppender appender;
+    @org.springframework.beans.factory.annotation.Autowired private kz.rm.iam.TenantAuthorization authorization;
+    @org.springframework.beans.factory.annotation.Value("${rm.evt.inapp-qualification.enabled:false}") private boolean evtQualification;
+    @org.springframework.beans.factory.annotation.Value("${rm.evt.worker-discovery.enabled:false}") private boolean evtWorkerEnabled;
     public CanonicalFactDeliveryService(JdbcTemplate jdbc,PlatformTransactionManager manager,CanonicalFactAppender appender){
         this.jdbc=jdbc;this.manager=manager;this.appender=appender;
     }
@@ -107,14 +111,55 @@ public class CanonicalFactDeliveryService {
     }
     private static void requireGenericConsumer(String code){
         consumerCode(code);
-        if(ProjectionKind.reserved(code))throw new IllegalArgumentException("CANONICAL_RESERVED_CONSUMER");
+        if(ProjectionKind.reserved(code)||code.startsWith("evt:"))throw new IllegalArgumentException("CANONICAL_RESERVED_CONSUMER");
     }
     public void openConsumer(UUID tenant,String code){
         Objects.requireNonNull(tenant);requireGenericConsumer(code);
-        tx(()->jdbc.update("""
+        openInternal(tenant,code,()->{});
+    }
+    private void openInternal(UUID tenant,String code,Runnable admission){
+        Objects.requireNonNull(tenant);
+        tx(()->{
+            admission.run();
+            int rows=jdbc.update("""
             INSERT INTO crm.int_fact_consumer(tenant_id,consumer_code) VALUES (?,?)
             ON CONFLICT (tenant_id,consumer_code) DO NOTHING
-            """,tenant,code));
+            """,tenant,code);
+            admission.run();
+            return rows;
+        });
+    }
+    public void openEvtQualificationConsumer(UUID tenant){
+        if(!evtQualification)throw new SecurityException("EVT_QUALIFICATION_DISABLED");
+        openInternal(tenant,EVT_DISCOVERY_CONSUMER,()->{});
+    }
+    public Optional<Step> consumeEvtQualificationNext(UUID tenant,DatabaseHandler handler){
+        if(!evtQualification)throw new SecurityException("EVT_QUALIFICATION_DISABLED");
+        return consumeInternal(tenant,EVT_DISCOVERY_CONSUMER,handler);
+    }
+    public void openEvtWorkerConsumer(UUID tenant,kz.rm.iam.VerifiedServiceActor actor){
+        if(!evtWorkerEnabled)throw new SecurityException("EVT_WORKER_DISABLED");
+        openInternal(tenant,EVT_DISCOVERY_CONSUMER,()->authorization.requireEvtWorkerDiscovery(actor,tenant).assertCurrent(tenant));
+    }
+    public Optional<Step> consumeEvtWorkerNext(UUID tenant,kz.rm.iam.VerifiedServiceActor actor,DatabaseHandler handler){
+        if(!evtWorkerEnabled)throw new SecurityException("EVT_WORKER_DISABLED");
+        return consumeInternal(tenant,EVT_DISCOVERY_CONSUMER,handler,
+            ()->authorization.requireEvtWorkerDiscovery(actor,tenant).assertCurrent(tenant),true);
+    }
+    /** Count committed poll units, including empty polls. Rollback releases
+     * debit. Fixed DB-clock minute; not a transport request rate limiter. */
+    private void debitEvtDiscovery(UUID tenant){
+        jdbc.update("INSERT INTO crm.evt_tenant_resource_budget(tenant_id) VALUES(?) ON CONFLICT(tenant_id) DO NOTHING",tenant);
+        jdbc.queryForObject("SELECT tenant_id FROM crm.evt_tenant_resource_budget WHERE tenant_id=? FOR UPDATE",UUID.class,tenant);
+        int updated=jdbc.update("""
+            UPDATE crm.evt_tenant_resource_budget
+            SET discovery_count=CASE WHEN discovery_window<date_trunc('minute',statement_timestamp())
+                    THEN 1 ELSE discovery_count+1 END,
+                discovery_window=greatest(discovery_window,date_trunc('minute',statement_timestamp()))
+            WHERE tenant_id=? AND (discovery_window<date_trunc('minute',statement_timestamp())
+                   OR discovery_count<max_discovery_per_minute)
+            """,tenant);
+        if(updated!=1)throw new IllegalStateException("EVT_DISCOVERY_BUDGET_EXHAUSTED");
     }
     private void lockConsumer(UUID tenant,String code){
         String found=jdbc.query("""
@@ -161,7 +206,7 @@ public class CanonicalFactDeliveryService {
             throw e;
         }
     }
-    private Envelope nextFact(UUID tenant,String code){
+    private Envelope nextFact(UUID tenant,String code,boolean placedOnly){
         // Never seek by max UUID, timestamp or sequence. A late commit with a
         // lower key remains visible until its own receipt is committed.
         return jdbc.query("""
@@ -169,8 +214,9 @@ public class CanonicalFactDeliveryService {
             AND NOT EXISTS (SELECT 1 FROM crm.int_fact_consumer_receipt r
                  WHERE r.tenant_id=f.tenant_id AND r.consumer_code=?
                    AND r.owner_module=f.owner_module AND r.source_kind=f.source_kind AND r.source_id=f.source_id)
+            AND (NOT ? OR (f.owner_module='SALES' AND f.source_kind='ORDER_PLACED'))
             ORDER BY f.owner_module,f.source_kind,f.source_id LIMIT 1
-            """,rs->rs.next()?envelope(rs):null,tenant,code);
+            """,rs->rs.next()?envelope(rs):null,tenant,code,placedOnly);
     }
     private void consumerReceipt(String code,Envelope f,Disposition disposition,String error){
         var k=f.key();
@@ -191,17 +237,23 @@ public class CanonicalFactDeliveryService {
         return consumeInternal(tenant,code,handler);
     }
     private Optional<Step> consumeInternal(UUID tenant,String code,DatabaseHandler handler){
+        return consumeInternal(tenant,code,handler,()->{},false);
+    }
+    private Optional<Step> consumeInternal(UUID tenant,String code,DatabaseHandler handler,Runnable admission,boolean placedOnly){
         Objects.requireNonNull(tenant);consumerCode(code);Objects.requireNonNull(handler);
         try{
             return tx(()->{
+                admission.run();
+                if(placedOnly)debitEvtDiscovery(tenant);
                 lockConsumer(tenant,code);
                 requireProjectionBuilding(tenant,code);
-                Envelope f=nextFact(tenant,code);
+                Envelope f=nextFact(tenant,code,placedOnly);
                 if(f==null)return Optional.empty();
                 if(append(f.key())!=CanonicalFactAppender.Outcome.ALREADY_PRESENT)
                     throw new IllegalStateException("CANONICAL_DISCOVERY_SOURCE_DISAPPEARED");
                 Effect effect=Objects.requireNonNull(handler.apply(f),"Missing handler outcome");
                 Disposition result=Disposition.valueOf(effect.name());
+                admission.run();
                 consumerReceipt(code,f,result,null);
                 return Optional.of(new Step(f.key(),result,null));
             });
@@ -209,11 +261,14 @@ public class CanonicalFactDeliveryService {
             // The failed owner validation transaction was rolled back, including
             // any write. Record only an immutable-source rejection in a new unit.
             return tx(()->{
+                admission.run();
+                if(placedOnly)debitEvtDiscovery(tenant);
                 lockConsumer(tenant,code);
                 requireProjectionBuilding(tenant,code);
                 if(hasConsumerReceipt(code,rejected.key))
                     return Optional.of(new Step(rejected.key,Disposition.ALREADY_PROCESSED,null));
                 Envelope f=Objects.requireNonNull(find(rejected.key),"Missing rejected fact");
+                admission.run();
                 consumerReceipt(code,f,Disposition.REJECTED,rejected.code);
                 return Optional.of(new Step(rejected.key,Disposition.REJECTED,rejected.code));
             });

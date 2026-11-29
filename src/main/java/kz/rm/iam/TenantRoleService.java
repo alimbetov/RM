@@ -72,9 +72,26 @@ public class TenantRoleService {
 
     @Transactional
     void assign(UUID actorId,UUID tenantId,UUID userId,UUID roleId) {
-        lockAndAuthorize(actorId,tenantId);
+        if(actorId==null||tenantId==null)
+            throw new SecurityException("Verified owner and tenant required");
         if(userId==null || userId.equals(actorId))
             throw new SecurityException("Role self-assignment prohibited");
+        lockAndAuthorizeWithTarget(actorId,tenantId,userId);
+        assignAdmitted(actorId,tenantId,userId,roleId);
+    }
+
+    /**
+     * XD owner working-role opt-in. The ordinary employee assignment path
+     * still rejects self-assignment. Ownership authorizes administration,
+     * not operational commands; those still need explicit role grants.
+     */
+    @Transactional
+    void assignOwnWorkingRole(UUID actorId,UUID tenantId,UUID roleId) {
+        lockAndAuthorize(actorId,tenantId);
+        assignAdmitted(actorId,tenantId,actorId,roleId);
+    }
+
+    private void assignAdmitted(UUID actorId,UUID tenantId,UUID userId,UUID roleId) {
         requireActiveRole(tenantId,roleId);
         requireActiveMember(tenantId,userId);
         int exists=jdbc.queryForObject("""
@@ -94,6 +111,17 @@ public class TenantRoleService {
         lockAndAuthorize(actorId,tenantId);
         if(userId==null || userId.equals(actorId))
             throw new SecurityException("Role self-revocation prohibited");
+        unassignAdmitted(actorId,tenantId,userId,roleId);
+    }
+
+    @Transactional
+    void unassignOwnWorkingRole(UUID actorId,UUID tenantId,UUID roleId) {
+        lockAndAuthorize(actorId,tenantId);
+        requireRole(tenantId,roleId);
+        unassignAdmitted(actorId,tenantId,actorId,roleId);
+    }
+
+    private void unassignAdmitted(UUID actorId,UUID tenantId,UUID userId,UUID roleId) {
         if(jdbc.update("""
             DELETE FROM public.iam_tenant_user_role
             WHERE tenant_id=? AND user_id=? AND role_id=?
@@ -156,9 +184,9 @@ public class TenantRoleService {
                     null,roleId,null);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     List<DomainPermission> listGrants(UUID actorId,UUID tenantId,UUID roleId) {
-        authorization.require(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         requireRole(tenantId,roleId);
         return jdbc.query("""
             SELECT permission_code FROM public.iam_tenant_role_permission
@@ -168,9 +196,9 @@ public class TenantRoleService {
 
     public record RoleAssignment(UUID userId,UUID roleId,String roleCode) {}
 
-    @Transactional(readOnly=true)
+    @Transactional
     List<RoleAssignment> listAssignments(UUID actorId,UUID tenantId) {
-        authorization.require(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         return jdbc.query("""
             SELECT a.user_id,a.role_id,r.role_code
             FROM public.iam_tenant_user_role a
@@ -182,14 +210,20 @@ public class TenantRoleService {
                     rs.getObject(2,UUID.class),rs.getString(3)),tenantId);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     List<TenantRole> listRoles(UUID actorId,UUID tenantId) {
-        authorization.require(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         return jdbc.query("""
             SELECT id,role_code,display_name,active FROM public.iam_tenant_role
             WHERE tenant_id=? ORDER BY role_code
             """,(rs,i)->new TenantRole(rs.getObject(1,UUID.class),rs.getString(2),
                  rs.getString(3),rs.getBoolean(4)),tenantId);
+    }
+
+    void lockAndAuthorizeWithTarget(UUID actorId,UUID tenantId,UUID targetId) {
+        if(tenantId==null)throw new SecurityException("Verified owner and tenant required");
+        authorization.lockAccountsForWrite(actorId,targetId);
+        lockAndAuthorize(actorId,tenantId);
     }
 
     void lockAndAuthorize(UUID actorId,UUID tenantId) {

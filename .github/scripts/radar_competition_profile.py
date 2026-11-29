@@ -156,11 +156,23 @@ def analyze(root, sha):
     samples={p.name.removesuffix("-samples.csv"):read_samples(p)
              for p in sorted(root.glob("*-samples.csv"))}
     plans={}
+    references={}
     for path in sorted(root.glob("*-plan.json")):
         key=path.name.removesuffix("-plan.json")
+        if key.endswith("-reference"):
+            base=key.removesuffix("-reference")
+            if not re.fullmatch(r"(1000|10000|100000)-(dense|sparse)-completed-early-limit(20|100)-(first|next)",base):
+                raise ValueError("unexpected reference plan: "+key)
+            if base not in samples or not (root/(base+"-plan.json")).is_file():
+                raise ValueError("reference plan without primary evidence: "+key)
+            references[base]=plan_summary(json.loads(path.read_text()))
+            continue
         if key not in samples:
             raise ValueError("plan without samples: "+key)
         plans[key]={"service":stats(samples[key]),**plan_summary(json.loads(path.read_text()))}
+    comparisons={key:{"primaryExecutionMs":plans[key]["executionMs"],
+                      "referenceExecutionMs":reference["executionMs"]}
+                 for key,reference in references.items()}
     # Reports remain useful even when a Java assertion aborted the workload.
     missing=sorted(k for k in samples if re.match(r"^(1000|10000|100000)-(dense|sparse)-",k)
                    and k not in plans)
@@ -180,7 +192,7 @@ def analyze(root, sha):
     return {"schema":"RM-RADAR-COMPETITION-PROFILE/v1","sha":sha,
             "diagnosticStatus":"COMPLETE" if not missing and not errors else "INCOMPLETE",
             "missingReadEvidence":missing,"diagnosticErrors":errors,
-            "readPlans":plans,"competition":mixed,
+            "readPlans":plans,"referencePlans":references,"planComparisons":comparisons,"competition":mixed,
             "interpretation":"Plan timing is a separate EXPLAIN execution. Node metrics overlap. No admission verdict or causal inference."}
 
 
@@ -198,6 +210,9 @@ def main():
     for label,plan in sorted(result["readPlans"].items(),
             key=lambda item:item[1]["service"]["p95Ms"],reverse=True)[:5]:
         lines.append(f"- {label}: service p95 {plan['service']['p95Ms']:.3f} ms; EXPLAIN {plan['executionMs']:.3f} ms")
+        if label in result["referencePlans"]:
+            reference=result["referencePlans"][label]
+            lines.append(f"  - Reference EXPLAIN: {reference['executionMs']:.3f} ms (not service latency)")
         if plan.get("jit") is not None:
             lines.append("  - JIT: "+json.dumps(plan["jit"],sort_keys=True))
         # Print concrete plan operators to the job log as well as the full

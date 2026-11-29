@@ -39,6 +39,14 @@ public class TaskService {
     private final TenantAuthorization authorization;
     private final Clock clock;
     private String assigneeAccountLockSql;
+    private TaskTimingProjectionWriter projectionWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setProjectionWriter(TaskTimingProjectionWriter writer){this.projectionWriter=writer;}
+
+    private void refreshProjection(UUID tenant,UUID id,long version){
+        if(projectionWriter!=null&&projectionWriter.enabled())projectionWriter.refresh(tenant,id,version);
+    }
 
     public TaskService(JdbcTemplate jdbc, TenantAuthorization authorization, Clock clock) {
         this.jdbc=jdbc;
@@ -194,6 +202,65 @@ public class TaskService {
             previous.assigneeUserId(),requestKey,fingerprint,
             previous.dueAt()==null?null:Timestamp.from(previous.dueAt()),
             Timestamp.from(nextDue));
+        refreshProjection(tenant,id,version+1);
+    }
+
+    /**
+     * Explicit stop-work for an unavailable assignee. The manager does not
+     * impersonate the employee; the ordinary employee block command is unchanged.
+     * A successful keyed retry follows the existing receipt/supersession contract.
+     */
+    @Transactional
+    public Task stopUnavailableAssigneeWork(VerifiedActor actor,UUID tenant,UUID id,
+                                            long expectedVersion,String requestKey) {
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
+        if(requestKey==null||!requestKey.matches("[A-Za-z0-9_-]{8,100}"))
+            throw new IllegalArgumentException("TASK_REQUEST_KEY_INVALID");
+        UUID manager=actor.userId();
+        // Non-locking permission precheck and tenant-scoped candidate read only.
+        // No mutation or admission is based on this possibly stale snapshot.
+        authorization.require(manager,tenant,DomainPermission.TASK_MANAGE);
+        Task candidate=load(tenant,id);
+        // Account fences BEFORE workspace admission; same UUID ordering as
+        // membership restoration. In particular do not lock the assignee
+        // after the workspace or task row. Global restoration is fenced too.
+        var accounts=new java.util.TreeSet<UUID>();
+        accounts.add(manager);
+        if(candidate.assigneeUserId()!=null)accounts.add(candidate.assigneeUserId());
+        for(UUID account:accounts) {
+            String status=jdbc.query(assigneeAccountLockSql,rs->
+                rs.next()?rs.getString(1):null,account);
+            if(status==null)throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
+        }
+        admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        lockRequestStripe(requestKey);
+        String fingerprint=sha(tenant+"|"+id+"|RECOVERY_BLOCKED|"+expectedVersion);
+        Task before=lockTaskCurrent(tenant,id);
+        Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
+        if(replay!=null)return replay;
+        if(before.version()!=expectedVersion
+                ||!java.util.Objects.equals(before.assigneeUserId(),candidate.assigneeUserId()))
+            throw new IllegalStateException("TASK_STALE_VERSION");
+        if(before.state()!=TaskState.IN_PROGRESS||before.assigneeUserId()==null)
+            throw new IllegalStateException("TASK_RECOVERY_STATE_INVALID");
+        // Both account status and tenant membership now have stable fences.
+        Boolean active=jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1 FROM public.iam_workspace w
+                JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
+                JOIN public.iam_user_account u ON u.id=m.user_id
+                WHERE w.id=? AND m.user_id=? AND m.status='ACTIVE' AND u.status='ACTIVE'
+            )
+            """,Boolean.class,tenant,before.assigneeUserId());
+        if(Boolean.TRUE.equals(active))
+            throw new IllegalStateException("TASK_ASSIGNEE_AVAILABLE");
+        actor.userId();
+        update(tenant,id,expectedVersion,"status",TaskState.BLOCKED.name());
+        eventWithReason(tenant,id,manager,"BLOCKED",TaskState.IN_PROGRESS,TaskState.BLOCKED,
+            expectedVersion,expectedVersion+1,before.assigneeUserId(),before.assigneeUserId(),
+            requestKey,fingerprint,"ASSIGNEE_UNAVAILABLE");
+        return load(tenant,id);
     }
 
     /**
@@ -299,6 +366,7 @@ public class TaskService {
             """,tenant,UUID.randomUUID(),id,actor,action,from.name(),to.name(),
             previous,next,Timestamp.from(clock.instant()),formerAssignee,currentAssignee,
             requestKey,fingerprint,reason);
+        refreshProjection(tenant,id,next);
     }
 
     @Transactional
@@ -422,6 +490,43 @@ public class TaskService {
             WHERE tenant_id=? AND status='QUEUED'
             """+(afterId==null?"":" AND id>? ")
             +" ORDER BY id ASC LIMIT ?";
+        var args=new ArrayList<Object>();
+        args.add(tenant);
+        if(afterId!=null)args.add(afterId);
+        args.add(limit+1);
+        List<Task> rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
+        boolean hasMore=rows.size()>limit;
+        List<Task> page=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
+        return new QueuePage(page,hasMore?page.getLast().id():null);
+    }
+
+    /**
+     * Manager's read-only responsibility review after membership/account disablement.
+     * The canonical task and its previous assignee remain unchanged. A fresh
+     * scoped read excludes terminal/queued tasks and reactivated assignees.
+     * Keyset pages are live, not a frozen snapshot.
+     */
+    @Transactional
+    public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
+                                                      int limit,UUID afterId) {
+        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
+        if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
+        String sql="""
+            SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,
+                   t.status,t.due_at,t.row_version
+            FROM crm.task_item t
+            WHERE t.tenant_id=? AND t.assignee_user_id IS NOT NULL
+              AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED')
+              AND NOT EXISTS (
+                SELECT 1 FROM public.iam_workspace w
+                JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
+                JOIN public.iam_user_account u ON u.id=m.user_id
+                WHERE w.id=t.tenant_id AND m.user_id=t.assignee_user_id
+                  AND m.status='ACTIVE' AND u.status='ACTIVE'
+              )
+            """+(afterId==null?"":" AND t.id>? ")
+            +" ORDER BY t.id ASC LIMIT ?";
         var args=new ArrayList<Object>();
         args.add(tenant);
         if(afterId!=null)args.add(afterId);
@@ -585,6 +690,7 @@ public class TaskService {
             before==null?null:before.name(),after.name(),version,next,
             Timestamp.from(clock.instant()),previousAssignee,nextAssignee,
             requestKey,fingerprint);
+        refreshProjection(tenant,id,next);
     }
 
     private static String sha(String input) {

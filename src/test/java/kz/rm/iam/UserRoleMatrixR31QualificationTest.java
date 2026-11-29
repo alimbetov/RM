@@ -115,6 +115,27 @@ class UserRoleMatrixR31QualificationTest {
                 DomainPermission.TENANT_RBAC_MANAGE).role())
                 .isEqualTo(OrganizationMembershipEntity.Role.OWNER);
         assertThat(countStorefronts(t)).isZero();
+        // Exhaustive MEMBER legacy allowlist: no unregistered implicit rights.
+        var member=t.actor(OrganizationMembershipEntity.Role.MEMBER);
+        var permitted=java.util.EnumSet.of(DomainPermission.CRM_READ,
+                DomainPermission.ORGANIZATION_LOCATION_READ,DomainPermission.INVENTORY_STOCK_READ,
+                DomainPermission.SALES_ORDER_READ,DomainPermission.TASK_READ);
+        for(var permission:DomainPermission.values()){
+            if(permitted.contains(permission))
+                assertThat(authorization.require(member,t.tenant(),permission).permission()).isEqualTo(permission);
+            else
+                assertThatThrownBy(()->authorization.require(member,t.tenant(),permission))
+                        .isInstanceOf(SecurityException.class);
+        }
+        UUID role=grant(t,OrganizationMembershipEntity.Role.MEMBER,DomainPermission.STOREFRONT_OFFER_MANAGE);
+        roles.enable(principal(t.owner()),t.tenant());
+        roles.revoke(principal(t.owner()),t.tenant(),role,DomainPermission.STOREFRONT_OFFER_MANAGE);
+        // Removing the final explicit grant must never return to fallback.
+        for(var permission:DomainPermission.values())
+            assertThatThrownBy(()->authorization.require(member,t.tenant(),permission))
+                    .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT enforced FROM public.iam_tenant_rbac_config WHERE tenant_id=?",
+                Boolean.class,t.tenant())).isTrue();
     }
 
     @Test

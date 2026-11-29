@@ -1317,4 +1317,50 @@ class CrmInteractionQualificationTest {
                 .isEqualTo(CrmInteractionService.Status.CANCELLED);
     }
 
+    @Test void crmSfcPersonContactInteractionContractJourney() {
+        var a=tenant();var b=tenant();
+        var actor=verified(a.actorId());var foreign=verified(b.actorId());
+        String name="Same private customer";
+        UUID customer=customers.createPerson(actor,a.tenantId(),name,null).id();
+        UUID same=customers.createPerson(actor,a.tenantId(),name,null).id();
+        UUID foreignCustomer=customers.createPerson(foreign,b.tenantId(),name,null).id();
+        assertThat(java.util.Set.of(customer,same,foreignCustomer)).hasSize(3);
+        UUID contact=customers.addContact(actor,a.tenantId(),customer,"Private contact",
+                "private-"+UUID.randomUUID()+"@example.kz","+77001234567").id();
+        assertThat(queries.getCustomer(actor,a.tenantId(),customer).name()).isEqualTo(name);
+        assertThat(queries.getContact(actor,a.tenantId(),contact).customerId()).isEqualTo(customer);
+        Instant when=Instant.parse("2026-11-28T10:00:00Z");
+        String request="crm-sfc-"+UUID.randomUUID();
+        var entry=interactions.record(actor,a.tenantId(),customer,contact,CrmInteractionService.Kind.CALL,
+                a.actorId(),when,when.plusSeconds(3600),request);
+        assertThat(interactions.record(actor,a.tenantId(),customer,contact,CrmInteractionService.Kind.CALL,
+                a.actorId(),when,when.plusSeconds(3600),request).id()).isEqualTo(entry.id());
+        var done=interactions.complete(actor,a.tenantId(),entry.id(),0);
+        assertThat(done.status()).isEqualTo(CrmInteractionService.Status.COMPLETED);
+        assertThat(interactions.history(actor,a.tenantId(),entry.id(),10))
+                .extracting(CrmInteractionService.Event::action).containsExactlyInAnyOrder("CREATED","COMPLETED");
+        LocalDate date=LocalDate.of(2026,11,28);
+        var contract=contracts.create(actor,a.tenantId(),customer,"SFC-"+UUID.randomUUID(),
+                date,date.plusDays(30),date);
+        var active=contracts.changeStatus(actor,a.tenantId(),contract.id(),CustomerContractEntity.Status.ACTIVE,
+                contract.rowVersion(),date);
+        assertThat(contracts.get(actor,a.tenantId(),contract.id(),date,30).customerId()).isEqualTo(customer);
+        assertThat(active.status()).isEqualTo(CustomerContractEntity.Status.ACTIVE);
+        assertThat(history.contractHistory(actor,a.tenantId(),contract.id(),10)).hasSize(2);
+        assertThat(queries.customers(actor,a.tenantId(),new CustomerSearch("PERSON","ACTIVE",null,null),0,10)
+                .getContent()).extracting(CustomerSummary::id).containsExactlyInAnyOrder(customer,same);
+        assertThat(queries.customers(foreign,b.tenantId(),null,0,10).getContent())
+                .extracting(CustomerSummary::id).containsExactly(foreignCustomer);
+        assertThatThrownBy(()->queries.getContact(foreign,b.tenantId(),contact))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(interactions.history(foreign,b.tenantId(),entry.id(),10)).isEmpty();
+        assertThat(history.contractHistory(foreign,b.tenantId(),contract.id(),10)).isEmpty();
+        byte[] encrypted=jdbc.queryForObject("""
+                SELECT name_envelope FROM crm_pii.customer_secret WHERE tenant_id=? AND customer_id=?
+                """,byte[].class,a.tenantId(),customer);
+        assertThat(new String(encrypted,java.nio.charset.StandardCharsets.UTF_8)).doesNotContain(name);
+        assertThat(jdbc.queryForObject("""
+                SELECT organization_label FROM crm.customer WHERE tenant_id=? AND id=?
+                """,String.class,a.tenantId(),customer)).isNull();
+    }
 }

@@ -75,6 +75,26 @@ jobs:
           for name in ('environment.txt','runner.txt','measurements.txt','100000-command-comparison.txt','100000-lock-sampling.csv','100000-command-baseline-samples.csv','100000-command-mixed-samples.csv'):
               assert (root/name).is_file(), name
           PY
+      - name: Integrated projection PostgreSQL technical admission
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Dtest=TaskTimingProjectionTest,TaskTimingProjectionPgQualificationTest test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as E
+          root=Path('target/surefire-reports')
+          p=root/'TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml'
+          cases=list(E.parse(p).getroot().iter('testcase'))
+          assert len(cases)==4
+          assert {c.attrib['name'] for c in cases}=={'qualificationLifecycleAndRecovery','generationCheckpointAndSemanticDrift','backfillAndShadowParity','threeOwnerInsertFamiliesAndRollback'}
+          assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
+          p=root/'TEST-kz.rm.tasks.TaskTimingProjectionTest.xml'
+          cases=list(E.parse(p).getroot().iter('testcase'))
+          assert len(cases)==3
+          assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
+          print('RADAR_F2H_Q0 technical tests PASS: 7/7')
+          PY
       - name: Independent competition diagnostics (including failed workloads)
         if: always()
         run: |
@@ -88,4 +108,6 @@ jobs:
             target/radar-calendar-performance/
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
+            target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml
+            target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionTest.xml
           if-no-files-found: error

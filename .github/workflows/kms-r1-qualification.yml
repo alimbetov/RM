@@ -29,6 +29,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Preflight Maven dependencies and test compilation
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Maven test (H2 / dev profile)
         env:
           SPRING_PROFILES_ACTIVE: dev
@@ -40,7 +43,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kms-h2-surefire
+          name: kms-h2-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: warn
 
@@ -68,6 +71,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Preflight Maven dependencies and test compilation
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Maven test (isolated PostgreSQL / test profile)
         env:
           SPRING_PROFILES_ACTIVE: test
@@ -103,6 +109,32 @@ jobs:
           done
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat "$RUNNER_TEMP/qr06b-classpath.txt")"
           mvn -B -ntp clean verify
+      - name: Require I01 core and PostgreSQL qualification without skips
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          required = {
+              'InventorySignalEvaluatorTest': {
+                  'exactIntervalsAndInitialObservation', 'exhaustiveTenthsAcrossAllPriorStates',
+                  'absentStaleAndUnconfiguredDoNotRecover', 'missingOrDifferentBasisIsUnknown',
+                  'foreignScopeRejected', 'invalidQuantityOrVersionCannotProduceTransition',
+                  'thresholdPrecisionAndOrderValidated', 'reservationOnlyChangesAndHysteresis',
+              },
+              'InventorySignalStateQualificationTest': {
+                  'ownerBasisPolicyAndRealMovementsPg', 'existingQuantityAndForeignWarehouseDeniedPg',
+                  'concurrentEvaluationRollbackAndDisablePg', 'reservationWithoutMovementTriggersAndRecoversPg',
+                  'directSqlCannotForgeTransitionOrBindPopulatedSkuPg',
+              },
+          }
+          for name, methods in required.items():
+              root = ET.parse(Path('target/surefire-reports') / ('TEST-kz.rm.inventory.' + name + '.xml')).getroot()
+              cases = root.findall('testcase')
+              assert methods <= {case.attrib['name'] for case in cases}, 'Missing mandatory I01 test: ' + name
+              assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
+              assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
+              print(name, 'qualified methods:', len(cases))
+          PY
       - name: Qualify synthetic least-privilege runtime role
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}
@@ -113,7 +145,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kms-postgres-surefire
+          name: kms-postgres-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: warn
 
@@ -144,6 +176,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Preflight Maven dependencies and test compilation
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Populate 200 synthetic IAM accounts, migrate in bounded batches, verify security
         env:
           SPRING_PROFILES_ACTIVE: test
@@ -180,6 +215,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: iam-pii-populated-pg-surefire
+          name: iam-pii-populated-pg-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: warn

@@ -42,11 +42,15 @@ final class ActivationJourneyEvidence {
             L3RollupService l3,MultidimensionalCoverageService coverage,CanonicalFactAppender appender,
             UUID tenant,UUID otherTenant,UUID first,MultidimensionalCoverageService.Activation firstActivation,
             long calendar,long otherCalendar,LocalDate from,LocalDate until,ZoneId zone,UUID order,
-            AuthorizedAnalyticalReadService reader,VerifiedActor staff,AuthorizedAnalyticalReadService.Query stockQuery){
+            AuthorizedAnalyticalReadService reader,VerifiedActor staff,AuthorizedAnalyticalReadService.Query stockQuery,BusinessConclusionService conclusions,
+            org.springframework.context.ApplicationContext context){
         // Select a definitely closed daily interval within the generation.
         var readQuery=new AuthorizedAnalyticalReadService.Query(stockQuery.metric(),calendar,PeriodResolver.Code.D,
             from,stockQuery.region(),stockQuery.group(),stockQuery.sku(),stockQuery.warehouses(),stockQuery.currency());
         assertThat(reader.read(staff,tenant,readQuery).route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L3);
+        var reuse=new SnapshotProofReuseEvidence(context,jdbc,manager);
+        reuse.verify(staff,tenant,readQuery,first,firstActivation.activeProof(),MultidimensionalCoverageService.Status.CURRENT);
+        reuse.verifyReportDenied(staff,tenant,readQuery);
         UUID a=UUID.randomUUID(),b=UUID.randomUUID(),foreign=UUID.randomUUID();
         var pa=prepare(l1,l2,l3,coverage,tenant,a,calendar,from,until,zone);
         var pb=prepare(l1,l2,l3,coverage,tenant,b,calendar,from,until,zone);
@@ -136,6 +140,7 @@ final class ActivationJourneyEvidence {
                 assertThat(fallback.route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L0);
                 assertThat(fallback.reason()).isEqualTo("PROOF_STALE");
                 assertThat(fallback.generation()).isNull();assertThat(fallback.proof()).isNull();
+                reuse.verify(staff,tenant,readQuery,winner,activeProof,MultidimensionalCoverageService.Status.STALE);
                 // B4.7: rebuild from a fresh generation, interrupt after a committed
                 // bounded step, then resume with a new service instance.
                 UUID rebuild=UUID.randomUUID();
@@ -230,9 +235,22 @@ final class ActivationJourneyEvidence {
                 assertThat(beforeSwitch.route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L0);
                 var switchBarrier=new CyclicBarrier(2);
                 var switching=pool.submit(()->{switchBarrier.await(15,TimeUnit.SECONDS);return coverage.activate(tenant,rebuild,replay.proof(),winner);});
-                var reading=pool.submit(()->{switchBarrier.await(15,TimeUnit.SECONDS);return reader.read(staff,tenant,readQuery);});
+                var end=from.plusDays(1);
+                var conclusionQuery=new AuthorizedAnalyticalReadService.Query(readQuery.metric(),calendar,PeriodResolver.Code.D,
+                    end,readQuery.region(),readQuery.group(),readQuery.sku(),readQuery.warehouses(),readQuery.currency());
+                var reading=pool.submit(()->{switchBarrier.await(15,TimeUnit.SECONDS);return conclusions.concludePattern(staff,tenant,
+                    conclusionQuery,List.of(from,end),1,java.math.BigDecimal.ONE,java.math.BigDecimal.ZERO,1,new java.math.BigDecimal("3"),new java.math.BigDecimal("0.5"));});
                 var recovered=switching.get(120,TimeUnit.SECONDS);
-                var concurrentRead=reading.get(120,TimeUnit.SECONDS);
+                var envelope=reading.get(120,TimeUnit.SECONDS);
+                assertThat(envelope.tenant()).isEqualTo(tenant);
+                var observations=envelope.evidence().getFirst().points();
+                assertThat(observations).hasSize(2);
+                assertThat(observations.stream().map(AuthorizedAnalyticalReadService.Result::observedAt).distinct().count()).isEqualTo(1);
+                assertThat(observations.stream().map(AuthorizedAnalyticalReadService.Result::sourceRevision).distinct().count()).isEqualTo(1);
+                var materialized=observations.stream().filter(e->e.route()==AuthorizedAnalyticalReadService.Route.L3).toList();
+                assertThat(materialized).allSatisfy(e->{assertThat(e.generation()).isEqualTo(rebuild);assertThat(e.proof()).isEqualTo(recovered.activeProof());});
+                assertThat(envelope.findings()).allSatisfy(f->assertThat(f.disposition()).isEqualTo(BusinessConclusionService.Disposition.ABSTAINED));
+                var concurrentRead=observations.getFirst();
                 if(concurrentRead.route()==AuthorizedAnalyticalReadService.Route.L3){
                     assertThat(concurrentRead.generation()).isEqualTo(rebuild);
                     assertThat(concurrentRead.proof()).isEqualTo(recovered.activeProof());
@@ -241,6 +259,7 @@ final class ActivationJourneyEvidence {
                 assertThat(afterSwitch.route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L3);
                 assertThat(afterSwitch.generation()).isEqualTo(rebuild);
                 assertThat(afterSwitch.proof()).isEqualTo(recovered.activeProof());
+                reuse.verify(staff,tenant,readQuery,rebuild,recovered.activeProof(),MultidimensionalCoverageService.Status.CURRENT);
                 for(var value:List.of(concurrentRead,afterSwitch)){
                     if(beforeSwitch.value()==null)assertThat(value.value()).isNull();
                     else assertThat(value.value()).isEqualByComparingTo(beforeSwitch.value());
