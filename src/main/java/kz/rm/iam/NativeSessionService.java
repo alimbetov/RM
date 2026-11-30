@@ -73,14 +73,30 @@ public class NativeSessionService {
      */
     @Transactional
     public <T> T withActor(String token,Function<VerifiedActor,T> operation) {
-        if(operation==null || !TransactionSynchronizationManager.isActualTransactionActive()
+        return withActorAndAccounts(token,java.util.Set.of(),operation);
+    }
+
+    /**
+     * Trusted application adapter supplies the complete set of participating
+     * account IDs for multi-account commands before any actor/workspace lock.
+     * IDs are lock hints only, never a permission or an identity claim.
+     */
+    @Transactional
+    public <T> T withActorAndAccounts(String token,java.util.Set<UUID> participants,
+                                      Function<VerifiedActor,T> operation) {
+        if(participants==null || participants.size()>100 || participants.stream().anyMatch(java.util.Objects::isNull)
+                || operation==null || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly())
             throw new SecurityException("Writable session transaction required");
         byte[] digest=digest(token);
         UUID userId=hint(digest);
-        if(userId==null || !lockAccount(userId))
-            throw new SecurityException("Invalid session");
+        if(userId==null)throw new SecurityException("Invalid session");
+        var ordered=new java.util.TreeSet<UUID>(participants);
+        ordered.add(userId);
+        for(UUID id:ordered) {
+            if(!lockAccount(id))throw new SecurityException("Account unavailable");
+        }
         Session session=jdbc.query("""
             SELECT s.id,s.user_id,s.last_activity_at,s.expires_at
             FROM public.iam_native_session s

@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Internal invitation/acceptance process for pre-existing, OIDC-linked RM accounts.
+ * Internal invitation/acceptance process for pre-existing, authentication-eligible RM accounts.
  * No email transport is performed: an invitee explicitly accepts using VerifiedActor.
  * OWNER administers membership; functional grants remain in TenantRoleService.
  */
@@ -39,8 +39,11 @@ public class TenantMemberEnrollmentService {
         assertEnforced(tenantId);
         String accountStatus = jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND principal_kind='HUMAN' AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0
+                WHERE id=? AND principal_kind='HUMAN' AND ((external_subject IS NOT NULL AND length(trim(external_subject))>0) OR (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)))
                 """,rs -> rs.next() ? rs.getString(1) : null, employeeUserId);
         if (!"ACTIVE".equals(accountStatus))
             throw new SecurityException("Employee account must be active");
@@ -72,8 +75,13 @@ public class TenantMemberEnrollmentService {
             throw new SecurityException("Verified employee and tenant required");
         UUID userId = employee.userId();
         String actorStatus = jdbc.query("""
-                SELECT status FROM public.iam_user_account WHERE id=? AND principal_kind='HUMAN' FOR UPDATE
-                """,rs -> rs.next() ? rs.getString(1) : null,userId);
+                SELECT status FROM public.iam_user_account WHERE id=? AND principal_kind='HUMAN'
+                  AND ((?=FALSE AND (external_subject IS NOT NULL AND length(trim(external_subject))>0)) OR (?=TRUE AND (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)))) FOR UPDATE
+                """,rs -> rs.next() ? rs.getString(1) : null,userId,employee.isNative(),employee.isNative());
         if (!"ACTIVE".equals(actorStatus)) throw new SecurityException("Employee account inactive");
         // Identical actor -> workspace lock order as TenantAuthorization.requireForCommand.
         UUID organizationId = jdbc.query("""

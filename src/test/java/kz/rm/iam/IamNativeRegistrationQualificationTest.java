@@ -24,6 +24,10 @@ class IamNativeRegistrationQualificationTest {
     @Autowired EmailIdentityService emails;
     @Autowired NativeSessionService sessions;
     @Autowired MyAccessService access;
+    @Autowired SelfServiceTenantOnboardingService onboarding;
+    @Autowired TenantMemberEnrollmentService enrollment;
+    @Autowired VerifiedTenantRoleCommands roleCommands;
+    @Autowired TenantAuthorization authorization;
     @Autowired EmailIdentityCrypto crypto;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
@@ -263,5 +267,44 @@ class IamNativeRegistrationQualificationTest {
             } finally {release.countDown();}
         }
         assertThatThrownBy(()->sessions.withActor(login.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void nativeOwnerCreatesTenantAndNativeEmployeeJoinsWithExplicitGrant(){
+        String ownerEmail=email(),employeeEmail=email();
+        Proof owner=activate(ownerEmail), employee=activate(employeeEmail);
+        var ownerLogin=sessions.login(ownerEmail,PASSWORD);
+        var employeeLogin=sessions.login(employeeEmail,PASSWORD);
+        UUID tenant=UUID.randomUUID(),otherTenant=UUID.randomUUID();
+        var created=sessions.withActor(ownerLogin.token(),a->onboarding.createFirstTenant(a,tenant,"Native legal","Native shop","KZ"));
+        assertThat(created.ownerUserId()).isEqualTo(owner.userId());
+        assertThat(sessions.withActor(ownerLogin.token(),a->onboarding.createFirstTenant(a,tenant,"Native legal","Native shop","KZ"))).isEqualTo(created);
+        assertThat(sessions.withActor(ownerLogin.token(),a->onboarding.createAdditionalTenant(a,otherTenant,"Other legal","Other shop","KZ")).tenantId()).isEqualTo(otherTenant);
+        assertThat(sessions.withActor(employeeLogin.token(),access::myTenants)).isEmpty();
+        var invited=sessions.withActorAndAccounts(ownerLogin.token(),java.util.Set.of(employee.userId()),
+            a->enrollment.invite(a,tenant,employee.userId()));
+        assertThat(invited.status()).isEqualTo("INVITED");
+        assertThat(sessions.withActor(employeeLogin.token(),a->enrollment.accept(a,tenant)).status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(()->sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ))).isInstanceOf(SecurityException.class);
+        var role=sessions.withActor(ownerLogin.token(),a->roleCommands.createRole(a,tenant,"NATIVE_STOCK","Native stock"));
+        sessions.withActor(ownerLogin.token(),a->{roleCommands.grant(a,tenant,role.id(),DomainPermission.INVENTORY_STOCK_READ);return null;});
+        sessions.withActorAndAccounts(ownerLogin.token(),java.util.Set.of(employee.userId()),a->{roleCommands.assign(a,tenant,employee.userId(),role.id());return null;});
+        assertThat(sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ).validForCurrentTransaction())).isTrue();
+        assertThatThrownBy(()->sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),otherTenant,DomainPermission.INVENTORY_STOCK_READ))).isInstanceOf(SecurityException.class);
+        sessions.logout(employeeLogin.token());
+        assertThatThrownBy(()->sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ))).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void checkoutOnlyAndUnboundActorCannotUseNativeOnboarding(){
+        String email=email();Proof p=activate(email);
+        assertThatThrownBy(()->onboarding.createFirstTenant(new VerifiedActor(p.userId(),java.time.Instant.now().plusSeconds(120)),UUID.randomUUID(),"Legal","Shop","KZ")).isInstanceOf(SecurityException.class);
+        String checkout=email();var c=emails.findOrProvision(checkout);
+        emails.queueVerification(c.identityId());
+        var proof=jdbc.query("""
+            SELECT id,token_envelope FROM public.iam_email_verification_challenge
+            WHERE email_identity_id=? AND purpose='CHECKOUT'
+            """,rs->{if(!rs.next())throw new AssertionError("missing checkout proof");
+            return new Proof(c.userId(),c.identityId(),rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},c.identityId());
+        emails.verifyEmail(proof.challengeId(),proof.token());
+        assertThatThrownBy(()->onboarding.createFirstTenant(new VerifiedActor(c.userId(),java.time.Instant.now().plusSeconds(120)),UUID.randomUUID(),"Legal","Shop","KZ")).isInstanceOf(SecurityException.class);
     }
 }

@@ -134,8 +134,11 @@ public class TenantOwnershipTransferService {
         // Locking target after workspace here could deadlock request vs acceptance.
         String status=jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0
+                WHERE id=? AND principal_kind='HUMAN' AND ((external_subject IS NOT NULL AND length(trim(external_subject))>0) OR (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)))
                 """,rs->rs.next()?rs.getString(1):null,successorId);
         if(!"ACTIVE".equals(status))throw new SecurityException("Successor identity inactive");
         boolean eligible=jdbc.query("""
@@ -150,8 +153,11 @@ public class TenantOwnershipTransferService {
     private void requireActiveLinked(UUID userId) {
         String status=jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0 FOR UPDATE
+                WHERE id=? AND principal_kind='HUMAN' AND ((external_subject IS NOT NULL AND length(trim(external_subject))>0) OR (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL))) FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,userId);
         if(!"ACTIVE".equals(status))throw new SecurityException("Successor account inactive");
     }
