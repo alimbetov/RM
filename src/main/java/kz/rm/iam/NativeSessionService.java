@@ -91,11 +91,11 @@ public class NativeSessionService {
             throw new SecurityException("Writable session transaction required");
         byte[] digest=digest(token);
         UUID userId=hint(digest);
-        if(userId==null)throw new SecurityException("Invalid session");
+        if(userId==null)throw new IamAccessException(IamAccessException.Code.INVALID_SESSION,"Invalid session");
         var ordered=new java.util.TreeSet<UUID>(participants);
         ordered.add(userId);
         for(UUID id:ordered) {
-            if(!lockAccount(id))throw new SecurityException("Account unavailable");
+            if(!lockAccount(id))throw new IamAccessException(IamAccessException.Code.ACCESS_DENIED,"Account unavailable");
         }
         Session session=jdbc.query("""
             SELECT s.id,s.user_id,s.last_activity_at,s.expires_at
@@ -113,12 +113,12 @@ public class NativeSessionService {
                 rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant()):null,digest,keyId,userId);
         Instant now=Instant.now();
         if(session==null || !now.isBefore(session.expiresAt()) || !now.isBefore(session.lastActivity().plus(IDLE)))
-            throw new SecurityException("Invalid session");
+            throw new IamAccessException(IamAccessException.Code.INVALID_SESSION,"Invalid session");
         int touched=jdbc.update("""
             UPDATE public.iam_native_session SET last_activity_at=?
             WHERE id=? AND revoked_at IS NULL
             """,Timestamp.from(now.isBefore(session.lastActivity())?session.lastActivity():now),session.id());
-        if(touched!=1)throw new SecurityException("Invalid session");
+        if(touched!=1)throw new IamAccessException(IamAccessException.Code.INVALID_SESSION,"Invalid session");
         TransactionSynchronization marker=new TransactionSynchronization(){};
         TransactionSynchronizationManager.registerSynchronization(marker);
         Instant idleExpiry=now.plus(IDLE);
@@ -178,7 +178,7 @@ public class NativeSessionService {
             if(updated==0 && !Boolean.TRUE.equals(jdbc.query("""
                 SELECT 1 FROM public.iam_native_session WHERE id=? AND user_id=?
                 """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),sessionId,userId)))
-                throw new SecurityException("Session unavailable");
+                throw new IamAccessException(IamAccessException.Code.ACCESS_DENIED,"Session unavailable");
             return null;
         });
     }
@@ -230,7 +230,7 @@ public class NativeSessionService {
     }
     private byte[] digest(String token) {
         if(token==null || !token.matches("[A-Za-z0-9_-]{43}"))
-            throw new SecurityException("Invalid session");
+            throw new IamAccessException(IamAccessException.Code.INVALID_SESSION,"Invalid session");
         try {
             byte[] key=Base64.getDecoder().decode(keyBase64);
             if(key.length!=32 || keyId==null || !keyId.matches("[A-Za-z0-9_-]{1,32}"))

@@ -55,34 +55,34 @@ public class GlobalAccountDeletionService {
                 WHERE user_id=? AND role='PLATFORM_ADMIN' AND revoked_at IS NULL
                 """,Integer.class,adminId);
         if(role==null || role!=1)
-            throw new SecurityException("Platform administrator required");
+            throw new IamAccessException(IamAccessException.Code.ACCESS_DENIED,"Platform administrator required");
 
         String status=jdbc.query("""
                 SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,targetId);
-        if(status==null) throw new SecurityException("Account not found");
+        if(status==null) throw new IamAccessException(IamAccessException.Code.ACCESS_DENIED,"Account not found");
         if("DELETED".equals(status)) {
             Integer replay=jdbc.queryForObject("""
                     SELECT count(*) FROM public.iam_account_deletion_event
                     WHERE actor_user_id=? AND target_user_id=? AND request_key=?
                     """,Integer.class,adminId,targetId,requestKey);
             if(replay!=null && replay==1) return;
-            throw new IllegalStateException("Account already deleted with other request");
+            throw new IamLifecycleException(IamLifecycleException.Code.DELETION_REQUEST_CONFLICT,"Account already deleted with other request");
         }
         if(!"ACTIVE".equals(status) && !"SUSPENDED".equals(status))
-            throw new IllegalStateException("Only existing activated accounts may be deleted");
+            throw new IamLifecycleException(IamLifecycleException.Code.ACCOUNT_STATE_CONFLICT,"Only existing activated accounts may be deleted");
         Integer owner=jdbc.queryForObject("""
                 SELECT count(*) FROM public.iam_org_membership
                 WHERE user_id=? AND role='OWNER' AND status='ACTIVE'
                 """,Integer.class,targetId);
         if(owner!=null && owner>0)
-            throw new SecurityException("Organization ownership transfer required");
+            throw new IamAccessException(IamAccessException.Code.OWNER_TRANSFER_REQUIRED,"Organization ownership transfer required");
         Integer adminRoles=jdbc.queryForObject("""
                 SELECT count(*) FROM public.iam_global_role_assignment
                 WHERE user_id=? AND role='PLATFORM_ADMIN' AND revoked_at IS NULL
                 """,Integer.class,targetId);
         if(adminRoles!=null && adminRoles>0)
-            throw new SecurityException("Administrator role revocation required");
+            throw new IamAccessException(IamAccessException.Code.ADMIN_REVOCATION_REQUIRED,"Administrator role revocation required");
 
         Timestamp now=Timestamp.from(Instant.now());
         // Invalidate delivery jobs before retiring the identity to prevent
@@ -143,7 +143,7 @@ public class GlobalAccountDeletionService {
                     phone_e164=NULL,display_name=NULL,row_version=row_version+1,updated_at=?
                 WHERE id=? AND status=?
                 """,now,targetId,status);
-        if(changed!=1)throw new IllegalStateException("Concurrent deletion");
+        if(changed!=1)throw new IamLifecycleException(IamLifecycleException.Code.ACCOUNT_STATE_CONFLICT,"Concurrent deletion");
         UUID deletionId=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO public.iam_account_deletion_event

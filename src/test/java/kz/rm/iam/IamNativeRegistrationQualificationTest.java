@@ -400,4 +400,68 @@ class IamNativeRegistrationQualificationTest {
             SELECT role FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
             """,String.class,created.organizationId(),next.userId())).isEqualTo("OWNER");
     }
+
+    /** Fixture only: existing trusted OIDC administrator, not a Native admin grant. */
+    private VerifiedActor lifecycleAdmin(){
+        UUID id=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"oidc-lifecycle-"+UUID.randomUUID(),"Admin")).getId();
+        jdbc.update("""
+            INSERT INTO public.iam_global_role_assignment(id,user_id,role,granted_at)
+            VALUES (?,?,'PLATFORM_ADMIN',?)
+            """,UUID.randomUUID(),id,Timestamp.from(java.time.Instant.now()));
+        return new VerifiedActor(id,java.time.Instant.now().plusSeconds(300));
+    }
+
+    @Test void nativeSuspensionRestoreAndDeletionNeverResurrectAccess(){
+        String email=email(),next=email();Proof p=activate(email);
+        VerifiedActor admin=lifecycleAdmin();
+        var first=sessions.login(email,PASSWORD);
+        var second=sessions.login(email,PASSWORD);
+        sessions.withActor(first.token(),a->profiles.saveOwnProfile(a,"Lifecycle profile",null,0));
+        emails.requestNativePasswordReset(email);Proof reset=resetProof(email);
+        sessions.requestEmailChange(first.token(),next);Proof change=changeProof(next);
+        accountStatus.suspendAccount(admin,p.userId());
+        accountStatus.suspendAccount(admin,p.userId());
+        assertThat(status(p.userId())).isEqualTo("SUSPENDED");
+        assertThat(generation(p.userId())).isEqualTo(2);
+        assertThatThrownBy(()->sessions.login(email,PASSWORD))
+            .isInstanceOfSatisfying(IamAccessException.class,ex->assertThat(ex.code()).isEqualTo(IamAccessException.Code.INVALID_CREDENTIALS));
+        assertThatThrownBy(()->sessions.mySessions(first.token())).isInstanceOf(SecurityException.class);
+        accountStatus.restoreAccount(admin,p.userId());
+        accountStatus.restoreAccount(admin,p.userId());
+        assertThat(status(p.userId())).isEqualTo("ACTIVE");
+        assertThatThrownBy(()->sessions.mySessions(first.token())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->sessions.mySessions(second.token())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        var fresh=sessions.login(email,PASSWORD);
+        assertThatThrownBy(()->sessions.confirmEmailChange(fresh.token(),change.challengeId(),change.token())).isInstanceOf(SecurityException.class);
+        var read=sessions.withActor(fresh.token(),profiles::myProfile);
+        assertThat(read.displayName()).isEqualTo("Lifecycle profile");
+        String key="delete-"+UUID.randomUUID();
+        deletion.deleteAccount(admin,p.userId(),key);
+        deletion.deleteAccount(admin,p.userId(),key);
+        assertThat(status(p.userId())).isEqualTo("DELETED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_native_session WHERE user_id=?",Integer.class,p.userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_native_credential WHERE user_id=?",Integer.class,p.userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam_pii.user_profile_secret WHERE user_id=?",Integer.class,p.userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT lifecycle_state FROM public.iam_email_identity WHERE id=?",String.class,p.identityId())).isEqualTo("HISTORICAL");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_account_deletion_event WHERE target_user_id=?",Integer.class,p.userId())).isEqualTo(1);
+        assertThatThrownBy(()->sessions.mySessions(fresh.token())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->accountStatus.restoreAccount(admin,p.userId())).isInstanceOf(IamLifecycleException.class);
+        assertThatThrownBy(()->deletion.deleteAccount(admin,p.userId(),"different-"+UUID.randomUUID())).isInstanceOf(IamLifecycleException.class);
+        assertThatThrownBy(()->sessions.login(email,PASSWORD)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void nativeOwnerMustTransferBeforeGlobalSuspensionOrDeletion(){
+        String email=email();Proof p=activate(email);var login=sessions.login(email,PASSWORD);
+        var admin=lifecycleAdmin();
+        UUID tenant=UUID.randomUUID();
+        sessions.withActor(login.token(),a->onboarding.createFirstTenant(a,tenant,"Protected legal","Protected shop","KZ"));
+        assertThatThrownBy(()->accountStatus.suspendAccount(admin,p.userId()))
+            .isInstanceOfSatisfying(IamAccessException.class,ex->assertThat(ex.code()).isEqualTo(IamAccessException.Code.OWNER_TRANSFER_REQUIRED));
+        assertThatThrownBy(()->deletion.deleteAccount(admin,p.userId(),"protected-"+UUID.randomUUID()))
+            .isInstanceOfSatisfying(IamAccessException.class,ex->assertThat(ex.code()).isEqualTo(IamAccessException.Code.OWNER_TRANSFER_REQUIRED));
+        assertThat(status(p.userId())).isEqualTo("ACTIVE");
+        UUID admitted=sessions.withActor(login.token(),VerifiedActor::userId);
+        assertThat(admitted).isEqualTo(p.userId());
+    }
 }
