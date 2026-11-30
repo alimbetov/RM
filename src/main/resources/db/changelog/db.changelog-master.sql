@@ -9382,3 +9382,27 @@ ALTER TABLE public.iam_email_identity DROP CONSTRAINT ck_iam_email_lifecycle;
 ALTER TABLE public.iam_email_identity RENAME CONSTRAINT ck_iam_email_lifecycle_strict TO ck_iam_email_lifecycle;
 -- Forward-only security hardening. Do not restore a constraint known to admit
 -- invalid identity ownership and lookup state.
+
+
+--changeset rm:0266-native-credential-registration
+CREATE TABLE public.iam_native_credential (
+    user_id UUID PRIMARY KEY REFERENCES public.iam_user_account(id),
+    status VARCHAR(16) NOT NULL,
+    password_hash VARCHAR(512),
+    credential_version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    password_changed_at TIMESTAMP,
+    CONSTRAINT ck_iam_native_credential_state CHECK (
+       (status='PENDING' AND password_hash IS NULL AND credential_version=0
+         AND password_changed_at IS NULL)
+       OR (status='ACTIVE' AND password_hash IS NOT NULL AND credential_version>=1
+         AND password_changed_at IS NOT NULL)
+    )
+);
+ALTER TABLE public.iam_email_verification_challenge DROP CONSTRAINT ck_iam_email_challenge_purpose;
+ALTER TABLE public.iam_email_verification_challenge ADD CONSTRAINT ck_iam_email_challenge_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION'));
+ALTER TABLE public.iam_email_verification_event DROP CONSTRAINT ck_iam_verification_event_purpose;
+ALTER TABLE public.iam_email_verification_event ADD CONSTRAINT ck_iam_verification_event_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION'));
+-- Forward only: never discard credential or proof history to downgrade.

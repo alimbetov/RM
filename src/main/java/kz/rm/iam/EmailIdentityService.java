@@ -1,6 +1,8 @@
 package kz.rm.iam;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import java.util.concurrent.Semaphore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,10 @@ import java.util.UUID;
 public class EmailIdentityService {
     private final JdbcTemplate jdbc;
     private final EmailIdentityCrypto crypto;
+    // Bounded per-process KDF capacity; public ingress throttling is a separate gate.
+    private static final Semaphore NATIVE_KDF = new Semaphore(4);
+    private static final Argon2PasswordEncoder NATIVE_PASSWORDS =
+            new Argon2PasswordEncoder(16,32,1,19456,2);
 
     public EmailIdentityService(JdbcTemplate jdbc, EmailIdentityCrypto crypto) {
         this.jdbc=jdbc;
@@ -53,6 +59,127 @@ public class EmailIdentityService {
         if ("PENDING".equals(status)) {
             queueChallenge(identity.identityId(),"REGISTRATION",true);
         }
+    }
+
+    /**
+     * Internal Native enrollment only. Never adopt an existing checkout, legacy
+     * or OIDC account. The pending credential row is the reservation marker.
+     * Do not expose until ingress limits and delivery admission are qualified.
+     */
+    @Transactional
+    void registerNativeEmail(String rawEmail) {
+        String normalized=crypto.normalize(rawEmail);
+        byte[] lookup=crypto.lookup(normalized);
+        lockEmailStripe(lookup);
+        Identity existing=jdbc.query("""
+            SELECT id,user_id FROM public.iam_email_identity WHERE active_lookup_hmac=?
+            """,rs->rs.next()?new Identity(rs.getObject(1,UUID.class),
+                rs.getObject(2,UUID.class)):null,lookup);
+        if(existing!=null) {
+            // Lock account then re-read eligibility; never use the unlocked hint
+            // as permission to enqueue another proof.
+            String status=jdbc.query("""
+                SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
+                """,rs->rs.next()?rs.getString(1):null,existing.userId());
+            if("PENDING".equals(status) && nativePending(existing.userId())
+                    && eligibleNativePendingIdentity(existing.identityId(),existing.userId()))
+                queueChallenge(existing.identityId(),"NATIVE_REGISTRATION",true);
+            return;
+        }
+        Boolean legacy=jdbc.query("""
+            SELECT 1 FROM public.iam_user_account WHERE email_normalized=? AND status<>'DELETED'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),normalized);
+        if(Boolean.TRUE.equals(legacy))return;
+        // Do not resurrect a historical address in this bounded slice.
+        Boolean historical=jdbc.query("""
+            SELECT 1 FROM public.iam_email_identity WHERE lookup_hmac=? AND lifecycle_state='HISTORICAL'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),lookup);
+        if(Boolean.TRUE.equals(historical))return;
+        UUID userId=UUID.randomUUID(), identityId=UUID.randomUUID();
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+            INSERT INTO public.iam_user_account
+                (id,status,principal_kind,created_at,updated_at,row_version)
+            VALUES (?,'PENDING','HUMAN',?,?,0)
+            """,userId,now,now);
+        jdbc.update("""
+            INSERT INTO public.iam_email_identity
+                (id,user_id,lookup_hmac,email_envelope,created_at,
+                 lifecycle_state,pending_reason,active_lookup_hmac,pending_owner_id)
+            VALUES (?,?,?,?,?,'PENDING','REGISTRATION',?,?)
+            """,identityId,userId,lookup,crypto.encrypt(normalized),now,lookup,userId);
+        jdbc.update("""
+            INSERT INTO public.iam_native_credential(user_id,status,created_at)
+            VALUES (?,'PENDING',?)
+            """,userId,now);
+        queueChallenge(identityId,"NATIVE_REGISTRATION",true);
+    }
+
+    private boolean nativePending(UUID userId) {
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_native_credential WHERE user_id=? AND status='PENDING'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId));
+    }
+
+    private boolean eligibleNativePendingIdentity(UUID identityId,UUID userId) {
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_email_identity e
+            JOIN public.iam_user_account u ON u.id=e.user_id
+            WHERE e.id=? AND e.user_id=? AND e.pending_owner_id=u.id
+              AND e.lifecycle_state='PENDING' AND e.pending_reason='REGISTRATION'
+              AND e.verified_at IS NULL AND u.status='PENDING'
+              AND u.principal_kind='HUMAN' AND u.external_subject IS NULL
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),
+                identityId,userId));
+    }
+
+    /** Password selected by the mailbox holder, never at initial request. */
+    @Transactional
+    void confirmNativeRegistration(UUID challengeId,String proof,String password) {
+        if(challengeId==null || proof==null || proof.length()<32 || proof.length()>256)
+            throw new SecurityException("Invalid registration proof");
+        validateNativePassword(password);
+        // KDF before acquiring database row locks. Recheck proof and eligibility
+        // in the owning transaction; any failed credential write rolls proof back.
+        String hash=withNativeKdf(()->NATIVE_PASSWORDS.encode(password));
+        UUID userId=verifyForPurpose(challengeId,proof,"NATIVE_REGISTRATION");
+        int changed=jdbc.update("""
+            UPDATE public.iam_native_credential
+            SET status='ACTIVE',password_hash=?,credential_version=1,password_changed_at=?
+            WHERE user_id=? AND status='PENDING' AND password_hash IS NULL
+            """,hash,Timestamp.from(Instant.now()),userId);
+        if(changed!=1)throw new SecurityException("Native registration unavailable");
+    }
+
+    private static void validateNativePassword(String password) {
+        if(password==null || password.length()>256
+                || password.codePointCount(0,password.length())<15
+                || password.codePointCount(0,password.length())>128)
+            throw new IllegalArgumentException("Password length must be 15 to 128 characters");
+    }
+
+    private static <T> T withNativeKdf(java.util.function.Supplier<T> operation) {
+        if(!NATIVE_KDF.tryAcquire())throw new IllegalStateException("Password verification busy");
+        try {return operation.get();}
+        finally {NATIVE_KDF.release();}
+    }
+
+    /** Internal credential check, not authentication/session issuance. */
+    boolean matchesNativePassword(String rawEmail,String password) {
+        if(password==null || password.length()>256)return false;
+        String normalized=crypto.normalize(rawEmail);
+        String hash=jdbc.query("""
+            SELECT c.password_hash FROM public.iam_native_credential c
+            JOIN public.iam_user_account u ON u.id=c.user_id
+            JOIN public.iam_email_identity e ON e.current_owner_id=u.id
+            WHERE e.active_lookup_hmac=? AND e.lifecycle_state='CURRENT'
+              AND e.verified_at IS NOT NULL AND u.status='ACTIVE'
+              AND u.principal_kind='HUMAN' AND u.external_subject IS NULL
+              AND c.status='ACTIVE'
+            """,rs->rs.next()?rs.getString(1):null,crypto.lookup(normalized));
+        // Not a public login API. M2 must add dummy-hash timing protection,
+        // shared throttling and a final generation/account recheck at issuance.
+        return hash!=null && withNativeKdf(()->NATIVE_PASSWORDS.matches(password,hash));
     }
 
     /**
@@ -167,6 +294,8 @@ public class EmailIdentityService {
             if ("CHANGE_EMAIL".equals(found.getFirst().pendingReason()))
                 throw new SecurityException("Email temporarily unavailable");
             assertNotDisabled(found.getFirst().userId());
+            if(nativePending(found.getFirst().userId()))
+                throw new SecurityException("Email temporarily unavailable");
             return new Identity(found.getFirst().id(),found.getFirst().userId());
         }
         // Legacy identity compatibility; no implicit login or order claim.
@@ -393,6 +522,11 @@ public class EmailIdentityService {
                 """,rs->rs.next()?rs.getString(1):null,identityOwner);
         if(!"ACTIVE".equals(status) && !"PENDING".equals(status))
             throw new SecurityException("Account not eligible for email delivery");
+        if(nativePending(identityOwner) != "NATIVE_REGISTRATION".equals(purpose))
+            throw new SecurityException("Email proof purpose unavailable");
+        if("NATIVE_REGISTRATION".equals(purpose)
+                && !eligibleNativePendingIdentity(identityId,identityOwner))
+            throw new SecurityException("Native registration unavailable");
         String identityState=jdbc.query("""
                 SELECT lifecycle_state FROM public.iam_email_identity
                 WHERE id=? AND user_id=?
@@ -460,6 +594,8 @@ public class EmailIdentityService {
             SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
             """,rs->rs.next()?rs.getString(1):null,hintedUserId);
         if(status==null)throw new SecurityException("Account unavailable");
+        if(nativePending(hintedUserId) != "NATIVE_REGISTRATION".equals(requiredPurpose))
+            throw new SecurityException("Invalid challenge purpose");
         UUID identityId=jdbc.query("""
             SELECT email_identity_id,token_sha256,expires_at,consumed_at,purpose
             FROM public.iam_email_verification_challenge WHERE id=? FOR UPDATE
@@ -475,6 +611,9 @@ public class EmailIdentityService {
             SELECT user_id FROM public.iam_email_identity WHERE id=?
             """,UUID.class,identityId);
         if(!hintedUserId.equals(userId))throw new SecurityException("Challenge ownership changed");
+        if("NATIVE_REGISTRATION".equals(requiredPurpose)
+                && !eligibleNativePendingIdentity(identityId,userId))
+            throw new SecurityException("Native registration unavailable");
         if(!"ACTIVE".equals(status) && !"PENDING".equals(status))
             throw new SecurityException("Account not eligible for verification");
         String stateAndPurpose=jdbc.query("""

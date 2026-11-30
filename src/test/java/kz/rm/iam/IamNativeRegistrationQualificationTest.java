@@ -1,0 +1,115 @@
+package kz.rm.iam;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.sql.Timestamp;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import static org.assertj.core.api.Assertions.*;
+
+@SpringBootTest
+@TestPropertySource(properties={
+    "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+})
+class IamNativeRegistrationQualificationTest {
+    @Autowired EmailIdentityService emails;
+    @Autowired EmailIdentityCrypto crypto;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired TransactionTemplate tx;
+    @Autowired UserAccountRepository users;
+    private static final String PASSWORD="a long test password 123";
+    private record Proof(UUID userId,UUID identityId,UUID challengeId,String token) {}
+    private String email(){return "native-"+UUID.randomUUID()+"@example.kz";}
+    private Proof proof(String email){
+        return jdbc.query("""
+            SELECT e.user_id,e.id,c.id,c.token_envelope
+            FROM public.iam_email_identity e JOIN public.iam_email_verification_challenge c
+              ON c.email_identity_id=e.id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            ORDER BY c.created_at DESC,c.id DESC
+            """,rs->{if(!rs.next())throw new AssertionError("Missing native proof");
+                return new Proof(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getObject(3,UUID.class),crypto.decrypt(rs.getBytes(4)));},crypto.lookup(email));
+    }
+    private String status(UUID userId){
+        return jdbc.queryForObject("SELECT status FROM public.iam_user_account WHERE id=?",String.class,userId);
+    }
+    private String hash(UUID userId){
+        return jdbc.queryForObject("SELECT password_hash FROM public.iam_native_credential WHERE user_id=?",String.class,userId);
+    }
+    @Test void proofAndPasswordActivateAtomicallyWithoutOidcLink(){
+        String email=email(); emails.registerNativeEmail(email);
+        Proof p=proof(email); assertThat(status(p.userId())).isEqualTo("PENDING");
+        assertThat(hash(p.userId())).isNull();
+        emails.registerNativeEmail(email.toUpperCase());
+        assertThat(proof(email).challengeId()).isEqualTo(p.challengeId());
+        assertThatThrownBy(()->emails.verifyRegistration(p.challengeId(),p.token())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.verifyEmail(p.challengeId(),p.token())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.findOrProvision(email)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.queueVerification(p.identityId())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.confirmNativeRegistration(p.challengeId(),p.token(),"short")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->emails.confirmNativeRegistration(p.challengeId(),UUID.randomUUID().toString(),PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThat(status(p.userId())).isEqualTo("PENDING");
+        emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);
+        assertThat(status(p.userId())).isEqualTo("ACTIVE");
+        assertThat(hash(p.userId())).startsWith("$argon2id$").doesNotContain(PASSWORD);
+        assertThat(emails.matchesNativePassword(email,PASSWORD)).isTrue();
+        assertThat(emails.matchesNativePassword(email,"wrong password")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,p.userId())).isNull();
+        assertThatThrownBy(()->emails.confirmNativeRegistration(p.challengeId(),p.token(),"another long password")).isInstanceOf(SecurityException.class);
+        emails.registerNativeEmail(email);
+        assertThat(emails.matchesNativePassword(email,PASSWORD)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_event WHERE challenge_id=?",Integer.class,p.challengeId())).isEqualTo(1);
+    }
+    @Test void existingCheckoutAndOidcAreNotAdopted(){
+        String checkout=email(); var existing=emails.findOrProvision(checkout);
+        emails.registerNativeEmail(checkout);
+        UUID oidc=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"oidc-"+UUID.randomUUID(),"Test")).getId();
+        String linked=email();
+        emails.requestInitialVerification(new VerifiedActor(oidc,java.time.Instant.now().plusSeconds(300)),linked);
+        emails.registerNativeEmail(linked);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_native_credential WHERE user_id IN (?,?)",Integer.class,existing.userId(),oidc)).isZero();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.user_id IN (?,?) AND c.purpose='NATIVE_REGISTRATION'
+            """,Integer.class,existing.userId(),oidc)).isZero();
+    }
+    @Test void rollbackPreservesPendingProofAndAllowsRetry(){
+        String email=email(); emails.registerNativeEmail(email); Proof p=proof(email);
+        tx.executeWithoutResult(s->{emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);s.setRollbackOnly();});
+        assertThat(status(p.userId())).isEqualTo("PENDING");
+        assertThat(hash(p.userId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?",Timestamp.class,p.challengeId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_event WHERE challenge_id=?",Integer.class,p.challengeId())).isZero();
+        emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);
+        assertThat(emails.matchesNativePassword(email,PASSWORD)).isTrue();
+    }
+    @Test void concurrentConfirmationInstallsExactlyOnePassword() throws Exception {
+        String email=email(); emails.registerNativeEmail(email); Proof p=proof(email);
+        var go=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(()->{go.await(5,TimeUnit.SECONDS);try{emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);return true;}catch(SecurityException ex){return false;}});
+            var b=pool.submit(()->{go.await(5,TimeUnit.SECONDS);try{emails.confirmNativeRegistration(p.challengeId(),p.token(),"another long password");return true;}catch(SecurityException ex){return false;}});
+            go.countDown();
+            boolean first=a.get(30,TimeUnit.SECONDS),second=b.get(30,TimeUnit.SECONDS);
+            assertThat(first).isNotEqualTo(second);
+            assertThat(emails.matchesNativePassword(email,first?PASSWORD:"another long password")).isTrue();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_event WHERE challenge_id=?",Integer.class,p.challengeId())).isEqualTo(1);
+    }
+    @Test void suspendedAccountCannotMatchPassword(){
+        String email=email(); emails.registerNativeEmail(email); Proof p=proof(email);
+        emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);
+        jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",p.userId());
+        assertThat(emails.matchesNativePassword(email,PASSWORD)).isFalse();
+    }
+}
