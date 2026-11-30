@@ -1,6 +1,6 @@
 # RM-IAM-API-R1 — Native IAM & Reference REST Contracts
 
-Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.1 / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
+Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.2 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
 Baseline inspected: tree e1ab8961469f8cf5f3d1ea00bc80691dce4acaed. This proposal does not supersede accepted domain invariants. No Java, migration, CI or controller changes in this increment.
 
 ## 1. Objective and scope
@@ -131,3 +131,67 @@ Reference package design proposed: HTTP adapters + DTO/mapper in IAM adapter pac
 ### 9.6 Expanded qualification and release gates
 Mandatory race/failure matrix: signup proof vs reset/delete/checkout, attacker-preselected credential vs victim verify, two signup confirmations, old invitation vs reinvite, transfer accept vs cancel/suspend, revoke session vs business commit, refresh replay vs logout/reset, failed attempt counter rollback, outbox failure vs enrollment, key rotation vs refresh, restore from stale backup, tenant A/B/AB membership suspension, owner operational grant vs ownership transfer, last-owner/admin removal, task handover vs suspension. Test both orderings with independent JVMs, crash/restart and real PostgreSQL. Assert exact allowed winner and zero unauthorized rows, retained immutable evidence and committed audit. Real HTTP security chain tests cookie/CSRF, login CSRF, refresh after expired access, mixed credentials, error contract and no secret leak. Negative route inventory: every unadmitted route denied, including existing business controllers and alternate security mode. No mock principal as sole proof.
 A1 split: A1a exact-SHA service/schema/exception/permission inventory and policy conflicts; A1b state machines, threat model, transport/MFA/claim ADR and route admission matrix; A1c OpenAPI schemas, examples, fault mapping, traceability to existing SFC/BSR and executable acceptance plan. Exit only when all in-scope routes have complete contracts, P0 decisions resolved, unsupported P1 routes explicitly excluded and existing gates GREEN before feature expansion. A2a native registration/credential service; A2b session/revocation; A2c recovery/MFA and delivery operational qualification; A3 shared HTTP infrastructure; A4/A5 incremental controllers; A6 integrated admission. Documentation may progress while CI red; production remains HOLD. This review is not service implementation evidence, no change to Java/migrations/CI and no new canonical SFC registry.
+
+
+## 10. R1.2 / A1a service inventory — first static audit batch
+Baseline commit 6b20aa25602f9c6180549283e5cd2a09d02c5f1a. Status PARTIAL_STATIC / NOT_RUN, not A1a exit or production admission. This section controls earlier candidate statements where inconsistent. Package tree contains 44 Java files; this is not a count of service methods. Source anchors below were inspected at baseline (previous R1.1 observations retained separately). No Java/schema/CI changes.
+
+### 10.1 Corrections to requirements
+- Membership persisted enum is INVITED, ACTIVE, SUSPENDED, LEFT (OrganizationMembershipEntity); TERMINATED in prior design is only a business concept. Decide whether leave and termination share LEFT with audited reason; do not add enum casually. Roles OWNER, ADMIN, MANAGER, MEMBER, VIEWER are membership roles, not functional grants. Account PENDING/ACTIVE/SUSPENDED/DELETED; HUMAN/SERVICE distinct. Workspace PERSONAL/ORGANIZATION; PROVISIONING/ACTIVE/SUSPENDED/CLOSED. No automatic promotion from membership role to permissions when RBAC enforced.
+- U40 is already supported by VerifiedTenantRoleCommands.assignOwnWorkingRole/unassignOwnWorkingRole. Preserve separate explicit audited path; ordinary assign/unassign prohibits self. Do not implement duplicate service.
+- U19 generic PUT role update not established. Existing create/activate/list and permission grant/revoke are separate commands. Add candidate PUT/DELETE /tenants/{tenantId}/iam/roles/{roleId}/permissions/{permissionCode}, GET same collection, PUT /roles/{roleId}/activation (explicit active boolean), GET /role-assignments, POST /rbac/enable only under existing owner policy. These are suboperations of U19/U20, not new canonical SFC scenarios. No generic rename or permission replacement without dedicated contract.
+- Native eligibility dependency extends beyond email: SelfServiceTenantOnboardingService, PlatformAdminGovernanceService and PlatformTenantRecoveryService explicitly require OIDC linkage. Do not populate synthetic external_subject as workaround. Provider-independent admission must preserve proof provenance and retirement/anti-resurrection semantics. Existing OIDC approval and retirement reconciliation remain separate operational paths.
+- U22 GET warehouse scopes not established by WarehouseStaffScopeService (assign/revoke/requireAssigned only in inspected class). U17 acceptance keyed by tenant not invitation generation; gap before exposing reinvite/cancel. U14 first/additional onboarding explicitly distinct service methods; controller must not choose based on unlocked read. U11 profile update returns actual profile and takes expectedVersion; expose ETag but verify initial absent-row version semantics before freeze.
+
+### 10.2 Method-to-capability matrix
+Legend: E existing candidate, A adaptation needed, G no matching method established in inspected service, X non-HTTP internal/operational. E does not mean qualified. Signatures abbreviated to method names and salient arguments; source paths under src/main/java/kz/rm/iam. Previous section 9 provides additional static anchors.
+
+| Journey | Service methods | Access / transaction observations | Status |
+|---|---|---|---|
+| U01–03 | EmailIdentityService.registerPendingEmail (package-private), requestInitialVerification(actor,email), queueVerification(identityId), verifyRegistration(challengeId,token) (package-private) | transactional; existing initial request requires active OIDC-linked actor; never expose queueVerification or findOrProvision as unauthenticated CRUD | A/G |
+| U04–10 | OidcActorResolver.resolve(token) is OIDC only; native password/session methods not identified in package inventory | native credential/session proof, revocation and recovery separate | G |
+| U11 | GlobalUserProfileService.myProfile(actor), saveOwnProfile(actor,displayName,phoneE164,expectedVersion) | readOnly / write transaction; iam_pii and iam_user_account | E |
+| U12 | EmailIdentityService.requestEmailChange, cancelEmailChange, confirmEmailChange | write transactions; provider eligibility adaptation | A |
+| U13 | MyAccessService.myTenants, myGlobalRoles, myPendingInvitations | self, navigation only | E |
+| U14 | SelfServiceTenantOnboardingService.createFirstTenant, createAdditionalTenant | write transactions; verified email and OIDC linkage; server ID and atomic dispatch review | A |
+| U15 | SelfServiceTenantOnboardingService.selectTenant; MyAccessService.myEffectiveAccess, myFunctionalRoles | read/authorization; no session-global tenant switching | E |
+| U16–18 | TenantMemberEnrollmentService.invite(owner,tenant,employee), accept(employee,tenant), list(owner,tenant) | transactional; owner, active target, enforced RBAC before onboarding | E/A |
+| U19 | VerifiedTenantRoleCommands.createRole, grant, revoke, activateRole, listRoles, listGrants, enable | wrapper delegates transactional package-private TenantRoleService methods; owner; no generic update | E |
+| U20 | VerifiedTenantRoleCommands.assign, unassign, listAssignments | owner; no ordinary self assignment | E |
+| U21 | TenantAccessStatusService.suspendMember, restoreMember | owner guard; target status and last-owner constraints | E |
+| U22 | WarehouseStaffScopeService.assign, revoke; requireAssigned | owner writes transactional; requireAssigned MANDATORY internal; read listing not established | E/G |
+| U23/32/33 | TenantOwnershipTransferService.requestTransfer, acceptTransfer, cancelTransfer | initiator/recipient and state checks; exact lock graph still to review | E |
+| U24/38 | GlobalAccountDeletionService.deleteAccount(admin,target,requestKey) | admin-only, self forbidden; eligibility/self request absent in inspected class | G |
+| U25 | GlobalAccountStatusService.suspendAccount, restoreAccount | platform admin, no self transition or active owner/admin suspension | E |
+| U26 | PlatformTenantBootstrapService.provision, PlatformTenantRecoveryService.recoverOwner | transactional; incident reference, no self recovery, no existing active owner bypass; OIDC eligibility | A |
+| U27–31 | TenantMemberEnrollmentService | decline/cancel/expiry/leave/terminate not established in class; reconcile other domain writers first | G |
+| U34/35 | TenantAccessStatusService.suspendTenant, restoreTenant | owner; recovery route cannot require active tenant | E |
+| U36/37/39 | native all-session revoke, step-up, MFA | native capabilities not identified | G |
+| U40 | VerifiedTenantRoleCommands.assignOwnWorkingRole, unassignOwnWorkingRole | dedicated owner operations, inspect audit and prohibited grants | E |
+| U41 | EmailIdentityService.findOrProvision, verifyEmail | checkout proof is not login; explicit claim contract not established | G |
+| U42 | PlatformAdminGovernanceService.grantAdmin, revokeAdmin; bootstrapFirstAdmin (X) | transactional, last-admin/self guards; OIDC linkage; offline bootstrap never public | A |
+| U43 | TASKS responsibility recovery | cross-domain mapping pending; not IAM CRUD | X |
+| U44 | EmailIdentityService.myVerificationStatus(actor) | readOnly, active account | E |
+
+### 10.3 Exception contract candidates (not a global mapper)
+| Source condition | Proposed HTTP / stable code | Notes |
+|---|---|---|
+| TenantRoleService invalid role code/display name | 400 RM_VALIDATION_FAILED | no raw submitted values |
+| TenantRoleService self assignment or nondelegable admin rights | 403 IAM_ROLE_ASSIGNMENT_DENIED | dedicated U40 is separate |
+| TenantRoleService enable without active functional permission | 409 IAM_RBAC_ENABLE_PRECONDITION | do not silently enable |
+| TenantMemberEnrollmentService existing membership | 409 IAM_MEMBERSHIP_CONFLICT | authorized owner only; define exact idempotency |
+| TenantMemberEnrollmentService stale/invalid invitation | 409 IAM_INVITATION_NOT_PENDING or hidden 404 | distinguish authorized target from foreign actor |
+| SelfServiceTenantOnboardingService first tenant exists | 409 IAM_FIRST_TENANT_EXISTS | only self, replay semantics separately |
+| SelfServiceTenantOnboardingService confirmed email required | 403 IAM_EMAIL_VERIFICATION_REQUIRED | only authenticated self |
+| PlatformAdminGovernanceService last active admin | 409 IAM_LAST_ADMIN_PROTECTED | authorized administrator only |
+| PlatformTenantRecoveryService existing active owner | 409 IAM_NORMAL_TRANSFER_REQUIRED | no administrative bypass |
+| PlatformTenantRecoveryService missing incident reference | 400 RM_VALIDATION_FAILED | no raw incident detail in problem |
+| WarehouseStaffScopeService WAREHOUSE_SCOPE_REQUIRED | 403 IAM_WAREHOUSE_SCOPE_DENIED or hidden 404 | choose per object visibility policy |
+| GlobalAccountDeletionService ownership/admin prerequisite | 409 IAM_ACCOUNT_DELETION_PRECONDITION | self flow not established |
+| Credential/session invalid or expired | 401 IAM_AUTH_INVALID | public generic, no account enumeration |
+Same Java exception type can represent validation, access, state or infrastructure. Introduce semantic service faults only in qualified implementation increments; do not derive code from exception message. Final mapping requires branch-by-branch inspection including database constraints, rollback and translated persistence errors.
+
+### 10.4 Existing data/test anchors and remaining work
+Inspected table references: iam_user_account, iam_pii, iam_email_identity, iam_email_verification_challenge, iam_email_lifecycle_event, iam_email_verification_event, iam_email_delivery_outbox, iam_email_identity_lock, iam_org_membership, iam_workspace, org_organization, iam_tenant_role, iam_tenant_role_permission, iam_tenant_user_role, iam_tenant_rbac_config, iam_tenant_rbac_event. These are source references, not verified schema constraints.
+Tree-discovered candidate tests (presence only, no claim of execution or method coverage): IamInitialEmailRegistrationQualificationTest, IamEmailChangeQualificationTest, IamEmailChangeOrderHistoryQualificationTest, IamGlobalUserProfileQualificationTest, IamPiiPopulatedDatabaseQualificationTest, IamUserOnboardingProcessQualificationTest, R4FirstTenantOnboardingQualificationTest, IamAccessStatusQualificationTest, IamAdminOwnerGovernanceQualificationTest, TenantRbacQualificationTest, TenantRbacRevocationQualificationTest, UserRoleMatrixR31QualificationTest, OidcActorResolverQualificationTest, OidcAccountProvisioningQualificationTest, OidcAtomicRetirementQualificationTest, IamOidcRevocationOutboxQualificationTest, VirtualEnterpriseWorkforceSimulationTest. Inspect actual assertions and exact-SHA artifacts next; never infer coverage from filename.
+A1a remains open: inspect all remaining 44 package files and cross-domain callers, exact signatures/transaction propagation, SQL predicates and full migration constraints (migration path discovery by name was inconclusive), complete exception branches, existing BSR traceability and actual test methods/evidence. Inspect public/internal boundary for crypto, repositories, migration and OIDC worker/service actors; do not expose those as HTTP. Record per-method source line, actor, authority, transaction, lock order, data reads/writes, fault, test and admission state. Reconcile policy conflict and classify unsupported routes as blocked. Only then close A1a and proceed to A1b/A1c. No feature expansion until existing gates GREEN.
