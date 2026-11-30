@@ -9355,3 +9355,30 @@ CREATE TRIGGER trg_iam_oidc_revocation_history BEFORE UPDATE OR DELETE ON public
  FOR EACH ROW EXECUTE FUNCTION public.iam_guard_oidc_revocation_history();
 CREATE TRIGGER trg_iam_oidc_revocation_no_truncate BEFORE TRUNCATE ON public.iam_deletion_oidc_revocation_outbox
  FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+
+
+--changeset rm:0265-iam-email-lifecycle-integrity
+-- A1a.4-Q: install and validate the stronger CHECK before removing the old
+-- guard. Existing malformed rows must fail the upgrade; never guess an owner,
+-- rewrite a digest, discard history, or silently mark a row verified.
+-- Keep the canonical constraint name for the existing diagnostic contract.
+ALTER TABLE public.iam_email_identity ADD CONSTRAINT ck_iam_email_lifecycle_strict CHECK (
+    (lifecycle_state='CURRENT'
+      AND current_owner_id IS NOT NULL AND current_owner_id=user_id
+      AND pending_owner_id IS NULL AND pending_reason IS NULL
+      AND active_lookup_hmac IS NOT NULL AND active_lookup_hmac=lookup_hmac
+      AND verified_at IS NOT NULL)
+ OR (lifecycle_state='PENDING'
+      AND pending_owner_id IS NOT NULL AND pending_owner_id=user_id
+      AND current_owner_id IS NULL AND pending_reason IS NOT NULL
+      AND pending_reason IN ('REGISTRATION','CHANGE_EMAIL')
+      AND active_lookup_hmac IS NOT NULL AND active_lookup_hmac=lookup_hmac
+      AND verified_at IS NULL)
+ OR (lifecycle_state='HISTORICAL'
+      AND current_owner_id IS NULL AND pending_owner_id IS NULL
+      AND active_lookup_hmac IS NULL AND pending_reason IS NULL)
+);
+ALTER TABLE public.iam_email_identity DROP CONSTRAINT ck_iam_email_lifecycle;
+ALTER TABLE public.iam_email_identity RENAME CONSTRAINT ck_iam_email_lifecycle_strict TO ck_iam_email_lifecycle;
+-- Forward-only security hardening. Do not restore a constraint known to admit
+-- invalid identity ownership and lookup state.

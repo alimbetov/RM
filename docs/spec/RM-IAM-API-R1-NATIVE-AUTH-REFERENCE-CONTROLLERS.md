@@ -1,6 +1,6 @@
 # RM-IAM-API-R1 — Native IAM & Reference REST Contracts
 
-Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.5 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
+Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.6 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
 Baseline inspected: tree e1ab8961469f8cf5f3d1ea00bc80691dce4acaed. This proposal does not supersede accepted domain invariants. No Java, migration, CI or controller changes in this increment.
 
 ## 1. Objective and scope
@@ -321,3 +321,16 @@ Baseline workflow listing: 23 runs, 8 success, 12 in progress, 3 queued at initi
 | A1a.4.5 | HOLD | exact-SHA mandatory gates and evidence closure |
 
 Next action: retrieve actual postgres-pii-populated result and report before migration or functional expansion. If invariant fails, isolate integrity repair and populated qualification; do not edit historical changesets. A1b design remains blocked for implementation admission, A1a not closed. No production activation.
+
+
+## 14. R1.6 — A1a.4-Q1 verified PostgreSQL defect and corrective candidate
+Baseline 9d43cf48ebbce4d23368f8a0a1d0578680ac1dc1. GitHub Actions run 46448835768 / postgres-pii-populated job 141953662100, log timestamp 2026-11-30T15:22:03Z. Actual PostgreSQL 17 diagnostic output:
+```
+IAM_EMAIL_LIFECYCLE_PROBE {valid-current=ACCEPTED, valid-pending=ACCEPTED, valid-historical=ACCEPTED, current-null-owner=ACCEPTED, pending-null-owner=ACCEPTED, pending-null-reason=ACCEPTED, current-wrong-digest=ACCEPTED, historical-active-lookup=23514:ck_iam_email_lifecycle}
+Tests run: 11, Failures: 1, Errors: 0, Skipped: 0
+```
+Four malformed states accepted; one malformed state correctly rejected. All three positive controls accepted. This is confirmed P0 SQL integrity defect, not a compilation, infrastructure or test-discovery error. The diagnostic's zero-residue assertions preceded the final failure. H2 job succeeded; populated backup/restore was skipped following failure. Test log inspected; uploaded XML not independently downloaded. No production data exposure or actual corrupt production rows established.
+
+Correction candidate changeset 0265: validate stronger CHECK before dropping previous constraint, then rename to original canonical name. Explicit non-null owner and pending reason, owner equals user, active lookup equals canonical lookup for CURRENT/PENDING, unchanged HISTORICAL rules. No historical changeset changes; no auto-repair or PII export. Validating ADD CONSTRAINT serves as fail-closed preflight on existing rows; on PostgreSQL the transactional migration must roll back on violations. Review any failing populated upgrade with authorized aggregate-only counts and approved remediation before retry. Existing EmailIdentityService and LegacyIamPiiMigrationService inspected inserts populate both lookup columns from the same digest and owner marker; existing lifecycle transitions preserve these relationships. This is sampled writer review, not exhaustive coverage. Existing diagnostic remains unmodified and mandatory. Compatibility of new DDL with H2 and PostgreSQL, actual populated upgrade from previous SHA, rollback/no partial migration and full regression require CI evidence. No local runtime or compilation performed. New commit supersedes in-progress baseline CI by existing concurrency policy; historical RED evidence retained by run ID.
+
+Q1 VERIFIED_RED; Q2/Q3 corrective candidate saved (preflight embedded in migration, no actual populated legacy catalog execution); Q4/Q5/Q6 NOT_RUN on new SHA. A1a and production remain HOLD. No new IAM functionality, no controllers or production Java changes.
