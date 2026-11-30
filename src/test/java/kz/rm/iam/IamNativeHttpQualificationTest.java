@@ -61,14 +61,25 @@ class IamNativeHttpQualificationTest {
             .cookie(csrfCookie).header("X-RM-CSRF",csrfCookie.getValue())
             .contentType("application/json").content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
             .andExpect(status().isNoContent()).andReturn().getResponse();
-        String setCookie=login.getHeader("Set-Cookie");
+        String setCookie=login.getHeaders("Set-Cookie").stream()
+                .filter(value->value.startsWith(NativeSessionCookie.NAME+"=")).findFirst().orElseThrow();
+        assertThat(login.getHeaders("Set-Cookie")).anyMatch(value->value.startsWith("__Host-rm-csrf=")&&value.contains("Max-Age=0"));
         assertThat(setCookie).contains("__Host-rm-session=","Secure","HttpOnly","SameSite=Strict");
         String token=setCookie.substring(setCookie.indexOf('=')+1,setCookie.indexOf(';'));
         var cookie=new Cookie(NativeSessionCookie.NAME,token);
         mvc.perform(get("/api/v1/iam/me/tenants").secure(true).cookie(cookie))
             .andExpect(status().isOk()).andExpect(content().json("[]"));
+        Cookie freshCsrf=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("__Host-rm-csrf");
+        assertThat(freshCsrf).isNotNull();
+        assertThat(freshCsrf.getValue()).isNotEqualTo(csrfCookie.getValue());
         mvc.perform(post("/api/v1/iam/auth/logout").secure(true).header("Origin",ORIGIN)
-            .cookie(cookie,csrfCookie).header("X-RM-CSRF",csrfCookie.getValue()))
+            .cookie(cookie,freshCsrf).header("X-RM-CSRF",freshCsrf.getValue()))
+            .andExpect(status().isNoContent());
+        Cookie retryCsrf=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("__Host-rm-csrf");
+        mvc.perform(post("/api/v1/iam/auth/logout").secure(true).header("Origin",ORIGIN)
+            .cookie(cookie,retryCsrf).header("X-RM-CSRF",retryCsrf.getValue()))
             .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/iam/me/tenants").secure(true).cookie(cookie)).andExpect(status().isUnauthorized());
     }

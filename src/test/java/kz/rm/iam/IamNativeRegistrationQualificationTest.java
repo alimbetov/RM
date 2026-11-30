@@ -359,6 +359,8 @@ class IamNativeRegistrationQualificationTest {
         assertThatThrownBy(()->sessions.requestEmailChange(login.token(),foreign)).isInstanceOf(SecurityException.class);
         sessions.requestEmailChange(login.token(),cancelled);Proof cancelledProof=changeProof(cancelled);
         sessions.cancelEmailChange(login.token());
+        assertThat(jdbc.queryForObject("SELECT state FROM public.iam_email_delivery_outbox WHERE challenge_id=?",String.class,cancelledProof.challengeId())).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?",Timestamp.class,cancelledProof.challengeId())).isNotNull();
         assertThatThrownBy(()->sessions.confirmEmailChange(login.token(),cancelledProof.challengeId(),cancelledProof.token())).isInstanceOf(SecurityException.class);
         sessions.requestEmailChange(login.token(),next);Proof change=changeProof(next);
         assertThat(emails.matchesNativePassword(old,PASSWORD)).isTrue();

@@ -17,14 +17,20 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 @Configuration(proxyBeanMethods=false)
 public class RmNativeHttpSecurity {
     @Bean
-    @Order(10)
-    SecurityFilterChain rmNativeReservedChain(HttpSecurity http,NativeSessionService sessions,
-            @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
-            @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
+    CookieCsrfTokenRepository nativeCsrfRepository() {
         var csrf=CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrf.setCookieName("__Host-rm-csrf");
         csrf.setHeaderName("X-RM-CSRF");
         csrf.setCookieCustomizer(c->c.secure(true).path("/").sameSite("Strict"));
+        return csrf;
+    }
+
+    @Bean
+    @Order(10)
+    SecurityFilterChain rmNativeReservedChain(HttpSecurity http,NativeSessionService sessions,
+            CookieCsrfTokenRepository csrf,
+            @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
+            @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
         http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
@@ -52,9 +58,9 @@ public class RmNativeHttpSecurity {
                         "/api/v1/iam/auth/registrations/verify",
                         "/api/v1/iam/auth/login",
                         "/api/v1/iam/auth/password-reset-requests",
-                        "/api/v1/iam/auth/password-reset-confirmations").permitAll();
+                        "/api/v1/iam/auth/password-reset-confirmations",
+                        "/api/v1/iam/auth/logout").permitAll();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
-                        "/api/v1/iam/auth/logout",
                         "/api/v1/iam/me/password/change",
                         "/api/v1/iam/me/email-change-requests",
                         "/api/v1/iam/me/email-change-confirmations",

@@ -20,6 +20,12 @@ public final class NativeSessionCookie {
                 .sameSite("Strict").path("/");
     }
     public static String require(HttpServletRequest request) {
+        String token=optional(request);
+        if(token==null)throw invalid();
+        return token;
+    }
+    /** Missing cookie is allowed only for idempotent logout. Malformed/duplicate cookies fail. */
+    static String optional(HttpServletRequest request) {
         String token=null;
         if(request.getCookies()!=null)for(Cookie c:request.getCookies()) {
             if(!NAME.equals(c.getName()))continue;
@@ -27,7 +33,6 @@ public final class NativeSessionCookie {
                 throw invalid();
             token=c.getValue();
         }
-        if(token==null)throw invalid();
         return token;
     }
     private static IamAccessException invalid(){

@@ -18,9 +18,12 @@ import java.util.List;
 public class IamAuthController {
     private final NativeSessionService sessions;
     private final NativeAuthHttpAdmission auth;
-    public IamAuthController(NativeSessionService sessions, NativeAuthHttpAdmission auth) {
+    private final org.springframework.security.web.csrf.CookieCsrfTokenRepository csrfRepository;
+    public IamAuthController(NativeSessionService sessions, NativeAuthHttpAdmission auth,
+            org.springframework.security.web.csrf.CookieCsrfTokenRepository csrfRepository) {
         this.sessions=sessions;
         this.auth=auth;
+        this.csrfRepository=csrfRepository;
     }
 
     public record EmailRequest(@NotBlank @Email @Size(max=320) String email) {}
@@ -47,13 +50,16 @@ public class IamAuthController {
         return ResponseEntity.noContent().build();
     }
     @PostMapping("/login")
-    public ResponseEntity<Void> login(HttpServletRequest request,@Valid @RequestBody LoginRequest body){
+    public ResponseEntity<Void> login(HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,
+            @Valid @RequestBody LoginRequest body){
         var login=auth.login(request,body.email(),body.password());
+        csrfRepository.saveToken(null,request,response);
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE,NativeSessionCookie.issue(login).toString()).build();
     }
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request){
-        sessions.logout(NativeSessionCookie.require(request));
+    public ResponseEntity<Void> logout(HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response){
+        sessions.logout(NativeSessionCookie.optional(request));
+        csrfRepository.saveToken(null,request,response);
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE,NativeSessionCookie.clear().toString()).build();
     }
     @PostMapping("/password-reset-requests")

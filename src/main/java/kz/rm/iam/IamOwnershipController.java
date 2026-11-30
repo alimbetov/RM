@@ -30,10 +30,12 @@ public class IamOwnershipController {
     }
     @PostMapping("/{requestId}/accept")
     public TenantOwnershipTransferService.Transfer accept(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID requestId){
-        return sessions.withActor(NativeSessionCookie.require(request),a->ownership.acceptTransfer(a,tenantId,requestId));
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),ownership.participatingAccounts(tenantId,requestId),
+            a->ownership.acceptTransfer(a,tenantId,requestId));
     }
     @DeleteMapping("/{requestId}")
     public ResponseEntity<Void> cancel(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID requestId){
-        sessions.withActor(NativeSessionCookie.require(request),a->{ownership.cancelTransfer(a,tenantId,requestId);return null;});return ResponseEntity.noContent().build();
+        sessions.withActorAndAccounts(NativeSessionCookie.require(request),ownership.participatingAccounts(tenantId,requestId),
+            a->{ownership.cancelTransfer(a,tenantId,requestId);return null;});return ResponseEntity.noContent().build();
     }
 }

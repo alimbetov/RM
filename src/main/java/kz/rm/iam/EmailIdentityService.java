@@ -566,6 +566,7 @@ public class EmailIdentityService {
         if(activeOwner!=null)throw new IamAccessException(IamAccessException.Code.EMAIL_UNAVAILABLE,"Email already claimed");
 
         if(oldPending!=null) {
+            invalidatePendingEmailChange(oldPending.id());
             jdbc.update("""
                 UPDATE public.iam_email_identity
                 SET lifecycle_state='HISTORICAL',pending_reason=NULL,
@@ -597,6 +598,7 @@ public class EmailIdentityService {
             WHERE pending_owner_id=? AND pending_reason='CHANGE_EMAIL'
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,userId);
         if(pending==null)return;
+        invalidatePendingEmailChange(pending);
         int updated=jdbc.update("""
             UPDATE public.iam_email_identity
             SET lifecycle_state='HISTORICAL',pending_reason=NULL,
@@ -699,6 +701,18 @@ public class EmailIdentityService {
              AND length(trim(external_subject))>0 FOR UPDATE
             """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId);
         if(!valid)throw new SecurityException("Active OIDC-linked account required");
+    }
+
+    private void invalidatePendingEmailChange(UUID identityId) {
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+            UPDATE public.iam_email_delivery_outbox SET state='FAILED'
+            WHERE email_identity_id=? AND state='PENDING'
+            """,identityId);
+        jdbc.update("""
+            UPDATE public.iam_email_verification_challenge SET consumed_at=?
+            WHERE email_identity_id=? AND purpose='CHANGE_EMAIL' AND consumed_at IS NULL
+            """,now,identityId);
     }
 
     private void lifecycleEvent(UUID identityId,UUID userId,String event) {
