@@ -29,7 +29,7 @@ public class GlobalUserProfileService {
     public Profile myProfile(VerifiedActor actor) {
         UUID id=active(actor,false);
         Secret secret=secret(id);
-        if(secret==null)throw new IllegalStateException("Encrypted profile not provisioned");
+        if(secret==null)throw new IamProfileException(IamProfileException.Code.PROFILE_NOT_PROVISIONED,"Encrypted profile not provisioned");
         return new Profile(id,crypto.decrypt(id,"display_name",secret.displayName()),
                 secret.phone()==null?null:crypto.decrypt(id,"phone_e164",secret.phone()),
                 secret.version());
@@ -49,9 +49,9 @@ public class GlobalUserProfileService {
 
         Secret current=secret(id);
         if(current==null && expectedVersion!=0)
-            throw new IllegalStateException("Global profile version conflict");
+            throw new IamProfileException(IamProfileException.Code.PROFILE_VERSION_CONFLICT,"Global profile version conflict");
         if(current!=null && current.version()!=expectedVersion)
-            throw new IllegalStateException("Global profile version conflict");
+            throw new IamProfileException(IamProfileException.Code.PROFILE_VERSION_CONFLICT,"Global profile version conflict");
         byte[] nameCipher=crypto.encrypt(id,"display_name",name);
         byte[] phoneCipher=phone==null?null:crypto.encrypt(id,"phone_e164",phone);
         byte[] phoneIndex=phone==null?null:crypto.phoneLookup(phone);
@@ -72,7 +72,7 @@ public class GlobalUserProfileService {
                     row_version=row_version+1,updated_at=?
                 WHERE user_id=? AND row_version=?
                 """,nameCipher,phoneCipher,phoneIndex,now,id,expectedVersion);
-            if(updated!=1)throw new IllegalStateException("Concurrent global profile mutation");
+            if(updated!=1)throw new IamProfileException(IamProfileException.Code.PROFILE_VERSION_CONFLICT,"Concurrent global profile mutation");
             newVersion=expectedVersion+1;
         }
         event(id,current==null?"PROFILE_CREATED":"PROFILE_UPDATED");

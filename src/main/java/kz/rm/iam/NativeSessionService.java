@@ -194,6 +194,25 @@ public class NativeSessionService {
         });
     }
 
+    /** Stripe before account: same ordering as registration and OIDC email change. */
+    @Transactional
+    public EmailIdentityService.EmailChangeStatus requestEmailChange(String token,String newEmail) {
+        // Validate token format/key before taking a stripe. A failed admission rolls back.
+        digest(token);
+        emails.lockNativeEmailChangeAddress(newEmail);
+        return withActor(token,actor->emails.requestNativeEmailChange(actor,newEmail));
+    }
+
+    @Transactional
+    public EmailIdentityService.EmailChangeStatus confirmEmailChange(String token,UUID challengeId,String proof) {
+        return withActor(token,actor->emails.confirmEmailChange(actor,challengeId,proof));
+    }
+
+    @Transactional
+    public void cancelEmailChange(String token) {
+        withActor(token,actor->{emails.cancelEmailChange(actor);return null;});
+    }
+
     /** Session holder may change only their own password. No userId input. */
     @Transactional
     public void changePassword(String token,String email,String oldPassword,String newPassword) {

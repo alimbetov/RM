@@ -505,14 +505,31 @@ public class EmailIdentityService {
      * Account-scoped request for a different email: active previous email remains
      * intact until the successor proves ownership of the new mailbox.
      */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void lockNativeEmailChangeAddress(String rawNewEmail) {
+        lockEmailStripe(crypto.lookup(crypto.normalize(rawNewEmail)));
+    }
+
     @Transactional
     public EmailChangeStatus requestEmailChange(VerifiedActor actor,String rawNewEmail) {
+        if(actor!=null && actor.isNative())
+            throw new SecurityException("Use native session email-change boundary");
+        return requestEmailChangeInternal(actor,rawNewEmail);
+    }
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    EmailChangeStatus requestNativeEmailChange(VerifiedActor actor,String rawNewEmail) {
+        if(actor==null || !actor.isNative())throw new SecurityException("Native session required");
+        return requestEmailChangeInternal(actor,rawNewEmail);
+    }
+
+    private EmailChangeStatus requestEmailChangeInternal(VerifiedActor actor,String rawNewEmail) {
         if(actor==null)throw new SecurityException("Verified principal required");
         String normalized=crypto.normalize(rawNewEmail);
         byte[] lookup=crypto.lookup(normalized);
         lockEmailStripe(lookup);
         UUID userId=actor.userId();
-        lockActiveLinkedAccount(userId);
+        lockActiveEmailAccount(actor,userId);
         UUID current=jdbc.query("""
             SELECT id FROM public.iam_email_identity
             WHERE current_owner_id=? AND lifecycle_state='CURRENT' AND verified_at IS NOT NULL
@@ -524,6 +541,12 @@ public class EmailIdentityService {
             """,byte[].class,current);
         if(MessageDigest.isEqual(currentLookup,lookup))
             return new EmailChangeStatus(true,false);
+
+        boolean legacyCollision=Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_user_account
+            WHERE email_normalized=? AND id<>? AND status<>'DELETED'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),normalized,userId));
+        if(legacyCollision)throw new SecurityException("Email unavailable");
 
         // Existing ACTIVE claim, including another user's pending proposal, is protected.
         UUID activeOwner=jdbc.query("""
@@ -568,7 +591,7 @@ public class EmailIdentityService {
     public void cancelEmailChange(VerifiedActor actor) {
         if(actor==null)throw new SecurityException("Verified principal required");
         UUID userId=actor.userId();
-        lockActiveLinkedAccount(userId);
+        lockActiveEmailAccount(actor,userId);
         UUID pending=jdbc.query("""
             SELECT id FROM public.iam_email_identity
             WHERE pending_owner_id=? AND pending_reason='CHANGE_EMAIL'
@@ -592,7 +615,7 @@ public class EmailIdentityService {
         UUID userId=actor.userId();
         // Account lock before challenge. Registration/checkout may lock their own
         // challenge first but cannot have CHANGE_EMAIL purpose for that identity.
-        lockActiveLinkedAccount(userId);
+        lockActiveEmailAccount(actor,userId);
         byte[] suppliedHash=crypto.tokenHash(token);
         UUID identityId=jdbc.query("""
             SELECT c.email_identity_id,c.token_sha256,c.consumed_at,c.expires_at,c.purpose
@@ -647,10 +670,29 @@ public class EmailIdentityService {
             """,now,challengeId);
         proofEvent(challengeId,identityId,userId,"CHANGE_EMAIL",now);
         lifecycleEvent(identityId,userId,"CHANGE_CONFIRMED");
+        if(actor.isNative()) {
+            int changed=jdbc.update("""
+                UPDATE public.iam_native_credential SET credential_version=credential_version+1
+                WHERE user_id=? AND status='ACTIVE'
+                """,userId);
+            if(changed!=1)throw new SecurityException("Native credentials unavailable");
+            invalidatePasswordResetProofs(userId,now);
+            jdbc.update("""
+                UPDATE public.iam_native_session SET revoked_at=?
+                WHERE user_id=? AND revoked_at IS NULL
+                """,now,userId);
+        }
         return new EmailChangeStatus(true,false);
     }
 
-    private void lockActiveLinkedAccount(UUID userId) {
+    private void lockActiveEmailAccount(VerifiedActor actor,UUID userId) {
+        if(actor.isNative()) {
+            if(!lockActiveNativeAccount(userId) || !Boolean.TRUE.equals(jdbc.query("""
+                SELECT 1 FROM public.iam_native_credential WHERE user_id=? AND status='ACTIVE'
+                """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId)))
+                throw new SecurityException("Active native account required");
+            return;
+        }
         boolean valid=jdbc.query("""
             SELECT 1 FROM public.iam_user_account
             WHERE id=? AND status='ACTIVE' AND external_subject IS NOT NULL

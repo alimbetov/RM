@@ -28,6 +28,10 @@ class IamNativeRegistrationQualificationTest {
     @Autowired TenantMemberEnrollmentService enrollment;
     @Autowired VerifiedTenantRoleCommands roleCommands;
     @Autowired TenantAuthorization authorization;
+    @Autowired GlobalUserProfileService profiles;
+    @Autowired TenantOwnershipTransferService ownership;
+    @Autowired GlobalAccountStatusService accountStatus;
+    @Autowired GlobalAccountDeletionService deletion;
     @Autowired EmailIdentityCrypto crypto;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
@@ -328,5 +332,72 @@ class IamNativeRegistrationQualificationTest {
         assertThat(sessions.mySessions(foreign.token())).hasSize(1);
         sessions.logoutAll(first.token());
         assertThatThrownBy(()->sessions.mySessions(first.token())).isInstanceOf(SecurityException.class);
+    }
+
+    private Proof changeProof(String address){
+        return jdbc.query("""
+            SELECT e.user_id,e.id,c.id,c.token_envelope
+            FROM public.iam_email_identity e JOIN public.iam_email_verification_challenge c
+              ON c.email_identity_id=e.id
+            WHERE e.active_lookup_hmac=? AND c.purpose='CHANGE_EMAIL' AND c.consumed_at IS NULL
+            ORDER BY c.created_at DESC,c.id DESC
+            """,rs->{if(!rs.next())throw new AssertionError("Missing change proof");
+                return new Proof(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getObject(3,UUID.class),crypto.decrypt(rs.getBytes(4)));},crypto.lookup(address));
+    }
+
+    @Test void nativeEmailChangePreservesIdentityAndRevokesOldSessionsAndReset(){
+        String old=email(),next=email(),cancelled=email(),foreign=email();
+        Proof p=activate(old);activate(foreign);
+        var login=sessions.login(old,PASSWORD);
+        emails.requestNativePasswordReset(old);Proof reset=resetProof(old);
+        assertThatThrownBy(()->sessions.requestEmailChange(login.token(),foreign)).isInstanceOf(SecurityException.class);
+        sessions.requestEmailChange(login.token(),cancelled);Proof cancelledProof=changeProof(cancelled);
+        sessions.cancelEmailChange(login.token());
+        assertThatThrownBy(()->sessions.confirmEmailChange(login.token(),cancelledProof.challengeId(),cancelledProof.token())).isInstanceOf(SecurityException.class);
+        sessions.requestEmailChange(login.token(),next);Proof change=changeProof(next);
+        assertThat(emails.matchesNativePassword(old,PASSWORD)).isTrue();
+        assertThat(emails.matchesNativePassword(next,PASSWORD)).isFalse();
+        assertThatThrownBy(()->emails.verifyEmail(change.challengeId(),change.token())).isInstanceOf(SecurityException.class);
+        sessions.confirmEmailChange(login.token(),change.challengeId(),change.token());
+        assertThat(generation(p.userId())).isEqualTo(2);
+        assertThatThrownBy(()->sessions.withActor(login.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->sessions.login(old,PASSWORD)).isInstanceOf(SecurityException.class);
+        UUID sameUser=sessions.withActor(sessions.login(next,PASSWORD).token(),VerifiedActor::userId);
+        assertThat(sameUser).isEqualTo(p.userId());
+        assertThat(jdbc.queryForObject("SELECT lifecycle_state FROM public.iam_email_identity WHERE id=?",String.class,p.identityId())).isEqualTo("HISTORICAL");
+    }
+
+    @Test void nativeProfileInitializeUpdateAndVersionConflict(){
+        String email=email();Proof p=activate(email);var login=sessions.login(email,PASSWORD);
+        assertThatThrownBy(()->sessions.withActor(login.token(),profiles::myProfile))
+                .isInstanceOf(IamProfileException.class);
+        var created=sessions.withActor(login.token(),a->profiles.saveOwnProfile(a,"Native profile",null,0));
+        assertThat(created.userId()).isEqualTo(p.userId());
+        var updated=sessions.withActor(login.token(),a->profiles.saveOwnProfile(a,"Updated",null,created.rowVersion()));
+        assertThat(updated.rowVersion()).isEqualTo(created.rowVersion()+1);
+        assertThatThrownBy(()->sessions.withActor(login.token(),a->profiles.saveOwnProfile(a,"Stale",null,created.rowVersion())))
+            .isInstanceOfSatisfying(IamProfileException.class,ex->assertThat(ex.code()).isEqualTo(IamProfileException.Code.PROFILE_VERSION_CONFLICT));
+        var read=sessions.withActor(login.token(),profiles::myProfile);
+        assertThat(read).isEqualTo(updated);
+    }
+
+    @Test void nativeOwnershipTransferPreservesOneOwner(){
+        String first=email(),second=email();Proof old=activate(first),next=activate(second);
+        var a=sessions.login(first,PASSWORD);var b=sessions.login(second,PASSWORD);
+        UUID tenant=UUID.randomUUID();
+        var created=sessions.withActor(a.token(),actor->onboarding.createFirstTenant(actor,tenant,"Transfer legal","Transfer shop","KZ"));
+        sessions.withActorAndAccounts(a.token(),java.util.Set.of(next.userId()),actor->enrollment.invite(actor,tenant,next.userId()));
+        sessions.withActor(b.token(),actor->enrollment.accept(actor,tenant));
+        var request=sessions.withActorAndAccounts(a.token(),java.util.Set.of(next.userId()),actor->ownership.requestTransfer(actor,tenant,next.userId()));
+        var accepted=sessions.withActorAndAccounts(b.token(),java.util.Set.of(old.userId()),actor->ownership.acceptTransfer(actor,tenant,request.id()));
+        assertThat(accepted.state()).isEqualTo("ACCEPTED");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_org_membership WHERE organization_id=? AND role='OWNER' AND status='ACTIVE'
+            """,Integer.class,created.organizationId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT role FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
+            """,String.class,created.organizationId(),next.userId())).isEqualTo("OWNER");
     }
 }
