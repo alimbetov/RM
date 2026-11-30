@@ -1,6 +1,6 @@
 # RM-IAM-API-R1 — Native IAM & Reference REST Contracts
 
-Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.7 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
+Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.8 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
 Baseline inspected: tree e1ab8961469f8cf5f3d1ea00bc80691dce4acaed. This proposal does not supersede accepted domain invariants. No Java, migration, CI or controller changes in this increment.
 
 ## 1. Objective and scope
@@ -338,3 +338,7 @@ Q1 VERIFIED_RED; Q2/Q3 corrective candidate saved (preflight embedded in migrati
 
 ## 15. R1.7 — Q4 regression recovery candidate
 Baseline d69e7adb20c15d0a084c01ba226dc7d6db7dcc64. CRM buyer-link job 141957036325: 30 tests, 19 errors from fixture INSERT with independent lookup digests. CRM populated-upgrade job 141957035715: historical 12 tests PASS, 0265 rejects malformed synthetic rows. Intelligence job 141957035203: source inventory drift on changelog, contract PASS and runtime HOLD. Correct current CRM fixture to use one synthetic 32-byte digest in both columns. For historical populated upgrade, patch only the pinned historical test fixture with an exact-match guarded replacement before seeding; historical schema and business assertions unchanged, old SHA retained. This proves upgrade of consistent populated fixtures, not remediation of malformed production rows; separate malformed legacy rejection evidence remains required. Reconcile reviewed changelog blob in source inventory without granting runtime admission. No weakening of 0265 or diagnostic assertions, no production Java or migration changes. New SHA qualification pending; local execution not performed. A1a remains HOLD.
+
+
+## 16. R1.8 — Q4.2 runtime evidence and inventory recovery
+Baseline a8f6663ca6a1dcccd676156819da38543509e068. Domain Security run 46450563327: postgres-pii-populated job 141959618319 succeeded, diagnostic 8/8 (three accepted valid controls and five SQLSTATE 23514 named CHECK rejections); 11 tests, zero failures/errors/skips; backup/restore succeeded. H2 smoke and PostgreSQL integration succeeded. CRM buyer-link run 46450562703 and CRM populated upgrade run 46450562719 succeeded. Evidence applies only to this baseline SHA, not successor. Development admission job 141959621024 failed workflow drift on crm-r22c-populated-upgrade.yml; impact-shadow job 141959604063 failed INVENTORY_INVALID; Intelligence source schema job 141959605643 failed CRM test source drift; exact-sha job 141959604426 failed TERMINAL_EVIDENCE_FAILURE. Reconcile the two reviewed blob entries, preserving old fingerprints and all admission/reuse/closure policies. No production or migration changes. Actual corrupted legacy upgrade rejection was observed on earlier SHA but a dedicated 0264-to-0265 positive/negative upgrade with rollback footprint remains open. New exact SHA and full A1a closure remain HOLD.
