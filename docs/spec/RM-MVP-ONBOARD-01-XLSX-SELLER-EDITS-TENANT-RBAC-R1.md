@@ -1,5 +1,8 @@
 # RM-MVP-ONBOARD-01/R1 — XLSX-шаблоны и безопасные массовые редакции продавца
 
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). В §1–2 выражение owner/tenant-admin означает только действующего OWNER там, где существующая команда требует TENANT_RBAC_MANAGE; membership ADMIN не наследует owner-only право. Явные own-working-role grants допустимы через отдельную команду, не через XLSX. Native actor и OIDC actor допускаются только по явно квалифицированному режиму, не по переданному userId, полю роли или email. Для Native нет обязательного Keycloak; реальные Native auth/session/revocation, delivery и эксплуатационные gates обязательны; OIDC gates остаются обязательными для OIDC release. SERVICE_FUNCTIONAL_COMPLETE@SHA, SELLER_EDIT_SECURITY_PASS@SHA, enforced RBAC, warehouse scope, PII и запрет direct SQL import сохраняются без ослабления. Этот документ не добавляет IAM сущности, API или полномочия. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Решение:** ТЗ принято к подготовке как **MVP Adoption / Data Onboarding**, не как дополнительная бизнес-подсистема RM.  
 **Дата:** 2026-11-24. **Ветка:** `base_dev`. **Статус:** `SPEC APPROVED / IMPLEMENTATION STOP UNTIL SERVICE_FUNCTIONAL_COMPLETE@SHA`.  
 **Предшествующее ТЗ:** `docs/spec/RM-MVP-SERVICE-FUNCTIONAL-CLOSURE-SIX-PACKAGES-R1.md` (W1–W6).  

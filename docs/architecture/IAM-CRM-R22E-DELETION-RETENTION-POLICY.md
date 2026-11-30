@@ -1,5 +1,8 @@
 # IAM–CRM-R2.2E — Deletion Security, OIDC Revocation and Data Retention Policy (draft)
 
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](../spec/RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). R22E остаётся владельцем правил удаления/retention. Для Native IAM локальный credential/session revoke и tombstone должны быть атомарны с существующим удалением; никакой внешней OIDC revocation intent для аккаунта без OIDC subject. Self deletion request не является вызовом существующего admin-only deleteAccount и не может выдавать себе полномочия PLATFORM_ADMIN. Самостоятельное инициирование, consent/approval, legal holds, retention, appeal и restore reconciliation остаются DECISION_REQUIRED, production HOLD. DELETED необратим; новая подтверждённая идентичность не присваивает старые заказы. Неизменность исторических FK и audit совместима с уничтожением live PII. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Status:** Engineering policy draft, NOT legal approval, NOT production admission. **Branch:** `base_dev`. **Controls:** service-only; controllers/UI STOP; no merge into `main`.
 
 ## Scope and data ownership

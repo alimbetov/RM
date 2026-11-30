@@ -1,5 +1,8 @@
 # RM-SFC-IAM-R1 — IAM — идентификация и управление доступом
 
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). Согласование Native IAM R1.9 не меняет знаменатель: CORE-IAM-01..06 являются шестью каноническими SFC-сценариями; U01..44 — группы API/service journeys, не 44 новых CORE. BSR registry остаётся единственным реестром verdict; исторический NOT_RUN/partial не заменять автоматически результатом одного CI. Для Native доказать соответствующий trusted admission и session fence, для OIDC — существующий OIDC admission; внешняя доставка, MFA для privileged, security review и least privilege остаются независимыми gates. Результат 0265: 8/8 diagnostics, 11/11 PII, backup/restore, H2, PG integration и CRM upgrade PASS на a8f6663c; A1a остаётся OPEN (writer/caller graph, полноценный 0264→0265 clean/corrupt upgrade + rollback, canonical assertion/artifact review, exact SHA). Порядок: recovery → A1a closure → A1b/A1c → service A2 → A3/A4/A5 → A6; проектирование допустимо при HOLD, расширение runtime — нет. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Ветка:** base_dev. **Миграция ТЗ:** 2026-11-28, исходный SHA `78c60ff7273593af343a42b02efadc8dc9a821f0`. **Статус:** Частично проверены 6/6; 0/6 квалифицированы в SFC. Production lock-order fix committed; новые 7 тестов NOT_RUN.
 
 [Общий стандарт и навигация](RM-SFC-INDEX.md) · [Канонический индекс](RM-SFC-CANONICAL-INDEX-v1.json) · [Матрица сервисов](RM-SERVICE-CAPABILITY-MATRIX-v1.json) · [Реестр пробелов](RM-FUNCTIONAL-GAP-REGISTER-v1.json)

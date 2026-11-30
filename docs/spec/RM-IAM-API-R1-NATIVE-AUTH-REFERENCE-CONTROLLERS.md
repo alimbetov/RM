@@ -1,6 +1,6 @@
 # RM-IAM-API-R1 — Native IAM & Reference REST Contracts
 
-Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.8 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
+Date: 2026-11-30. Branch: base_dev. Status: CONSISTENCY REVIEW DRAFT R1.9 / A1a OPEN / DESIGN ONLY / production HOLD. See sections 9–10 and 17 for controlling refinements and cross-document alignment.
 Baseline inspected: tree e1ab8961469f8cf5f3d1ea00bc80691dce4acaed. This proposal does not supersede accepted domain invariants. No Java, migration, CI or controller changes in this increment.
 
 ## 1. Objective and scope
@@ -342,3 +342,93 @@ Baseline d69e7adb20c15d0a084c01ba226dc7d6db7dcc64. CRM buyer-link job 1419570363
 
 ## 16. R1.8 — Q4.2 runtime evidence and inventory recovery
 Baseline a8f6663ca6a1dcccd676156819da38543509e068. Domain Security run 46450563327: postgres-pii-populated job 141959618319 succeeded, diagnostic 8/8 (three accepted valid controls and five SQLSTATE 23514 named CHECK rejections); 11 tests, zero failures/errors/skips; backup/restore succeeded. H2 smoke and PostgreSQL integration succeeded. CRM buyer-link run 46450562703 and CRM populated upgrade run 46450562719 succeeded. Evidence applies only to this baseline SHA, not successor. Development admission job 141959621024 failed workflow drift on crm-r22c-populated-upgrade.yml; impact-shadow job 141959604063 failed INVENTORY_INVALID; Intelligence source schema job 141959605643 failed CRM test source drift; exact-sha job 141959604426 failed TERMINAL_EVIDENCE_FAILURE. Reconcile the two reviewed blob entries, preserving old fingerprints and all admission/reuse/closure policies. No production or migration changes. Actual corrupted legacy upgrade rejection was observed on earlier SHA but a dedicated 0264-to-0265 positive/negative upgrade with rollback footprint remains open. New exact SHA and full A1a closure remain HOLD.
+
+
+## 17. R1.9 — междокументное согласование IAM (2026-11-30)
+
+**Статус:** CONSISTENCY REVIEW DRAFT / A1a OPEN / DESIGN ONLY / PRODUCTION HOLD. Baseline 1d1064fdf11e6e0f75d5141761c24e0356e74f87. Семь основных спецификаций и четыре связанных архитектурных/implementation документа согласованы взаимными ссылками. Это редакционная фиксация действующих инвариантов и кандидатов Native design, не разрешение runtime scope, не утверждённый OpenAPI, не новая каноническая матрица BSR.
+
+### 17.1 Нормативный приоритет и ответственность документов
+Сохраняется hierarchy RM-SFC-NORMATIVE-CONFLICT-REGISTER-v1: Platform Standard и неослабляемые security invariants → MVP Freeze и explicit scoped owner CR → утверждённые доменные контракты → оперативные amendments → historical evidence/index. Приоритет определяется областью/разделом, не только датой файла. Настоящий §17 — единая точка навигации и разрешения перечисленных IAM-расхождений, не override Platform Standard или Legal/Security approval. Новый конфликт = DECISION_REQUIRED; при неопределённости deny/defer relevant route.
+
+| Документ | Владеет правилами | Не владеет |
+|---|---|---|
+| [Platform Standard](../architecture/RM-PLATFORM-STANDARD-R2.md) §4,12,23–25 | Global identity, tenant boundaries, governance | Конкретным Native HTTP DTO |
+| [IDENTITY-ORG-CRM-R0](RM-IDENTITY-ORG-CRM-R0.md) | Семь продуктовых режимов и модель владения | Доказательством фактической схемы/API |
+| [SEC-R1.1](RM-SEC-R1.1-TENANT-RBAC.md) | Functional RBAC и tenant permissions | Native password/session lifecycle |
+| [PII-R2.5](RM-IAM-PII-R2.5-GLOBAL-PROFILE-EMAIL-VERIFICATION.md) | Profile/email proof, global crypto, historical identity | Выдачей сессий или доменных grants |
+| [R4-W0.1](RM-R4-W0.1-REAL-IDENTITY-FIRST-TENANT.md) | First-tenant transaction and replay | Созданием identity при login |
+| [MVP-ONBOARD](RM-MVP-ONBOARD-01-XLSX-SELLER-EDITS-TENANT-RBAC-R1.md) | Seller edits/import gate | Новыми IAM permissions или сущностями |
+| [SFC-IAM](RM-SFC-IAM-R1.md) | Service closure, CORE-IAM-01..06, qualification | Дублирующим API registry |
+| [R22E](../architecture/IAM-CRM-R22E-DELETION-RETENTION-POLICY.md), [R22F](../architecture/IAM-CRM-R22F-OIDC-REVOCATION-OUTBOX.md) | Deletion, retention, provider revocation | Автоматическим юридическим допуском self deletion |
+| [Identity/AUTOORDER standard](../implementation/QUAL-RM-DOMAIN-R1.2-IAM-IDENTITY-STANDARD.md) | IAM-owned buyer identity/proof и междоменные ссылки | Автоматическим claim по email |
+| RM-IAM-API-R1 (§1–17) | Целевой Native authentication, adapter, route/service/error/DTO contracts | Изменением доменной политики без отдельного решения |
+
+### 17.2 Согласованные инварианты и явные исключения
+| ID | Решение | Статус / основание |
+|---|---|---|
+| IAM-N01 | Один global userId, один человеческий account для buyer/employee/owner/admin; HUMAN и SERVICE различны; billing, workspace kind, membership role, global role и functional grants — разные измерения. Семь режимов R0 сохраняются, но PERSONAL/AUDITOR/billing не объявляются готовыми API. | EXISTING_POLICY; R0/Platform |
+| IAM-N02 | Native без обязательного Keycloak — целевой Web MVP design. OIDC existing mode остаётся изолирован; disabled fail-closed; no mixed principal acceptance, no synthetic external_subject, no JIT login provisioning. Existing OIDC operator approval R3.1A/B не отменяется. | TARGET_DIRECTION; provider-neutral eligibility ADAPTATION_REQUIRED |
+| IAM-N03 | Native signup: email-only request → generic 202 → proof + new password chosen by mailbox holder → атомарная установка local credential и eligible account activation → no session; explicit login. Registration of existing active local account не меняет пароль. Existing OIDC/checkout identity claim is BLOCKED pending approved proof policy; no implicit merge. | DESIGN_CANDIDATE; A1b/A2a |
+| IAM-N04 | Email proof ≠ login. OIDC-linked ACTIVE account may have unverified email; checkout can become ACTIVE without local credentials; Native login additionally requires active local credentials and verified CURRENT email. Statuses independent. REGISTRATION/CHANGE_EMAIL/CHECKOUT challenge purpose isolated; pending_reason is lifecycle reason, not challenge-purpose enum. | EXISTING_POLICY + native candidate |
+| IAM-N05 | Global IAM PII keys, versioned crypto, no tenant DEK. Old CURRENT stays until new proof; one current/pending marker, active lookup uniqueness/equality, HISTORICAL not login/recovery. Change email does not rename historical identity or transfer orders. DELETED scrub per R22E and qualified rotation are explicit exceptions to normal ciphertext immutability. | EXISTING_POLICY; 0265 evidence a8f6663c |
+| IAM-N06 | RBAC authority: active account + organization/workspace + active membership + current active role grants + object/warehouse constraints, except explicit recovery routes. OWNER-only nondelegable TENANT_RBAC_MANAGE; PLATFORM_ADMIN not tenant admin or default PII reader. Ordinary assignment/unassignment rejects self; dedicated assignOwnWorkingRole/unassignOwnWorkingRole is existing explicit audited owner opt-in. No wildcard. | SOURCE_CONFIRMED; SEC/VerifiedTenantRoleCommands |
+| IAM-N07 | New tenant enforced from creation, even with zero operational grants; legacy enable requires active assignment with actual permission, may be owner's explicit working grant. Existing bounded legacy fallback is not removed by Native design; no fallback for new tenant, seller import or new route merely to bypass grants. | EXISTING_POLICY; SEC + TenantRoleService.enable |
+| IAM-N08 | First/createAdditional are distinct transactional commands. Source counts ALL membership rows for first, additional requires ACTIVE org membership/workspace/org. Exact eligible replay with matching payload and ownership preserves footprint; no login side effect. Users with only nonactive membership records have unresolved product policy, do not bypass. Stable request-to-tenant idempotency mapping; controller must not preselect on unlocked read. | SOURCE_CONFIRMED; U14 API dispatch/return policy DECISION_REQUIRED |
+| IAM-N09 | Current invite existing ACTIVE HUMAN OIDC-linked userId, OWNER only, enforced tenant, INVITED → ACTIVE by recipient, no grants. Native eligibility adaptation required. Email/phone invite, expiry, decline/cancel/rejoin require generation-bound durable contract; no generic global user search or email existence leak. | EXISTING_CANDIDATE + GAPS; U16–18,U27–31 |
+| IAM-N10 | Account PENDING/ACTIVE/SUSPENDED/DELETED, membership INVITED/ACTIVE/SUSPENDED/LEFT, workspace PROVISIONING/ACTIVE/SUSPENDED/CLOSED independent. Suspension does not delete grants or history; restore may re-enable still-retained grants according to existing policy, never re-create revoked/removed grants or revoked sessions. Termination/leave maps to LEFT only after transition/rejoin semantics approved. IAM owns access; TASKS owns reassignment; revoked employee cannot continue admitted-new operations. | EXISTING_POLICY + termination/recovery gaps |
+| IAM-N11 | One eligible OWNER under existing governance; transfer request (24h per §24), recipient acceptance, cancellation; no one-step admin promotion. Emergency recovery only zero active owners and eligible existing member; no self-elevation, separate suspended-tenant restore. Offline first-admin bootstrap one-time guard, never public endpoint; last-admin and self-revoke restrictions retained. | EXISTING_POLICY; provider-neutral adaptation required |
+| IAM-N12 | Native sessions durable revocation; actual service transaction admission must retain acting session provenance through UUID conversion and serialize with revoke. Existing workspace/actor fences and transaction-bound permit reused. Account→session→workspace is candidate ordering, not final graph. No positive permission cache; permission snapshots navigation only. Single session revoke ≠ account disable ≠ tenant revoke. | DESIGN_CANDIDATE; A1a caller/writer graph open |
+| IAM-N13 | Admin-only deleteAccount remains admin-only, self request is a separate gap, no actor impersonation. Account tombstone + live PII scrub + challenge invalidation + native revocation atomic; OIDC-linked external intent only for real provider subject, ACK independent; retirement anti-resurrection preserved. No cascade deletes CRM/SALES/audit; UUIDs pseudonymous. | EXISTING_POLICY + Native adaptation; consent/legal/retention open |
+| IAM-N14 | Workload credentials separate from HUMAN modes and browser sessions. No human token mints worker actor, no implicit service permission or role escalation. | EXISTING_POLICY; VerifiedServiceActor |
+| IAM-N15 | No broad public auth wildcard, no generic role/status/ownership CRUD; controllers thin adapters, trusted principal from security boundary, tenant/resource checked at owner service, RFC9457 typed errors, versioned DTOs and exact OpenAPI before implementation. Existing commercial Jwt controllers remain OIDC-only until explicitly migrated/qualified. | DESIGN_CANDIDATE; A1c/A3/A4 |
+| IAM-N16 | Native requires real Native auth/session/proof delivery and operational qualification; OIDC requires real OIDC provider exchange/revocation/delivery when enabled. Provider-specific gate not falsely marked PASS in other mode. Common PG/H2/least-privilege/BSR/Exact-SHA/security gates unchanged. 44 U groups ≠ 44 CORE; preserve six CORE-IAM and canonical BSR verdicts. | EXISTING_ADMISSION_POLICY |
+
+### 17.3 Единая модель владения и переходов (design boundary, not schema approval)
+Identity: IAM owns account UUID and proof; credential/session separate Native records, not duplicated user table. Global role assignment separate from organization membership. Organization owns legal details; workspace ID is tenantId. Billing owns plan/entitlement. Membership controls tenant participation, RBAC owns explicit grants, warehouse scope adds domain restrictions. CRM owns customer/buyer-link history, SALES owns orders, INVENTORY physical movements, TASKS task responsibility. No direct controller/repository writes across boundaries.
+
+| Aggregate | Allowed baseline state/transition | Native/new gap |
+|---|---|---|
+| Account | PENDING → ACTIVE; ACTIVE ↔ SUSPENDED under current guards; ACTIVE/SUSPENDED → DELETED irreversible | eligible enrollment/claim and self-deletion governance |
+| Email | PENDING → CURRENT via bound proof; CURRENT/PENDING → HISTORICAL via existing transition; no old-ID reassignment | transport, new proof purposes, migration and rotation |
+| Membership | INVITED → ACTIVE; ACTIVE ↔ SUSPENDED; LEFT represented in enum | decline/cancel/expiry/termination/rejoin generation and retained grants policy |
+| Workspace | PROVISIONING/ACTIVE/SUSPENDED/CLOSED; existing owner suspend/restore | closure policy not inferred from enum |
+| Functional role | active/inactive, explicit grants and assignments | role rename not established; no generic replacement |
+| Ownership transfer | PENDING/ACCEPTED/CANCELLED, expiry checked; request generation | durable replay after subsequent request generation |
+| Native credentials/session | candidate generation and ACTIVE/REVOKED/EXPIRED/CONSUMED token states | state-machine ADR, key IDs, locks, rotation, recovery, MFA |
+Enum presence is not evidence of implemented transitions; no new persisted enums or migration in this reconciliation.
+
+### 17.4 Unified service journey release grouping (no new scenario IDs)
+| Slice | U groups (canonical U catalog unchanged) | Admission |
+|---|---|---|
+| N1 registration and authentication | U01–10,U36,U41 | A1b identity claim, A2a/b/c; local credentials/session/recovery gap |
+| N2 own profile/email/access | U11–13,U15,U44 | reuse profile/PII/access; provider eligibility, DTO and fence |
+| N3 enterprises | U14,U34–35 | first/additional policy and special restore admission |
+| N4 workforce | U16–18,U21,U27–31,U43 | existing invite/list/suspend plus lifecycle generation and TASKS coordination |
+| N5 RBAC and warehouse | U19–20,U22,U40 | reuse granular grants/roles/own working role; scope listing gap |
+| N6 governance | U23–26,U32–33,U38,U42 | transfer/recovery/last-admin, self deletion/retention gap |
+| N7 privileged security | U37,U39 | MFA/step-up and recovery before privileged production |
+U43 remains TASKS-owned, U29 internal. Do not infer endpoint count from groups. Sections 9–10 override older illustrative route rows, §17 resolves cross-document semantics; exact operation matrix in A1c.
+
+### 17.5 Open decisions before API freeze (not silently approved)
+| Decision | Recommended candidate / unresolved issue | Blocks |
+|---|---|---|
+| D01 | Same-origin cookie-only Web MVP, CSRF on unsafe routes, no bearer/mobile initially; select exact names/path, origin and logout/refresh semantics | A1b/A1c |
+| D02 | Argon2id + bounded KDF/rate limits; opaque rotating sessions, proposed timeouts from §3/9; threat model and key rotation approval | A2 |
+| D03 | Existing checkout/OIDC claim: independent proof, anti-resurrection, no merge/old-order transfer; policy for recycled emails, provider migration | U01/U41 |
+| D04 | Prior-only membership case, first/additional API selection and stable idempotency | U14 |
+| D05 | Invitation generation, expiry/reinvite, LEFT/rejoin, revoked vs retained role/scope and TASKS recovery | U16–17,U27–31,U43 |
+| D06 | Self deletion consent/execution/legal hold/retention/appeal and disaster recovery, independent governance approval | U24/U38 |
+| D07 | Privileged MFA factor/recovery/step-up, offline bootstrap adaptation and auditor/personal/billing admission scope | U26/U37/U39/U42 |
+| D08 | Full lock graph incl implicit FK locks, actual PG concurrency and transaction-bound session proof, read linearization | All protected routes |
+| D09 | Exact typed error taxonomy, versioning/ETag/idempotency/pagination and complete operation cards with BSR/test evidence | A1c |
+Existing product restrictions remain until explicit change; absence of resolution is HOLD, not permission to implement guessed business rules.
+
+### 17.6 Execution sequence and acceptance
+1. Q4.3 exact-SHA regression recovery; dedicated previous-schema 0264→0265 positive/negative populated upgrade with preservation/rollback; complete caller/writer graph and canonical assertions/artifacts. Existing evidence a8f6663c remains historical, no SHA inheritance.
+2. A1b complete logical state machines + threat model + provider/credential/session/claim/transport decisions; resolve D01–08 or explicitly exclude affected routes. Design-only work may proceed while runtime HOLD.
+3. A1c operation-level matrix for all in-scope U groups (actual methods, permissions, owner service, tables, state/transaction/lock, errors, DTO, response, idempotency, audit, tests), OpenAPI freeze and negative/concurrency acceptance plan. No generic CRUD for gaps.
+4. A2a–c Native services only after scoped admission and applicable gates; A3 common HTTP infrastructure; A4 reference auth/profile/access adapters; A5 enterprise/workforce/RBAC/governance adapters; A6 full user and cross-domain PG/MVC/independent JVM/replay/exact-SHA qualification. Unsupported routes remain excluded until service proof.
+5. Keep SFC and BSR canonical registries unchanged unless actual qualification evidence supports a reviewed update; no inflation of 59 MVP, 383 master or other denominators.
+
+This reconciliation does not assert full semantic review of all 21 IAM-related documents, all platform sections or all 350 Java files. Reviewed seven spec roles plus four linked documents; historical audits/evidence are not rewritten. No Java, SQL, CI, security rule, BSR verdict or controller change; no runtime tests in this documentation batch. Current production and service freeze remain HOLD.

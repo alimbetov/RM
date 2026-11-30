@@ -1,5 +1,8 @@
 # RM SEC-R1.1 — tenant-scoped functional RBAC
 
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). Уточнение к §Security decisions, rollout и stabilization: общий assign/unassign по-прежнему запрещает self-target. Отдельные VerifiedTenantRoleCommands.assignOwnWorkingRole/unassignOwnWorkingRole уже существуют и представляют явный аудируемый opt-in OWNER для обычных функциональных прав; не разрешают TENANT_RBAC_MANAGE как grant и не дают wildcard. OWNER-only администрирование сохраняется. Новые tenant создаются с enforced=TRUE даже без рабочих ролей; enable для старого unenforced tenant имеет отдельную precondition хотя бы одного действующего назначения с permission, включая допустимое собственное назначение OWNER. Legacy fallback остаётся строго ограниченным старым tenant и утверждённой политикой, не применяется к новым Native routes/seller imports как способ обхода. Разрешения — live DB, не claims/access overview. Native session fence дополняет, а не заменяет transaction-bound TenantAuthorization. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Branch:** feat/sec-r1-unified-domain-authorization, PR #2. **Status:** implemented internal service and Liquibase qualification candidate; public API/OIDC/production HOLD. Do not merge until CI succeeds.
 
 ## Goal
