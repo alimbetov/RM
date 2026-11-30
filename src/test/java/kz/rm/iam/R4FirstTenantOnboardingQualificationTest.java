@@ -520,6 +520,59 @@ class R4FirstTenantOnboardingQualificationTest {
         }
     }
 
+    @Test void activeEmployeeCanOpenOwnAdditionalEnterpriseWithoutInheritingGrants() {
+        UUID employer=account(),employee=account(),foreign=account();
+        verifyEmail(employer);verifyEmail(employee);verifyEmail(foreign);
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID(),denied=UUID.randomUUID();
+        onboarding.createFirstTenant(actor(employer),a,"Employer LLP","Employer","KZ");
+        enrollment.invite(actor(employer),a,employee);
+        assertThatThrownBy(()->onboarding.createAdditionalTenant(actor(employee),denied,"New LLP","New","KZ"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(tenantRows(denied)).isZero();
+        enrollment.accept(actor(employee),a);
+        assertThatThrownBy(()->onboarding.createFirstTenant(actor(employee),denied,"New LLP","New","KZ"))
+            .isInstanceOf(SecurityException.class);
+        var created=onboarding.createAdditionalTenant(actor(employee),b,"New LLP","New","KZ");
+        assertThat(onboarding.createAdditionalTenant(actor(employee),b,"New LLP","New","KZ")).isEqualTo(created);
+        assertThat(tenantRows(b)).isEqualTo(1);
+        assertThat(events(b)).isEqualTo(1);
+        assertThat(access.myTenants(actor(employee))).extracting(MyAccessService.Tenant::tenantId)
+            .containsExactlyInAnyOrder(a,b);
+        assertThat(access.myEffectiveAccess(actor(employee),a).membershipRole()).isEqualTo("MEMBER");
+        assertThat(access.myEffectiveAccess(actor(employee),a).permissions()).isEmpty();
+        assertThat(access.myEffectiveAccess(actor(employee),b).permissions())
+            .containsExactly(DomainPermission.TENANT_RBAC_MANAGE);
+        assertThatThrownBy(()->onboarding.createAdditionalTenant(actor(foreign),b,"New LLP","New","KZ"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->onboarding.createAdditionalTenant(actor(employee),b,"Different LLP","New","KZ"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(tenantRows(denied)).isZero();
+        assertThat(events(b)).isEqualTo(1);
+    }
+
+    @Test void additionalEnterpriseRequiresVerifiedEmailAndActiveMembershipAndRollsBack() {
+        UUID owner=account(),staff=account(),fresh=account();
+        verifyEmail(owner);verifyEmail(fresh);
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+        onboarding.createFirstTenant(actor(owner),a,"Original LLP","Original","KZ");
+        enrollment.invite(actor(owner),a,staff);
+        enrollment.accept(actor(staff),a);
+        assertThatThrownBy(()->onboarding.createAdditionalTenant(actor(staff),b,"Extra LLP","Extra","KZ"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->onboarding.createAdditionalTenant(actor(fresh),b,"Extra LLP","Extra","KZ"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(tenantRows(b)).isZero();
+        verifyEmail(staff);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status->{
+            onboarding.createAdditionalTenant(actor(staff),b,"Extra LLP","Extra","KZ");
+            status.setRollbackOnly();
+        });
+        assertThat(tenantRows(b)).isZero();assertThat(events(b)).isZero();
+        onboarding.createAdditionalTenant(actor(staff),b,"Extra LLP","Extra","KZ");
+        assertThat(tenantRows(b)).isEqualTo(1);assertThat(events(b)).isEqualTo(1);
+    }
+
     private void assertPgCommitOrder(Runnable first,Runnable second,
                                       Class<? extends RuntimeException> denial,String message) throws Exception {
         var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);

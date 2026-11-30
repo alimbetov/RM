@@ -32,6 +32,21 @@ public class SelfServiceTenantOnboardingService {
     public OnboardedTenant createFirstTenant(VerifiedActor actor, UUID tenantId,
                                              String legalName, String displayName,
                                              String countryCode) {
+        return provision(actor,tenantId,legalName,displayName,countryCode,false);
+    }
+
+    /** Explicit additional-enterprise command, never an implicit login side effect.
+     * Existing active membership is required for a new additional enterprise. */
+    @Transactional
+    public OnboardedTenant createAdditionalTenant(VerifiedActor actor, UUID tenantId,
+                                                   String legalName, String displayName,
+                                                   String countryCode) {
+        return provision(actor,tenantId,legalName,displayName,countryCode,true);
+    }
+
+    private OnboardedTenant provision(VerifiedActor actor, UUID tenantId,
+                                      String legalName,String displayName,String countryCode,
+                                      boolean additional) {
         if (actor == null || tenantId == null) {
             throw new SecurityException("Verified identity and tenant request required");
         }
@@ -43,7 +58,7 @@ public class SelfServiceTenantOnboardingService {
         UUID owner = actor.userId();
         String status = jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
+                WHERE id=? AND principal_kind='HUMAN' AND external_subject IS NOT NULL
                   AND length(trim(external_subject))>0 FOR UPDATE
                 """, rs -> rs.next() ? rs.getString(1) : null, owner);
         if (!"ACTIVE".equals(status)) {
@@ -95,7 +110,7 @@ public class SelfServiceTenantOnboardingService {
             // A matching active OWNER replay does not create a tenant.
             // Later memberships in other organizations must not invalidate it.
             // Keep the prior strict behavior for non-self-service provisioning.
-            if (membershipCount != 1) {
+            if (additional || membershipCount != 1) {
                 boolean ownProvisioning = jdbc.query("""
                         SELECT 1 FROM public.iam_tenant_rbac_event
                         WHERE tenant_id=? AND action_code='TENANT_PROVISIONED'
@@ -106,9 +121,20 @@ public class SelfServiceTenantOnboardingService {
             }
             return requested;
         }
-        if (membershipCount != 0) {
+        if (!additional && membershipCount != 0) {
             throw new SecurityException("First tenant already exists");
         }
+        if (additional) {
+            boolean eligible=jdbc.query("""
+                    SELECT 1 FROM public.iam_org_membership m
+                    JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+                    JOIN public.org_organization o ON o.id=m.organization_id
+                    WHERE m.user_id=? AND m.status='ACTIVE' AND w.kind='ORGANIZATION'
+                      AND w.status='ACTIVE' AND o.status='ACTIVE'
+                    """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),owner);
+            if(!eligible)throw new SecurityException("Active organization membership required for additional tenant");
+        }
+        actor.userId();
         Timestamp now = Timestamp.from(Instant.now());
         UUID organization = UUID.randomUUID();
         jdbc.update("""
