@@ -88,7 +88,15 @@ class OidcAccountProvisioningQualificationTest {
                 INSERT INTO public.iam_global_role_assignment (id,user_id,role,granted_at)
                 VALUES (?,?,'PLATFORM_ADMIN',?)
                 """,UUID.randomUUID(),id,Timestamp.from(Instant.now()));
-        return resolver().resolve(token(sub));
+        var operator=resolver().resolve(token(sub));
+        reconcile(operator);
+        return operator;
+    }
+    private void reconcile(VerifiedActor operator){
+        for(int i=0;i<1000;i++){
+            if(!registration.reconcileRetiredSubjects(operator,100).pending())return;
+        }
+        throw new AssertionError("History reconciliation did not converge");
     }
     private int accounts(String subject){
         return jdbc.queryForObject("SELECT count(*) FROM public.iam_user_account WHERE external_subject=?",Integer.class,subject);
@@ -170,6 +178,8 @@ class OidcAccountProvisioningQualificationTest {
             WHERE target_user_id=?
             """,Timestamp.from(Instant.now()),id);
         assertThatThrownBy(()->registration.approve(operator,token(sub))).isInstanceOf(SecurityException.class);
+        reconcile(operator);
+        assertThatThrownBy(()->registration.approve(operator,token(sub))).isInstanceOf(SecurityException.class);
         assertThat(accounts(sub)).isZero();assertThat(receipts(id)).isZero();
     }
     @Test void concurrentSameSubjectApprovalCreatesOneAccountAndReceipt() throws Exception{
@@ -185,5 +195,65 @@ class OidcAccountProvisioningQualificationTest {
             assertThat(b.get(30,TimeUnit.SECONDS)).isEqualTo(first);
             assertThat(accounts(sub)).isEqualTo(1);assertThat(receipts(first.accountId())).isEqualTo(1);
         }
+    }
+
+    @Test void newDeletionRequiresBoundedReconciliationAndIndexedDenialSurvivesAcknowledgedPurge(){
+        var operator=admin();
+        String retiredA=subject(),retiredB=subject(),newSubject=subject();
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+        users.saveAndFlush(new UserAccountEntity(a,retiredA,"Legacy A"));
+        users.saveAndFlush(new UserAccountEntity(b,retiredB,"Legacy B"));
+        deletion.deleteAccount(operator,a,"delete-"+UUID.randomUUID());
+        deletion.deleteAccount(operator,b,"delete-"+UUID.randomUUID());
+        assertThatThrownBy(()->registration.approve(operator,token(newSubject)))
+            .hasMessage("OIDC registration history requires reconciliation");
+        assertThat(accounts(newSubject)).isZero();
+        assertThatThrownBy(()->registration.reconcileRetiredSubjects(operator,0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->registration.reconcileRetiredSubjects(operator,501)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(registration.reconcileRetiredSubjects(operator,1))
+            .isEqualTo(new OidcAccountProvisioningService.HistoryProgress(1,true));
+        assertThat(registration.reconcileRetiredSubjects(operator,1))
+            .isEqualTo(new OidcAccountProvisioningService.HistoryProgress(1,false));
+        assertThat(registration.reconcileRetiredSubjects(operator,1))
+            .isEqualTo(new OidcAccountProvisioningService.HistoryProgress(0,false));
+        jdbc.update("""
+            UPDATE public.iam_deletion_oidc_revocation_outbox SET state='ACKNOWLEDGED',acknowledged_at=?
+            WHERE target_user_id IN (?,?)
+            """,Timestamp.from(Instant.now()),a,b);
+        assertThat(jdbc.update("DELETE FROM public.iam_deletion_oidc_revocation_outbox WHERE target_user_id IN (?,?)",a,b))
+            .isEqualTo(2);
+        assertThatThrownBy(()->registration.approve(operator,token(retiredA))).hasMessage("OIDC registration unavailable");
+        assertThatThrownBy(()->registration.approve(operator,token(retiredB))).hasMessage("OIDC registration unavailable");
+        assertThat(accounts(retiredA)).isZero();assertThat(accounts(retiredB)).isZero();
+        assertThat(registration.approve(operator,token(newSubject)).accountId()).isNotNull();
+    }
+
+    @Test void postgresUnindexedOutboxCannotBeErasedAndRetirementIndexIsImmutable(){
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.TRUE.equals(jdbc.execute(
+            (org.springframework.jdbc.core.ConnectionCallback<Boolean>)c->c.getMetaData().getDatabaseProductName()
+                .toLowerCase(java.util.Locale.ROOT).contains("postgresql"))));
+        var operator=admin();String sub=subject();UUID id=UUID.randomUUID();
+        users.saveAndFlush(new UserAccountEntity(id,sub,"Legacy"));
+        deletion.deleteAccount(operator,id,"delete-"+UUID.randomUUID());
+        UUID event=jdbc.queryForObject("""
+            SELECT deletion_event_id FROM public.iam_deletion_oidc_revocation_outbox WHERE target_user_id=?
+            """,UUID.class,id);
+        jdbc.update("""
+            UPDATE public.iam_deletion_oidc_revocation_outbox SET state='ACKNOWLEDGED',acknowledged_at=?
+            WHERE deletion_event_id=?
+            """,Timestamp.from(Instant.now()),event);
+        assertThatThrownBy(()->jdbc.update("DELETE FROM public.iam_deletion_oidc_revocation_outbox WHERE deletion_event_id=?",event))
+            .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(()->jdbc.update("UPDATE public.iam_deletion_oidc_revocation_outbox SET provider_subject_envelope=? WHERE deletion_event_id=?",
+            crypto.encryptOidcSubject(subject()),event)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        reconcile(operator);
+        assertThatThrownBy(()->jdbc.update("DELETE FROM public.iam_oidc_retired_subject WHERE deletion_event_id=?",event))
+            .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(()->jdbc.update("UPDATE public.iam_oidc_retired_subject SET subject_fingerprint=? WHERE deletion_event_id=?",
+            "0".repeat(64),event)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(()->jdbc.execute("TRUNCATE public.iam_oidc_retired_subject"))
+            .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThat(jdbc.update("DELETE FROM public.iam_deletion_oidc_revocation_outbox WHERE deletion_event_id=?",event)).isEqualTo(1);
+        assertThatThrownBy(()->registration.approve(operator,token(sub))).hasMessage("OIDC registration unavailable");
     }
 }

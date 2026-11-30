@@ -9299,3 +9299,59 @@ CREATE TRIGGER trg_iam_oidc_registration_immutable
 CREATE TRIGGER trg_iam_oidc_registration_no_truncate
  BEFORE TRUNCATE ON public.iam_oidc_registration_receipt
  FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+
+--changeset rm:0263-iam-oidc-retirement-index
+-- Per-deletion immutable pseudonymous evidence; independent of outbox retention.
+CREATE TABLE public.iam_oidc_retired_subject (
+ deletion_event_id UUID NOT NULL PRIMARY KEY REFERENCES public.iam_account_deletion_event(id),
+ subject_fingerprint VARCHAR(64) NOT NULL,
+ indexed_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ CONSTRAINT ck_iam_oidc_retired_fingerprint CHECK(length(subject_fingerprint)=64)
+);
+CREATE INDEX ix_iam_oidc_retired_subject_fingerprint ON public.iam_oidc_retired_subject(subject_fingerprint);
+CREATE TABLE public.iam_oidc_retirement_index_config (
+ id INTEGER NOT NULL PRIMARY KEY,
+ key_verifier VARCHAR(64),
+ CONSTRAINT ck_iam_oidc_index_singleton CHECK(id=1),
+ CONSTRAINT ck_iam_oidc_index_key CHECK(key_verifier IS NULL OR length(key_verifier)=64)
+);
+INSERT INTO public.iam_oidc_retirement_index_config(id,key_verifier) VALUES (1,NULL);
+-- Forward only after indexing: preserve retirement evidence.
+
+--changeset rm:0264-iam-oidc-retirement-index-guards dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_iam_oidc_retired_immutable BEFORE UPDATE OR DELETE ON public.iam_oidc_retired_subject
+ FOR EACH ROW EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+CREATE TRIGGER trg_iam_oidc_retired_no_truncate BEFORE TRUNCATE ON public.iam_oidc_retired_subject
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+CREATE FUNCTION public.iam_guard_oidc_index_config() RETURNS trigger LANGUAGE plpgsql AS $oidc_index$
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'OIDC retirement index configuration immutable'; END IF;
+ IF NEW.id<>OLD.id OR OLD.key_verifier IS NOT NULL OR NEW.key_verifier IS NULL THEN
+  RAISE EXCEPTION 'OIDC retirement index configuration immutable';
+ END IF;
+ RETURN NEW;
+END;
+$oidc_index$;
+CREATE TRIGGER trg_iam_oidc_index_config_immutable BEFORE UPDATE OR DELETE ON public.iam_oidc_retirement_index_config
+ FOR EACH ROW EXECUTE FUNCTION public.iam_guard_oidc_index_config();
+CREATE TRIGGER trg_iam_oidc_index_config_no_truncate BEFORE TRUNCATE ON public.iam_oidc_retirement_index_config
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+CREATE FUNCTION public.iam_guard_oidc_revocation_history() RETURNS trigger LANGUAGE plpgsql AS $oidc_history$
+BEGIN
+ IF TG_OP='DELETE' THEN
+  IF OLD.state<>'ACKNOWLEDGED' OR NOT EXISTS(
+   SELECT 1 FROM public.iam_oidc_retired_subject r WHERE r.deletion_event_id=OLD.deletion_event_id
+  ) THEN RAISE EXCEPTION 'OIDC revocation history not admitted for purge'; END IF;
+  RETURN OLD;
+ END IF;
+ IF ROW(NEW.deletion_event_id,NEW.target_user_id,NEW.provider_subject_envelope)
+    IS DISTINCT FROM ROW(OLD.deletion_event_id,OLD.target_user_id,OLD.provider_subject_envelope) THEN
+  RAISE EXCEPTION 'OIDC revocation identity immutable';
+ END IF;
+ RETURN NEW;
+END;
+$oidc_history$;
+CREATE TRIGGER trg_iam_oidc_revocation_history BEFORE UPDATE OR DELETE ON public.iam_deletion_oidc_revocation_outbox
+ FOR EACH ROW EXECUTE FUNCTION public.iam_guard_oidc_revocation_history();
+CREATE TRIGGER trg_iam_oidc_revocation_no_truncate BEFORE TRUNCATE ON public.iam_deletion_oidc_revocation_outbox
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();

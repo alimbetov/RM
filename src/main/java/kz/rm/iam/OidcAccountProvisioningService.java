@@ -30,7 +30,6 @@ import java.util.UUID;
 @Service
 @ConditionalOnProperty(name="rm.iam.oidc-provisioning.enabled",havingValue="true")
 public class OidcAccountProvisioningService {
-    private static final int HISTORY_LIMIT=10_000;
     private final JdbcTemplate jdbc;
     private final JwtDecoder decoder;
     private final PlatformAdminGovernanceService governance;
@@ -64,11 +63,8 @@ public class OidcAccountProvisioningService {
         if(administrator==null)throw new SecurityException("Verified administrator required");
         Jwt proof=verify(candidateAccessToken);
         String subject=proof.getSubject();
-        UUID admin=governance.activeAdministrator(administrator);
-        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT count(*)=1 FROM public.iam_user_account
-                WHERE id=? AND principal_kind='HUMAN'
-                """,Boolean.class,admin)))throw new SecurityException("Human administrator required");
+        UUID admin=humanAdministrator(administrator);
+        requireIndexKey(false);
         requireFresh(proof);administrator.userId();
         String fingerprint=fingerprint(subject);
         // activeAdministrator holds the existing global admin guard until commit.
@@ -88,7 +84,7 @@ public class OidcAccountProvisioningService {
         if(Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT count(*)>0 FROM public.iam_user_account WHERE external_subject=?
                 """,Boolean.class,subject)))throw new SecurityException("OIDC registration unavailable");
-        denyRetiredSubject(subject);
+        denyRetiredSubject(fingerprint);
         requireFresh(proof);administrator.userId();
         UUID account=UUID.randomUUID();
         Timestamp now=Timestamp.from(Instant.now());
@@ -117,24 +113,83 @@ public class OidcAccountProvisioningService {
                 """,Boolean.class,account,subject));
     }
 
-    /** Transitional bounded historical check for legacy deleted identities.
-     * No plaintext subject is persisted or returned. Missing/unreadable history
-     * must be reconciled before enabling; large history requires indexed backfill.
-     * New receipts survive deletion independently of revocation ACK/purge. */
-    private void denyRetiredSubject(String subject){
-        // At READ COMMITTED a concurrent deletion either leaves its account
-        // visible in the preceding subject query or commits its outbox here.
-        var history=jdbc.query("""
-                SELECT provider_subject_envelope FROM public.iam_deletion_oidc_revocation_outbox
-                ORDER BY deletion_event_id LIMIT 10001
-                """,(rs,n)->rs.getBytes(1));
-        if(history.size()>HISTORY_LIMIT)throw new SecurityException("OIDC registration history requires reconciliation");
-        for(byte[] envelope:history){
+    public record HistoryProgress(int indexed,boolean pending) {}
+    private record HistoricalSubject(UUID event,byte[] envelope) {}
+
+    /** Bounded, restartable migration of retained revocation history.
+     * Serialized with operator registration by the existing administrator guard.
+     * Does not claim that history absent before this upgrade has been recovered. */
+    @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED)
+    public HistoryProgress reconcileRetiredSubjects(VerifiedActor administrator,int limit){
+        if(limit<1||limit>500)throw new IllegalArgumentException("History batch must be 1..500");
+        humanAdministrator(administrator);
+        requireIndexKey(true);
+        var rows=jdbc.query("""
+                SELECT o.deletion_event_id,o.provider_subject_envelope
+                FROM public.iam_deletion_oidc_revocation_outbox o
+                WHERE NOT EXISTS(SELECT 1 FROM public.iam_oidc_retired_subject r
+                                 WHERE r.deletion_event_id=o.deletion_event_id)
+                ORDER BY o.deletion_event_id LIMIT ?
+                """,(rs,n)->new HistoricalSubject(rs.getObject(1,UUID.class),rs.getBytes(2)),limit);
+        for(var row:rows){
             String retired;
-            try{retired=crypto.decryptOidcSubject(envelope);}
+            try{retired=crypto.decryptOidcSubject(row.envelope());}
             catch(RuntimeException ex){throw new SecurityException("OIDC registration history unavailable");}
-            if(subject.equals(retired))throw new SecurityException("OIDC registration unavailable");
+            if(retired==null||retired.isBlank())throw new SecurityException("OIDC registration history unavailable");
+            jdbc.update("""
+                    INSERT INTO public.iam_oidc_retired_subject
+                    (deletion_event_id,subject_fingerprint,indexed_at)
+                    VALUES (?,?,?)
+                    """,row.event(),fingerprint(retired),Timestamp.from(Instant.now()));
         }
+        administrator.userId();
+        return new HistoryProgress(rows.size(),historyPending());
+    }
+
+    private UUID humanAdministrator(VerifiedActor administrator){
+        UUID admin=governance.activeAdministrator(administrator);
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT count(*)=1 FROM public.iam_user_account
+                WHERE id=? AND principal_kind='HUMAN'
+                """,Boolean.class,admin)))throw new SecurityException("Human administrator required");
+        administrator.userId();
+        return admin;
+    }
+
+    /** Pin issuer and fingerprint key; rotation needs an explicit migration.
+     * No implicit adoption of a different issuer/key after first backfill. */
+    private void requireIndexKey(boolean initialize){
+        String expected=hmac("rm:iam:oidc-retirement-index-key:v1\0"+issuer);
+        String current=jdbc.queryForObject("""
+                SELECT key_verifier FROM public.iam_oidc_retirement_index_config WHERE id=1 FOR UPDATE
+                """,String.class);
+        if(current==null&&initialize){
+            if(jdbc.update("""
+                    UPDATE public.iam_oidc_retirement_index_config SET key_verifier=?
+                    WHERE id=1 AND key_verifier IS NULL
+                    """,expected)!=1)throw new IllegalStateException("OIDC index configuration conflict");
+            return;
+        }
+        if(!expected.equals(current))throw new SecurityException("OIDC retirement index key unavailable");
+    }
+
+    private boolean historyPending(){
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                  SELECT 1 FROM public.iam_deletion_oidc_revocation_outbox o
+                  WHERE NOT EXISTS(SELECT 1 FROM public.iam_oidc_retired_subject r
+                                   WHERE r.deletion_event_id=o.deletion_event_id))
+                """,Boolean.class));
+    }
+
+    private void denyRetiredSubject(String fingerprint){
+        // The preceding live-account lookup and this fresh READ COMMITTED
+        // check fail closed in either commit order of legacy deletion.
+        // No per-registration decryption of historical identity envelopes.
+        if(historyPending())throw new SecurityException("OIDC registration history requires reconciliation");
+        if(Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM public.iam_oidc_retired_subject WHERE subject_fingerprint=?)
+                """,Boolean.class,fingerprint)))throw new SecurityException("OIDC registration unavailable");
     }
 
     private Jwt verify(String token){
@@ -165,11 +220,15 @@ public class OidcAccountProvisioningService {
     }
 
     private String fingerprint(String subject){
+        return hmac("rm:iam:oidc-registration:v1\0"+issuer+"\0"+subject);
+    }
+
+    private String hmac(String value){
         try{
             Mac mac=Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(fingerprintKey,"HmacSHA256"));
             return HexFormat.of().formatHex(mac.doFinal(
-                    ("rm:iam:oidc-registration:v1\0"+issuer+"\0"+subject).getBytes(StandardCharsets.UTF_8)));
+                    value.getBytes(StandardCharsets.UTF_8)));
         }catch(java.security.GeneralSecurityException ex){throw new IllegalStateException("OIDC registration fingerprint unavailable");}
     }
 }
