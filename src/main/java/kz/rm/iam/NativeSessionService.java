@@ -141,6 +141,59 @@ public class NativeSessionService {
             """,Timestamp.from(Instant.now()),userId,digest,keyId);
     }
 
+    public record SessionView(UUID id,Instant createdAt,Instant lastActivityAt,Instant expiresAt,boolean current) {}
+
+    /** Only the authenticated account's currently usable sessions; no digests. */
+    @Transactional
+    public java.util.List<SessionView> mySessions(String token) {
+        byte[] currentDigest=digest(token);
+        return withActor(token,actor->{
+            Instant now=Instant.now();
+            return jdbc.query("""
+                SELECT s.id,s.created_at,s.last_activity_at,s.expires_at,s.token_digest
+                FROM public.iam_native_session s
+                JOIN public.iam_native_credential c ON c.user_id=s.user_id
+                WHERE s.user_id=? AND s.revoked_at IS NULL
+                  AND s.digest_key_id=? AND s.credential_version=c.credential_version
+                  AND s.expires_at>? AND s.last_activity_at>?
+                ORDER BY s.created_at DESC,s.id
+                """,(rs,n)->new SessionView(rs.getObject(1,UUID.class),
+                    rs.getTimestamp(2).toInstant(),rs.getTimestamp(3).toInstant(),
+                    rs.getTimestamp(4).toInstant(),
+                    java.security.MessageDigest.isEqual(currentDigest,rs.getBytes(5))),
+                actor.userId(),keyId,Timestamp.from(now),Timestamp.from(now.minus(IDLE)));
+        });
+    }
+
+    /** Revoke another or current session of the same account; foreign IDs never mutate. */
+    @Transactional
+    public void revokeOwnSession(String token,UUID sessionId) {
+        if(sessionId==null)throw new IllegalArgumentException("Session required");
+        withActor(token,actor->{
+            UUID userId=actor.userId();
+            int updated=jdbc.update("""
+                UPDATE public.iam_native_session SET revoked_at=?
+                WHERE id=? AND user_id=? AND revoked_at IS NULL
+                """,Timestamp.from(Instant.now()),sessionId,userId);
+            if(updated==0 && !Boolean.TRUE.equals(jdbc.query("""
+                SELECT 1 FROM public.iam_native_session WHERE id=? AND user_id=?
+                """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),sessionId,userId)))
+                throw new SecurityException("Session unavailable");
+            return null;
+        });
+    }
+
+    @Transactional
+    public void logoutAll(String token) {
+        withActor(token,actor->{
+            jdbc.update("""
+                UPDATE public.iam_native_session SET revoked_at=?
+                WHERE user_id=? AND revoked_at IS NULL
+                """,Timestamp.from(Instant.now()),actor.userId());
+            return null;
+        });
+    }
+
     /** Session holder may change only their own password. No userId input. */
     @Transactional
     public void changePassword(String token,String email,String oldPassword,String newPassword) {

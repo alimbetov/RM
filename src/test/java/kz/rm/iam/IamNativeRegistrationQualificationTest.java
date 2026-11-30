@@ -277,7 +277,8 @@ class IamNativeRegistrationQualificationTest {
         UUID tenant=UUID.randomUUID(),otherTenant=UUID.randomUUID();
         var created=sessions.withActor(ownerLogin.token(),a->onboarding.createFirstTenant(a,tenant,"Native legal","Native shop","KZ"));
         assertThat(created.ownerUserId()).isEqualTo(owner.userId());
-        assertThat(sessions.withActor(ownerLogin.token(),a->onboarding.createFirstTenant(a,tenant,"Native legal","Native shop","KZ"))).isEqualTo(created);
+        var replay=sessions.withActor(ownerLogin.token(),a->onboarding.createFirstTenant(a,tenant,"Native legal","Native shop","KZ"));
+        assertThat(replay).isEqualTo(created);
         assertThat(sessions.withActor(ownerLogin.token(),a->onboarding.createAdditionalTenant(a,otherTenant,"Other legal","Other shop","KZ")).tenantId()).isEqualTo(otherTenant);
         assertThat(sessions.withActor(employeeLogin.token(),access::myTenants)).isEmpty();
         var invited=sessions.withActorAndAccounts(ownerLogin.token(),java.util.Set.of(employee.userId()),
@@ -288,7 +289,8 @@ class IamNativeRegistrationQualificationTest {
         var role=sessions.withActor(ownerLogin.token(),a->roleCommands.createRole(a,tenant,"NATIVE_STOCK","Native stock"));
         sessions.withActor(ownerLogin.token(),a->{roleCommands.grant(a,tenant,role.id(),DomainPermission.INVENTORY_STOCK_READ);return null;});
         sessions.withActorAndAccounts(ownerLogin.token(),java.util.Set.of(employee.userId()),a->{roleCommands.assign(a,tenant,employee.userId(),role.id());return null;});
-        assertThat(sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ).validForCurrentTransaction())).isTrue();
+        boolean admitted=sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ).validForCurrentTransaction());
+        assertThat(admitted).isTrue();
         assertThatThrownBy(()->sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),otherTenant,DomainPermission.INVENTORY_STOCK_READ))).isInstanceOf(SecurityException.class);
         sessions.logout(employeeLogin.token());
         assertThatThrownBy(()->sessions.withActor(employeeLogin.token(),a->authorization.requireForCommand(a.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ))).isInstanceOf(SecurityException.class);
@@ -306,5 +308,25 @@ class IamNativeRegistrationQualificationTest {
             return new Proof(c.userId(),c.identityId(),rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},c.identityId());
         emails.verifyEmail(proof.challengeId(),proof.token());
         assertThatThrownBy(()->onboarding.createFirstTenant(new VerifiedActor(c.userId(),java.time.Instant.now().plusSeconds(120)),UUID.randomUUID(),"Legal","Shop","KZ")).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void sessionInventoryAndRemoteRevocationAreAccountScoped(){
+        String email=email(), other=email();activate(email);activate(other);
+        var first=sessions.login(email,PASSWORD);
+        var second=sessions.login(email,PASSWORD);
+        var foreign=sessions.login(other,PASSWORD);
+        var own=sessions.mySessions(first.token());
+        assertThat(own).hasSize(2);
+        assertThat(own.stream().filter(NativeSessionService.SessionView::current).count()).isEqualTo(1);
+        UUID otherSession=own.stream().filter(v->!v.current()).findFirst().orElseThrow().id();
+        UUID foreignId=sessions.mySessions(foreign.token()).getFirst().id();
+        assertThatThrownBy(()->sessions.revokeOwnSession(first.token(),foreignId)).isInstanceOf(SecurityException.class);
+        sessions.revokeOwnSession(first.token(),otherSession);
+        sessions.revokeOwnSession(first.token(),otherSession);
+        assertThat(sessions.mySessions(first.token())).hasSize(1);
+        assertThatThrownBy(()->sessions.withActor(second.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+        assertThat(sessions.mySessions(foreign.token())).hasSize(1);
+        sessions.logoutAll(first.token());
+        assertThatThrownBy(()->sessions.mySessions(first.token())).isInstanceOf(SecurityException.class);
     }
 }
