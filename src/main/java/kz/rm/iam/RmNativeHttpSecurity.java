@@ -18,7 +18,9 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 public class RmNativeHttpSecurity {
     @Bean
     @Order(10)
-    SecurityFilterChain rmNativeReservedChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain rmNativeReservedChain(HttpSecurity http,NativeSessionService sessions,
+            @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
+            @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
         var csrf=CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrf.setCookieName("__Host-rm-csrf");
         csrf.setHeaderName("X-RM-CSRF");
@@ -32,6 +34,8 @@ public class RmNativeHttpSecurity {
             .exceptionHandling(e->e
                 .authenticationEntryPoint((request,response,ex)->RmSecurityProblems.write(response,401,"INVALID_SESSION"))
                 .accessDeniedHandler((request,response,ex)->RmSecurityProblems.write(response,403,"ACCESS_DENIED")));
+        if(qualification)http.addFilterBefore(new NativeCookieAuthenticationFilter(sessions,new NativeOriginPolicy(origin)),
+                org.springframework.security.web.csrf.CsrfFilter.class);
         return http.build();
     }
 }

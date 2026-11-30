@@ -97,20 +97,7 @@ public class NativeSessionService {
         for(UUID id:ordered) {
             if(!lockAccount(id))throw new IamAccessException(IamAccessException.Code.ACCESS_DENIED,"Account unavailable");
         }
-        Session session=jdbc.query("""
-            SELECT s.id,s.user_id,s.last_activity_at,s.expires_at
-            FROM public.iam_native_session s
-            JOIN public.iam_native_credential c ON c.user_id=s.user_id
-            JOIN public.iam_user_account u ON u.id=s.user_id
-            WHERE s.token_digest=? AND s.digest_key_id=? AND s.user_id=?
-              AND s.revoked_at IS NULL AND c.status='ACTIVE'
-              AND s.credential_version=c.credential_version
-              AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
-              AND u.external_subject IS NULL
-              AND EXISTS (SELECT 1 FROM public.iam_email_identity e
-                WHERE e.current_owner_id=u.id AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)
-            """,rs->rs.next()?new Session(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-                rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant()):null,digest,keyId,userId);
+        Session session=eligibleSession(digest,userId);
         Instant now=Instant.now();
         if(session==null || !now.isBefore(session.expiresAt()) || !now.isBefore(session.lastActivity().plus(IDLE)))
             throw new IamAccessException(IamAccessException.Code.INVALID_SESSION,"Invalid session");
@@ -217,6 +204,43 @@ public class NativeSessionService {
     @Transactional
     public void changePassword(String token,String email,String oldPassword,String newPassword) {
         withActor(token,actor->{emails.changeNativePassword(actor,email,oldPassword,newPassword);return null;});
+    }
+
+    /** HTTP preflight only. Never returns an actor or touches session activity. */
+    @Transactional(readOnly=true)
+    public void verifySessionCookie(String token) {
+        byte[] digest=digest(token);
+        UUID userId=hint(digest);
+        Session session=userId==null?null:eligibleSession(digest,userId);
+        Instant now=Instant.now();
+        if(session==null || !now.isBefore(session.expiresAt())
+                || !now.isBefore(session.lastActivity().plus(IDLE)))
+            throw new IamAccessException(IamAccessException.Code.INVALID_SESSION,"Invalid session");
+    }
+
+    /** Pseudonymous quota subject only; never a principal or authority. */
+    @Transactional(readOnly=true)
+    String rateSubject(String token) {
+        byte[] digest=digest(token);
+        UUID userId=hint(digest);
+        return userId==null?"invalid-session":userId.toString();
+    }
+
+    private Session eligibleSession(byte[] digest,UUID userId) {
+        return jdbc.query("""
+            SELECT s.id,s.user_id,s.last_activity_at,s.expires_at
+            FROM public.iam_native_session s
+            JOIN public.iam_native_credential c ON c.user_id=s.user_id
+            JOIN public.iam_user_account u ON u.id=s.user_id
+            WHERE s.token_digest=? AND s.digest_key_id=? AND s.user_id=?
+              AND s.revoked_at IS NULL AND c.status='ACTIVE'
+              AND s.credential_version=c.credential_version
+              AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+              AND u.external_subject IS NULL
+              AND EXISTS (SELECT 1 FROM public.iam_email_identity e
+                WHERE e.current_owner_id=u.id AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)
+            """,rs->rs.next()?new Session(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant()):null,digest,keyId,userId);
     }
 
     private UUID hint(byte[] digest) {

@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class RmHttpErrorHandler {
+    @ExceptionHandler(kz.rm.iam.NativeRateLimitException.class)
+    ResponseEntity<ProblemDetail> rateLimited(kz.rm.iam.NativeRateLimitException ignored) {
+        return RmProblems.response(HttpStatus.TOO_MANY_REQUESTS,"AUTH_RATE_LIMITED");
+    }
     @ExceptionHandler(IamAccessException.class)
     ResponseEntity<ProblemDetail> iamAccess(IamAccessException error) {
         HttpStatus status=switch(error.code()) {

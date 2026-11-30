@@ -9,7 +9,7 @@ import java.io.IOException;
 final class RmSecurityProblems {
     private RmSecurityProblems(){}
     static void write(HttpServletResponse response,int status,String code) throws IOException {
-        String title=switch(status){case 401->"Unauthorized";case 403->"Forbidden";default->throw new IllegalArgumentException("Unsupported status");};
+        String title=switch(status){case 401->"Unauthorized";case 403->"Forbidden";case 503->"Service Unavailable";default->throw new IllegalArgumentException("Unsupported status");};
         if(!code.matches("[A-Z_]+"))throw new IllegalArgumentException("Invalid code");
         response.setStatus(status);
         response.setContentType("application/problem+json");

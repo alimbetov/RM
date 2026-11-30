@@ -9441,3 +9441,27 @@ CREATE TABLE public.iam_native_session (
 CREATE INDEX idx_iam_native_session_user ON public.iam_native_session(user_id);
 CREATE INDEX idx_iam_native_session_expiry ON public.iam_native_session(expires_at);
 -- Forward only; do not restore revoked sessions.
+
+
+--changeset rm:0269-native-auth-rate-limit
+CREATE TABLE public.iam_native_auth_rate (
+    scope VARCHAR(16) NOT NULL,
+    bucket INTEGER NOT NULL,
+    window_start BIGINT NOT NULL,
+    attempts INTEGER NOT NULL CHECK (attempts>=0),
+    PRIMARY KEY(scope,bucket),
+    CONSTRAINT ck_iam_native_auth_rate_scope CHECK (
+        (scope='GLOBAL' AND bucket=0)
+        OR (scope='SOURCE' AND bucket BETWEEN 0 AND 4095)
+        OR (scope='SUBJECT' AND bucket BETWEEN 0 AND 4095))
+);
+INSERT INTO public.iam_native_auth_rate(scope,bucket,window_start,attempts)
+VALUES ('GLOBAL',0,0,0);
+-- Fixed cardinality; no attacker-controlled rows or plaintext identifiers.
+INSERT INTO public.iam_native_auth_rate(scope,bucket,window_start,attempts)
+SELECT s.scope,a.n+16*b.n+256*c.n,0,0
+FROM (VALUES ('SOURCE'),('SUBJECT')) AS s(scope)
+CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS a(n)
+CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS b(n)
+CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS c(n);
+-- Forward only: retain current attempt counters during deployment.

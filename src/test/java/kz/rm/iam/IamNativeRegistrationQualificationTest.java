@@ -20,11 +20,14 @@ import static org.assertj.core.api.Assertions.*;
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
     "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
     "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
-    "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="
+    "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+    "RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU="
 })
 class IamNativeRegistrationQualificationTest {
     @Autowired EmailIdentityService emails;
     @Autowired NativeSessionService sessions;
+    @Autowired NativeAuthRateLimiter limits;
+    @Autowired NativeAuthHttpAdmission ingress;
     @Autowired MyAccessService access;
     @Autowired SelfServiceTenantOnboardingService onboarding;
     @Autowired TenantMemberEnrollmentService enrollment;
@@ -465,5 +468,35 @@ class IamNativeRegistrationQualificationTest {
         assertThat(status(p.userId())).isEqualTo("ACTIVE");
         UUID admitted=sessions.withActor(login.token(),VerifiedActor::userId);
         assertThat(admitted).isEqualTo(p.userId());
+    }
+
+    @Test void cookiePreflightDoesNotExtendSessionAndCannotBypassRevocation(){
+        String email=email();Proof p=activate(email);
+        var login=sessions.login(email,PASSWORD);
+        Timestamp before=jdbc.queryForObject("SELECT last_activity_at FROM public.iam_native_session WHERE user_id=?",Timestamp.class,p.userId());
+        sessions.verifySessionCookie(login.token());
+        assertThat(jdbc.queryForObject("SELECT last_activity_at FROM public.iam_native_session WHERE user_id=?",Timestamp.class,p.userId())).isEqualTo(before);
+        sessions.logout(login.token());
+        assertThatThrownBy(()->sessions.verifySessionCookie(login.token())).isInstanceOf(IamAccessException.class);
+        assertThatThrownBy(()->sessions.withActor(login.token(),VerifiedActor::userId)).isInstanceOf(IamAccessException.class);
+    }
+
+    @Test void failedLoginAttemptsCommitQuotaOutsideCredentialTransaction(){
+        String email=email();
+        var request=new org.springframework.mock.web.MockHttpServletRequest();
+        request.setRemoteAddr("192.0.2.31");
+        // Synthetic fixed-window test: push existing counters into a known
+        // future window to avoid wall-clock boundary flakes. Restore afterwards.
+        // Tests share the Spring context, not parallel fixture mutation.
+        long window=java.time.Instant.now().getEpochSecond()/60+2;
+        jdbc.update("UPDATE public.iam_native_auth_rate SET window_start=?,attempts=0",window);
+        try {
+            for(int i=0;i<5;i++)assertThatThrownBy(()->ingress.login(request,email,"wrong"))
+                .isInstanceOf(IamAccessException.class);
+            assertThatThrownBy(()->ingress.login(request,email,"wrong")).isInstanceOf(NativeRateLimitException.class);
+            assertThat(jdbc.queryForObject("SELECT attempts FROM public.iam_native_auth_rate WHERE scope='GLOBAL' AND bucket=0",Integer.class)).isEqualTo(5);
+        } finally {
+            jdbc.update("UPDATE public.iam_native_auth_rate SET window_start=0,attempts=0");
+        }
     }
 }
