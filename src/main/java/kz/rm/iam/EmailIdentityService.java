@@ -94,19 +94,30 @@ public class EmailIdentityService {
             SELECT id FROM public.iam_email_identity
             WHERE user_id=? AND lifecycle_state IN ('CURRENT','PENDING')
             """,(rs,n)->rs.getObject(1,UUID.class),userId);
-        if(!owned.isEmpty() && (collision.isEmpty()
-                || !owned.getFirst().equals(collision.getFirst().identityId())))
-            throw new SecurityException("Email change requires separate verification process");
 
         UUID identityId;
         if(!collision.isEmpty()) {
             identityId=collision.getFirst().identityId();
-            boolean verified=Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT verified_at IS NOT NULL FROM public.iam_email_identity
-                WHERE id=? AND lifecycle_state='CURRENT'
-                """,Boolean.class,identityId));
-            if(verified)return new EmailVerificationStatus(true);
+            String state=jdbc.query("""
+                SELECT lifecycle_state,pending_reason,verified_at
+                FROM public.iam_email_identity WHERE id=? AND user_id=?
+                """,rs->{
+                    if(!rs.next())return "UNAVAILABLE";
+                    if("CURRENT".equals(rs.getString(1)) && rs.getTimestamp(3)!=null)
+                        return "VERIFIED";
+                    if("PENDING".equals(rs.getString(1))
+                            && "REGISTRATION".equals(rs.getString(2))
+                            && rs.getTimestamp(3)==null)
+                        return "INITIAL_PENDING";
+                    return "UNAVAILABLE";
+                },identityId,userId);
+            if("VERIFIED".equals(state))return new EmailVerificationStatus(true);
+            if(!"INITIAL_PENDING".equals(state) || owned.size()!=1
+                    || !owned.contains(identityId))
+                throw new SecurityException("Email change requires separate verification process");
         } else {
+            if(!owned.isEmpty())
+                throw new SecurityException("Email change requires separate verification process");
             identityId=UUID.randomUUID();
             jdbc.update("""
                 INSERT INTO public.iam_email_identity
