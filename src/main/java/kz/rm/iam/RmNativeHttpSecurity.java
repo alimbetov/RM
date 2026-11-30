@@ -31,13 +31,20 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/organization/locations","/api/v1/tenants/{tenantId}/organization/locations/{locationId}").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/organization/locations","/api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+                        "/api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate","/api/v1/tenants/{tenantId}/organization/locations/{locationId}/close").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/organization/locations/{locationId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/iam/auth/csrf").permitAll();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,

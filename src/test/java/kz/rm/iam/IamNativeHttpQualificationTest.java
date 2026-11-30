@@ -83,5 +83,13 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/iam/me/tenants").secure(true).cookie(cookie)).andExpect(status().isUnauthorized());
     }
+    @Test void organizationRoutesRejectAnonymousBearerAndMissingCsrf() throws Exception {
+        String root="/api/v1/tenants/"+UUID.randomUUID()+"/organization/locations";
+        mvc.perform(get(root).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(root).secure(true).header("Authorization","Bearer invalid"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(root).secure(true).header("Origin",ORIGIN)
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+    }
     private record Proof(UUID id,String token){}
 }
