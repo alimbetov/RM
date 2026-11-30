@@ -9279,3 +9279,23 @@ CREATE TRIGGER trg_picking_assignment_immutable BEFORE UPDATE OR DELETE ON crm.s
  FOR EACH ROW EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
 CREATE TRIGGER trg_picking_assignment_no_truncate BEFORE TRUNCATE ON crm.sales_picking_assignment
  FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_pickup_receipt_mutation();
+
+--changeset rm:0261-iam-oidc-registration-receipt
+-- Pseudonymous, append-only registration evidence. No email or bearer token.
+CREATE TABLE public.iam_oidc_registration_receipt (
+ subject_fingerprint VARCHAR(64) NOT NULL PRIMARY KEY,
+ account_id UUID NOT NULL UNIQUE REFERENCES public.iam_user_account(id),
+ approved_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ approved_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ CONSTRAINT ck_iam_oidc_registration_fingerprint CHECK(length(subject_fingerprint)=64),
+ CONSTRAINT ck_iam_oidc_registration_distinct_actor CHECK(account_id<>approved_by)
+);
+-- Forward only once a registration receipt exists; do not erase deny history.
+
+--changeset rm:0262-iam-oidc-registration-receipt-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_iam_oidc_registration_immutable
+ BEFORE UPDATE OR DELETE ON public.iam_oidc_registration_receipt
+ FOR EACH ROW EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+CREATE TRIGGER trg_iam_oidc_registration_no_truncate
+ BEFORE TRUNCATE ON public.iam_oidc_registration_receipt
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
