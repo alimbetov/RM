@@ -1,6 +1,6 @@
 # RM-IAM-API-R1 — Native IAM & Reference REST Contracts
 
-Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.4 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
+Date: 2026-11-30. Branch: base_dev. Status: REVIEWED DRAFT R1.5 / A1a PARTIAL_STATIC / DESIGN ONLY / production HOLD. See section 9 for controlling refinements.
 Baseline inspected: tree e1ab8961469f8cf5f3d1ea00bc80691dce4acaed. This proposal does not supersede accepted domain invariants. No Java, migration, CI or controller changes in this increment.
 
 ## 1. Objective and scope
@@ -285,3 +285,39 @@ CI snapshot for baseline head_sha: 23 workflow runs, 14 success, 9 in progress, 
 
 ### 12.6 A1a.3 closure status
 PARTIAL_STATIC: sampled existing controllers, authorization and deletion internals, DDL search and canonical BSR mapping completed. Full caller graph, all service methods/exception branches, actual PG negative test and test body/artifact verification remain open. Next A1a.4 evidence closure: produce exhaustive caller/lock inventory using repository-wide source analysis, reproduce lifecycle CHECK on disposable PostgreSQL, inspect exact-SHA job/XML artifacts and individual canonical test assertions. If defect confirmed, isolate corrective qualification package before feature expansion. A1b design may be drafted but no implementation admission until required A1a and existing gates closed. No controllers, Java code, migrations or CI modified.
+
+
+## 13. R1.5 — A1a.4 evidence closure batch (PARTIAL / PG_NOT_RUN)
+Baseline 406e3ff27f4d0c95001dcb8d6a4c66e247aad6a1. Repository tree: 350 main Java files. This batch adds a qualification test only; no production Java, Liquibase, controller or CI edits. A1a is NOT closed.
+
+### 13.1 Caller boundary inventory (sampled source, not exhaustive call graph)
+Baseline paths under src/main/java/kz/rm:
+- sales/AuthenticatedSalesCommands.java:17,22,27 passes actor.userId to confirm/cancel/fulfill. sales/SalesInventoryCommandService.java:56–62,97–98,145–146 applies command permits and warehouse scope; order lock at 212.
+- inventory/AuthenticatedInventoryCommands.java:21–56 extracts UUID for eight operations; InventoryAuthorizedCommandService.java:43–143 has command permits and warehouse scope checks.
+- crm/AuthenticatedCrmCommands.java:14, organization/AuthenticatedOrganizationLocations.java:24 use actor extraction helper; files/AuthenticatedFilesCommands.java:15 passes UUID into begin.
+- autoorder/AuthenticatedBuyerOrders.java:22,27 passes buyer actor UUID into order queries.
+- tasks/TaskService.java:87–88 command permit and actor extraction; additional permit checks at 334,500,528. Task request/item lock anchors 597,629.
+These edges demonstrate that native session provenance cannot simply be checked at the controller then discarded. Preserve trusted identity through admission transaction; distinguish target UUID from acting authority. Complete 350-file caller inventory including reads, workers, scheduled tasks, delegated commands, repository writers and internal ports remains unperformed. No blanket signature rewrite.
+
+### 13.2 Lock graph observations
+TenantRoleService:223–241 uses sorted account locks then workspace; TenantAccessStatusService:59–68,134–145 account then workspace; WarehouseStaffScopeService:80–100 account locks, owner admission, location and scope; TenantOwnershipTransferService:38,74,115,154–179 account/workspace/transfer request anchors. EmailIdentityService:73,286,344,381,449,454,508,520 account/challenge/bucket locks; PlatformAdminGovernanceService:144,152 account and global admin guard. These are source anchors, not an established total order. GlobalAccountDeletionService actor-before-target ordering and outbox/challenge/identity sequence remain candidate inversion issues. Complete all-method lock graph, foreign-key implicit locks, transaction propagation, role guard and retirement index ordering, and real two-connection tests remain mandatory.
+
+### 13.3 Executable PostgreSQL qualification
+Added method IamPiiPopulatedDatabaseQualificationTest.postgresEmailLifecycleRejectsMalformedRowsWithoutResidualData (Order 11). Existing postgres-pii-populated job in .github/workflows/kms-r1-qualification.yml runs that class on PostgreSQL 17 via -Drm.pii.populated=true. Test checks actual migrated schema, three positive lifecycle controls and five malformed variants using separate savepoints, records per-case SQLSTATE and expected named CHECK, rolls back all synthetic rows and independently checks zero residue. It fails if malformed rows are accepted or rejected for unrelated reasons. The digest equality requirement is intentionally asserted as part of the target invariant; if absent, treat as integrity gap, not a different already-proven constraint. Test output marker IAM_EMAIL_LIFECYCLE_PROBE; inspect Surefire XML and logs. No schema repair in this batch. Expected possibility of red diagnostic gate pending observed results; do not weaken admission or mark PASS merely because the test was committed. Local environment lacks PostgreSQL, Maven and Docker; git clone network unavailable. No local compile or execution.
+
+### 13.4 Assertion review and evidence limits
+R4FirstTenantOnboardingQualificationTest.verifiedEmailFirstTenantIsAtomicAndExactRetryIsIdempotent asserts exact replay, one workspace/event, enforced RBAC, own tenant list and denied CRM permission. concurrentFirstTenantRequestsProduceOneOwnerAndNoOrphanRows asserts one success/one denial, one workspace/event and one accessible tenant; these methods use directly minted fixture VerifiedActor, not native or signed HTTP proof.
+TenantRbacRevocationQualificationTest.commandCannotProceedUntilEarlierRevocationCommits uses actual PG assumption, latches, bounded timeout, committed revoke and denied waiting admission. It is permit-level evidence, not complete sales footprint. IamEmailChangeQualificationTest.twoConfirmationsSerializeAndOnlyOnePromotes asserts one success and one CHANGE_CONFIRMED event, current identity non-null; direct fixture actor and same-JVM threads, not native proof. SalesInventoryRbacQualificationTest inspected partial source includes order/stock/audit assertions for both suspension orderings; remaining canonical test body reviews open. IamPiiPopulatedDatabaseQualificationTest existing tests gated by rm.pii.populated=true, not generic H2 evidence. No claim of execution from source.
+
+### 13.5 Exact-SHA snapshot and status
+Baseline workflow listing: 23 runs, 8 success, 12 in progress, 3 queued at initial query. Domain Security run 46448009273 subsequently listed three in-progress jobs (h2-smoke 141950731727, postgres-pii-populated 141950732143, postgres-integration 141950732280) and zero available artifacts. Development admission 46448008928 and exact-SHA admission 46448009228 in progress in snapshot. No final GREEN, no XML downloaded. New commit must be qualified at its exact SHA; no baseline provenance substitution.
+
+| Stage | State | Remaining |
+|---|---|---|
+| A1a.4.1 | PARTIAL_STATIC | exhaustive repository-wide caller inventory |
+| A1a.4.2 | PARTIAL_STATIC | complete writer/lock graph and actual race proof |
+| A1a.4.3 | TEST_ADDED_NOT_RUN | PostgreSQL result, classify SQLSTATE, corrective package if confirmed |
+| A1a.4.4 | PARTIAL_STATIC | complete canonical assertions and XML artifacts |
+| A1a.4.5 | HOLD | exact-SHA mandatory gates and evidence closure |
+
+Next action: retrieve actual postgres-pii-populated result and report before migration or functional expansion. If invariant fails, isolate integrity repair and populated qualification; do not edit historical changesets. A1b design remains blocked for implementation admission, A1a not closed. No production activation.
