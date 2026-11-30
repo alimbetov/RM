@@ -54,13 +54,15 @@ public class IamAuthController {
             @Valid @RequestBody LoginRequest body){
         var login=auth.login(request,body.email(),body.password());
         csrfRepository.saveToken(null,request,response);
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE,NativeSessionCookie.issue(login).toString()).build();
+        response.addHeader(HttpHeaders.SET_COOKIE,NativeSessionCookie.issue(login).toString());
+        return ResponseEntity.noContent().build();
     }
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response){
         sessions.logout(NativeSessionCookie.optional(request));
         csrfRepository.saveToken(null,request,response);
-        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE,NativeSessionCookie.clear().toString()).build();
+        response.addHeader(HttpHeaders.SET_COOKIE,NativeSessionCookie.clear().toString());
+        return ResponseEntity.noContent().build();
     }
     @PostMapping("/password-reset-requests")
     public ResponseEntity<Void> reset(HttpServletRequest request,@Valid @RequestBody EmailRequest body){

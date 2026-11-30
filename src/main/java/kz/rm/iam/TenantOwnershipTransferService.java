@@ -68,7 +68,7 @@ public class TenantOwnershipTransferService {
     /** Lock hints only, never a permission. The command revalidates the request
      * and authenticated recipient under the workspace fence. */
     @Transactional(readOnly=true)
-    public java.util.Set<UUID> participatingAccounts(UUID tenantId,UUID requestId) {
+    java.util.Set<UUID> participatingAccounts(UUID tenantId,UUID requestId) {
         return jdbc.query("""
             SELECT from_user_id,to_user_id FROM public.iam_owner_transfer_request
             WHERE tenant_id=? AND request_id=?
