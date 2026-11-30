@@ -39,7 +39,7 @@ public class TenantMemberEnrollmentService {
         assertEnforced(tenantId);
         String accountStatus = jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
+                WHERE id=? AND principal_kind='HUMAN' AND external_subject IS NOT NULL
                   AND length(trim(external_subject))>0
                 """,rs -> rs.next() ? rs.getString(1) : null, employeeUserId);
         if (!"ACTIVE".equals(accountStatus))
@@ -72,7 +72,7 @@ public class TenantMemberEnrollmentService {
             throw new SecurityException("Verified employee and tenant required");
         UUID userId = employee.userId();
         String actorStatus = jdbc.query("""
-                SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
+                SELECT status FROM public.iam_user_account WHERE id=? AND principal_kind='HUMAN' FOR UPDATE
                 """,rs -> rs.next() ? rs.getString(1) : null,userId);
         if (!"ACTIVE".equals(actorStatus)) throw new SecurityException("Employee account inactive");
         // Identical actor -> workspace lock order as TenantAuthorization.requireForCommand.
@@ -81,6 +81,7 @@ public class TenantMemberEnrollmentService {
                 WHERE id=? AND kind='ORGANIZATION' AND status='ACTIVE' FOR UPDATE
                 """,rs -> rs.next() ? rs.getObject(1,UUID.class) : null,tenantId);
         if (organizationId == null) throw new SecurityException("Tenant not active");
+        employee.userId();
         assertEnforced(tenantId);
 
         Member membership = jdbc.query("""

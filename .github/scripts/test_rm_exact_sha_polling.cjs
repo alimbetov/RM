@@ -54,11 +54,22 @@ test('all gates required and attempt metadata must exist',()=>{
 
 test('full rerun requires current attempt names, fresh timestamp and all original jobs',()=>{
   const r={...run,run_attempt:2,run_started_at:'2026-11-27T03:00:00Z',updated_at:'2026-11-27T04:00:00Z'};
-  const j={...job,id:11,run_attempt:2};
+  const j={...job,id:11,run_attempt:2,started_at:'2026-11-27T03:01:00Z',completed_at:'2026-11-27T03:40:00Z'};
   const a={...artifact,id:2,name:'evidence-attempt-2',created_at:'2026-11-27T03:30:00Z',updated_at:'2026-11-27T03:30:00Z'};
   assert.equal(classify(r,[j],[artifact,a],['evidence'],[job]).qualificationState,'READY');
   assert.equal(classify(r,[j],[artifact],['evidence'],[job]).qualificationState,'WAIT');
   assert.equal(classify(r,[j],[a],['evidence'],[job,{...job,id:12,name:'other'}]).qualificationReason,'PARTIAL_RERUN_NOT_ADMITTED');
   assert.equal(classify(r,[j],[{...a,created_at:artifact.created_at}],['evidence'],[job]).qualificationState,'FAIL');
   assert.equal(classify(r,[j],[{...a,digest:'unknown'}],['evidence'],[job]).qualificationState,'FAIL');
+});
+
+test('synthetic current attempt job IDs cannot admit carried execution',()=>{
+  const r={...run,run_attempt:2,run_started_at:'2026-11-27T03:00:00Z',updated_at:'2026-11-27T04:00:00Z'};
+  const j={...job,id:11,run_attempt:2,started_at:'2026-11-27T01:01:00Z',completed_at:'2026-11-27T01:40:00Z'};
+  const a={...artifact,id:2,name:'evidence-attempt-2',created_at:'2026-11-27T03:30:00Z',updated_at:'2026-11-27T03:30:00Z'};
+  const carried=classify(r,[j],[a],['evidence'],[job]);
+  assert.equal(carried.qualificationReason,'PARTIAL_RERUN_NOT_ADMITTED');
+  assert.equal(pollDecision([carried],1),'TERMINAL_EVIDENCE_FAILURE');
+  assert.equal(classify(r,[{...j,started_at:undefined}],[a],['evidence'],[job]).qualificationState,'WAIT');
+  assert.equal(classify(r,[{...j,started_at:'2026-11-27T03:01:00Z',completed_at:'2026-11-27T04:01:00Z'}],[a],['evidence'],[job]).qualificationReason,'RERUN_JOB_TIME_SCOPE');
 });

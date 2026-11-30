@@ -580,4 +580,58 @@ class IamUserOnboardingProcessQualificationTest {
             }
         }
     }
+    @Test void pendingInvitationsAreSelfScopedAndNeverAuthorizeTenantAccess() {
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),outside=user("Outside");
+        UUID tenant=UUID.randomUUID();
+        provisioning.provision(actor(platform),tenant,owner,"Invite LLP","Invite","KZ");
+        enrollment.invite(actor(owner),tenant,staff);
+        assertThat(myAccess.myPendingInvitations(actor(staff))).extracting(MyAccessService.PendingInvitation::tenantId)
+            .containsExactly(tenant);
+        assertThat(myAccess.myPendingInvitations(actor(outside))).isEmpty();
+        assertThat(myAccess.myPendingInvitations(actor(owner))).isEmpty();
+        assertThat(myAccess.myTenants(actor(staff))).isEmpty();
+        assertThatThrownBy(()->myAccess.myEffectiveAccess(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+        enrollment.accept(actor(staff),tenant);
+        assertThat(myAccess.myPendingInvitations(actor(staff))).isEmpty();
+        assertThat(myAccess.myTenants(actor(staff))).extracting(MyAccessService.Tenant::tenantId).containsExactly(tenant);
+        assertThat(myAccess.myEffectiveAccess(actor(staff),tenant).permissions()).isEmpty();
+    }
+
+    @Test void effectivePermissionsUnionRoleChangesAndTenantIsolation() {
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),outside=user("Outside");
+        UUID tenant=UUID.randomUUID();
+        provisioning.provision(actor(platform),tenant,owner,"Roles LLP","Roles","KZ");
+        var o=actor(owner);var employee=actor(staff);
+        enrollment.invite(o,tenant,staff);enrollment.accept(employee,tenant);
+        var r1=roleCommands.createRole(o,tenant,"READ_A","Read A");
+        var r2=roleCommands.createRole(o,tenant,"READ_B","Read B");
+        roleCommands.grant(o,tenant,r1.id(),DomainPermission.SALES_ORDER_READ);
+        roleCommands.grant(o,tenant,r2.id(),DomainPermission.SALES_ORDER_READ);
+        roleCommands.grant(o,tenant,r2.id(),DomainPermission.CRM_READ);
+        roleCommands.assign(o,tenant,staff,r1.id());
+        roleCommands.assign(o,tenant,staff,r2.id());
+        var initial=myAccess.myEffectiveAccess(employee,tenant);
+        assertThat(initial.rbacEnforced()).isTrue();
+        assertThat(initial.functionalRoles()).containsExactly("READ_A","READ_B");
+        assertThat(initial.permissions()).containsExactlyInAnyOrder(DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
+        roleCommands.revoke(o,tenant,r1.id(),DomainPermission.SALES_ORDER_READ);
+        assertThat(myAccess.myEffectiveAccess(employee,tenant).permissions()).containsExactlyInAnyOrder(
+            DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
+        roleCommands.activateRole(o,tenant,r2.id(),false);
+        assertThat(myAccess.myEffectiveAccess(employee,tenant).permissions()).isEmpty();
+        assertThat(myAccess.myEffectiveAccess(employee,tenant).functionalRoles()).containsExactly("READ_A");
+        roleCommands.activateRole(o,tenant,r2.id(),true);
+        assertThat(myAccess.myEffectiveAccess(employee,tenant).permissions()).containsExactlyInAnyOrder(
+            DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
+        roleCommands.assignOwnWorkingRole(o,tenant,r2.id());
+        assertThat(myAccess.myEffectiveAccess(o,tenant).permissions()).containsExactlyInAnyOrder(
+            DomainPermission.TENANT_RBAC_MANAGE,DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
+        assertThatThrownBy(()->myAccess.myEffectiveAccess(actor(outside),tenant)).isInstanceOf(SecurityException.class);
+        access.suspendMember(o,tenant,staff);
+        assertThatThrownBy(()->myAccess.myEffectiveAccess(employee,tenant)).isInstanceOf(SecurityException.class);
+        access.restoreMember(o,tenant,staff);
+        assertThat(myAccess.myEffectiveAccess(employee,tenant).permissions()).containsExactlyInAnyOrder(
+            DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
+    }
+
 }

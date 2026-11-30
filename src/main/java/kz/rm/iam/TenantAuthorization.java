@@ -419,7 +419,8 @@ public class TenantAuthorization {
         return new EvtWorkerPermit(tenant,actor,marker);
     }
 
-    private boolean permitted(DomainPermission permission, OrganizationMembershipEntity.Role role) {
+    // Package-private for the self-access read model; same legacy policy as command admission.
+    boolean permitted(DomainPermission permission, OrganizationMembershipEntity.Role role) {
         if (role == null) return false;
         return switch (permission) {
             case CRM_READ, ORGANIZATION_LOCATION_READ, INVENTORY_STOCK_READ, SALES_ORDER_READ, TASK_READ -> true;

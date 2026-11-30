@@ -50,20 +50,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
+          # Resolve clean, compile and Surefire plugins without running tests or migrating DB.
           # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            if mvn -B -ntp -U clean -DskipTests test 2>&1 | tee "$log"; then
               rm -f "$log"
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            if [ "$attempt" -eq 4 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
               rm -f "$log"
               exit 1
             fi
             rm -f "$log"
-            sleep "$((attempt * 20))"
+            delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+            echo "::warning::Transient Maven repository/transport failure; preflight retry in ${delay}s (attempt $attempt/4)"
+            sleep "$delay"
           done
           exit 1
       - name: Qualify migrated schema and pure B1 specifications
@@ -132,20 +134,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
+          # Resolve clean, compile and Surefire plugins without running tests or migrating DB.
           # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            if mvn -B -ntp -U clean -DskipTests test 2>&1 | tee "$log"; then
               rm -f "$log"
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            if [ "$attempt" -eq 4 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
               rm -f "$log"
               exit 1
             fi
             rm -f "$log"
-            sleep "$((attempt * 20))"
+            delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+            echo "::warning::Transient Maven repository/transport failure; preflight retry in ${delay}s (attempt $attempt/4)"
+            sleep "$delay"
           done
           exit 1
       - name: Populate old schema through real service journey
@@ -171,20 +175,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
+          # Resolve clean, compile and Surefire plugins without running tests or migrating DB.
           # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            if mvn -B -ntp -U clean -DskipTests test 2>&1 | tee "$log"; then
               rm -f "$log"
               exit 0
             fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            if [ "$attempt" -eq 4 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
               rm -f "$log"
               exit 1
             fi
             rm -f "$log"
-            sleep "$((attempt * 20))"
+            delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+            echo "::warning::Transient Maven repository/transport failure; preflight retry in ${delay}s (attempt $attempt/4)"
+            sleep "$delay"
           done
           exit 1
       - name: Apply Liquibase on populated PostgreSQL

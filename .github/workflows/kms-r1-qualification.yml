@@ -21,7 +21,7 @@ jobs:
   # Required by full CRM deletion/email suites in both H2 and PostgreSQL.
   h2-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -29,6 +29,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Self-test Maven dependency preflight retry contract
+        run: bash .github/scripts/test-rm-maven-preflight.sh
       - name: Preflight Maven dependencies and test compilation
         shell: bash
         run: bash .github/scripts/rm-maven-preflight.sh
@@ -49,7 +51,7 @@ jobs:
 
   postgres-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -152,7 +154,7 @@ jobs:
 
   postgres-pii-populated:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     # Separate, clean PostgreSQL database: no dependencies on test ordering or
     # previously generated fixtures from the general IAM qualification.
     services:

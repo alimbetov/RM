@@ -116,6 +116,7 @@ class Tcrud04VerifiedEntrypointQualificationTest {
     @Test void globalAdministrationAndTenantRecoveryNeverAcceptRawActorIds() {
         var sensitive=List.of(
                 PlatformAdminGovernanceService.class,
+                OidcAccountProvisioningService.class,
                 PlatformTenantBootstrapService.class,
                 PlatformTenantRecoveryService.class,
                 GlobalAccountStatusService.class,

@@ -122,6 +122,10 @@ class QrWarehouseHandoverQualificationTest {
     private Context context(boolean strictEmail){return context(strictEmail,false);}
 
     private Context context(boolean strictEmail,boolean soloOwner){
+        return context(strictEmail,soloOwner,true);
+    }
+
+    private Context context(boolean strictEmail,boolean soloOwner,boolean recordRet04Evidence){
         var org=organizations.saveAndFlush(new OrganizationEntity(UUID.randomUUID(),
                 "QR Warehouse Company","Warehouse","KZ"));
         UUID tenant=workspaces.saveAndFlush(WorkspaceEntity.organization(
@@ -141,7 +145,7 @@ class QrWarehouseHandoverQualificationTest {
         Timestamp now=Timestamp.from(Instant.now());
         VerifiedActor buyerActor=verified(buyer);
         if(strictEmail){
-            String directory=System.getenv("RM_RET04_EVIDENCE_DIR");
+            String directory=recordRet04Evidence?System.getenv("RM_RET04_EVIDENCE_DIR"):null;
             var transitions=new ArrayList<String>();
             var proof=VerifiedBuyerEmailFixture.registerAndVerify(emailIdentities,crypto,jdbc,buyerActor,buyerEmail,
                     directory==null||directory.isBlank()?null:(phase,row)->transitions.add(phase+"\t"+row));
@@ -476,6 +480,117 @@ class QrWarehouseHandoverQualificationTest {
                 WHERE tenant_id=? AND actor_user_id=? AND target_user_id=?
                   AND role_id=? AND action_code='ROLE_UNASSIGNED'
                 """,Integer.class,c.tenant(),c.owner().userId(),c.owner().userId(),role)).isEqualTo(1);
+    }
+
+
+    // CORE-PICK-02: signed identities, real verified checkout, actual PostgreSQL,
+    // and full-row equality across successful previews and every rejected read.
+    @Test void bsrPick02IssuedProofPreviewAndDenialsHaveZeroCommercialEffectsPg() throws Exception {
+        requirePostgres();
+        var a=context(true,false,false);
+        var b=context();
+        var placed=order(a,false);
+        var beforePlaced=bsrPick02Snapshot(a);
+        assertThatThrownBy(()->pickup.issue(a.buyer(),placed.publicRef(),key()))
+                .hasMessage("ORDER_NOT_READY");
+        assertThat(bsrPick02Snapshot(a)).isEqualTo(beforePlaced);
+
+        var ready=ready(a,false);
+        scopes.assign(a.owner(),a.tenant(),a.otherWarehouse(),a.staff().userId());
+        var beforeA=bsrPick02Snapshot(a);
+        var beforeB=bsrPick02Snapshot(b);
+        assertThatThrownBy(()->pickup.issue(b.buyer(),ready.publicRef(),key()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(bsrPick02Snapshot(a)).isEqualTo(beforeA);
+        assertThat(bsrPick02Snapshot(b)).isEqualTo(beforeB);
+        var issued=pickup.issue(a.buyer(),ready.publicRef(),key());
+        assertThat(issued.rawProof()).hasSize(43);
+        assertThat(issued.generation()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_pickup_credential
+                WHERE tenant_id=? AND order_id=? AND warehouse_id=? AND issued_by=?
+                  AND active_order_id=order_id AND state='ISSUED' AND generation=1
+                  AND row_version=0 AND expires_at>issued_at
+                  AND consumed_at IS NULL AND revoked_at IS NULL
+                """,Integer.class,a.tenant(),ready.id(),a.warehouse(),a.buyer().userId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT octet_length(credential_digest) FROM crm.sales_pickup_credential
+                WHERE tenant_id=? AND order_id=?
+                """,Integer.class,a.tenant(),ready.id())).isEqualTo(32);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=?
+                  AND actor_user_id=? AND action_code='PICKUP_CREDENTIAL_ISSUED'
+                """,Integer.class,a.tenant(),ready.id(),a.buyer().userId())).isEqualTo(1);
+        var afterIssue=bsrPick02Snapshot(a);
+        for(String table:beforeA.keySet()){
+            if(!table.equals("sales_pickup_credential")&&!table.equals("audit_event"))
+                assertThat(afterIssue.get(table)).as("issue changed "+table).isEqualTo(beforeA.get(table));
+        }
+        assertThat(afterIssue.get("sales_pickup_credential")).hasSize(beforeA.get("sales_pickup_credential").size()+1);
+        assertThat(afterIssue.get("audit_event")).hasSize(beforeA.get("audit_event").size()+1);
+
+        var preview=pickup.preview(a.staff(),a.tenant(),a.warehouse(),issued.rawProof());
+        assertThat(preview.status()).isEqualTo("READY_FOR_PICKUP");
+        assertThat(preview.lines()).isEqualTo(1);
+        assertThat(pickup.preview(a.staff(),a.tenant(),a.warehouse(),issued.rawProof())).isEqualTo(preview);
+        assertThatThrownBy(()->pickup.preview(a.staff(),a.tenant(),a.otherWarehouse(),issued.rawProof()))
+                .isInstanceOf(SecurityException.class).hasMessage("PICKUP_CREDENTIAL_UNAVAILABLE");
+        assertThatThrownBy(()->pickup.preview(b.staff(),b.tenant(),b.warehouse(),issued.rawProof()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->pickup.preview(b.staff(),a.tenant(),a.warehouse(),issued.rawProof()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(bsrPick02Snapshot(a)).isEqualTo(afterIssue);
+        assertThat(bsrPick02Snapshot(b)).isEqualTo(beforeB);
+
+        UUID role=assignedRole(a);
+        roles.revoke(a.owner(),a.tenant(),role,DomainPermission.SALES_ORDER_READ);
+        var afterPermissionRevoke=bsrPick02Snapshot(a);
+        assertThatThrownBy(()->pickup.preview(a.staff(),a.tenant(),a.warehouse(),issued.rawProof()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(bsrPick02Snapshot(a)).isEqualTo(afterPermissionRevoke);
+        roles.grant(a.owner(),a.tenant(),role,DomainPermission.SALES_ORDER_READ);
+        scopes.revoke(a.owner(),a.tenant(),a.warehouse(),a.staff().userId());
+        var afterScopeRevoke=bsrPick02Snapshot(a);
+        assertThatThrownBy(()->pickup.preview(a.staff(),a.tenant(),a.warehouse(),issued.rawProof()))
+                .isInstanceOf(SecurityException.class).hasMessage("WAREHOUSE_SCOPE_REQUIRED");
+        assertThat(bsrPick02Snapshot(a)).isEqualTo(afterScopeRevoke);
+        scopes.assign(a.owner(),a.tenant(),a.warehouse(),a.staff().userId());
+        assertThat(pickup.preview(a.staff(),a.tenant(),a.warehouse(),issued.rawProof())).isEqualTo(preview);
+
+        // Test-clock fixture only, with committed before/after snapshots around the denied call.
+        jdbc.update("""
+                UPDATE crm.sales_pickup_credential
+                SET issued_at=clock_timestamp()-interval '1 hour',
+                    expires_at=clock_timestamp()-interval '1 second'
+                WHERE tenant_id=? AND order_id=? AND state='ISSUED'
+                """,a.tenant(),ready.id());
+        var expired=bsrPick02Snapshot(a);
+        assertThatThrownBy(()->pickup.preview(a.staff(),a.tenant(),a.warehouse(),issued.rawProof()))
+                .isInstanceOf(SecurityException.class).hasMessage("PICKUP_CREDENTIAL_EXPIRED");
+        assertThat(bsrPick02Snapshot(a)).isEqualTo(expired);
+        assertThat(bsrPick02Snapshot(b)).isEqualTo(beforeB);
+        assertThat(stock(a,a.itemOne(),"on_hand")).isEqualByComparingTo("20");
+        assertThat(stock(a,a.itemOne(),"reserved")).isEqualByComparingTo("5");
+    }
+
+    private java.util.Map<String,List<String>> bsrPick02Snapshot(Context c) {
+        var tx=new TransactionTemplate(transactionManager);
+        tx.setReadOnly(true);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return tx.execute(status->{
+            var rows=new java.util.LinkedHashMap<String,List<String>>();
+            // Closed test-owned table names; no raw bearer is persisted or exported.
+            for(String table:List.of("sales_order","sales_order_line","sales_order_status_event",
+                    "sales_checkout_receipt","sales_pickup_credential","sales_pickup_handover",
+                    "sales_pickup_handover_line","sales_order_pick_confirmation","sales_preparation_receipt",
+                    "sales_reverse_pick_line","sales_preparation_exception","sales_picking_assignment",
+                    "inv_stock_balance","inv_stock_reservation","inv_reservation_event",
+                    "inv_stock_movement","audit_event","fin_invoice")){
+                rows.put(table,jdbc.queryForList("SELECT row_to_json(t)::text FROM crm."+table+
+                        " t WHERE tenant_id=? ORDER BY 1",String.class,c.tenant()));
+            }
+            return rows;
+        });
     }
 
     @Test void qr06CredentialRequiresVerifiedBuyerAndReadyState(){

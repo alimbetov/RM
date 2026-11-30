@@ -43,20 +43,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: PostgreSQL schema and isolated simulation tests
@@ -127,20 +135,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: Populate pre-0154 canonical FX and sales history
@@ -164,20 +180,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: Upgrade and qualify on exact SHA
@@ -271,20 +295,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: Populate exact pre-0160 currency and legacy FX history
@@ -307,20 +339,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: Upgrade and run current currency and legacy FX qualification
@@ -383,20 +423,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: Populate pre-0161 signed JWT draft and paused approvals
@@ -419,20 +467,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
+          # Keep inline: historical checkout may not contain the current helper.
+          # Prefer cached releases; force refresh only after a transient failure.
+          for attempt in 1 2 3 4; do
             log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
+            refresh=()
+            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
+            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
+              cat "$log"
               rm -f "$log"
               exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+            else
+              rc=$?
+              cat "$log"
+              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
+                rm -f "$log"
+                exit "$rc"
+              fi
               rm -f "$log"
-              exit 1
+              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
+              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
+              sleep "$delay"
             fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
           done
           exit 1
       - name: Upgrade and qualify complete lifecycle

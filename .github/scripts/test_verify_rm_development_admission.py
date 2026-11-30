@@ -95,7 +95,9 @@ class DevelopmentAdmissionTest(unittest.TestCase):
     def rerun_fixture(self):
         run = dict(RUN, run_attempt=2, run_started_at="2026-11-27T03:00:00Z",
                    updated_at="2026-11-27T04:00:00Z")
-        job = dict(JOB, id=11, run_attempt=2)
+        job = dict(JOB, id=11, run_attempt=2,
+                   started_at="2026-11-27T03:01:00Z",
+                   completed_at="2026-11-27T03:40:00Z")
         artifact = dict(ART, id=5, name=ART["name"] + "-attempt-2",
                         created_at="2026-11-27T03:30:00Z",
                         updated_at="2026-11-27T03:30:00Z")
@@ -120,6 +122,19 @@ class DevelopmentAdmissionTest(unittest.TestCase):
                        [JOB, dict(JOB, id=12, name="other-required-job")])
         with self.assertRaisesRegex(ValueError, "PARTIAL_RERUN"):
             check_gate(ROW, run, [dict(job, id=JOB["id"])], [artifact], SHA, [JOB])
+
+    def test_synthetic_rerun_job_id_does_not_prove_fresh_execution(self):
+        run, job, artifact = self.rerun_fixture()
+        carried = dict(job, started_at="2026-11-27T01:01:00Z",
+                       completed_at="2026-11-27T01:40:00Z")
+        with self.assertRaisesRegex(ValueError, "PARTIAL_RERUN_NOT_ADMITTED"):
+            check_gate(ROW, run, [carried], [artifact], SHA, [JOB])
+        for change, reason in (
+                ({"started_at": None}, "RERUN_JOB_TIME_UNAVAILABLE"),
+                ({"completed_at": "2026-11-27T04:01:00Z"}, "RERUN_JOB_TIME_SCOPE"),
+                ({"completed_at": "2026-11-27T03:00:00Z"}, "RERUN_JOB_TIME_SCOPE")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                check_gate(ROW, run, [dict(job, **change)], [artifact], SHA, [JOB])
 
     def test_live_rerun_attempt_endpoint_and_final_fence(self):
         run, job, artifact = self.rerun_fixture()

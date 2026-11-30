@@ -35,6 +35,25 @@ public class TaskService {
                         UUID previousAssigneeUserId, UUID nextAssigneeUserId,
                         Instant previousDueAt, Instant nextDueAt, String reasonCode) {}
 
+    // TASK_EXECUTE is never granted by legacy (non-enforced) IAM.
+    // Keep the predicate identical for manager review and locked recovery.
+    private static final String EXECUTABLE_ASSIGNEE = """
+        SELECT 1 FROM public.iam_workspace w
+        JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
+        JOIN public.iam_user_account u ON u.id=m.user_id
+        JOIN public.iam_tenant_rbac_config cfg ON cfg.tenant_id=w.id AND cfg.enforced=TRUE
+        WHERE w.id=t.tenant_id AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
+          AND m.user_id=t.assignee_user_id AND m.status='ACTIVE'
+          AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+          AND EXISTS (
+            SELECT 1 FROM public.iam_tenant_user_role a
+            JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id
+            JOIN public.iam_tenant_role_permission p ON p.tenant_id=r.tenant_id AND p.role_id=r.id
+            WHERE a.tenant_id=w.id AND a.user_id=m.user_id AND r.active=TRUE
+              AND p.permission_code='TASK_EXECUTE'
+          )
+        """;
+
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
     private final Clock clock;
@@ -244,15 +263,11 @@ public class TaskService {
             throw new IllegalStateException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.IN_PROGRESS||before.assigneeUserId()==null)
             throw new IllegalStateException("TASK_RECOVERY_STATE_INVALID");
-        // Both account status and tenant membership now have stable fences.
-        Boolean active=jdbc.queryForObject("""
-            SELECT EXISTS (
-                SELECT 1 FROM public.iam_workspace w
-                JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
-                JOIN public.iam_user_account u ON u.id=m.user_id
-                WHERE w.id=? AND m.user_id=? AND m.status='ACTIVE' AND u.status='ACTIVE'
-            )
-            """,Boolean.class,tenant,before.assigneeUserId());
+        // Account and workspace fences serialize account, membership and RBAC
+        // writers. The canonical task is locked and its assignee rechecked.
+        Boolean active=jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND EXISTS ("
+                +EXECUTABLE_ASSIGNEE+"))",Boolean.class,tenant,id);
         if(Boolean.TRUE.equals(active))
             throw new IllegalStateException("TASK_ASSIGNEE_AVAILABLE");
         actor.userId();
@@ -501,7 +516,7 @@ public class TaskService {
     }
 
     /**
-     * Manager's read-only responsibility review after membership/account disablement.
+     * Manager's read-only responsibility review after account, membership or effective TASK_EXECUTE loss.
      * The canonical task and its previous assignee remain unchanged. A fresh
      * scoped read excludes terminal/queued tasks and reactivated assignees.
      * Keyset pages are live, not a frozen snapshot.
@@ -519,13 +534,7 @@ public class TaskService {
             WHERE t.tenant_id=? AND t.assignee_user_id IS NOT NULL
               AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED')
               AND NOT EXISTS (
-                SELECT 1 FROM public.iam_workspace w
-                JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
-                JOIN public.iam_user_account u ON u.id=m.user_id
-                WHERE w.id=t.tenant_id AND m.user_id=t.assignee_user_id
-                  AND m.status='ACTIVE' AND u.status='ACTIVE'
-              )
-            """+(afterId==null?"":" AND t.id>? ")
+            """+EXECUTABLE_ASSIGNEE+")"+(afterId==null?"":" AND t.id>? ")
             +" ORDER BY t.id ASC LIMIT ?";
         var args=new ArrayList<Object>();
         args.add(tenant);
