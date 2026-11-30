@@ -11,13 +11,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,7 +30,7 @@ public class OidcAccountProvisioningService {
     private final PlatformAdminGovernanceService governance;
     private final EmailIdentityCrypto crypto;
     private final String issuer,audience,client;
-    private final byte[] fingerprintKey;
+    private final OidcRetirementFingerprint retirement;
 
     public OidcAccountProvisioningService(JdbcTemplate jdbc,JwtDecoder decoder,
             PlatformAdminGovernanceService governance,EmailIdentityCrypto crypto,
@@ -49,9 +44,7 @@ public class OidcAccountProvisioningService {
                 ||audience.isBlank()||client.isBlank())
             throw new IllegalStateException("OIDC registration admission incomplete");
         this.issuer=issuer;this.audience=audience;this.client=client;
-        try{fingerprintKey=Base64.getDecoder().decode(key);}
-        catch(IllegalArgumentException ex){throw new IllegalStateException("Invalid OIDC registration key");}
-        if(fingerprintKey.length!=32)throw new IllegalStateException("OIDC registration key must have 32 bytes");
+        this.retirement=new OidcRetirementFingerprint(issuer,key);
     }
 
     public record Receipt(UUID accountId,UUID approvedBy,Instant approvedAt) {}
@@ -64,9 +57,9 @@ public class OidcAccountProvisioningService {
         Jwt proof=verify(candidateAccessToken);
         String subject=proof.getSubject();
         UUID admin=humanAdministrator(administrator);
-        requireIndexKey(false);
+        retirement.requireIndexKey(jdbc,false);
         requireFresh(proof);administrator.userId();
-        String fingerprint=fingerprint(subject);
+        String fingerprint=retirement.fingerprint(subject);
         // activeAdministrator holds the existing global admin guard until commit.
         // A receipt cannot be rewritten even after its account is deleted.
         Receipt existing=jdbc.query("""
@@ -123,7 +116,7 @@ public class OidcAccountProvisioningService {
     public HistoryProgress reconcileRetiredSubjects(VerifiedActor administrator,int limit){
         if(limit<1||limit>500)throw new IllegalArgumentException("History batch must be 1..500");
         humanAdministrator(administrator);
-        requireIndexKey(true);
+        retirement.requireIndexKey(jdbc,true);
         var rows=jdbc.query("""
                 SELECT o.deletion_event_id,o.provider_subject_envelope
                 FROM public.iam_deletion_oidc_revocation_outbox o
@@ -136,11 +129,7 @@ public class OidcAccountProvisioningService {
             try{retired=crypto.decryptOidcSubject(row.envelope());}
             catch(RuntimeException ex){throw new SecurityException("OIDC registration history unavailable");}
             if(retired==null||retired.isBlank())throw new SecurityException("OIDC registration history unavailable");
-            jdbc.update("""
-                    INSERT INTO public.iam_oidc_retired_subject
-                    (deletion_event_id,subject_fingerprint,indexed_at)
-                    VALUES (?,?,?)
-                    """,row.event(),fingerprint(retired),Timestamp.from(Instant.now()));
+            retirement.append(jdbc,row.event(),retired,Timestamp.from(Instant.now()));
         }
         administrator.userId();
         return new HistoryProgress(rows.size(),historyPending());
@@ -154,23 +143,6 @@ public class OidcAccountProvisioningService {
                 """,Boolean.class,admin)))throw new SecurityException("Human administrator required");
         administrator.userId();
         return admin;
-    }
-
-    /** Pin issuer and fingerprint key; rotation needs an explicit migration.
-     * No implicit adoption of a different issuer/key after first backfill. */
-    private void requireIndexKey(boolean initialize){
-        String expected=hmac("rm:iam:oidc-retirement-index-key:v1\0"+issuer);
-        String current=jdbc.queryForObject("""
-                SELECT key_verifier FROM public.iam_oidc_retirement_index_config WHERE id=1 FOR UPDATE
-                """,String.class);
-        if(current==null&&initialize){
-            if(jdbc.update("""
-                    UPDATE public.iam_oidc_retirement_index_config SET key_verifier=?
-                    WHERE id=1 AND key_verifier IS NULL
-                    """,expected)!=1)throw new IllegalStateException("OIDC index configuration conflict");
-            return;
-        }
-        if(!expected.equals(current))throw new SecurityException("OIDC retirement index key unavailable");
     }
 
     private boolean historyPending(){
@@ -219,16 +191,4 @@ public class OidcAccountProvisioningService {
             throw new SecurityException("Registration proof expired or outside freshness policy");
     }
 
-    private String fingerprint(String subject){
-        return hmac("rm:iam:oidc-registration:v1\0"+issuer+"\0"+subject);
-    }
-
-    private String hmac(String value){
-        try{
-            Mac mac=Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(fingerprintKey,"HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(
-                    value.getBytes(StandardCharsets.UTF_8)));
-        }catch(java.security.GeneralSecurityException ex){throw new IllegalStateException("OIDC registration fingerprint unavailable");}
-    }
 }

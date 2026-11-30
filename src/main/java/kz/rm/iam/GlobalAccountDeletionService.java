@@ -1,6 +1,7 @@
 package kz.rm.iam;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +23,14 @@ public class GlobalAccountDeletionService {
     private final JdbcTemplate jdbc;
     private final EmailIdentityCrypto crypto;
     private final SecureRandom random=new SecureRandom();
+    // Staged rollout: legacy writers continue producing backfill evidence until
+    // every pod is admitted. Never enable public registration in mixed mode.
+    @Value("${rm.iam.oidc-retirement.atomic-write-enabled:false}")
+    private boolean atomicRetirement;
+    @Value("${rm.security.oidc.issuer:}")
+    private String retirementIssuer;
+    @Value("${RM_IAM_OIDC_REGISTRATION_KEY_BASE64:}")
+    private String retirementKey;
 
     public GlobalAccountDeletionService(JdbcTemplate jdbc,EmailIdentityCrypto crypto) {
         this.jdbc=jdbc;
@@ -118,6 +127,13 @@ public class GlobalAccountDeletionService {
         String externalSubject=jdbc.queryForObject("""
                 SELECT external_subject FROM public.iam_user_account WHERE id=?
                 """,String.class,targetId);
+        OidcRetirementFingerprint retirement=null;
+        if(atomicRetirement && externalSubject!=null && !externalSubject.isBlank()) {
+            retirement=new OidcRetirementFingerprint(retirementIssuer,retirementKey);
+            // Same config-row fence as approval and historical reconciliation.
+            // Missing/mismatched key rolls back the owning deletion transaction.
+            retirement.requireIndexKey(jdbc,false);
+        }
         jdbc.update("DELETE FROM iam_pii.user_profile_secret WHERE user_id=?",targetId);
         int changed=jdbc.update("""
                 UPDATE public.iam_user_account
@@ -133,6 +149,7 @@ public class GlobalAccountDeletionService {
                 VALUES (?,?,?,?,?)
                 """,deletionId,adminId,targetId,requestKey,now);
         if(externalSubject!=null && !externalSubject.isBlank()) {
+            if(retirement!=null)retirement.append(jdbc,deletionId,externalSubject,now);
             jdbc.update("""
                     INSERT INTO public.iam_deletion_oidc_revocation_outbox
                     (deletion_event_id,target_user_id,provider_subject_envelope,state,created_at,next_attempt_at)
