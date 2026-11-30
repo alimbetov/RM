@@ -151,6 +151,139 @@ public class EmailIdentityService {
         if(changed!=1)throw new SecurityException("Native registration unavailable");
     }
 
+    private record NativeCredential(UUID userId, UUID identityId, String hash, long version) {}
+
+    private NativeCredential activeNativeCredential(byte[] lookup) {
+        return jdbc.query("""
+            SELECT u.id,e.id,c.password_hash,c.credential_version
+            FROM public.iam_user_account u
+            JOIN public.iam_native_credential c ON c.user_id=u.id
+            JOIN public.iam_email_identity e ON e.current_owner_id=u.id
+            WHERE e.active_lookup_hmac=? AND e.lifecycle_state='CURRENT'
+              AND e.verified_at IS NOT NULL AND u.status='ACTIVE'
+              AND u.principal_kind='HUMAN' AND u.external_subject IS NULL
+              AND c.status='ACTIVE'
+            """,rs->rs.next()?new NativeCredential(rs.getObject(1,UUID.class),
+                rs.getObject(2,UUID.class),rs.getString(3),rs.getLong(4)):null,lookup);
+    }
+
+    private boolean lockActiveNativeAccount(UUID userId) {
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_user_account
+            WHERE id=? AND status='ACTIVE' AND principal_kind='HUMAN'
+              AND external_subject IS NULL FOR UPDATE
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId));
+    }
+
+    /** Neutral internal response; does not create an account or a session. */
+    @Transactional
+    void requestNativePasswordReset(String rawEmail) {
+        byte[] lookup=crypto.lookup(crypto.normalize(rawEmail));
+        NativeCredential hint=activeNativeCredential(lookup);
+        if(hint==null || !lockActiveNativeAccount(hint.userId()))return;
+        NativeCredential current=activeNativeCredential(lookup);
+        if(current==null || !current.userId().equals(hint.userId())
+                || !current.identityId().equals(hint.identityId()))return;
+        queueChallenge(current.identityId(),"PASSWORD_RESET",true);
+    }
+
+    /** Internal change by current password proof, not an authenticated HTTP API.
+     * A future session-bound adapter must also verify the same actor and session
+     * in this transaction before exposing this operation.
+     */
+    @Transactional
+    void changeNativePassword(String rawEmail,String oldPassword,String newPassword) {
+        validateNativePassword(newPassword);
+        if(oldPassword==null || oldPassword.length()>256)
+            throw new SecurityException("Invalid credentials");
+        byte[] lookup=crypto.lookup(crypto.normalize(rawEmail));
+        NativeCredential hint=activeNativeCredential(lookup);
+        if(hint==null || !withNativeKdf(()->NATIVE_PASSWORDS.matches(oldPassword,hint.hash())))
+            throw new SecurityException("Invalid credentials");
+        String replacement=withNativeKdf(()->NATIVE_PASSWORDS.encode(newPassword));
+        if(!lockActiveNativeAccount(hint.userId()))
+            throw new SecurityException("Invalid credentials");
+        NativeCredential current=activeNativeCredential(lookup);
+        if(current==null || !current.userId().equals(hint.userId())
+                || !current.identityId().equals(hint.identityId())
+                || current.version()!=hint.version() || !current.hash().equals(hint.hash()))
+            throw new SecurityException("Credentials changed");
+        replaceNativePassword(current.userId(),current.version(),replacement,Timestamp.from(Instant.now()));
+    }
+
+    /** Reset proof is distinct from registration, checkout and email change. */
+    @Transactional
+    void confirmNativePasswordReset(UUID challengeId,String proof,String newPassword) {
+        if(challengeId==null || proof==null || proof.length()<32 || proof.length()>256)
+            throw new SecurityException("Invalid reset proof");
+        validateNativePassword(newPassword);
+        String replacement=withNativeKdf(()->NATIVE_PASSWORDS.encode(newPassword));
+        UUID userId=jdbc.query("""
+            SELECT e.user_id FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE c.id=? AND c.purpose='PASSWORD_RESET'
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,challengeId);
+        if(userId==null || !lockActiveNativeAccount(userId))
+            throw new SecurityException("Invalid reset proof");
+        byte[] supplied=crypto.tokenHash(proof);
+        UUID identityId=jdbc.query("""
+            SELECT email_identity_id,token_sha256,expires_at,consumed_at,purpose,
+                   native_credential_version
+            FROM public.iam_email_verification_challenge WHERE id=? FOR UPDATE
+            """,rs->{
+                if(!rs.next() || rs.getTimestamp(4)!=null
+                        || !rs.getTimestamp(3).toInstant().isAfter(Instant.now())
+                        || !"PASSWORD_RESET".equals(rs.getString(5))
+                        || !MessageDigest.isEqual(supplied,rs.getBytes(2)))
+                    throw new SecurityException("Invalid reset proof");
+                return rs.getObject(1,UUID.class);
+            },challengeId);
+        Long generation=jdbc.query("""
+            SELECT c.credential_version FROM public.iam_native_credential c
+            JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+            JOIN public.iam_email_verification_challenge p ON p.email_identity_id=e.id
+            WHERE c.user_id=? AND c.status='ACTIVE' AND e.id=?
+              AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+              AND p.id=? AND p.native_credential_version=c.credential_version
+            """,rs->rs.next()?rs.getLong(1):null,userId,identityId,challengeId);
+        if(generation==null)throw new SecurityException("Invalid reset proof");
+        Timestamp now=Timestamp.from(Instant.now());
+        int consumed=jdbc.update("""
+            UPDATE public.iam_email_verification_challenge SET consumed_at=?
+            WHERE id=? AND consumed_at IS NULL
+            """,now,challengeId);
+        if(consumed!=1)throw new SecurityException("Invalid reset proof");
+        replaceNativePassword(userId,generation,replacement,now);
+        proofEvent(challengeId,identityId,userId,"PASSWORD_RESET",now);
+    }
+
+    private void replaceNativePassword(UUID userId,long generation,String replacement,Timestamp now) {
+        int changed=jdbc.update("""
+            UPDATE public.iam_native_credential
+            SET password_hash=?,credential_version=credential_version+1,password_changed_at=?
+            WHERE user_id=? AND status='ACTIVE' AND credential_version=?
+            """,replacement,now,userId,generation);
+        if(changed!=1)throw new SecurityException("Credentials changed");
+        invalidatePasswordResetProofs(userId,now);
+        // M2 sessions must bind to credential_version and validate it under the
+        // same account fence. No session persistence exists in M1.
+    }
+
+    private void invalidatePasswordResetProofs(UUID userId,Timestamp now) {
+        jdbc.update("""
+            UPDATE public.iam_email_delivery_outbox SET state='FAILED'
+            WHERE state='PENDING' AND challenge_id IN (
+              SELECT c.id FROM public.iam_email_verification_challenge c
+              JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+              WHERE e.user_id=? AND c.purpose='PASSWORD_RESET' AND c.consumed_at IS NULL)
+            """,userId);
+        jdbc.update("""
+            UPDATE public.iam_email_verification_challenge SET consumed_at=?
+            WHERE purpose='PASSWORD_RESET' AND consumed_at IS NULL
+              AND email_identity_id IN (SELECT id FROM public.iam_email_identity WHERE user_id=?)
+            """,now,userId);
+    }
+
     private static void validateNativePassword(String password) {
         if(password==null || password.length()>256
                 || password.codePointCount(0,password.length())<15
@@ -527,6 +660,19 @@ public class EmailIdentityService {
         if("NATIVE_REGISTRATION".equals(purpose)
                 && !eligibleNativePendingIdentity(identityId,identityOwner))
             throw new SecurityException("Native registration unavailable");
+        Long resetGeneration=null;
+        if("PASSWORD_RESET".equals(purpose)) {
+            resetGeneration=jdbc.query("""
+                SELECT c.credential_version FROM public.iam_native_credential c
+                JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                JOIN public.iam_user_account u ON u.id=c.user_id
+                WHERE c.user_id=? AND c.status='ACTIVE' AND e.id=?
+                  AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+                  AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+                  AND u.external_subject IS NULL
+                """,rs->rs.next()?rs.getLong(1):null,identityOwner,identityId);
+            if(resetGeneration==null)throw new SecurityException("Password reset unavailable");
+        }
         String identityState=jdbc.query("""
                 SELECT lifecycle_state FROM public.iam_email_identity
                 WHERE id=? AND user_id=?
@@ -548,12 +694,13 @@ public class EmailIdentityService {
         UUID challengeId=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO public.iam_email_verification_challenge
-              (id,email_identity_id,token_sha256,token_envelope,expires_at,created_at,purpose)
-            VALUES (?,?,?,?,?,?,?)
+              (id,email_identity_id,token_sha256,token_envelope,expires_at,created_at,purpose,
+               native_credential_version)
+            VALUES (?,?,?,?,?,?,?,?)
             """,challengeId,identityId,crypto.tokenHash(token),
                 crypto.encrypt(token),
                 Timestamp.from(now.plus(15,ChronoUnit.MINUTES)),
-                Timestamp.from(now),purpose);
+                Timestamp.from(now),purpose,resetGeneration);
         jdbc.update("""
             INSERT INTO public.iam_email_delivery_outbox
               (id,challenge_id,email_identity_id,state,next_attempt_at,created_at)

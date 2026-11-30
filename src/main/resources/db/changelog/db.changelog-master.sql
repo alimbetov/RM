@@ -9406,3 +9406,17 @@ ALTER TABLE public.iam_email_verification_event DROP CONSTRAINT ck_iam_verificat
 ALTER TABLE public.iam_email_verification_event ADD CONSTRAINT ck_iam_verification_event_purpose
  CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION'));
 -- Forward only: never discard credential or proof history to downgrade.
+
+
+--changeset rm:0267-native-password-reset
+ALTER TABLE public.iam_email_verification_challenge ADD COLUMN native_credential_version BIGINT;
+ALTER TABLE public.iam_email_verification_challenge DROP CONSTRAINT ck_iam_email_challenge_purpose;
+ALTER TABLE public.iam_email_verification_challenge ADD CONSTRAINT ck_iam_email_challenge_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION','PASSWORD_RESET'));
+ALTER TABLE public.iam_email_verification_challenge ADD CONSTRAINT ck_iam_password_reset_generation
+ CHECK ((purpose='PASSWORD_RESET' AND native_credential_version IS NOT NULL AND native_credential_version>=1)
+     OR (purpose<>'PASSWORD_RESET' AND native_credential_version IS NULL));
+ALTER TABLE public.iam_email_verification_event DROP CONSTRAINT ck_iam_verification_event_purpose;
+ALTER TABLE public.iam_email_verification_event ADD CONSTRAINT ck_iam_verification_event_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION','PASSWORD_RESET'));
+-- Forward-only: reset evidence and credential generations must survive upgrades.

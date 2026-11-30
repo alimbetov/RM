@@ -81,6 +81,27 @@ public class GlobalAccountStatusService {
                 WHERE id=? AND status=?
                 """,desired,Timestamp.from(Instant.now()),targetUserId,current);
         if (updated != 1) throw new IllegalStateException("Concurrent account status transition");
+        if(!restore) {
+            // Invalidate any outstanding reset proof before restoration can
+            // make the account eligible again. Future sessions use this fence.
+            jdbc.update("""
+                UPDATE public.iam_native_credential
+                SET credential_version=credential_version+1
+                WHERE user_id=? AND status='ACTIVE'
+                """,targetUserId);
+            jdbc.update("""
+                UPDATE public.iam_email_delivery_outbox SET state='FAILED'
+                WHERE state='PENDING' AND challenge_id IN (
+                  SELECT c.id FROM public.iam_email_verification_challenge c
+                  JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+                  WHERE e.user_id=? AND c.purpose='PASSWORD_RESET' AND c.consumed_at IS NULL)
+                """,targetUserId);
+            jdbc.update("""
+                UPDATE public.iam_email_verification_challenge SET consumed_at=?
+                WHERE purpose='PASSWORD_RESET' AND consumed_at IS NULL
+                  AND email_identity_id IN (SELECT id FROM public.iam_email_identity WHERE user_id=?)
+                """,Timestamp.from(Instant.now()),targetUserId);
+        }
         jdbc.update("""
                 INSERT INTO public.iam_account_status_event
                   (id,actor_user_id,target_user_id,from_status,to_status,occurred_at)

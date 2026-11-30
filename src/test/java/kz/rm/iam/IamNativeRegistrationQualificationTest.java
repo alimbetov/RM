@@ -112,4 +112,88 @@ class IamNativeRegistrationQualificationTest {
         jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",p.userId());
         assertThat(emails.matchesNativePassword(email,PASSWORD)).isFalse();
     }
+
+    private static final String NEW_PASSWORD="another strong test password";
+    private Proof resetProof(String email){
+        return jdbc.query("""
+            SELECT e.user_id,e.id,c.id,c.token_envelope
+            FROM public.iam_email_identity e JOIN public.iam_email_verification_challenge c
+              ON c.email_identity_id=e.id
+            WHERE e.active_lookup_hmac=? AND c.purpose='PASSWORD_RESET' AND c.consumed_at IS NULL
+            ORDER BY c.created_at DESC,c.id DESC
+            """,rs->{if(!rs.next())throw new AssertionError("Missing reset proof");
+                return new Proof(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getObject(3,UUID.class),crypto.decrypt(rs.getBytes(4)));},crypto.lookup(email));
+    }
+    private long generation(UUID userId){
+        return jdbc.queryForObject("SELECT credential_version FROM public.iam_native_credential WHERE user_id=?",Long.class,userId);
+    }
+    private Proof activate(String email){
+        emails.registerNativeEmail(email); Proof p=proof(email);
+        emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);return p;
+    }
+    @Test void passwordChangeRejectsWrongProofAndInvalidatesPendingReset(){
+        String email=email(); Proof p=activate(email);
+        emails.requestNativePasswordReset(email); Proof reset=resetProof(email);
+        assertThatThrownBy(()->emails.changeNativePassword(email,"wrong",NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThat(generation(p.userId())).isEqualTo(1);
+        emails.changeNativePassword(email,PASSWORD,NEW_PASSWORD);
+        assertThat(generation(p.userId())).isEqualTo(2);
+        assertThat(emails.matchesNativePassword(email,PASSWORD)).isFalse();
+        assertThat(emails.matchesNativePassword(email,NEW_PASSWORD)).isTrue();
+        assertThatThrownBy(()->emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),PASSWORD)).isInstanceOf(SecurityException.class);
+    }
+    @Test void resetIsPurposeBoundSingleUseAndAtomic(){
+        String email=email(); Proof p=activate(email);
+        emails.requestNativePasswordReset(email); Proof reset=resetProof(email);
+        emails.requestNativePasswordReset(email);
+        assertThat(resetProof(email).challengeId()).isEqualTo(reset.challengeId());
+        assertThatThrownBy(()->emails.verifyEmail(reset.challengeId(),reset.token())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->emails.confirmNativeRegistration(reset.challengeId(),reset.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        tx.executeWithoutResult(s->{emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD);s.setRollbackOnly();});
+        assertThat(generation(p.userId())).isEqualTo(1);
+        assertThat(resetProof(email).challengeId()).isEqualTo(reset.challengeId());
+        emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD);
+        assertThat(generation(p.userId())).isEqualTo(2);
+        assertThat(emails.matchesNativePassword(email,NEW_PASSWORD)).isTrue();
+        assertThat(emails.matchesNativePassword(email,PASSWORD)).isFalse();
+        assertThatThrownBy(()->emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_event WHERE challenge_id=? AND purpose='PASSWORD_RESET'",Integer.class,reset.challengeId())).isEqualTo(1);
+    }
+    @Test void resetRequestDoesNotProvisionOrAdoptOtherAccounts(){
+        String absent=email(),checkout=email(),pending=email();
+        var c=emails.findOrProvision(checkout);
+        emails.registerNativeEmail(pending);Proof p=proof(pending);
+        for(String address:java.util.List.of(absent,checkout,pending))emails.requestNativePasswordReset(address);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE active_lookup_hmac=?",Integer.class,crypto.lookup(absent))).isZero();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_email_verification_challenge ch
+            JOIN public.iam_email_identity e ON e.id=ch.email_identity_id
+            WHERE e.user_id IN (?,?) AND ch.purpose='PASSWORD_RESET'
+            """,Integer.class,c.userId(),p.userId())).isZero();
+    }
+    @Test void concurrentResetOnlyOneWinner() throws Exception {
+        String email=email();Proof p=activate(email);
+        emails.requestNativePasswordReset(email);Proof reset=resetProof(email);
+        var go=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(()->{go.await(5,TimeUnit.SECONDS);try{emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD);return true;}catch(SecurityException ex){return false;}});
+            var b=pool.submit(()->{go.await(5,TimeUnit.SECONDS);try{emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),"different strong password");return true;}catch(SecurityException ex){return false;}});
+            go.countDown();
+            boolean first=a.get(30,TimeUnit.SECONDS),second=b.get(30,TimeUnit.SECONDS);
+            assertThat(first).isNotEqualTo(second);
+            assertThat(emails.matchesNativePassword(email,first?NEW_PASSWORD:"different strong password")).isTrue();
+        }
+        assertThat(generation(p.userId())).isEqualTo(2);
+    }
+    @Test void expiredOrSuspendedResetCannotChangePassword(){
+        String email=email();Proof p=activate(email);
+        emails.requestNativePasswordReset(email);Proof reset=resetProof(email);
+        jdbc.update("UPDATE public.iam_email_verification_challenge SET expires_at=? WHERE id=?",Timestamp.from(java.time.Instant.now().minusSeconds(1)),reset.challengeId());
+        assertThatThrownBy(()->emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        emails.requestNativePasswordReset(email);Proof next=resetProof(email);
+        jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",p.userId());
+        assertThatThrownBy(()->emails.confirmNativePasswordReset(next.challengeId(),next.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThat(generation(p.userId())).isEqualTo(1);
+    }
 }
