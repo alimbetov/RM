@@ -30,6 +30,15 @@ final class NativeCookieAuthenticationFilter extends OncePerRequestFilter {
         if(request.getHeader("Authorization")!=null) {
             RmSecurityProblems.write(response,401,"INVALID_SESSION");return;
         }
+        String path=request.getServletPath();
+        if(path.isEmpty())path=request.getRequestURI().substring(request.getContextPath().length());
+        if(("GET".equals(request.getMethod()) && "/api/v1/iam/auth/csrf".equals(path))
+                || ("POST".equals(request.getMethod()) && java.util.Set.of(
+                    "/api/v1/iam/auth/registrations","/api/v1/iam/auth/registrations/verify",
+                    "/api/v1/iam/auth/login","/api/v1/iam/auth/password-reset-requests",
+                    "/api/v1/iam/auth/password-reset-confirmations").contains(path))) {
+            chain.doFilter(request,response);return;
+        }
         boolean cookiePresent=false;
         if(request.getCookies()!=null)for(var c:request.getCookies())
             if(NativeSessionCookie.NAME.equals(c.getName()))cookiePresent=true;

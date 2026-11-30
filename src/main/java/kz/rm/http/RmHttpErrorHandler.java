@@ -45,7 +45,7 @@ public class RmHttpErrorHandler {
             org.springframework.http.converter.HttpMessageNotReadableException.class,
             org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
             org.springframework.web.bind.MissingServletRequestParameterException.class,
-            jakarta.validation.ConstraintViolationException.class})
+            jakarta.validation.ConstraintViolationException.class,IllegalArgumentException.class})
     ResponseEntity<ProblemDetail> invalid(Exception ignored) {
         return RmProblems.response(HttpStatus.BAD_REQUEST,"INVALID_REQUEST");
     }
