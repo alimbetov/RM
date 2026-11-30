@@ -17,10 +17,13 @@ import static org.assertj.core.api.Assertions.*;
 @TestPropertySource(properties={
     "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI="
 })
 class IamNativeRegistrationQualificationTest {
     @Autowired EmailIdentityService emails;
+    @Autowired NativeSessionService sessions;
+    @Autowired MyAccessService access;
     @Autowired EmailIdentityCrypto crypto;
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate tx;
@@ -195,5 +198,70 @@ class IamNativeRegistrationQualificationTest {
         jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",p.userId());
         assertThatThrownBy(()->emails.confirmNativePasswordReset(next.challengeId(),next.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
         assertThat(generation(p.userId())).isEqualTo(1);
+    }
+
+    @Test void nativeSessionLoginLogoutAndActorScope(){
+        String email=email();Proof p=activate(email);
+        assertThatThrownBy(()->sessions.login(email,"wrong")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->sessions.login(email(),"wrong")).isInstanceOf(SecurityException.class);
+        var first=sessions.login(email,PASSWORD);
+        var second=sessions.login(email,PASSWORD);
+        assertThat(first.token()).isNotEqualTo(second.token());
+        assertThat(first.toString()).doesNotContain(first.token());
+        assertThat(sessions.withActor(first.token(),VerifiedActor::userId)).isEqualTo(p.userId());
+        assertThat(sessions.withActor(first.token(),access::myTenants)).isEmpty();
+        VerifiedActor escaped=sessions.withActor(first.token(),actor->actor);
+        assertThatThrownBy(escaped::userId).isInstanceOf(SecurityException.class);
+        sessions.logout(first.token());sessions.logout(first.token());
+        assertThatThrownBy(()->sessions.withActor(first.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+        assertThat(sessions.withActor(second.token(),VerifiedActor::userId)).isEqualTo(p.userId());
+    }
+
+    @Test void changePasswordRevokesAllSessionsAndRejectsCrossAccount(){
+        String email=email(), other=email();Proof p=activate(email);activate(other);
+        var first=sessions.login(email,PASSWORD);var second=sessions.login(email,PASSWORD);
+        assertThatThrownBy(()->sessions.changePassword(first.token(),other,PASSWORD,NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        sessions.changePassword(first.token(),email,PASSWORD,NEW_PASSWORD);
+        assertThatThrownBy(()->sessions.withActor(first.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->sessions.withActor(second.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->sessions.login(email,PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThat(sessions.withActor(sessions.login(email,NEW_PASSWORD).token(),VerifiedActor::userId)).isEqualTo(p.userId());
+    }
+
+    @Test void resetAndExpiryRejectSessions(){
+        String email=email();Proof p=activate(email);
+        var first=sessions.login(email,PASSWORD);
+        emails.requestNativePasswordReset(email);Proof reset=resetProof(email);
+        emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD);
+        assertThatThrownBy(()->sessions.withActor(first.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+        var next=sessions.login(email,NEW_PASSWORD);
+        jdbc.update("""
+            UPDATE public.iam_native_session SET created_at=?,last_activity_at=?
+            WHERE user_id=? AND revoked_at IS NULL
+            """,Timestamp.from(java.time.Instant.now().minusSeconds(4000)),Timestamp.from(java.time.Instant.now().minusSeconds(2000)),p.userId());
+        assertThatThrownBy(()->sessions.withActor(next.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void logoutWaitsForAdmittedTransactionAndRejectsLaterCommands() throws Exception {
+        String email=email();Proof p=activate(email);var login=sessions.login(email,PASSWORD);
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var logoutStarted=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var command=pool.submit(()->sessions.withActor(login.token(),actor->{
+                entered.countDown();
+                try {if(!release.await(10,TimeUnit.SECONDS))throw new AssertionError("release timeout");}
+                catch(InterruptedException ex){Thread.currentThread().interrupt();throw new AssertionError(ex);}
+                return actor.userId();
+            }));
+            try {
+                assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();
+                var logout=pool.submit(()->{logoutStarted.countDown();sessions.logout(login.token());});
+                assertThat(logoutStarted.await(5,TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->logout.get(200,TimeUnit.MILLISECONDS)).isInstanceOf(java.util.concurrent.TimeoutException.class);
+                release.countDown();
+                assertThat(command.get(15,TimeUnit.SECONDS)).isEqualTo(p.userId());
+                logout.get(15,TimeUnit.SECONDS);
+            } finally {release.countDown();}
+        }
+        assertThatThrownBy(()->sessions.withActor(login.token(),VerifiedActor::userId)).isInstanceOf(SecurityException.class);
     }
 }

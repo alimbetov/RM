@@ -82,6 +82,10 @@ public class GlobalAccountStatusService {
                 """,desired,Timestamp.from(Instant.now()),targetUserId,current);
         if (updated != 1) throw new IllegalStateException("Concurrent account status transition");
         if(!restore) {
+            jdbc.update("""
+                UPDATE public.iam_native_session SET revoked_at=?
+                WHERE user_id=? AND revoked_at IS NULL
+                """,Timestamp.from(Instant.now()),targetUserId);
             // Invalidate any outstanding reset proof before restoration can
             // make the account eligible again. Future sessions use this fence.
             jdbc.update("""

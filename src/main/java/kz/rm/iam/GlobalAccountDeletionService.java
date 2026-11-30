@@ -134,6 +134,7 @@ public class GlobalAccountDeletionService {
             // Missing/mismatched key rolls back the owning deletion transaction.
             retirement.requireIndexKey(jdbc,false);
         }
+        jdbc.update("DELETE FROM public.iam_native_session WHERE user_id=?",targetId);
         jdbc.update("DELETE FROM public.iam_native_credential WHERE user_id=?",targetId);
         jdbc.update("DELETE FROM iam_pii.user_profile_secret WHERE user_id=?",targetId);
         int changed=jdbc.update("""

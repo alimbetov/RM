@@ -193,12 +193,24 @@ public class EmailIdentityService {
      */
     @Transactional
     void changeNativePassword(String rawEmail,String oldPassword,String newPassword) {
+        changeNativePasswordInternal(null,rawEmail,oldPassword,newPassword);
+    }
+
+    /** Only the session-bound overload is eligible for a future HTTP adapter. */
+    @Transactional
+    void changeNativePassword(VerifiedActor actor,String rawEmail,String oldPassword,String newPassword) {
+        if(actor==null || !actor.isNative())throw new SecurityException("Native session required");
+        changeNativePasswordInternal(actor.userId(),rawEmail,oldPassword,newPassword);
+    }
+
+    private void changeNativePasswordInternal(UUID expectedUser,String rawEmail,String oldPassword,String newPassword) {
         validateNativePassword(newPassword);
         if(oldPassword==null || oldPassword.length()>256)
             throw new SecurityException("Invalid credentials");
         byte[] lookup=crypto.lookup(crypto.normalize(rawEmail));
         NativeCredential hint=activeNativeCredential(lookup);
-        if(hint==null || !withNativeKdf(()->NATIVE_PASSWORDS.matches(oldPassword,hint.hash())))
+        if(hint==null || (expectedUser!=null && !expectedUser.equals(hint.userId()))
+                || !withNativeKdf(()->NATIVE_PASSWORDS.matches(oldPassword,hint.hash())))
             throw new SecurityException("Invalid credentials");
         String replacement=withNativeKdf(()->NATIVE_PASSWORDS.encode(newPassword));
         if(!lockActiveNativeAccount(hint.userId()))
@@ -265,8 +277,10 @@ public class EmailIdentityService {
             """,replacement,now,userId,generation);
         if(changed!=1)throw new SecurityException("Credentials changed");
         invalidatePasswordResetProofs(userId,now);
-        // M2 sessions must bind to credential_version and validate it under the
-        // same account fence. No session persistence exists in M1.
+        jdbc.update("""
+            UPDATE public.iam_native_session SET revoked_at=?
+            WHERE user_id=? AND revoked_at IS NULL
+            """,now,userId);
     }
 
     private void invalidatePasswordResetProofs(UUID userId,Timestamp now) {
@@ -295,6 +309,32 @@ public class EmailIdentityService {
         if(!NATIVE_KDF.tryAcquire())throw new IllegalStateException("Password verification busy");
         try {return operation.get();}
         finally {NATIVE_KDF.release();}
+    }
+
+    /** Account row remains locked until the caller's session issuance commits. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    NativeLogin authenticateNativeForSession(String rawEmail,String password) {
+        if(password==null || password.length()>256)
+            throw new SecurityException("Invalid credentials");
+        byte[] lookup;
+        try {lookup=crypto.lookup(crypto.normalize(rawEmail));}
+        catch(IllegalArgumentException ex) {throw new SecurityException("Invalid credentials");}
+        NativeCredential hint=activeNativeCredential(lookup);
+        String candidate=hint==null?DummyPassword.HASH:hint.hash();
+        boolean matches=withNativeKdf(()->NATIVE_PASSWORDS.matches(password,candidate));
+        if(hint==null || !matches || !lockActiveNativeAccount(hint.userId()))
+            throw new SecurityException("Invalid credentials");
+        NativeCredential current=activeNativeCredential(lookup);
+        if(current==null || !current.userId().equals(hint.userId())
+                || !current.identityId().equals(hint.identityId())
+                || current.version()!=hint.version() || !current.hash().equals(hint.hash()))
+            throw new SecurityException("Invalid credentials");
+        return new NativeLogin(current.userId(),current.version());
+    }
+
+    record NativeLogin(UUID userId,long credentialVersion) {}
+    private static final class DummyPassword {
+        private static final String HASH=NATIVE_PASSWORDS.encode(UUID.randomUUID().toString());
     }
 
     /** Internal credential check, not authentication/session issuance. */

@@ -9420,3 +9420,24 @@ ALTER TABLE public.iam_email_verification_event DROP CONSTRAINT ck_iam_verificat
 ALTER TABLE public.iam_email_verification_event ADD CONSTRAINT ck_iam_verification_event_purpose
  CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION','PASSWORD_RESET'));
 -- Forward-only: reset evidence and credential generations must survive upgrades.
+
+
+--changeset rm:0268-native-server-session
+CREATE TABLE public.iam_native_session (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+    token_digest BYTEA NOT NULL UNIQUE,
+    digest_key_id VARCHAR(32) NOT NULL,
+    credential_version BIGINT NOT NULL CHECK (credential_version>=1),
+    created_at TIMESTAMP NOT NULL,
+    last_activity_at TIMESTAMP NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP,
+    CONSTRAINT ck_iam_native_session_time CHECK (
+        last_activity_at>=created_at AND expires_at>created_at
+        AND last_activity_at<=expires_at
+        AND (revoked_at IS NULL OR revoked_at>=created_at))
+);
+CREATE INDEX idx_iam_native_session_user ON public.iam_native_session(user_id);
+CREATE INDEX idx_iam_native_session_expiry ON public.iam_native_session(expires_at);
+-- Forward only; do not restore revoked sessions.
