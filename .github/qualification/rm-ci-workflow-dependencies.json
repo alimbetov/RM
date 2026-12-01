@@ -444,27 +444,30 @@
     },
     {
       "path": ".github/workflows/rm-radar-r01f-calendar.yml",
-      "reviewedBlob": "0627446026378d3eefc5645eb4e19917399489b3",
-      "domainHint": "TASK_RADAR",
-      "mandatoryRelease": false,
-      "directReview": [
-        "TREE_INVENTORY_ONLY"
-      ],
-      "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
-    },
-    {
-      "path": ".github/workflows/rm-radar-r01f2-pg.yml",
-      "reviewedBlob": "d545ae8f90820292b0f10ee1647293acfcb6056c",
+      "reviewedBlob": "02258d2ff5194fcc81b0852e779fb54721a63924",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": false,
       "directReview": [
         "TREE_INVENTORY_ONLY",
-        "RADAR_F2H_Q0_ADDITIONAL_TESTS_STATIC_REVIEW"
+        "FINAL_2Q_NAMED_EVIDENCE_CONTRACT_STATIC_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "f08845dffed00826af6f25c49f2c13f5cbbe4edb"
+      "previousReviewedBlob": "0627446026378d3eefc5645eb4e19917399489b3"
+    },
+    {
+      "path": ".github/workflows/rm-radar-r01f2-pg.yml",
+      "reviewedBlob": "9c88851015bf5d46550ad09dd1e7742198ffdb86",
+      "domainHint": "TASK_RADAR",
+      "mandatoryRelease": false,
+      "directReview": [
+        "TREE_INVENTORY_ONLY",
+        "RADAR_F2H_Q0_ADDITIONAL_TESTS_STATIC_REVIEW",
+        "FINAL_2Q_NAMED_EVIDENCE_CONTRACT_STATIC_REVIEW"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "d545ae8f90820292b0f10ee1647293acfcb6056c"
     },
     {
       "path": ".github/workflows/rm-seller-edit-r0-postgresql.yml",
