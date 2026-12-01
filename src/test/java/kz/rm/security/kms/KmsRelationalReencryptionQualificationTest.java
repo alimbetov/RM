@@ -99,4 +99,57 @@ class KmsRelationalReencryptionQualificationTest {
         assertThat(stored(tenant,second)).containsExactly(bad);
         assertThat(keys.forDecrypt(tenant,1).status()).isEqualTo(KeyStatus.DECRYPT_ONLY);
     }
+
+    @Autowired KmsReferenceInventory inventory;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+
+    @Test void inventoryDistinguishesMalformedHeadersFromMigratedRowsPg(){
+        postgres();
+        UUID tenant=tenant(),first=customer(tenant,"Synthetic first"),second=customer(tenant,"Synthetic second");
+        byte[] bad=stored(tenant,second);
+        bad[0]^=1;
+        jdbc.update("UPDATE crm_pii.customer_secret SET name_envelope=? WHERE tenant_id=? AND customer_id=?",bad,tenant,second);
+        promote(tenant);
+        var field=KmsRelationalReencryptionService.Field.CUSTOMER_NAME;
+        var before=inventory.scan(tenant,field,null,100);
+        assertThat(before.generations()).containsEntry(1L,1);
+        assertThat(before.malformed()).isEqualTo(1);
+        assertThat(batch(tenant,100).migrated()).isEqualTo(1);
+        assertThat(batch(tenant,100).state()).isEqualTo(KmsRelationalReencryptionService.State.NO_MATCHING_ROWS);
+        var after=inventory.scan(tenant,field,null,100);
+        assertThat(after.generations()).containsEntry(2L,1).doesNotContainKey(1L);
+        assertThat(after.malformed()).isEqualTo(1);
+        assertThat(inventory.scan(tenant,field,null,1).exhausted()).isFalse();
+        assertThat(stored(tenant,second)).containsExactly(bad);
+        assertThat(crypto.decrypt(context(tenant,first),EncryptedValueCodec.decode(stored(tenant,first)))).isEqualTo("Synthetic first");
+    }
+
+    @Test void lockedBusinessRowAbortsBatchWithoutOverwritingPg() throws Exception{
+        postgres();
+        UUID tenant=tenant(),id=customer(tenant,"Synthetic original");
+        promote(tenant);
+        byte[] original=stored(tenant,id);
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            try{
+                var writer=pool.submit(()->new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->{
+                    jdbc.queryForObject("SELECT customer_id FROM crm_pii.customer_secret WHERE tenant_id=? AND customer_id=? FOR UPDATE",UUID.class,tenant,id);
+                    entered.countDown();
+                    try{if(!release.await(15,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Lock timeout");}
+                    catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+                    return true;
+                }));
+                assertThat(entered.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                var worker=pool.submit(()->{
+                    assertThatThrownBy(()->batch(tenant,1)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+                });
+                worker.get(10,java.util.concurrent.TimeUnit.SECONDS);
+                release.countDown();
+                assertThat(writer.get(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            }finally{release.countDown();}
+        }
+        assertThat(stored(tenant,id)).containsExactly(original);
+        assertThat(batch(tenant,1).migrated()).isEqualTo(1);
+    }
 }
