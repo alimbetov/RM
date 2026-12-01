@@ -9529,3 +9529,30 @@ CREATE TABLE security.kms_tenant_search_key (
  CONSTRAINT ck_kms_search_key_length CHECK(octet_length(wrapped_key)=60)
 );
 -- Forward only. Existing employee envelopes and HMAC values are unchanged.
+
+
+--changeset rm:0274-kms-key-promotion-audit
+-- No plaintext key material or business actor. One receipt per activated generation.
+CREATE TABLE security.kms_key_promotion_event (
+ tenant_id UUID NOT NULL REFERENCES security.kms_tenant_key(tenant_id),
+ from_generation BIGINT NOT NULL CHECK(from_generation>0),
+ to_generation BIGINT NOT NULL,
+ fence_token BIGINT NOT NULL CHECK(fence_token>0),
+ promoted_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,to_generation),
+ CONSTRAINT ck_kms_promotion_monotonic CHECK(to_generation>from_generation)
+);
+-- Forward only. Keep generation history.
+
+--changeset rm:0275-kms-key-promotion-audit-immutable dbms:postgresql splitStatements:false
+CREATE FUNCTION security.kms_reject_promotion_event_mutation() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ RAISE EXCEPTION 'KMS promotion events are immutable';
+END;
+$;
+
+--changeset rm:0276-kms-key-promotion-audit-trigger dbms:postgresql
+CREATE TRIGGER trg_kms_promotion_event_immutable
+BEFORE UPDATE OR DELETE ON security.kms_key_promotion_event
+FOR EACH ROW EXECUTE FUNCTION security.kms_reject_promotion_event_mutation();

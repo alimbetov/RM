@@ -56,7 +56,7 @@
     {
       "path": "src/main/resources/db/changelog/db.changelog-master.sql",
       "designBlob": "121f3c8929975a673058b95bd90666743be70bd6",
-      "baselineBlob": "b8ad15acba4acb00a75c93dfbc61519f3ab7b938",
+      "baselineBlob": "e66d9c1661bfe57ccd98c79530ab52fa88169a81",
       "status": "DRIFT",
       "preOidcRetirementIndexBlob": "92bf93e115328598ce4d9ba757e8335135163d1a",
       "preOidcRegistrationBaselineBlob": "47d3a123395fece396278ab5aaf1ac44ccbe3993",
@@ -76,9 +76,10 @@
       "preNativeSessionBlob": "0bac0cbde8bb57bb638500c291bb047457e132e9",
       "preNativeHttpAdmissionBlob": "14b1bbab567f9e17413820f7cad7386a7dc96289",
       "prePersonnelDirectoryBaselineBlob": "85d9ccb7d96a28b5884449cec1cdf3d6d0c6ed66",
-      "lastObservedChangeset": "rm:0273-kms-independent-personnel-search-key",
+      "lastObservedChangeset": "rm:0276-kms-key-promotion-audit-trigger",
       "preInvitationCodeBaselineBlob": "06dccc7bed420202497207d1b786aa204fb2a687",
-      "preIndependentSearchKeyBaselineBlob": "f80ebca13eda2bf80a9fed6a58138ef1126ac812"
+      "preIndependentSearchKeyBaselineBlob": "f80ebca13eda2bf80a9fed6a58138ef1126ac812",
+      "prePromotionAuditBaselineBlob": "b8ad15acba4acb00a75c93dfbc61519f3ab7b938"
     },
     {
       "path": "src/main/java/kz/rm/crm/ContractExpiryPolicy.java",
