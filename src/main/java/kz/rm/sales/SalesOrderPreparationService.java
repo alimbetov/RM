@@ -109,6 +109,31 @@ public class SalesOrderPreparationService {
                 current.version(),current.state());
     }
 
+    public record LineProgress(UUID orderLineId,UUID itemId,int quantity,boolean picked,boolean reversePicked) {}
+    public record Progress(PickingWork work,java.util.List<LineProgress> lines,PreparationException incident) {}
+
+    /** Same order and warehouse fences as the existing picking read. */
+    @Transactional
+    public Progress progress(VerifiedActor staff,UUID tenant,UUID order,UUID warehouse) {
+        PickingWork work=getPickingWork(staff,tenant,order,warehouse);
+        var lines=jdbc.query("""
+                SELECT l.id,l.catalog_item_id_snapshot,l.quantity,
+                  EXISTS(SELECT 1 FROM crm.sales_order_pick_confirmation p
+                    WHERE p.tenant_id=l.tenant_id AND p.order_id=l.order_id
+                      AND p.order_line_id=l.id AND p.warehouse_id=? AND p.picking_generation=?),
+                  EXISTS(SELECT 1 FROM crm.sales_reverse_pick_line r
+                    WHERE r.tenant_id=l.tenant_id AND r.order_id=l.order_id
+                      AND r.order_line_id=l.id AND r.warehouse_id=? AND r.picking_generation=?)
+                FROM crm.sales_order_line l WHERE l.tenant_id=? AND l.order_id=?
+                ORDER BY l.id
+                """,(rs,n)->new LineProgress(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getInt(3),rs.getBoolean(4),rs.getBoolean(5)),
+                warehouse,work.generation(),warehouse,work.generation(),tenant,order);
+        var incident=openException(jdbc,tenant,order);
+        if(incident!=null&&!warehouse.equals(incident.warehouseId()))throw new SecurityException("ORDER_NOT_ACCESSIBLE");
+        return new Progress(work,java.util.List.copyOf(lines),incident);
+    }
+
     /** Explicit supervised assignment/handoff, not an IAM grant.
      * Unassigned historical orders retain shared-work behavior. */
     @Transactional

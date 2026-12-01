@@ -40,7 +40,11 @@ import java.util.UUID;
 public class SalesPickupHandoverService {
     public record Issued(String rawProof,Instant expiresAt,int generation) {}
     public record Preview(UUID orderId,UUID warehouseId,String status,int lines,
-                          Instant expiresAt) {}
+                          Instant expiresAt,long rowVersion) {
+        public Preview(UUID orderId,UUID warehouseId,String status,int lines,Instant expiresAt) {
+            this(orderId,warehouseId,status,lines,expiresAt,0);
+        }
+    }
     public record Handover(UUID handoverId,UUID orderId,UUID warehouseId,
                            String status,int fulfilledLines,Instant completedAt) {}
     private record Locator(UUID orderId,UUID credentialId) {}
@@ -208,7 +212,7 @@ public class SalesPickupHandoverService {
         int count=preparation.assertReadyPickedAndReserved(tenant,target.orderId(),
                 warehouse).size();
         return new Preview(target.orderId(),warehouse,order.state(),count,
-                proof.expiresAt());
+                proof.expiresAt(),order.version());
     }
 
     @Transactional

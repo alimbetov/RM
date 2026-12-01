@@ -39,6 +39,33 @@ public class RmNativeHttpSecurity {
             .authorizeHttpRequests(a->{
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
+                        "/api/v1/buyer/orders/by-qr/{publicRef}",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
+                        "/api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/current").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr/rotate",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/resolve-physical",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/repack/{lineId}",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/restart",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/decline-buyer-change",
+                        "/api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",
+                        "/api/v1/buyer/orders/by-qr/{publicRef}/request-change",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/no-show",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/buyer-change",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/lines/{lineId}/reverse",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/complete").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
                         "/api/v1/reference/fx/nbrk/{currency}",
                         "/api/v1/reference/fx/nbrk/{currency}/revisions",
