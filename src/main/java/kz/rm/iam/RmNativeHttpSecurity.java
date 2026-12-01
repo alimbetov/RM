@@ -112,6 +112,13 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/iam/me/access",
                         "/api/v1/tenants/{tenantId}/iam/me/roles",
                         "/api/v1/tenants/{tenantId}/iam/members",
+                        "/api/v1/tenants/{tenantId}/iam/members/search",
+                        "/api/v1/tenants/{tenantId}/iam/members/{userId}",
+                        "/api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+                        "/api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+                        "/api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+                        "/api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+                        "/api/v1/tenants/{tenantId}/iam/audit-events",
                         "/api/v1/tenants/{tenantId}/iam/roles",
                         "/api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
                         "/api/v1/tenants/{tenantId}/iam/roles/assignments").authenticated();

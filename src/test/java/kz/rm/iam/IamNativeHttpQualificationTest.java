@@ -149,6 +149,38 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(put(profile),session,fresh)
                 .content("{\"displayName\":\"Safe\",\"expectedVersion\":0}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0));
+        String management=prefix+"/iam";
+        var ownerList=mvc.perform(get(management+"/members/search").secure(true).cookie(session)
+                .param("role","OWNER").param("status","ACTIVE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andReturn().getResponse().getContentAsString();
+        String ownerId=new tools.jackson.databind.ObjectMapper().readTree(ownerList).get("items").get(0).get("userId").asText();
+        mvc.perform(get(management+"/members/"+ownerId).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.member.membershipRole").value("OWNER"))
+            .andExpect(jsonPath("$.roles.length()").value(0));
+        mvc.perform(get(management+"/members/"+UUID.randomUUID()).secure(true).cookie(session))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IAM_MEMBER_NOT_FOUND"));
+        mvc.perform(get(management+"/members/search").secure(true).cookie(session).param("size","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(management+"/ownership-transfers/current").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(management+"/ownership-transfers/"+UUID.randomUUID()).secure(true).cookie(session))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(management+"/audit-events").secure(true).cookie(session).param("actionCode","TENANT_PROVISIONED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(management+"/members/"+ownerId+"/warehouse-scopes").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(management+"/audit-events").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(management+"/audit-events").secure(true).header("Authorization","Bearer invalid"))
+            .andExpect(status().isUnauthorized());
+        UUID foreignTenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,fresh)
+            .content("{\"tenantId\":\""+foreignTenant+"\",\"legalName\":\"Second HTTP LLP\",\"displayName\":\"Second\",\"countryCode\":\"KZ\",\"additional\":true}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/iam/members/search").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/iam/audit-events").secure(true).cookie(session))
+            .andExpect(status().isForbidden());
         String locations=prefix+"/organization/locations";
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isForbidden());
         String roleJson=mvc.perform(write(post(prefix+"/iam/roles"),session,fresh)
@@ -168,6 +200,13 @@ class IamNativeHttpQualificationTest {
             .andReturn().getResponse().getContentAsString();
         String id=new tools.jackson.databind.ObjectMapper().readTree(created).get("id").asText();
         String item=locations+"/"+id;
+        String warehouseStaff=management+"/warehouses/"+id+"/staff";
+        mvc.perform(write(put(warehouseStaff+"/"+ownerId),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(get(warehouseStaff).secure(true).cookie(session).param("state","ACTIVE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(write(delete(warehouseStaff+"/"+ownerId),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(get(warehouseStaff).secure(true).cookie(session).param("state","REVOKED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].rowVersion").value(1));
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get(locations).secure(true).cookie(session).param("size","101"))
