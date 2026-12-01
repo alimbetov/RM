@@ -21,6 +21,7 @@ class TaskCalendarQualificationTest {
     @Autowired TaskTimingCompletionQualificationTest.MutableClock clock;
     @Autowired TaskService tasks;
     @Autowired TaskCalendarQueryService calendar;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired TaskTimingQueryService timing;
     @Autowired UserAccountRepository users;
     @Autowired OrganizationRepository organizations;
@@ -419,5 +420,57 @@ class TaskCalendarQualificationTest {
         assertThat(p.items().getFirst().timing().completedAt()).isEqualTo(BASE.plusSeconds(20));
         assertThat(p.items().getFirst().timing().effectiveDueAt()).isNull();
         assertThat(p.items().getFirst().timing().timeliness()).isEqualTo(UNKNOWN);
+    }
+
+    @Test void managerScopeBeforeLimitAndLiveTransfer()throws Exception{
+        var t=tenant();var other=tenant();
+        UUID manager=t.manager().userId(),staff=t.staff().userId(),owner=t.owner().userId();
+        UUID hidden=raw(t,UUID.randomUUID(),owner,owner,"OPEN",BASE.plusSeconds(1),"Review order");
+        UUID first=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(2),"Review order");
+        UUID second=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(3),"Review order");
+        UUID foreign=raw(other,"OPEN",BASE.plusSeconds(1));
+        assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),1,null))).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),staff,manager,0);
+        var p=calendar.listManaged(t.manager(),t.id(),november(),1,null);
+        assertThat(pageIds(p)).containsExactly(first).doesNotContain(hidden,foreign);
+        assertThat(p.hasMore()).isTrue();assertThat(p.nextCursor().managed()).isTrue();
+        assertThatThrownBy(()->calendar.listMine(t.manager(),t.id(),november(),1,p.nextCursor()))
+            .isInstanceOf(IllegalArgumentException.class);
+        var next=calendar.listManaged(t.manager(),t.id(),november(),1,p.nextCursor());
+        assertThat(pageIds(next)).containsExactly(second);
+        assertThat(next.hasMore()).isFalse();
+        try(var connection=dataSource.getConnection()){
+            if("PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())){
+                var reference=TaskCalendarQueryService.prepareQuery(true,false,false,p.appliedFilter(),
+                    p.evaluatedAt(),t.id(),manager,1,null,true);
+                var rows=jdbc.query(reference.sql(),reference.bind(),(rs,n)->new Item(
+                    TaskTimingQueryService.map(rs),TaskTitlePolicy.calendarCode(rs.getString("title")),
+                    TaskTimingQueryService.instant(rs,"selected_date")));
+                assertThat(rows).hasSize(2);
+                assertThat(p.items()).containsExactly(rows.getFirst());
+            }
+        }
+        hierarchy.setManager(t.owner(),t.id(),staff,null,1);
+        assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),1,p.nextCursor()))).isEmpty();
+        assertThat(pageIds(calendar.listMine(t.manager(),t.id(),november(),100,null))).isEmpty();
+    }
+    @Test void managedCalendarRequiresFunctionalPermissionAndKeepsTiming()throws Exception{
+        var t=tenant();
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),t.manager().userId(),0);
+        UUID id=raw(t,UUID.randomUUID(),t.staff().userId(),t.owner().userId(),"OPEN",BASE.plusSeconds(1),"Review order");
+        clock.at(BASE.plusSeconds(20));
+        var f=new Filter(null,null,Set.of(OVERDUE),DateBasis.DUE,
+            LocalDate.of(2026,11,1),LocalDate.of(2026,12,1),"Asia/Almaty",false);
+        var p=calendar.listManaged(t.manager(),t.id(),f,10,null);
+        assertThat(pageIds(p)).containsExactly(id);
+        assertThat(p.items().getFirst().timing()).isEqualTo(timing.getMine(t.staff(),t.id(),id).timing());
+        assertThatThrownBy(()->calendar.listManaged(t.staff(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
+        UUID role=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+              ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_MANAGE'
+            """,UUID.class,t.id(),t.manager().userId());
+        roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_MANAGE);
+        assertThatThrownBy(()->calendar.listManaged(t.manager(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
     }
 }
