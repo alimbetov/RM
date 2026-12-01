@@ -35,7 +35,7 @@ class ReportingHierarchyQualificationTest {
         return new Tenant(id,org,member(org,OrganizationMembershipEntity.Role.OWNER));
     }
     UUID grantManager(Tenant t,UUID user){
-        var role=roles.createRole(t.owner(),t.id(),"REPORT_"+UUID.randomUUID().toString().replace("-","").substring(0,12),"Reporting");
+        var role=roles.createRole(t.owner(),t.id(),"REPORT_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(java.util.Locale.ROOT),"Reporting");
         roles.grant(t.owner(),t.id(),role.id(),DomainPermission.TASK_MANAGE);
         roles.grant(t.owner(),t.id(),role.id(),DomainPermission.TASK_READ);
         roles.assign(t.owner(),t.id(),user,role.id());
