@@ -5,17 +5,20 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.RequestBody;
-import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 
 class RmHttpValidationArchitectureQualificationTest {
     @Test void nativeCommandBodiesRequireValidationAndExplicitCas() throws Exception {
-        var scanner=new org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new org.springframework.core.type.filter.AnnotationTypeFilter(
-                org.springframework.web.bind.annotation.RestController.class));
+        // Inspect class metadata without evaluating @ConditionalOnProperty.
+        // Spring component scanning evaluates conditions against the test environment,
+        // which deliberately has native HTTP disabled by default.
+        var resolver=new org.springframework.core.io.support.PathMatchingResourcePatternResolver();
+        var readers=new org.springframework.core.type.classreading.CachingMetadataReaderFactory(resolver);
         var controllers=new java.util.ArrayList<Class<?>>();
-        for(var candidate:scanner.findCandidateComponents("kz.rm")){
-            var type=Class.forName(candidate.getBeanClassName(),false,getClass().getClassLoader());
+        for(var resource:resolver.getResources("classpath*:kz/rm/**/*.class")){
+            var metadata=readers.getMetadataReader(resource).getAnnotationMetadata();
+            if(!metadata.hasAnnotation(org.springframework.web.bind.annotation.RestController.class.getName()))continue;
+            var type=Class.forName(metadata.getClassName(),false,getClass().getClassLoader());
             if(kz.rm.http.NativeHttpContracts.isNativeController(type))controllers.add(type);
         }
         assertThat(controllers).hasSizeGreaterThanOrEqualTo(16);
