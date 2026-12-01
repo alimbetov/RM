@@ -109,6 +109,29 @@ public class SalesOrderPreparationService {
                 current.version(),current.state());
     }
 
+    public record QueueItem(UUID orderId,String status,long rowVersion,int generation,UUID assignee) {}
+
+    @Transactional
+    public java.util.List<QueueItem> queue(VerifiedActor staff,UUID tenant,UUID warehouse,int page,int size) {
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("Invalid page");
+        UUID actor=staff.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_READ);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_STOCK_READ);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        return jdbc.query("""
+                SELECT o.id,o.status,o.row_version,o.picking_generation,
+                   (SELECT p.assigned_to FROM crm.sales_picking_assignment p
+                    WHERE p.tenant_id=o.tenant_id AND p.order_id=o.id ORDER BY p.assigned_version DESC LIMIT 1)
+                FROM crm.sales_order o WHERE o.tenant_id=?
+                  AND o.status IN ('CONFIRMED','PREPARING','READY_FOR_PICKUP','REVERSE_PICK_PENDING')
+                  AND EXISTS(SELECT 1 FROM crm.inv_stock_reservation r WHERE r.tenant_id=o.tenant_id
+                    AND r.order_id=o.id AND r.location_id=? AND r.state='ACTIVE')
+                  AND NOT EXISTS(SELECT 1 FROM crm.inv_stock_reservation r WHERE r.tenant_id=o.tenant_id
+                    AND r.order_id=o.id AND r.location_id<>? AND r.state='ACTIVE')
+                ORDER BY o.created_at,o.id LIMIT ? OFFSET ?
+                """,(rs,n)->new QueueItem(rs.getObject(1,UUID.class),rs.getString(2),rs.getLong(3),rs.getInt(4),rs.getObject(5,UUID.class)),tenant,warehouse,warehouse,size,(long)page*size);
+    }
+
     public record LineProgress(UUID orderLineId,UUID itemId,int quantity,boolean picked,boolean reversePicked) {}
     public record Progress(PickingWork work,java.util.List<LineProgress> lines,PreparationException incident) {}
 

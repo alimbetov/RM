@@ -69,7 +69,9 @@ public class AutoOrderService {
     }
 
     public record Line(UUID offerId,int quantity){}
-    public record OrderReceipt(UUID orderId,String status){}
+    public record OrderReceipt(UUID orderId,String status,UUID tenantId){
+        public OrderReceipt(UUID orderId,String status){this(orderId,status,null);}
+    }
     /** Safe to expose only after transport-level anti-abuse checks and authentication are implemented. */
     public record CheckoutResult(OrderReceipt order){}
 
@@ -173,7 +175,7 @@ public class AutoOrderService {
                 if(!MessageDigest.isEqual(requestHash,rs.getBytes(2))
                         ||(buyerProof!=null && !buyerProof.userId().equals(rs.getObject(4,UUID.class))))
                     throw new IllegalArgumentException("Idempotency key reused with different request");
-                return new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(3));
+                return new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(3),tenant);
             },tenant,idempotencyKey);
         if(!existing.isEmpty()) {
             if(buyer!=null)buyer.userId();
@@ -284,7 +286,7 @@ public class AutoOrderService {
         // verification outbox share ONE transaction. It is deliberately NOT
         // returned in this unverified email-first checkout response.
         orderQrReferences.issueAtPlaced(tenant,orderId);
-        return new CheckoutResult(new OrderReceipt(orderId,"PLACED"));
+        return new CheckoutResult(new OrderReceipt(orderId,"PLACED",tenant));
     }
 
 
@@ -377,7 +379,7 @@ public class AutoOrderService {
                         throw new IllegalArgumentException(
                                 "Idempotency key reused with different request");
                     return new OrderReceipt(rs.getObject(1,UUID.class),
-                            rs.getString(3));
+                            rs.getString(3),tenant);
                 },tenant,idempotencyKey);
         if(!replays.isEmpty()) {
             buyer.userId();
@@ -498,7 +500,7 @@ public class AutoOrderService {
                 """,orderId,now,tenant,quoteId);
         if(consumed!=1)throw new IllegalStateException("QUOTE_CONSUME_RACE");
         orderQrReferences.issueAtPlaced(tenant,orderId);
-        return new CheckoutResult(new OrderReceipt(orderId,"PLACED"));
+        return new CheckoutResult(new OrderReceipt(orderId,"PLACED",tenant));
     }
 
     /**
@@ -534,9 +536,9 @@ public class AutoOrderService {
             """,Integer.class,authenticatedUserId);
         if(verified==null||verified==0)throw new SecurityException("Verified email required");
         return jdbc.query("""
-            SELECT id,status FROM crm.sales_order WHERE buyer_user_id=?
+            SELECT id,status,tenant_id FROM crm.sales_order WHERE buyer_user_id=?
             ORDER BY created_at DESC,id DESC
-            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2)),
+            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2),rs.getObject(3,UUID.class)),
                 authenticatedUserId);
     }
 
@@ -557,9 +559,9 @@ public class AutoOrderService {
             SELECT count(*) FROM crm.sales_order WHERE buyer_user_id=?
             """,Long.class,authenticatedUserId);
         var orders=jdbc.query("""
-            SELECT id,status FROM crm.sales_order WHERE buyer_user_id=?
+            SELECT id,status,tenant_id FROM crm.sales_order WHERE buyer_user_id=?
             ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?
-            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2)),
+            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2),rs.getObject(3,UUID.class)),
                 authenticatedUserId,size,(long)page*size);
         return new org.springframework.data.domain.PageImpl<>(orders,
                 org.springframework.data.domain.PageRequest.of(page,size),

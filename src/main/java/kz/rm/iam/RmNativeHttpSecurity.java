@@ -39,6 +39,24 @@ public class RmNativeHttpSecurity {
             .authorizeHttpRequests(a->{
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/buyer/returns",
+                        "/api/v1/buyer/tenants/{tenantId}/returns/{returnId}",
+                        "/api/v1/tenants/{tenantId}/sales/returns",
+                        "/api/v1/tenants/{tenantId}/sales/returns/{returnId}",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/queue").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/buyer/orders/by-qr/{publicRef}/returns",
+                        "/api/v1/buyer/tenants/{tenantId}/returns/{returnId}/reception-proof",
+                        "/api/v1/tenants/{tenantId}/sales/returns/{returnId}/review",
+                        "/api/v1/tenants/{tenantId}/sales/returns/{returnId}/approve",
+                        "/api/v1/tenants/{tenantId}/sales/returns/{returnId}/reject",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/inspect",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/post",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
                         "/api/v1/buyer/orders/by-qr/{publicRef}",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
