@@ -39,6 +39,22 @@ public class RmNativeHttpSecurity {
             .authorizeHttpRequests(a->{
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+                        "/api/v1/buyer/crm-links",
+                        "/api/v1/tenants/{tenantId}/tasks/manager",
+                        "/api/v1/tenants/{tenantId}/tasks/manager/{taskId}",
+                        "/api/v1/tenants/{tenantId}/tasks/manager/{taskId}/history",
+                        "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/responsibility").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+                        "/api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/release",
+                        "/api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate",
+                        "/api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/confirm",
+                        "/api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/dispute",
+                        "/api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/tasks",
                         "/api/v1/tenants/{tenantId}/tasks/{taskId}",
                         "/api/v1/tenants/{tenantId}/tasks/{taskId}/history",

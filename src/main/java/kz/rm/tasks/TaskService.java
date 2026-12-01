@@ -601,6 +601,10 @@ public class TaskService {
     @Transactional
     public List<Event> historyMine(VerifiedActor actor,UUID tenant,UUID id,int limit) {
         getMine(actor,tenant,id);
+        return historyAdmitted(tenant,id,limit);
+    }
+
+    private List<Event> historyAdmitted(UUID tenant,UUID id,int limit) {
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_HISTORY_LIMIT_INVALID");
         return jdbc.query("""
             SELECT id,task_id,actor_user_id,action_code,from_state,to_state,
@@ -619,6 +623,39 @@ public class TaskService {
                 rs.getTimestamp(12)==null?null:rs.getTimestamp(12).toInstant(),
                 rs.getTimestamp(13)==null?null:rs.getTimestamp(13).toInstant(),
                 rs.getString(14)),tenant,id,limit);
+    }
+
+    /** Management visibility follows existing tenant-wide TASK_MANAGE + TASK_READ authority. */
+    @Transactional
+    public Task managerDetail(VerifiedActor actor,UUID tenant,UUID id) {
+        UUID user=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        authorization.requireForCommand(user,tenant,DomainPermission.TASK_READ);
+        return load(tenant,id);
+    }
+
+    @Transactional
+    public List<Task> managerList(VerifiedActor actor,UUID tenant,UUID assignee,TaskState state,
+                                  Instant dueFrom,Instant dueBefore,int limit,int offset) {
+        UUID user=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        authorization.requireForCommand(user,tenant,DomainPermission.TASK_READ);
+        if(limit<1||limit>100||offset<0||offset>100000||
+            (dueFrom!=null&&dueBefore!=null&&!dueFrom.isBefore(dueBefore)))
+            throw new IllegalArgumentException("TASK_PAGE_INVALID");
+        String sql="SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version FROM crm.task_item WHERE tenant_id=?";
+        var params=new java.util.ArrayList<Object>();params.add(tenant);
+        if(assignee!=null){sql+=" AND assignee_user_id=?";params.add(assignee);}
+        if(state!=null){sql+=" AND status=?";params.add(state.name());}
+        if(dueFrom!=null){sql+=" AND due_at>=?";params.add(java.sql.Timestamp.from(dueFrom));}
+        if(dueBefore!=null){sql+=" AND due_at<?";params.add(java.sql.Timestamp.from(dueBefore));}
+        sql+=" ORDER BY due_at ASC NULLS LAST,id ASC LIMIT ? OFFSET ?";
+        params.add(limit);params.add(offset);
+        return jdbc.query(sql,(rs,n)->map(rs),params.toArray());
+    }
+
+    @Transactional
+    public List<Event> managerHistory(VerifiedActor actor,UUID tenant,UUID id,int limit) {
+        managerDetail(actor,tenant,id);
+        return historyAdmitted(tenant,id,limit);
     }
 
     private void lockRequestStripe(String requestKey) {

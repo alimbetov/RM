@@ -132,6 +132,29 @@ public class SalesOrderPreparationService {
                 """,(rs,n)->new QueueItem(rs.getObject(1,UUID.class),rs.getString(2),rs.getLong(3),rs.getInt(4),rs.getObject(5,UUID.class)),tenant,warehouse,warehouse,size,(long)page*size);
     }
 
+    /** Discover unresolved assignments using the same terminal-state predicate as the IAM probe.
+     * The result is warehouse-scoped, never an IAM-wide disclosure. */
+    @Transactional
+    public java.util.List<QueueItem> responsibility(VerifiedActor supervisor,UUID tenant,UUID warehouse,UUID assignee,int limit,int offset) {
+        if(limit<1||limit>100||offset<0||offset>100000)throw new IllegalArgumentException("Invalid page");
+        UUID actor=supervisor.userId();
+        authorization.requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        return jdbc.query("""
+            SELECT o.id,o.status,o.row_version,o.picking_generation,p.assigned_to
+            FROM crm.sales_order o JOIN crm.sales_picking_assignment p
+              ON p.tenant_id=o.tenant_id AND p.order_id=o.id
+            WHERE o.tenant_id=? AND p.warehouse_id=? AND p.assigned_to=?
+              AND o.status NOT IN ('COMPLETED','CANCELLED','REJECTED')
+              AND NOT EXISTS(SELECT 1 FROM crm.sales_picking_assignment newer
+                WHERE newer.tenant_id=p.tenant_id AND newer.order_id=p.order_id
+                  AND newer.assigned_version>p.assigned_version)
+            ORDER BY o.id LIMIT ? OFFSET ?
+            """,(rs,n)->new QueueItem(rs.getObject(1,UUID.class),rs.getString(2),rs.getLong(3),
+              rs.getInt(4),rs.getObject(5,UUID.class)),tenant,warehouse,assignee,limit,offset);
+    }
+
     public record LineProgress(UUID orderLineId,UUID itemId,int quantity,boolean picked,boolean reversePicked) {}
     public record Progress(PickingWork work,java.util.List<LineProgress> lines,PreparationException incident) {}
 
