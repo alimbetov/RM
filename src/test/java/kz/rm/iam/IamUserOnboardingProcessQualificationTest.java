@@ -673,6 +673,35 @@ class IamUserOnboardingProcessQualificationTest {
         assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
     }
 
+    @Test void warehouseScopeCannotBeGrantedToSuspendedAccountOrResurrectedByRehire(){
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Warehouse lifecycle LLP","Warehouse lifecycle","KZ");
+        var invite=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0);
+        UUID warehouse=UUID.randomUUID();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+            INSERT INTO public.org_location
+              (id,workspace_id,location_type,name,kato_code,status,created_at,updated_at,row_version)
+            VALUES (?,?,'WAREHOUSE','Lifecycle warehouse',?,'ACTIVE',?,?,0)
+            """,warehouse,tenant,kato,now,now);
+        accounts.suspendAccount(actor(platform),staff);
+        assertThatThrownBy(()->warehouseScopes.assign(actor(owner),tenant,warehouse,staff))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=?",Integer.class,tenant,staff)).isZero();
+        accounts.restoreAccount(actor(platform),staff);
+        warehouseScopes.assign(actor(owner),tenant,warehouse,staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        var left=separation.offboard(actor(owner),tenant,staff,version);
+        assertThat(left.revokedScopes()).isEqualTo(1);
+        var renewed=enrollment.rehire(actor(owner),tenant,staff,left.rowVersion(),UUID.randomUUID());
+        enrollment.acceptVersioned(actor(staff),tenant,renewed.invitationId(),renewed.generation(),0);
+        assertThat(jdbc.queryForObject("SELECT state FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND warehouse_id=?",String.class,tenant,staff,warehouse)).isEqualTo("REVOKED");
+        warehouseScopes.assign(actor(owner),tenant,warehouse,staff);
+        assertThat(jdbc.queryForObject("SELECT state FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND warehouse_id=?",String.class,tenant,staff,warehouse)).isEqualTo("ACTIVE");
+    }
+
     @Test void cancelledInvitationCannotBeAccepted(){
         UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
         var org=provisioning.provision(actor(admin),tenant,owner,"Cancellation LLP","Cancellation","KZ");

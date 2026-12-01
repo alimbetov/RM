@@ -18,6 +18,8 @@ class KmsRotationPreparationService {
     enum Outcome { BUSY, NOT_DUE, ALREADY_READY, NO_FREE_SLOT, PREPARED }
     private record State(String ready,String a,String b,String c,long next,boolean due){}
     Outcome prepareDue(UUID tenant){
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("KMS preparation requires standalone maintenance");
         var lease=fenced.acquire(tenant,Duration.ofMinutes(1));
         if(lease==null)return Outcome.BUSY;
         try{
