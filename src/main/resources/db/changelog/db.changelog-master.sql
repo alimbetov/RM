@@ -9648,3 +9648,24 @@ CREATE TRIGGER trg_iam_reporting_event_immutable BEFORE UPDATE OR DELETE ON publ
 FOR EACH ROW EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
 CREATE TRIGGER trg_iam_reporting_event_no_truncate BEFORE TRUNCATE ON public.iam_reporting_event
 FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
+
+
+--changeset rm:0282-iam-effective-reporting-scope
+-- Live relation, not a grant or a materialized snapshot. Consumers must
+-- separately admit the verified manager and both functional permissions.
+CREATE VIEW public.iam_effective_reporting_line AS
+SELECT r.tenant_id,r.employee_id,r.manager_id
+FROM public.iam_reporting_line r
+JOIN public.iam_workspace w ON w.id=r.tenant_id AND w.organization_id=r.organization_id
+JOIN public.iam_org_membership e ON e.organization_id=r.organization_id AND e.user_id=r.employee_id
+JOIN public.iam_org_membership m ON m.organization_id=r.organization_id AND m.user_id=r.manager_id
+JOIN public.iam_user_account eu ON eu.id=e.user_id
+JOIN public.iam_user_account mu ON mu.id=m.user_id
+WHERE w.status='ACTIVE' AND w.kind='ORGANIZATION'
+ AND e.status='ACTIVE' AND m.status='ACTIVE' AND e.role<>'OWNER'
+ AND m.role IN ('OWNER','ADMIN','MANAGER')
+ AND eu.status='ACTIVE' AND mu.status='ACTIVE'
+ AND eu.principal_kind='HUMAN' AND mu.principal_kind='HUMAN'
+ AND e.row_version=r.employee_membership_version AND m.row_version=r.manager_membership_version
+ AND eu.row_version=r.employee_account_version AND mu.row_version=r.manager_account_version;
+--rollback DROP VIEW public.iam_effective_reporting_line;

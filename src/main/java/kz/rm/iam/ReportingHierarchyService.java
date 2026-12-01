@@ -85,29 +85,29 @@ public class ReportingHierarchyService {
         owner.userId();
         return new Line(employee,manager,next);
     }
-    /** Direct reports only. This is a transactional scope check, not a reusable grant.
-     * A future calendar must apply the same live predicates in its SQL before LIMIT. */
+    /** Admission must run inside the same transaction as the consuming SQL.
+     * No IDs or cached authorization decisions are returned. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void requireManagementScope(VerifiedActor manager,UUID tenant){
+        if(manager==null||tenant==null)throw new SecurityException("REPORTING_MANAGER_REQUIRED");
+        UUID actor=manager.userId();
+        var permit=auth.requireForCommand(actor,tenant,DomainPermission.TASK_MANAGE);
+        auth.requireTaskRead(actor,tenant);
+        if(!Set.of(OrganizationMembershipEntity.Role.OWNER,OrganizationMembershipEntity.Role.ADMIN,
+                OrganizationMembershipEntity.Role.MANAGER).contains(permit.role()))
+            throw new SecurityException("REPORTING_MANAGER_REQUIRED");
+        manager.userId();
+    }
+
+    /** Direct reports only; point-in-time statement scope, never a reusable grant. */
     @Transactional(propagation=Propagation.MANDATORY)
     public boolean isDirectReport(VerifiedActor manager,UUID tenant,UUID employee){
-        UUID actor=manager.userId();
-        auth.requireForCommand(actor,tenant,DomainPermission.TASK_MANAGE);
-        auth.requireTaskRead(actor,tenant);
-        // No target lock after workspace admission. Current generation/status is
-        // evaluated in this statement; future calendar reads must do so atomically.
+        requireManagementScope(manager,tenant);
+        if(employee==null)throw new IllegalArgumentException("REPORTING_EMPLOYEE_REQUIRED");
         boolean permitted=Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM public.iam_reporting_line r
-              JOIN public.iam_org_membership e ON e.organization_id=r.organization_id AND e.user_id=r.employee_id
-              JOIN public.iam_org_membership m ON m.organization_id=r.organization_id AND m.user_id=r.manager_id
-              JOIN public.iam_user_account eu ON eu.id=e.user_id
-              JOIN public.iam_user_account mu ON mu.id=m.user_id
-              WHERE r.tenant_id=? AND r.employee_id=? AND r.manager_id=?
-                AND e.status='ACTIVE' AND m.status='ACTIVE' AND e.role<>'OWNER'
-                AND m.role IN ('OWNER','ADMIN','MANAGER')
-                AND eu.status='ACTIVE' AND mu.status='ACTIVE'
-                AND eu.principal_kind='HUMAN' AND mu.principal_kind='HUMAN'
-                AND e.row_version=r.employee_membership_version AND m.row_version=r.manager_membership_version
-                AND eu.row_version=r.employee_account_version AND mu.row_version=r.manager_account_version)
-            """,Boolean.class,tenant,employee,actor));
+            SELECT EXISTS(SELECT 1 FROM public.iam_effective_reporting_line
+                WHERE tenant_id=? AND employee_id=? AND manager_id=?)
+            """,Boolean.class,tenant,employee,manager.userId()));
         manager.userId();
         return permitted;
     }
