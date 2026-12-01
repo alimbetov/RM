@@ -15,8 +15,9 @@
     {
       "path": "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java",
       "designBlob": "77d5cdd92d826e69c22478a8af13a2bf0661fc39",
-      "baselineBlob": "a66efeba99fda15bb2d506f08fb303e1efcaf831",
+      "baselineBlob": "d178c71d34c3029204635ff31d4745206bfbee7c",
       "status": "DRIFT",
+      "preBpcW1WarehouseEligibilityBlob": "a66efeba99fda15bb2d506f08fb303e1efcaf831",
       "priorBaselineBlob": "77d5cdd92d826e69c22478a8af13a2bf0661fc39",
       "intermediateObservedBlob": "d879d4f8c82119b58e90debfa38174d657ffdb74",
       "preEvtR12C2QBaselineBlob": "a024d13b8b3fe31cd0c252a5d58ffa134a452345"
