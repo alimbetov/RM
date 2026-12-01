@@ -50,6 +50,24 @@ class KeyWrappingQualificationTest {
     }
 
     @Test
+    void searchKeyWrappingIsTenantGenerationAndPurposeBound() {
+        var wrapping=new KeyWrappingService(TEST_KEK);
+        UUID tenant=UUID.randomUUID();
+        var key=wrapping.generateTenantKey();
+        byte[] wrapped=wrapping.wrapPersonnelSearchKey(tenant,1L,key);
+        assertThat(wrapping.unwrapPersonnelSearchKey(tenant,1L,wrapped).getEncoded())
+            .containsExactly(key.getEncoded());
+        assertThatThrownBy(()->wrapping.unwrap(tenant,1L,wrapped)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->wrapping.unwrapPersonnelSearchKey(UUID.randomUUID(),1L,wrapped))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->wrapping.unwrapPersonnelSearchKey(tenant,2L,wrapped))
+            .isInstanceOf(IllegalStateException.class);
+        var dek=wrapping.wrap(tenant,1L,key);
+        assertThatThrownBy(()->wrapping.unwrapPersonnelSearchKey(tenant,1L,dek))
+            .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void distinctWrappedPayloadsForSameDekHaveDifferentNonce() {
         var wrapping = new KeyWrappingService(TEST_KEK);
         UUID tenant = UUID.randomUUID();

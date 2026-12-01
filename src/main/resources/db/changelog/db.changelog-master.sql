@@ -9514,3 +9514,18 @@ CREATE TABLE public.iam_member_share_code (
  CONSTRAINT ck_member_share_time CHECK(expires_at>issued_at AND (consumed_at IS NULL OR consumed_at>=issued_at))
 );
 -- Forward only; never restore a consumed code.
+
+
+--changeset rm:0273-kms-independent-personnel-search-key
+-- Stable legacy-compatible wrapped search key. Independent rotation is not yet admitted.
+CREATE TABLE security.kms_tenant_search_key (
+ tenant_id UUID NOT NULL REFERENCES security.kms_tenant_key(tenant_id),
+ purpose VARCHAR(32) NOT NULL CHECK(purpose='PERSONNEL'),
+ key_generation BIGINT NOT NULL CHECK(key_generation=1),
+ wrapping_key_id VARCHAR(128) NOT NULL CHECK(wrapping_key_id='root-v1'),
+ wrapped_key BYTEA NOT NULL,
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,purpose),
+ CONSTRAINT ck_kms_search_key_length CHECK(octet_length(wrapped_key)=60)
+);
+-- Forward only. Existing employee envelopes and HMAC values are unchanged.

@@ -37,12 +37,27 @@ public class KeyWrappingService {
     }
 
     public byte[] wrap(UUID tenantId, long version, SecretKey dek) {
+        return wrapKey(dek,aad(tenantId,version));
+    }
+
+    /** Search keys use a distinct wrapping domain; a wrapped DEK cannot be substituted. */
+    byte[] wrapPersonnelSearchKey(UUID tenantId,long generation,SecretKey key) {
+        return wrapKey(key,searchAad(tenantId,generation));
+    }
+
+    SecretKey unwrapPersonnelSearchKey(UUID tenantId,long generation,byte[] wrapped) {
+        return unwrapKey(wrapped,searchAad(tenantId,generation));
+    }
+
+    private byte[] wrapKey(SecretKey dek,byte[] authenticatedContext) {
+        if(dek==null||dek.getEncoded()==null||dek.getEncoded().length!=32)
+            throw new IllegalArgumentException("256-bit key required");
         try {
             byte[] nonce = new byte[NONCE_BYTES];
             random.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, rootKey(), new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(aad(tenantId, version));
+            cipher.updateAAD(authenticatedContext);
             byte[] ciphertext = cipher.doFinal(dek.getEncoded());
             return ByteBuffer.allocate(nonce.length + ciphertext.length)
                     .put(nonce).put(ciphertext).array();
@@ -53,6 +68,10 @@ public class KeyWrappingService {
 
     // Internal service API only; never expose key material in an HTTP response.
     public SecretKey unwrap(UUID tenantId, long version, byte[] wrapped) {
+        return unwrapKey(wrapped,aad(tenantId,version));
+    }
+
+    private SecretKey unwrapKey(byte[] wrapped,byte[] authenticatedContext) {
         if (wrapped == null || wrapped.length != NONCE_BYTES + 32 + 16) {
             throw new IllegalArgumentException("Invalid wrapped key payload");
         }
@@ -63,7 +82,7 @@ public class KeyWrappingService {
             System.arraycopy(wrapped, NONCE_BYTES, ciphertext, 0, ciphertext.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, rootKey(), new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(aad(tenantId, version));
+            cipher.updateAAD(authenticatedContext);
             return new SecretKeySpec(cipher.doFinal(ciphertext), "AES");
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Unable to unwrap tenant key", e);
@@ -84,6 +103,12 @@ public class KeyWrappingService {
             throw new IllegalStateException("Root KEK must be 256 bits");
         }
         return new SecretKeySpec(bytes, "AES");
+    }
+
+    private byte[] searchAad(UUID tenantId,long generation) {
+        if(tenantId==null||generation<1)throw new IllegalArgumentException("Invalid search key context");
+        return ("rm:kms:tenant-search:personnel:v1:"+tenantId+":"+generation)
+                .getBytes(StandardCharsets.UTF_8);
     }
 
     private byte[] aad(UUID tenantId, long version) {
