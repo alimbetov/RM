@@ -56,7 +56,7 @@
     {
       "path": "src/main/resources/db/changelog/db.changelog-master.sql",
       "designBlob": "121f3c8929975a673058b95bd90666743be70bd6",
-      "baselineBlob": "e66d9c1661bfe57ccd98c79530ab52fa88169a81",
+      "baselineBlob": "723c78f2b32b01777b1de4fc43781e3e87253067",
       "status": "DRIFT",
       "preOidcRetirementIndexBlob": "92bf93e115328598ce4d9ba757e8335135163d1a",
       "preOidcRegistrationBaselineBlob": "47d3a123395fece396278ab5aaf1ac44ccbe3993",

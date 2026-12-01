@@ -9550,7 +9550,7 @@ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  RAISE EXCEPTION 'KMS promotion events are immutable';
 END;
-$;
+$$;
 
 --changeset rm:0276-kms-key-promotion-audit-trigger dbms:postgresql
 CREATE TRIGGER trg_kms_promotion_event_immutable
