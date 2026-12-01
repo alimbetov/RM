@@ -69,6 +69,7 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
             else if(field==Boolean.class || field==boolean.class)valid=value.isBoolean();
             else if(field==Long.class || field==long.class)valid=value.isIntegralNumber()&&value.canConvertToLong();
             else if(field==Integer.class || field==int.class)valid=value.isIntegralNumber()&&value.canConvertToInt();
+            else if(field==java.math.BigDecimal.class)valid=value.isNumber();
             else if(field.isRecord()) {validateRecord(value,field);valid=true;}
             else throw new IllegalArgumentException("Unqualified native DTO field type");
             if(!valid)throw new IllegalArgumentException("Invalid request field type");

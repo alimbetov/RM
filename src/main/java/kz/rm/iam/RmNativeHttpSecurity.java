@@ -31,13 +31,52 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/catalog/items",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
+                        "/api/v1/tenants/{tenantId}/storefront/{storefrontId}",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+                        "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}",
+                        "/api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/catalog/items",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive",
+                        "/api/v1/tenants/{tenantId}/catalog/groups",
+                        "/api/v1/tenants/{tenantId}/storefront",
+                        "/api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish",
+                        "/api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+                        "/api/v1/tenants/{tenantId}/storefront/offers",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/approve-kzt",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/pause",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+                        "/api/v1/tenants/{tenantId}/files/upload-intents",
+                        "/api/v1/tenants/{tenantId}/files/customer-attachments").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
+                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation",
+                        "/api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price",
+                        "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.DELETE,
+                        "/api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/reference/kato/regions",
                         "/api/v1/reference/kato/territories",
