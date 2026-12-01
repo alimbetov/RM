@@ -31,13 +31,18 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/reference/kato/regions",
+                        "/api/v1/reference/kato/territories",
+                        "/api/v1/reference/kato/territories/{code}",
+                        "/api/v1/reference/kato/territories/{code}/ancestors").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/crm/customers",
                         "/api/v1/tenants/{tenantId}/crm/customers/{id}",

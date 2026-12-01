@@ -115,6 +115,23 @@ class IamNativeHttpQualificationTest {
             .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"HTTP LLP\",\"displayName\":\"HTTP\",\"countryCode\":\"KZ\",\"additional\":false}"))
             .andExpect(status().isOk());
         String prefix="/api/v1/tenants/"+tenant;
+        String katoApi="/api/v1/reference/kato";
+        mvc.perform(get(katoApi+"/regions").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(katoApi+"/regions").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(20));
+        mvc.perform(get(katoApi+"/territories").secure(true).cookie(session)
+                .param("regionCode","750000000").param("type","CITY_DISTRICT"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(8));
+        mvc.perform(get(katoApi+"/territories/751410000").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.regionCode").value("750000000"));
+        mvc.perform(get(katoApi+"/territories/751410000/ancestors").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].code").value("750000000"));
+        mvc.perform(get(katoApi+"/territories/000000000").secure(true).cookie(session))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("KATO_TERRITORY_NOT_FOUND"));
+        mvc.perform(get(katoApi+"/territories").secure(true).cookie(session).param("size","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(write(post(katoApi+"/territories"),session,fresh).content("{}"))
+            .andExpect(status().isForbidden());
         String profile="/api/v1/iam/me/profile";
         for(String malformed:java.util.List.of(
                 "{}",

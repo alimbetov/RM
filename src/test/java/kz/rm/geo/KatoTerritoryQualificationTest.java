@@ -19,6 +19,7 @@ class KatoTerritoryQualificationTest {
     @Autowired KatoTerritoryRepository kato;
     @Autowired KatoTerritoryDirectory directory;
     @Autowired KatoLocationPolicy locationPolicy;
+    @Autowired KatoReferenceService reference;
     @Autowired AuthenticatedOrganizationLocations service;
     @Autowired OrganizationRepository orgs;
     @Autowired WorkspaceRepository workspaces;
@@ -170,6 +171,31 @@ class KatoTerritoryQualificationTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown or deleted");
         assertThatThrownBy(()->locationPolicy.requireOrganizationLocationEligible("113445400"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("approved administrative");
+    }
+
+    @Test void systemReferenceHierarchyAndSelectionShareAdmission() {
+        assertThat(reference.regions()).hasSize(20);
+        assertThat(reference.regions().stream().filter(x->x.territoryType()==KatoTerritoryType.OBLAST)).hasSize(17);
+        var all=reference.search(null,null,null,null,0,100);
+        assertThat(all.totalElements()).isEqualTo(375);
+        assertThat(all.totalPages()).isEqualTo(4);
+        assertThat(reference.search(null,null,null,null,Integer.MAX_VALUE,100).items()).isEmpty();
+        var district=reference.get("751410000");
+        assertThat(district.regionCode()).isEqualTo("750000000");
+        assertThat(district.territoryType()).isEqualTo(KatoTerritoryType.CITY_DISTRICT);
+        assertThat(reference.ancestors(district.code())).extracting(KatoReferenceService.Territory::code)
+                .containsExactly("750000000");
+        var children=reference.search(null,"750000000",KatoTerritoryType.CITY_DISTRICT,null,0,100);
+        assertThat(children.items()).extracting(KatoReferenceService.Territory::code).contains(district.code());
+        assertThat(reference.search("750000000",null,null,"751410000",0,20).items())
+                .containsExactly(district);
+        for(int page=0;page<all.totalPages();page++)
+            for(var row:reference.search(null,null,null,null,page,100).items())
+                assertThatCode(()->locationPolicy.requireOrganizationLocationEligible(row.code())).doesNotThrowAnyException();
+        assertThatThrownBy(()->reference.get("113445400")).isInstanceOf(KatoReferenceNotFoundException.class);
+        assertThatThrownBy(()->reference.get("000000000")).isInstanceOf(KatoReferenceNotFoundException.class);
+        assertThatThrownBy(()->reference.get("123")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->reference.search(null,null,null,null,0,101)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test void databaseRejectsUnknownTerritoryCode() {
