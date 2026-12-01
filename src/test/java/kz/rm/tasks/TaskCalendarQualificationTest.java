@@ -473,4 +473,20 @@ class TaskCalendarQualificationTest {
         roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_MANAGE);
         assertThatThrownBy(()->calendar.listManaged(t.manager(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
     }
+
+    @Test void managementListDetailAndHistoryUseCalendarScope()throws Exception{
+        var t=tenant();UUID staff=t.staff().userId(),owner=t.owner().userId();
+        UUID id=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(2),"Review order");
+        UUID hidden=raw(t,UUID.randomUUID(),owner,owner,"OPEN",BASE.plusSeconds(1),"Review order");
+        assertThat(tasks.managerList(t.manager(),t.id(),null,null,null,null,1,0)).isEmpty();
+        assertThatThrownBy(()->tasks.managerDetail(t.manager(),t.id(),id)).isInstanceOf(SecurityException.class);
+        hierarchy.setManager(t.owner(),t.id(),staff,t.manager().userId(),0);
+        assertThat(tasks.managerList(t.manager(),t.id(),null,null,null,null,1,0))
+            .extracting(TaskService.Task::id).containsExactly(id);
+        assertThat(tasks.managerDetail(t.manager(),t.id(),id).id()).isEqualTo(id);
+        assertThat(tasks.managerHistory(t.manager(),t.id(),id,10)).isEmpty();
+        assertThatThrownBy(()->tasks.managerHistory(t.manager(),t.id(),hidden,10)).isInstanceOf(SecurityException.class);
+        hierarchy.setManager(t.owner(),t.id(),staff,null,1);
+        assertThatThrownBy(()->tasks.managerHistory(t.manager(),t.id(),id,10)).isInstanceOf(SecurityException.class);
+    }
 }

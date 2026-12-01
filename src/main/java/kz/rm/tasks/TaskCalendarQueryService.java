@@ -135,6 +135,15 @@ public class TaskCalendarQueryService {
     }
 
     @Transactional
+    public Page listManagedAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
+        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId,true);
+        return listScoped(actor,tenant,filter,limit,cursor,true);
+    }
+
+    @Transactional
     public Page listManaged(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after){
         return listScoped(actor,tenant,filter,limit,after,true);
     }

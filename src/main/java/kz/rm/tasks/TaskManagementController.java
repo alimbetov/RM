@@ -18,9 +18,27 @@ import java.util.*;
 public class TaskManagementController {
     private final NativeSessionService sessions;
     private final TaskService tasks;
-    public TaskManagementController(NativeSessionService sessions,TaskService tasks) {
+    private final TaskCalendarQueryService calendar;
+    public TaskManagementController(NativeSessionService sessions,TaskService tasks,TaskCalendarQueryService calendar) {
         this.sessions=sessions;
         this.tasks=tasks;
+        this.calendar=calendar;
+    }
+
+    @GetMapping("/calendar")
+    public TaskCalendarQueryService.Page calendar(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,
+            @RequestParam(required=false) TaskCalendarQueryService.Perspective perspective,
+            @RequestParam(required=false) Set<TaskState> states,
+            @RequestParam(required=false) Set<TaskTimingSnapshot.Timeliness> timeliness,
+            @RequestParam(required=false) TaskCalendarQueryService.DateBasis dateBasis,
+            @RequestParam(required=false) LocalDate dateFrom,@RequestParam(required=false) LocalDate dateTo,
+            @RequestParam(defaultValue="UTC") @Size(max=80) String zone,
+            @RequestParam(defaultValue="false") boolean undated,
+            @RequestParam(required=false) Instant afterDate,@RequestParam(required=false) UUID afterTaskId){
+        return sessions.withActor(NativeSessionCookie.require(request),a->calendar.listManagedAfter(a,tenantId,
+            new TaskCalendarQueryService.Filter(perspective,states,timeliness,dateBasis,dateFrom,dateTo,zone,undated),
+            limit,afterDate,afterTaskId));
     }
 
     @GetMapping

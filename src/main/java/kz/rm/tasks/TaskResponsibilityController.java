@@ -30,7 +30,7 @@ public class TaskResponsibilityController {
             @RequestParam(required=false) UUID assigneeUserId,@RequestParam(required=false) UUID afterId,
             @RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int limit){
         return sessions.withActor(NativeSessionCookie.require(request),
-                a->tasks.managerUnavailableAssigneeTasks(a,tenantId,assigneeUserId,limit,afterId));
+                a->tasks.ownerUnavailableAssigneeTasks(a,tenantId,assigneeUserId,limit,afterId));
     }
     @PostMapping("/{taskId}/stop")
     public TaskService.Task stop(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Stop body){

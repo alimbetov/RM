@@ -704,4 +704,17 @@ class IamNativeHttpQualificationTest {
     private record Proof(UUID id,String token){
         @Override public String toString(){return "Proof[REDACTED]";}
     }
+
+    @Test void reportingAndManagerCalendarRequireNativeSecurity() throws Exception {
+        String prefix="/api/v1/tenants/"+UUID.randomUUID();
+        String line=prefix+"/employees/"+UUID.randomUUID()+"/manager";
+        for(String path:java.util.List.of(line,prefix+"/tasks/manager/calendar")){
+            mvc.perform(get(path).secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).secure(true).header("Authorization","Bearer invalid")).andExpect(status().isUnauthorized());
+        }
+        mvc.perform(put(line).secure(true).header("Origin",ORIGIN).contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(delete(line).secure(true).header("Origin",ORIGIN).param("expectedVersion","0"))
+            .andExpect(status().isForbidden());
+    }
 }

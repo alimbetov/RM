@@ -48,7 +48,7 @@ public class TaskController {
 
     @GetMapping("/manager/queue")
     public TaskService.QueuePage queue(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,@RequestParam(required=false) UUID afterId) {
-        return sessions.withActor(NativeSessionCookie.require(request),a->tasks.managerQueue(a,tenantId,limit,afterId));
+        return sessions.withActor(NativeSessionCookie.require(request),a->tasks.scopedManagerQueue(a,tenantId,limit,afterId));
     }
 
     @PutMapping("/{taskId}/assignee")

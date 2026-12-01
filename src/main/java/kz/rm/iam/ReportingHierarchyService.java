@@ -56,13 +56,13 @@ public class ReportingHierarchyService {
             !Set.of("OWNER","ADMIN","MANAGER").contains(m.role()))))
             throw new SecurityException("REPORTING_MEMBER_REQUIRED");
         Line old=stored(tenant,employee);
-        if(old.rowVersion()!=expectedVersion)throw new IllegalStateException("REPORTING_VERSION_CONFLICT");
+        if(old.rowVersion()!=expectedVersion)throw new IamLifecycleException(IamLifecycleException.Code.REPORTING_VERSION_CONFLICT,"REPORTING_VERSION_CONFLICT");
         if(manager==null&&old.managerId()==null)return old;
         // The exclusive workspace fence serializes all writers. Check even stale
         // edges, so later re-admission cannot unexpectedly close a cycle.
         var seen=new HashSet<UUID>();seen.add(employee);
         for(UUID cursor=manager;cursor!=null;cursor=stored(tenant,cursor).managerId()){
-            if(!seen.add(cursor))throw new IllegalStateException("REPORTING_CYCLE");
+            if(!seen.add(cursor))throw new IamLifecycleException(IamLifecycleException.Code.REPORTING_CYCLE,"REPORTING_CYCLE");
         }
         long next=Math.addExact(expectedVersion,1);
         if(expectedVersion==0)jdbc.update("""
@@ -77,7 +77,7 @@ public class ReportingHierarchyService {
             WHERE tenant_id=? AND employee_id=? AND row_version=?
             """,manager,e.membershipVersion(),m==null?null:m.membershipVersion(),e.accountVersion(),
             m==null?null:m.accountVersion(),next,tenant,employee,expectedVersion)!=1)
-            throw new IllegalStateException("REPORTING_VERSION_CONFLICT");
+            throw new IamLifecycleException(IamLifecycleException.Code.REPORTING_VERSION_CONFLICT,"REPORTING_VERSION_CONFLICT");
         jdbc.update("""
             INSERT INTO public.iam_reporting_event(tenant_id,employee_id,row_version,actor_id,previous_manager_id,manager_id,occurred_at)
             VALUES(?,?,?,?,?,?,?)

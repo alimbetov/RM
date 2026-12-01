@@ -59,6 +59,9 @@ public class TaskService {
     private final Clock clock;
     private String assigneeAccountLockSql;
     private TaskTimingProjectionWriter projectionWriter;
+    private kz.rm.iam.ReportingHierarchyService hierarchy;
+    @org.springframework.beans.factory.annotation.Autowired
+    void setReportingHierarchy(kz.rm.iam.ReportingHierarchyService hierarchy){this.hierarchy=hierarchy;}
 
     @org.springframework.beans.factory.annotation.Autowired
     void setProjectionWriter(TaskTimingProjectionWriter writer){this.projectionWriter=writer;}
@@ -541,12 +544,33 @@ public class TaskService {
         return new QueuePage(page,hasMore?page.getLast().id():null);
     }
 
+    @Transactional
+    public QueuePage scopedManagerQueue(VerifiedActor actor,UUID tenant,int limit,UUID afterId){
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
+        if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
+        String sql="SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,t.status,t.due_at,t.row_version FROM crm.task_item t WHERE t.tenant_id=? AND t.status='QUEUED' AND "+
+            TaskTimingEngine.calendarVisibility(true)+(afterId==null?"":" AND t.id>?")+" ORDER BY t.id LIMIT ?";
+        var args=new ArrayList<Object>(List.of(tenant,user,user,user));
+        if(afterId!=null)args.add(afterId);
+        args.add(limit+1);
+        var rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
+        var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new QueuePage(page,rows.size()>limit?page.getLast().id():null);
+    }
+
     /**
      * Manager's read-only responsibility review after account, membership or effective TASK_EXECUTE loss.
      * The canonical task and its previous assignee remain unchanged. A fresh
      * scoped read excludes terminal/queued tasks and reactivated assignees.
      * Keyset pages are live, not a frozen snapshot.
      */
+    @Transactional
+    public QueuePage ownerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,UUID assignee,int limit,UUID afterId){
+        authorization.requireForCommand(actor.userId(),tenant,DomainPermission.TENANT_RBAC_MANAGE);
+        return managerUnavailableAssigneeTasks(actor,tenant,assignee,limit,afterId);
+    }
+
     @Transactional
     public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
                                                       int limit,UUID afterId) {
@@ -625,24 +649,27 @@ public class TaskService {
                 rs.getString(14)),tenant,id,limit);
     }
 
-    /** Management visibility follows existing tenant-wide TASK_MANAGE + TASK_READ authority. */
+    /** Management visibility is identical to the canonical manager calendar. */
     @Transactional
     public Task managerDetail(VerifiedActor actor,UUID tenant,UUID id) {
-        UUID user=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(user,tenant,DomainPermission.TASK_READ);
-        return load(tenant,id);
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
+        var rows=jdbc.query("SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,t.status,t.due_at,t.row_version FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND "+TaskTimingEngine.calendarVisibility(true),
+            (rs,n)->map(rs),tenant,id,user,user,user);
+        if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+        return rows.getFirst();
     }
 
     @Transactional
     public List<Task> managerList(VerifiedActor actor,UUID tenant,UUID assignee,TaskState state,
                                   Instant dueFrom,Instant dueBefore,int limit,int offset) {
-        UUID user=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(user,tenant,DomainPermission.TASK_READ);
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
         if(limit<1||limit>100||offset<0||offset>100000||
             (dueFrom!=null&&dueBefore!=null&&!dueFrom.isBefore(dueBefore)))
             throw new IllegalArgumentException("TASK_PAGE_INVALID");
-        String sql="SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version FROM crm.task_item WHERE tenant_id=?";
-        var params=new java.util.ArrayList<Object>();params.add(tenant);
+        String sql="SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version FROM crm.task_item t WHERE t.tenant_id=? AND "+TaskTimingEngine.calendarVisibility(true);
+        var params=new java.util.ArrayList<Object>();params.add(tenant);params.add(user);params.add(user);params.add(user);
         if(assignee!=null){sql+=" AND assignee_user_id=?";params.add(assignee);}
         if(state!=null){sql+=" AND status=?";params.add(state.name());}
         if(dueFrom!=null){sql+=" AND due_at>=?";params.add(java.sql.Timestamp.from(dueFrom));}
@@ -654,8 +681,27 @@ public class TaskService {
 
     @Transactional
     public List<Event> managerHistory(VerifiedActor actor,UUID tenant,UUID id,int limit) {
-        managerDetail(actor,tenant,id);
-        return historyAdmitted(tenant,id,limit);
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
+        if(id==null||limit<1||limit>100)throw new IllegalArgumentException("TASK_HISTORY_LIMIT_INVALID");
+        // Same statement gates event disclosure on the current task assignment.
+        // LEFT JOIN preserves an admitted task with no events.
+        var rows=jdbc.query("""
+            SELECT e.id,e.task_id,e.actor_user_id,e.action_code,e.from_state,e.to_state,
+                   e.previous_version,e.new_version,e.occurred_at,
+                   e.previous_assignee_user_id,e.next_assignee_user_id,e.previous_due_at,e.next_due_at,e.reason_code
+            FROM crm.task_item t LEFT JOIN crm.task_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+            WHERE t.tenant_id=? AND t.id=? AND
+            """+TaskTimingEngine.calendarVisibility(true)+" ORDER BY e.new_version DESC LIMIT ?",
+            (rs,n)->rs.getObject(1)==null?null:new Event(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                rs.getObject(3,UUID.class),rs.getString(4),
+                rs.getString(5)==null?null:TaskState.valueOf(rs.getString(5)),TaskState.valueOf(rs.getString(6)),
+                rs.getObject(7)==null?null:rs.getLong(7),rs.getLong(8),rs.getTimestamp(9).toInstant(),
+                rs.getObject(10,UUID.class),rs.getObject(11,UUID.class),
+                rs.getTimestamp(12)==null?null:rs.getTimestamp(12).toInstant(),
+                rs.getTimestamp(13)==null?null:rs.getTimestamp(13).toInstant(),rs.getString(14)),tenant,id,user,user,user,limit);
+        if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+        return rows.stream().filter(java.util.Objects::nonNull).toList();
     }
 
     private void lockRequestStripe(String requestKey) {
