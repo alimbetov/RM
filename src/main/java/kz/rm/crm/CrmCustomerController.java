@@ -36,7 +36,7 @@ public class CrmCustomerController {
         @Override public String toString(){return "Update[REDACTED]";}
     }
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
-    public record CategoryAssignment(UUID categoryId) {}
+    public record CategoryAssignment(UUID categoryId,@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @GetMapping
     public CrmHttpPage<CustomerSummary> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) String type,@RequestParam(required=false) String status,@RequestParam(required=false) String regionZoneId,@RequestParam(required=false) String companyNameContains,@RequestParam(required=false) String categoryCode,@RequestParam(required=false) Instant createdFrom,@RequestParam(required=false) Instant createdTo,@RequestParam(required=false) LocalDate asOfDate,@RequestParam(required=false) Integer expiresWithinDays,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
@@ -81,7 +81,7 @@ public class CrmCustomerController {
     @PutMapping("/{id}/primary-category")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void assignCategory(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@Valid @RequestBody CategoryAssignment body) {
-        sessions.withActor(NativeSessionCookie.require(request),a->{categories.assignPrimary(a,tenantId,id,body.categoryId());return null;});
+        sessions.withActor(NativeSessionCookie.require(request),a->{categories.assignPrimary(a,tenantId,id,body.categoryId(),body.expectedVersion());return null;});
     }
     @GetMapping("/{id}/history")
     public List<CrmHistoryService.CustomerChange> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") int limit) {

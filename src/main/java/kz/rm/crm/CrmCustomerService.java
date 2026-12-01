@@ -78,7 +78,7 @@ public class CrmCustomerService {
             SELECT customer_type,organization_label,region_zone_id FROM crm.customer
             WHERE tenant_id=? AND id=? AND status='ACTIVE'
             """,rs->{
-                if (!rs.next()) throw new IllegalArgumentException("Customer not found in tenant");
+                if (!rs.next()) throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
                 String type=rs.getString(1);
                 String name=rs.getString(2);
                 String zone=rs.getString(3);
@@ -106,7 +106,7 @@ public class CrmCustomerService {
             SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
             """,(rs,n)->rs.getString(1),tenantId,customerId);
         if(statuses.isEmpty() || !"ACTIVE".equals(statuses.getFirst()))
-            throw new IllegalArgumentException("Customer not found in tenant");
+            throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
         keys.active(tenantId);
         UUID id=UUID.randomUUID();
         byte[] nameCipher=seal(tenantId,id,"name",name);
@@ -134,7 +134,7 @@ public class CrmCustomerService {
                 JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
              WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
             """,rs->{
-                if(!rs.next()) throw new IllegalArgumentException("Contact not found in tenant");
+                if(!rs.next()) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
                 UUID customerId=rs.getObject(1,UUID.class);
                 return new Contact(tenantId,contactId,customerId,
                         open(tenantId,contactId,"name",rs.getBytes(2)),
@@ -158,7 +158,7 @@ public class CrmCustomerService {
             JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
             WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
             """,Integer.class,tenantId,contactId);
-        if(count==null||count!=1) throw new IllegalArgumentException("Contact not found in tenant");
+        if(count==null||count!=1) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.email_consent_event
@@ -215,7 +215,7 @@ public class CrmCustomerService {
             JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
             WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
             """,Integer.class,tenantId,contactId);
-        if(count==null || count!=1) throw new IllegalArgumentException("Contact not found in tenant");
+        if(count==null || count!=1) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.email_consent_event
@@ -262,7 +262,7 @@ public class CrmCustomerService {
           WHERE tenant_id=? AND id=? AND customer_type='COMPANY' AND status='ACTIVE'
              AND row_version=?
           """,newName.strip(),katoCode,zone,tenantId,customerId,expectedVersion);
-        if(n!=1) throw new IllegalStateException("Customer not found, archived or stale");
+        if(n!=1) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_STATE_OR_VERSION_CONFLICT,"Customer not found, archived or stale");
         history.customer(tenantId,customerId,actorId,"METADATA_UPDATED",expectedVersion,expectedVersion+1);
         return new Customer(tenantId,customerId,"COMPANY",newName.strip(),zone);
     }
@@ -283,7 +283,7 @@ public class CrmCustomerService {
           WHERE tenant_id=? AND id=? AND customer_type='PERSON' AND status='ACTIVE'
             AND row_version=?
           """,katoCode,zone,tenantId,customerId,expectedVersion);
-        if(n!=1) throw new IllegalStateException("Customer not found, archived or stale");
+        if(n!=1) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_STATE_OR_VERSION_CONFLICT,"Customer not found, archived or stale");
         int changed=jdbc.update("""
           UPDATE crm_pii.customer_secret SET name_envelope=?,row_version=row_version+1
           WHERE tenant_id=? AND customer_id=?
@@ -298,21 +298,21 @@ public class CrmCustomerService {
     void archiveCustomer(UUID actorId, UUID tenantId, UUID customerId, long expectedVersion) {
         requireOrganizationMember(actorId,tenantId,true);
         // Serialize archiving with contract creation on the same customer row.
-        Integer locked=jdbc.queryForObject("""
+        Integer locked=jdbc.query("""
           SELECT 1 FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
-          """,Integer.class,tenantId,customerId);
-        if(locked==null) throw new IllegalStateException("Customer not found");
+          """,rs->rs.next()?rs.getInt(1):null,tenantId,customerId);
+        if(locked==null) throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found");
         Integer activeContracts=jdbc.queryForObject("""
           SELECT count(*) FROM crm.customer_contract
           WHERE tenant_id=? AND customer_id=? AND status='ACTIVE'
           """,Integer.class,tenantId,customerId);
         if(activeContracts!=null && activeContracts>0)
-            throw new IllegalStateException("Customer has active contracts");
+            throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_ACTIVE_CONTRACTS,"Customer has active contracts");
         int n=jdbc.update("""
           UPDATE crm.customer SET status='ARCHIVED',row_version=row_version+1
           WHERE tenant_id=? AND id=? AND status='ACTIVE' AND row_version=?
           """,tenantId,customerId,expectedVersion);
-        if(n!=1) throw new IllegalStateException("Customer not found, archived or stale");
+        if(n!=1) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_STATE_OR_VERSION_CONFLICT,"Customer not found, archived or stale");
         history.customer(tenantId,customerId,actorId,"ARCHIVED",expectedVersion,expectedVersion+1);
     }
 
@@ -335,7 +335,7 @@ public class CrmCustomerService {
             UPDATE crm.contact SET row_version=row_version+1
             WHERE tenant_id=? AND id=? AND row_version=? AND status='ACTIVE'
             """,tenant,id,expectedVersion);
-        if(changed!=1) throw new IllegalStateException("Stale contact revision");
+        if(changed!=1) throw new CrmConflictException(CrmConflictException.Code.STALE_CONTACT_VERSION,"Stale contact revision");
         int secrets=jdbc.update("""
             UPDATE crm_pii.contact_secret
             SET name_envelope=?,email_envelope=?,phone_envelope=?,row_version=row_version+1
@@ -364,7 +364,7 @@ public class CrmCustomerService {
             UPDATE crm.contact SET status=?,row_version=row_version+1
             WHERE tenant_id=? AND id=? AND status=? AND row_version=?
             """,target,tenant,id,expected,version);
-        if(changed!=1) throw new IllegalStateException("Stale contact revision");
+        if(changed!=1) throw new CrmConflictException(CrmConflictException.Code.STALE_CONTACT_VERSION,"Stale contact revision");
         history.contact(tenant,id,customer,actor,action,version,version+1);
     }
 
@@ -377,7 +377,7 @@ public class CrmCustomerService {
             UPDATE crm.customer SET status='ACTIVE', row_version=row_version+1
             WHERE tenant_id=? AND id=? AND status='ARCHIVED' AND row_version=?
             """,tenant,customer,expectedVersion);
-        if(changed!=1) throw new IllegalStateException("Customer not found, active or stale");
+        if(changed!=1) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_STATE_OR_VERSION_CONFLICT,"Customer not found, active or stale");
         history.customer(tenant,customer,actor,"RESTORED",expectedVersion,expectedVersion+1);
     }
 
@@ -388,7 +388,7 @@ public class CrmCustomerService {
         var matches=jdbc.query("""
             SELECT status FROM crm.customer WHERE tenant_id=? AND id=?
             """,(rs,n)->CrmCustomerEntity.Status.valueOf(rs.getString(1)),tenant,customer);
-        if(matches.isEmpty()) throw new IllegalArgumentException("Customer not found in tenant");
+        if(matches.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
         return matches.getFirst();
     }
 
@@ -407,12 +407,12 @@ public class CrmCustomerService {
             SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
             """,(rs,n)->rs.getString(1),tenant,customer);
         if(state.isEmpty() || !"ACTIVE".equals(state.getFirst()))
-            throw new IllegalStateException("Contact parent is archived or missing");
+            throw new CrmConflictException(CrmConflictException.Code.CONTACT_PARENT_STATE_CONFLICT,"Contact parent is archived or missing");
         var locked=jdbc.query("""
             SELECT customer_id FROM crm.contact
             WHERE tenant_id=? AND id=? AND customer_id=? AND status=? AND row_version=? FOR UPDATE
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,id,customer,status,version);
-        if(locked.isEmpty()) throw new IllegalStateException("Contact archived or stale");
+        if(locked.isEmpty()) throw new CrmConflictException(CrmConflictException.Code.CONTACT_STATE_OR_VERSION_CONFLICT,"Contact archived or stale");
         return customer;
     }
 
@@ -423,7 +423,7 @@ public class CrmCustomerService {
         var matches=jdbc.query("""
             SELECT status FROM crm.contact WHERE tenant_id=? AND id=?
             """,(rs,n)->CrmContactEntity.Status.valueOf(rs.getString(1)),tenant,contact);
-        if(matches.isEmpty()) throw new IllegalArgumentException("Contact not found in tenant");
+        if(matches.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
         return matches.getFirst();
     }
 

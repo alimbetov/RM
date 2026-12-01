@@ -37,6 +37,6 @@ class OrganizationLocationQueryService {
         authorization.requireForCommand(actorId,tenantId,DomainPermission.ORGANIZATION_LOCATION_READ);
         if(id==null) throw new IllegalArgumentException("Location required");
         return repository.findByIdAndWorkspaceId(id,tenantId)
-                .map(mapper::toDto).orElseThrow(()->new IllegalArgumentException("Location not found"));
+                .map(mapper::toDto).orElseThrow(()->new OrganizationNotFoundException("Location not found"));
     }
 }

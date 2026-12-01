@@ -134,7 +134,7 @@ class OrganizationLocationService {
         if(id==null || expectedVersion<0)
             throw new IllegalArgumentException("Location identity and version required");
         var current=locations.lockByWorkspaceIdAndId(tenantId,id)
-                .orElseThrow(()->new IllegalArgumentException("Location not found in tenant"));
+                .orElseThrow(()->new OrganizationNotFoundException("Location not found in tenant"));
         if(current.getRowVersion()!=expectedVersion)
             throw new OrganizationConflictException(OrganizationConflictException.Code.STALE_LOCATION_VERSION,"STALE_LOCATION_VERSION");
         return current;
