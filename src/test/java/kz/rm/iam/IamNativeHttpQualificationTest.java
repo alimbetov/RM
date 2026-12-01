@@ -115,6 +115,23 @@ class IamNativeHttpQualificationTest {
             .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"HTTP LLP\",\"displayName\":\"HTTP\",\"countryCode\":\"KZ\",\"additional\":false}"))
             .andExpect(status().isOk());
         String prefix="/api/v1/tenants/"+tenant;
+        String profile="/api/v1/iam/me/profile";
+        for(String malformed:java.util.List.of(
+                "{}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0,\"unexpected\":true}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0,\"expectedVersion\":1}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":\"0\"}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0.5}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":null}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":-1}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0}{}",
+                "{\"displayName\":123,\"expectedVersion\":0}")) {
+            mvc.perform(write(put(profile),session,fresh).content(malformed))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        mvc.perform(write(put(profile),session,fresh)
+                .content("{\"displayName\":\"Safe\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0));
         String locations=prefix+"/organization/locations";
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isForbidden());
         String roleJson=mvc.perform(write(post(prefix+"/iam/roles"),session,fresh)
@@ -136,6 +153,8 @@ class IamNativeHttpQualificationTest {
         String item=locations+"/"+id;
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(locations).secure(true).cookie(session).param("size","101"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         mvc.perform(get(item).secure(true).cookie(session)).andExpect(status().isOk())
             .andExpect(jsonPath("$.name").value("HTTP depot"));
         mvc.perform(write(put(item),session,fresh).content("{\"name\":\"Renamed\",\"katoCode\":\""+kato+"\",\"expectedVersion\":0}"))

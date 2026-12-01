@@ -10,15 +10,15 @@ import static org.assertj.core.api.Assertions.*;
 
 class RmHttpValidationArchitectureQualificationTest {
     @Test void nativeCommandBodiesRequireValidationAndExplicitCas() throws Exception {
-        var controllers=List.of(
-            kz.rm.iam.IamAuthController.class,kz.rm.iam.IamProfileController.class,
-            kz.rm.iam.IamTenantController.class,kz.rm.iam.IamRoleController.class,
-            kz.rm.iam.IamMemberController.class,kz.rm.iam.IamOwnershipController.class,
-            kz.rm.organization.OrganizationLocationController.class,
-            kz.rm.organization.OrganizationCurrencyPolicyController.class,
-            kz.rm.crm.CrmCustomerController.class,kz.rm.crm.CrmContactController.class,
-            kz.rm.crm.CrmCategoryController.class,kz.rm.crm.CrmContractController.class,
-            kz.rm.crm.CrmInteractionController.class);
+        var scanner=new org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new org.springframework.core.type.filter.AnnotationTypeFilter(
+                org.springframework.web.bind.annotation.RestController.class));
+        var controllers=new java.util.ArrayList<Class<?>>();
+        for(var candidate:scanner.findCandidateComponents("kz.rm")){
+            var type=Class.forName(candidate.getBeanClassName(),false,getClass().getClassLoader());
+            if(kz.rm.http.NativeHttpContracts.isNativeController(type))controllers.add(type);
+        }
+        assertThat(controllers).hasSizeGreaterThanOrEqualTo(16);
         int bodies=0;
         for(var type:controllers)for(var method:type.getDeclaredMethods())for(var p:method.getParameters()){
             if(!p.isAnnotationPresent(RequestBody.class))continue;

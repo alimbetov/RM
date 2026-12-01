@@ -26,7 +26,9 @@ public class IamAuthController {
         this.csrfRepository=csrfRepository;
     }
 
-    public record EmailRequest(@NotBlank @Email @Size(max=320) String email) {}
+    public record EmailRequest(@NotBlank @Email @Size(max=320) String email) {
+        @Override public String toString(){return "EmailRequest[REDACTED]";}
+    }
     public record LoginRequest(@NotBlank @Email @Size(max=320) String email,
         @NotNull @Size(min=1,max=256) String password) {
         @Override public String toString(){return "LoginRequest[REDACTED]";}
@@ -39,7 +41,9 @@ public class IamAuthController {
     public CsrfResponse csrf(org.springframework.security.web.csrf.CsrfToken csrf){
         return new CsrfResponse(csrf.getHeaderName(),csrf.getToken());
     }
-    public record CsrfResponse(String headerName,String token) {}
+    public record CsrfResponse(String headerName,String token) {
+        @Override public String toString(){return "CsrfResponse[REDACTED]";}
+    }
     @PostMapping("/registrations")
     public ResponseEntity<Void> register(HttpServletRequest request,@Valid @RequestBody EmailRequest body){
         auth.register(request,body.email());return ResponseEntity.accepted().build();

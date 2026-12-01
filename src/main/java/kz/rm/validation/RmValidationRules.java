@@ -35,10 +35,13 @@ public final class RmValidationRules {
     public static void requireName(String name) {
         if(name==null || name.isBlank() || name.length()>NAME_MAX)
             throw new IllegalArgumentException("Invalid name");
+        SafeTextValidator.requireSafe(name);
     }
     public static void requireContactFields(String name,String email,String phone) {
         requireName(name);
         if((email!=null && email.length()>EMAIL_MAX) || (phone!=null && phone.length()>CRM_PHONE_MAX))
             throw new IllegalArgumentException("Invalid contact fields");
+        SafeTextValidator.requireSafe(email);
+        SafeTextValidator.requireSafe(phone);
     }
 }

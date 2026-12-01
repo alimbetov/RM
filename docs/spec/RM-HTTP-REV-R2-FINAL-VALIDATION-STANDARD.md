@@ -1,0 +1,9 @@
+# RM-HTTP-REV-R2-FINAL — validation standard candidate
+
+Base f6a38ee7577ea98f4c26bb764bb8d9342b835aeb; base_dev qualification in progress at review. Candidate branch only, no claim of runtime admission.
+
+Native qualification-only strict JSON preflight: bounded 64 KiB body (400 on excess), JSON object and declared record fields only, duplicate/unknown fields, trailing documents, scalar type coercion and numeric enum ordinals rejected; Bean Validation governs missing/null required values. Existing Jackson converter is replayed, no global configuration changes. Only currently supported scalar and nested-record shapes admitted; new shapes require explicit qualification. Not a general ingress rate/body limit or universal JSON schema.
+
+Semantic utilities: extracted IAM email canonicalization unchanged and IAM E.164 normalization unchanged; shared safe text validator, NFC/code-point normalization for Organization, reject controls/bidi/unpaired surrogate for CRM names and contacts and IAM profile display name. No password/proof normalization; no CRM E.164 or IAM email identity policy imposed on contact fields. CRM email/phone format policy remains open; date cross-field rules remain existing services. No migrations.
+
+Architecture test auto-discovers REST controllers carrying native qualification property; enforces valid record request bodies and boxed CAS where declared. It does not infer whether every command needs CAS or detect controllers omitting the native marker. Negative MVC cases include JSON types, duplicate/unknown fields, missing/invalid CAS and page limit; positive existing lifecycle retained. Tests not yet executed on this SHA. Full PII/two-tenant lifecycle, KMS onboarding, lock qualification, OpenAPI, legacy validation remain separate. Production HOLD. Merge only after base and candidate admission are verified; never infer GREEN from saved source.

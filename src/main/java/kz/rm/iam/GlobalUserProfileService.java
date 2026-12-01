@@ -83,15 +83,12 @@ public class GlobalUserProfileService {
     static String validateName(String name) {
         if(name==null||name.isBlank()||name.length()>200)
             throw new IllegalArgumentException("Valid display name required");
+        kz.rm.validation.SafeTextValidator.requireSafe(name);
         return name.strip();
     }
 
     static String validatePhone(String phone) {
-        if(phone==null||phone.isBlank())return null;
-        String normalized=phone.strip();
-        if(!normalized.matches("\\+[1-9][0-9]{6,14}"))
-            throw new IllegalArgumentException("Valid E.164 phone required");
-        return normalized;
+        return kz.rm.validation.PhoneValidator.normalizeIamE164(phone);
     }
 
     private UUID active(VerifiedActor actor,boolean lock) {

@@ -28,7 +28,9 @@ public class IamProfileController {
     }
 
     public record ProfileRequest(@NotBlank @Size(max=200) String displayName,
-        @Size(max=16) String phoneE164,@NotNull @PositiveOrZero Long expectedVersion) {}
+        @Size(max=16) String phoneE164,@NotNull @PositiveOrZero Long expectedVersion) {
+        @Override public String toString(){return "ProfileRequest[REDACTED]";}
+    }
     public record PasswordRequest(@NotBlank @Email @Size(max=320) String email,
         @NotNull @Size(min=1,max=256) String oldPassword,@NotNull @Size(min=15,max=256) String newPassword) {
         @Override public String toString(){return "PasswordRequest[REDACTED]";}
