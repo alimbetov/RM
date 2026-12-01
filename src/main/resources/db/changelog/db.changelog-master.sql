@@ -9615,3 +9615,36 @@ CREATE TABLE public.iam_rehire_receipt (
 --rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT uk_iam_invitation_exact_receipt;
 --rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT ck_iam_invitation_expired;
 --rollback ALTER TABLE public.iam_member_invitation DROP COLUMN expired_at;
+
+
+--changeset rm:0280-iam-reporting-hierarchy
+CREATE TABLE public.iam_reporting_line (
+ tenant_id UUID NOT NULL, organization_id UUID NOT NULL, employee_id UUID NOT NULL,
+ manager_id UUID, employee_membership_version BIGINT NOT NULL, manager_membership_version BIGINT,
+ employee_account_version BIGINT NOT NULL, manager_account_version BIGINT,
+ row_version BIGINT NOT NULL CHECK(row_version>=1),
+ PRIMARY KEY(tenant_id,employee_id),
+ FOREIGN KEY(tenant_id,organization_id) REFERENCES public.iam_workspace(id,organization_id),
+ FOREIGN KEY(organization_id,employee_id) REFERENCES public.iam_org_membership(organization_id,user_id),
+ FOREIGN KEY(organization_id,manager_id) REFERENCES public.iam_org_membership(organization_id,user_id),
+ CHECK(manager_id IS NULL OR manager_id<>employee_id),
+ CHECK((manager_id IS NULL AND manager_membership_version IS NULL AND manager_account_version IS NULL)
+ OR (manager_id IS NOT NULL AND manager_membership_version IS NOT NULL AND manager_account_version IS NOT NULL))
+);
+CREATE INDEX idx_iam_reporting_manager ON public.iam_reporting_line(tenant_id,manager_id);
+CREATE TABLE public.iam_reporting_event (
+ tenant_id UUID NOT NULL, employee_id UUID NOT NULL, row_version BIGINT NOT NULL,
+ actor_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ previous_manager_id UUID REFERENCES public.iam_user_account(id),
+ manager_id UUID REFERENCES public.iam_user_account(id),
+ occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,employee_id,row_version),
+ FOREIGN KEY(tenant_id,employee_id) REFERENCES public.iam_reporting_line(tenant_id,employee_id)
+);
+-- Forward only: retain reporting history and version fences.
+
+--changeset rm:0281-iam-reporting-event-immutable dbms:postgresql
+CREATE TRIGGER trg_iam_reporting_event_immutable BEFORE UPDATE OR DELETE ON public.iam_reporting_event
+FOR EACH ROW EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
+CREATE TRIGGER trg_iam_reporting_event_no_truncate BEFORE TRUNCATE ON public.iam_reporting_event
+FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
