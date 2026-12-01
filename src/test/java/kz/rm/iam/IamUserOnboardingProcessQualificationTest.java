@@ -61,6 +61,24 @@ class IamUserOnboardingProcessQualificationTest {
         return id;
     }
 
+    @Test void platformProvisioningAndRoleNamesUseSharedSafeTextRules() {
+        UUID admin=admin(),owner=user("Owner"),tenant=UUID.randomUUID();
+        for(String invalid:java.util.List.of("Unsafe\u202EName","Unsafe\nName")){
+            assertThatThrownBy(()->provisioning.provision(actor(admin),tenant,owner,invalid,"Safe","KZ"))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->provisioning.provision(actor(admin),tenant,owner,"Safe",invalid,"KZ"))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_workspace WHERE id=?",Integer.class,tenant)).isZero();
+        provisioning.provision(actor(admin),tenant,owner,"Safe LLP","Safe","KZ");
+        for(String invalid:java.util.List.of("Unsafe\u202EName","Unsafe\nName"))
+            assertThatThrownBy(()->roleCommands.createRole(actor(owner),tenant,"SAFE_ROLE",invalid))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_role WHERE tenant_id=?",Integer.class,tenant)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='ROLE_CREATED'",Integer.class,tenant)).isZero();
+        assertThat(roleCommands.createRole(actor(owner),tenant,"SAFE_ROLE","Safe role").code()).isEqualTo("SAFE_ROLE");
+    }
+
     @Test void completePlatformAdminToOwnerToEmployeeRoleAndReadmission() {
         UUID admin=admin(),owner=user("Owner"),staff=user("Staff");
         UUID tenant=UUID.randomUUID();

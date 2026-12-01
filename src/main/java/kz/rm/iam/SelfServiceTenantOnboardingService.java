@@ -55,6 +55,8 @@ public class SelfServiceTenantOnboardingService {
                 || countryCode == null || !countryCode.matches("[A-Z]{2}")) {
             throw new IllegalArgumentException("Invalid organization details");
         }
+        kz.rm.validation.SafeTextValidator.requireSafe(legalName);
+        kz.rm.validation.SafeTextValidator.requireSafe(displayName);
         UUID owner = actor.userId();
         String status = jdbc.query("""
                 SELECT status FROM public.iam_user_account

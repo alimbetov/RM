@@ -34,6 +34,7 @@ public class TenantRoleService {
         if(code==null || !code.matches(RmValidationRules.ROLE_CODE)
                 || displayName==null || displayName.isBlank() || displayName.length()>RmValidationRules.ROLE_NAME_MAX)
             throw new IllegalArgumentException("Role code and display name required");
+        kz.rm.validation.SafeTextValidator.requireSafe(displayName);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO public.iam_tenant_role

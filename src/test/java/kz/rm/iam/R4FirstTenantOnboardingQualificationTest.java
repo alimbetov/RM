@@ -67,6 +67,21 @@ class R4FirstTenantOnboardingQualificationTest {
                 """,Integer.class,tenant);
     }
 
+    @Test void unsafeOrganizationNamesCannotCreateTenantOrAuditEvidence() {
+        UUID user=account(),tenant=UUID.randomUUID();
+        verifyEmail(user);
+        for(String invalid:java.util.List.of("Legal\u202EName","Legal\nName")){
+            assertThatThrownBy(()->onboarding.createFirstTenant(actor(user),tenant,invalid,"Safe","KZ"))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->onboarding.createFirstTenant(actor(user),tenant,"Safe",invalid,"KZ"))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(tenantRows(tenant)).isZero();
+        assertThat(events(tenant)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_org_membership WHERE user_id=?",Integer.class,user)).isZero();
+        assertThat(onboarding.createFirstTenant(actor(user),tenant,"Valid LLP","Valid","KZ").tenantId()).isEqualTo(tenant);
+    }
+
     @Test void verifiedEmailFirstTenantIsAtomicAndExactRetryIsIdempotent() {
         UUID user=account(), tenant=UUID.randomUUID();
         verifyEmail(user);

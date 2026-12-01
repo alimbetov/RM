@@ -37,6 +37,9 @@ public class PlatformTenantBootstrapService {
                 || countryCode == null || !countryCode.matches("[A-Z]{2}"))
             throw new IllegalArgumentException("Valid organization details required");
 
+        kz.rm.validation.SafeTextValidator.requireSafe(legalName);
+        kz.rm.validation.SafeTextValidator.requireSafe(displayName);
+
         // Share the global admin account + guard fence with grant/revoke
         // and emergency recovery. Revoke cannot race past provisioning admission.
         UUID adminId = admins.activeAdministrator(platformAdmin);
