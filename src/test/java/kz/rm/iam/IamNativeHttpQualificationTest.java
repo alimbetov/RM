@@ -229,6 +229,10 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(delete(warehouseStaff+"/"+ownerId),session,fresh)).andExpect(status().isNoContent());
         mvc.perform(get(warehouseStaff).secure(true).cookie(session).param("state","REVOKED"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].rowVersion").value(1));
+        mvc.perform(get(management+"/management-audit").secure(true).cookie(session).param("source","WAREHOUSE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(management+"/management-audit").secure(true).cookie(session).param("source","PERSONNEL"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get(locations).secure(true).cookie(session).param("size","101"))
@@ -286,6 +290,82 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post("/api/v1/iam/auth/logout"),session,fresh)).andExpect(status().isNoContent());
         mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isUnauthorized());
     }
+    private Cookie registeredSession() throws Exception {
+        String email="fc-http-"+UUID.randomUUID()+"@example.kz",password="long http password 123";
+        emails.registerNativeEmail(email);
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("missing proof");
+            return new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},crypto.lookup(email));
+        emails.confirmNativeRegistration(proof.id(),proof.token(),password);
+        var csrf=csrfCookie();
+        var response=mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .cookie(csrf).header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
+            .content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String header=response.getHeaders("Set-Cookie").stream().filter(v->v.startsWith(NativeSessionCookie.NAME+"="))
+            .findFirst().orElseThrow();
+        return new Cookie(NativeSessionCookie.NAME,header.substring(header.indexOf('=')+1,header.indexOf(';')));
+    }
+
+    @Test void recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions() throws Exception {
+        Cookie owner=registeredSession(),employee=registeredSession(),outsider=registeredSession();
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie(),outsiderCsrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String tenantJson=mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"FC Ownership LLP\",\"displayName\":\"FC Ownership\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String ownerId=mapper.readTree(tenantJson).get("ownerUserId").asText();
+        String root="/api/v1/tenants/"+tenant+"/iam";
+        String code=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,employeeCsrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("token").asText();
+        String redeem="{\"token\":\""+code+"\"}";
+        mvc.perform(write(post(root+"/invitations/redeem-code"),outsider,outsiderCsrf).content(redeem))
+            .andExpect(status().isForbidden());
+        String employeeId=mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content(redeem)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INVITED"))
+            .andReturn().getResponse().getContentAsString()).get("userId").asText();
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf).content(redeem)).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.eligible").value(false));
+        mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(get(root+"/management-audit").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        String roleId=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"FC_READER\",\"displayName\":\"FC reader\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(put(root+"/roles/"+roleId+"/permissions/CRM_READ"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+roleId+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.eligible").value(true))
+            .andExpect(jsonPath("$.effective.permissions[0]").value("CRM_READ"));
+        mvc.perform(get(root+"/roles/page").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(root+"/roles/assignments/page").secure(true).cookie(owner).param("userId",employeeId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(write(delete(root+"/roles/"+roleId+"/permissions/CRM_READ"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.effective.permissions.length()").value(0));
+        String transfer=mapper.readTree(mvc.perform(write(post(root+"/ownership-transfers"),owner,ownerCsrf)
+            .content("{\"successorUserId\":\""+employeeId+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(get(root+"/ownership-transfers/"+transfer).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PENDING"));
+        mvc.perform(get(root+"/ownership-transfers/"+transfer).secure(true).cookie(outsider)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/ownership-transfers/"+transfer+"/accept"),outsider,outsiderCsrf)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/ownership-transfers/"+transfer+"/accept"),employee,employeeCsrf))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ACCEPTED"));
+        mvc.perform(get(root+"/management-audit").secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/management-audit").secure(true).cookie(employee).param("source","RBAC").param("actionCode","OWNER_TRANSFER_ACCEPTED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(root+"/members/"+ownerId).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.member.membershipRole").value("MEMBER"));
+    }
+
     private Cookie csrfCookie() throws Exception {
         Cookie result=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true)).andExpect(status().isOk())
             .andReturn().getResponse().getCookie("__Host-rm-csrf");

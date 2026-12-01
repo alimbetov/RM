@@ -16,8 +16,9 @@ import java.util.*;
 public class IamManagementQueryService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
-    public IamManagementQueryService(JdbcTemplate jdbc,TenantAuthorization authorization){
-        this.jdbc=jdbc;this.authorization=authorization;
+    private final MyAccessService access;
+    public IamManagementQueryService(JdbcTemplate jdbc,TenantAuthorization authorization,MyAccessService access){
+        this.jdbc=jdbc;this.authorization=authorization;this.access=access;
     }
     public enum MemberStatus { INVITED,ACTIVE,SUSPENDED,LEFT }
     public enum ScopeState { ACTIVE,REVOKED }
@@ -31,6 +32,10 @@ public class IamManagementQueryService {
                             Instant requestedAt,Instant expiresAt,Instant decidedAt,long rowVersion,boolean expired){}
     public record AuditEvent(UUID id,UUID actorUserId,String actionCode,UUID targetUserId,
                              UUID roleId,String permissionCode,Instant occurredAt){}
+    public record ManagementEvent(String source,UUID id,UUID actorUserId,String actionCode,
+                                  UUID targetUserId,UUID entityId,UUID roleId,String permissionCode,Instant occurredAt){}
+    public record MemberAccess(UUID userId,String membershipStatus,boolean eligible,
+                               MyAccessService.EffectiveAccess effective){} 
     private static final String MEMBER_FROM="""
         FROM public.iam_org_membership m
         JOIN public.iam_workspace w ON w.organization_id=m.organization_id
@@ -144,6 +149,66 @@ public class IamManagementQueryService {
                 from," ORDER BY occurred_at DESC,id DESC",args,(rs,i)->new AuditEvent(
                         rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),
                         rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getString(6),rs.getTimestamp(7).toInstant()),page,size);
+    }
+
+    public MemberAccess memberAccess(VerifiedActor actor,UUID tenant,UUID user){
+        owner(actor,tenant);
+        var member=requireMember(tenant,user);
+        var effective=access.effectiveSnapshot(user,tenant);
+        return new MemberAccess(user,member.status(),effective!=null,effective);
+    }
+
+    public Page<TenantRoleService.TenantRole> roles(VerifiedActor actor,UUID tenant,Boolean active,int page,int size){
+        owner(actor,tenant);RmValidationRules.requirePage(page,size);
+        String from="FROM public.iam_tenant_role WHERE tenant_id=?";
+        var args=new ArrayList<Object>();args.add(tenant);
+        if(active!=null){from+=" AND active=?";args.add(active);}
+        return paged("SELECT id,role_code,display_name,active ",from," ORDER BY role_code,id",args,
+                (rs,i)->new TenantRoleService.TenantRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getBoolean(4)),page,size);
+    }
+    public Page<TenantRoleService.RoleAssignment> assignments(VerifiedActor actor,UUID tenant,UUID user,UUID role,int page,int size){
+        owner(actor,tenant);RmValidationRules.requirePage(page,size);
+        String from="""
+            FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role r
+              ON r.tenant_id=a.tenant_id AND r.id=a.role_id WHERE a.tenant_id=?
+            """;
+        var args=new ArrayList<Object>();args.add(tenant);
+        if(user!=null){from+=" AND a.user_id=?";args.add(user);}
+        if(role!=null){from+=" AND a.role_id=?";args.add(role);}
+        return paged("SELECT a.user_id,a.role_id,r.role_code ",from," ORDER BY r.role_code,a.user_id,a.role_id",args,
+                (rs,i)->new TenantRoleService.RoleAssignment(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3)),page,size);
+    }
+    public enum AuditSource { RBAC,WAREHOUSE,PERSONNEL }
+    /** Preserve separate immutable sources, including historical warehouse events
+     * that did not record target staff. Do not fabricate target identifiers. */
+    public Page<ManagementEvent> managementAudit(VerifiedActor actor,UUID tenant,AuditSource source,
+                                                  String action,int page,int size){
+        owner(actor,tenant);RmValidationRules.requirePage(page,size);
+        if(action!=null&&!action.matches("[A-Z][A-Z0-9_]{0,79}"))throw new IllegalArgumentException("Invalid audit action");
+        String from="""
+            FROM (
+                SELECT 'RBAC' AS source,id,actor_user_id,action_code,target_user_id,
+                       CAST(NULL AS UUID) AS entity_id,role_id,permission_code,occurred_at
+                  FROM public.iam_tenant_rbac_event WHERE tenant_id=?
+                UNION ALL
+                SELECT 'WAREHOUSE',id,actor_user_id,action_code,CAST(NULL AS UUID),
+                       entity_id,CAST(NULL AS UUID),CAST(NULL AS VARCHAR(90)),occurred_at
+                  FROM crm.audit_event WHERE tenant_id=?
+                    AND action_code IN ('WAREHOUSE_SCOPE_ASSIGNED','WAREHOUSE_SCOPE_REVOKED')
+                UNION ALL
+                SELECT 'PERSONNEL',id,actor_user_id,CONCAT('EMPLOYEE_',action_code),user_id,
+                       CAST(NULL AS UUID),CAST(NULL AS UUID),CAST(NULL AS VARCHAR(90)),occurred_at
+                  FROM iam_pii.tenant_employee_event WHERE tenant_id=?
+            ) e WHERE 1=1
+            """;
+        var args=new ArrayList<Object>();args.add(tenant);args.add(tenant);args.add(tenant);
+        if(source!=null){from+=" AND e.source=?";args.add(source.name());}
+        if(action!=null){from+=" AND e.action_code=?";args.add(action);}
+        return paged("SELECT source,id,actor_user_id,action_code,target_user_id,entity_id,role_id,permission_code,occurred_at ",
+                from," ORDER BY occurred_at DESC,source,id DESC",args,(rs,i)->new ManagementEvent(
+                    rs.getString(1),rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),rs.getString(4),
+                    rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),rs.getObject(7,UUID.class),
+                    rs.getString(8),rs.getTimestamp(9).toInstant()),page,size);
     }
 
     private <T> Page<T> paged(String select,String from,String order,List<Object> args,RowMapper<T> mapper,int page,int size){

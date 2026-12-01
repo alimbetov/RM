@@ -9500,3 +9500,17 @@ CREATE TABLE iam_pii.tenant_employee_event (
 --changeset rm:0271-tenant-employee-event-immutable dbms:postgresql
 CREATE TRIGGER trg_iam_employee_event_immutable BEFORE UPDATE OR DELETE ON iam_pii.tenant_employee_event
 FOR EACH ROW EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
+
+
+--changeset rm:0272-tenant-invitation-share-code
+-- One live slot per global account, recipient-issued and explicitly tenant-bound.
+CREATE TABLE public.iam_member_share_code (
+ user_id UUID PRIMARY KEY REFERENCES public.iam_user_account(id),
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ token_digest BYTEA NOT NULL UNIQUE,
+ issued_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ consumed_at TIMESTAMP WITH TIME ZONE,
+ CONSTRAINT ck_member_share_time CHECK(expires_at>issued_at AND (consumed_at IS NULL OR consumed_at>=issued_at))
+);
+-- Forward only; never restore a consumed code.

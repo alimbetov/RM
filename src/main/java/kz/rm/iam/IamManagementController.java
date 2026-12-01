@@ -29,6 +29,29 @@ public class IamManagementController {
     public IamManagementQueryService.MemberDetail member(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID userId){
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.member(a,tenantId,userId));
     }
+    @GetMapping("/members/{userId}/effective-access")
+    public IamManagementQueryService.MemberAccess effective(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID userId){
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.memberAccess(a,tenantId,userId));
+    }
+    @GetMapping("/roles/page")
+    public IamManagementQueryService.Page<TenantRoleService.TenantRole> roles(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) Boolean active,@RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.roles(a,tenantId,active,page,size));
+    }
+    @GetMapping("/roles/assignments/page")
+    public IamManagementQueryService.Page<TenantRoleService.RoleAssignment> assignments(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) UUID userId,@RequestParam(required=false) UUID roleId,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.assignments(a,tenantId,userId,roleId,page,size));
+    }
+    @GetMapping("/management-audit")
+    public IamManagementQueryService.Page<IamManagementQueryService.ManagementEvent> managementAudit(HttpServletRequest request,
+            @PathVariable UUID tenantId,@RequestParam(required=false) IamManagementQueryService.AuditSource source,
+            @RequestParam(required=false) @Pattern(regexp="[A-Z][A-Z0-9_]{0,79}") String actionCode,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.managementAudit(a,tenantId,source,actionCode,page,size));
+    }
     @GetMapping("/members/{userId}/warehouse-scopes")
     public IamManagementQueryService.Page<IamManagementQueryService.WarehouseScope> memberScopes(HttpServletRequest request,
             @PathVariable UUID tenantId,@PathVariable UUID userId,
