@@ -113,6 +113,16 @@ public class TaskCalendarQueryService {
     private static void timestamp(PreparedStatement ps,int index,Instant instant)throws SQLException{
         ps.setObject(index,instant.atOffset(ZoneOffset.UTC),Types.TIMESTAMP_WITH_TIMEZONE);
     }
+    /** Transport keyset coordinates are never accepted as identity or authority. */
+    @Transactional
+    public Page listMineAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
+        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId);
+        return listMine(actor,tenant,filter,limit,cursor);
+    }
+
     @Transactional
     public Page listMine(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");

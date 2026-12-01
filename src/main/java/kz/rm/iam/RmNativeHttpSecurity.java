@@ -31,13 +31,36 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**","/api/v1/tenants/*/tasks/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/tasks",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/history",
+                        "/api/v1/tenants/{tenantId}/tasks/manager/queue",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/pending-reconciliation",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/crm-link",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/timing",
+                        "/api/v1/tenants/{tenantId}/tasks/overdue",
+                        "/api/v1/tenants/{tenantId}/tasks/calendar").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/tasks",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/start",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/block",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/resume",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/complete",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/cancel",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/archive",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/{taskId}/reconcile-cancelled").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/assignee",
+                        "/api/v1/tenants/{tenantId}/tasks/{taskId}/due-at").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/buyer/returns",
                         "/api/v1/buyer/tenants/{tenantId}/returns/{returnId}",
