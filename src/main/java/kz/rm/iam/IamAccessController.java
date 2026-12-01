@@ -18,11 +18,13 @@ import java.util.List;
 public class IamAccessController {
     private final NativeSessionService sessions;
     private final MyAccessService access;
+    private final TenantMemberEnrollmentService members;
     private final SelfServiceTenantOnboardingService onboarding;
-    public IamAccessController(NativeSessionService sessions, MyAccessService access, SelfServiceTenantOnboardingService onboarding) {
+    public IamAccessController(NativeSessionService sessions, MyAccessService access, SelfServiceTenantOnboardingService onboarding,TenantMemberEnrollmentService members) {
         this.sessions=sessions;
         this.access=access;
         this.onboarding=onboarding;
+        this.members=members;
     }
 
     @GetMapping("/tenants")
@@ -36,6 +38,10 @@ public class IamAccessController {
     @GetMapping("/invitations")
     public List<MyAccessService.PendingInvitation> invitations(HttpServletRequest request){
         return sessions.withActor(NativeSessionCookie.require(request),access::myPendingInvitations);
+    }
+    @GetMapping("/invitations/versioned")
+    public List<TenantMemberEnrollmentService.Invitation> versionedInvitations(HttpServletRequest request){
+        return sessions.withActor(NativeSessionCookie.require(request),members::pendingInvitations);
     }
     @PostMapping("/tenants/{tenantId}/select")
     public MyAccessService.Tenant select(HttpServletRequest request,@PathVariable UUID tenantId){

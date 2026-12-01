@@ -59,6 +59,8 @@ public class TenantMemberEnrollmentService {
             JOIN public.iam_org_membership m ON m.organization_id=w.organization_id AND m.user_id=i.user_id
             JOIN public.iam_user_account u ON u.id=i.user_id
             WHERE i.user_id=? AND i.status='PENDING' AND m.status='INVITED'
+              AND w.kind='ORGANIZATION' AND u.principal_kind='HUMAN'
+              AND EXISTS(SELECT 1 FROM public.iam_tenant_rbac_config c WHERE c.tenant_id=w.id AND c.enforced=TRUE)
               AND m.role='MEMBER' AND w.status='ACTIVE' AND u.status='ACTIVE'
             ORDER BY i.created_at,i.invitation_id
             """,(rs,n)->invitation(rs),user);
@@ -172,12 +174,13 @@ public class TenantMemberEnrollmentService {
             if("ACCEPTED".equals(current.status())&&"ACTIVE".equals(membership.status())
                 &&current.rowVersion()-1==expectedVersion)return membership;
             if(!"PENDING".equals(current.status())||current.rowVersion()!=expectedVersion)
-                throw new IllegalStateException("IAM_INVITATION_VERSION_CONFLICT");
+                throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT,"Invitation version conflict");
         }
         if ("ACTIVE".equals(membership.status())) {
-            if(invitationId!=null)throw new IllegalStateException("IAM_INVITATION_STATUS");
+            if(invitationId!=null)throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_STATUS,"Invitation state conflict");
             return membership;
         }
+        if(current!=null&&!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
         if (!"INVITED".equals(membership.status()))
             throw new SecurityException("Invitation no longer valid");
 
@@ -191,7 +194,7 @@ public class TenantMemberEnrollmentService {
             UPDATE public.iam_member_invitation SET status='ACCEPTED',decided_at=?,row_version=row_version+1
             WHERE invitation_id=? AND status='PENDING' AND row_version=?
             """,Timestamp.from(Instant.now()),current.invitationId(),current.rowVersion())!=1)
-            throw new IllegalStateException("IAM_INVITATION_VERSION_CONFLICT");
+            throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT,"Invitation version conflict");
         audit(tenantId,userId,userId,"MEMBER_JOINED");
         return new Member(userId,"MEMBER","ACTIVE");
     }

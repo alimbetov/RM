@@ -20,11 +20,13 @@ public class IamMemberController {
     private final MyAccessService access;
     private final TenantMemberEnrollmentService members;
     private final TenantAccessStatusService status;
-    public IamMemberController(NativeSessionService sessions, MyAccessService access, TenantMemberEnrollmentService members, TenantAccessStatusService status) {
+    private final TenantEmployeeSeparationService separation;
+    public IamMemberController(NativeSessionService sessions, MyAccessService access, TenantMemberEnrollmentService members, TenantAccessStatusService status,TenantEmployeeSeparationService separation) {
         this.sessions=sessions;
         this.access=access;
         this.members=members;
         this.status=status;
+        this.separation=separation;
     }
 
     public record InviteRequest(@NotNull UUID userId) {}
@@ -47,6 +49,37 @@ public class IamMemberController {
     @PostMapping("/invitations/accept")
     public TenantMemberEnrollmentService.Member accept(HttpServletRequest request,@PathVariable UUID tenantId){
         return sessions.withActor(NativeSessionCookie.require(request),a->members.accept(a,tenantId));
+    }
+    public record InvitationDecision(@NotNull @Positive Long generation,
+                                     @NotNull @PositiveOrZero Long expectedVersion){}
+    public record Cancellation(@NotNull UUID userId,@NotNull @Positive Long generation,
+                               @NotNull @PositiveOrZero Long expectedVersion,
+                               @NotNull @PositiveOrZero Long membershipVersion){}
+    public record Separation(@NotNull @PositiveOrZero Long expectedVersion){}
+    @PostMapping("/invitations/versioned")
+    public TenantMemberEnrollmentService.Invitation inviteVersioned(HttpServletRequest request,@PathVariable UUID tenantId,
+            @Valid @RequestBody InviteRequest body){
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(body.userId()),
+            a->members.inviteVersioned(a,tenantId,body.userId()));
+    }
+    @PostMapping("/invitations/{invitationId}/accept")
+    public TenantMemberEnrollmentService.Member acceptVersioned(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID invitationId,@Valid @RequestBody InvitationDecision body){
+        return sessions.withActor(NativeSessionCookie.require(request),
+            a->members.acceptVersioned(a,tenantId,invitationId,body.generation(),body.expectedVersion()));
+    }
+    @PostMapping("/invitations/{invitationId}/cancel")
+    public TenantEmployeeSeparationService.Receipt cancelVersioned(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID invitationId,@Valid @RequestBody Cancellation body){
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(body.userId()),
+            a->separation.cancelVersioned(a,tenantId,body.userId(),invitationId,body.generation(),
+                body.expectedVersion(),body.membershipVersion()));
+    }
+    @PostMapping("/members/{userId}/offboard")
+    public TenantEmployeeSeparationService.Receipt offboard(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID userId,@Valid @RequestBody Separation body){
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
+            a->separation.offboard(a,tenantId,userId,body.expectedVersion()));
     }
     @PostMapping("/members/{userId}/suspend")
     public ResponseEntity<Void> suspend(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID userId){

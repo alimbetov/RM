@@ -664,4 +664,26 @@ class IamUserOnboardingProcessQualificationTest {
         assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_INVITATION_CANCELLED'",Integer.class,tenant)).isEqualTo(1);
     }
+
+    @Test void versionedInvitationRejectsForeignRecipientAndStaleDecision(){
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),outside=user("Outside"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Versioned LLP","Versioned","KZ");
+        var invite=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        assertThat(enrollment.inviteVersioned(actor(owner),tenant,staff)).isEqualTo(invite);
+        assertThat(enrollment.pendingInvitations(actor(staff))).containsExactly(invite);
+        assertThat(enrollment.pendingInvitations(actor(outside))).isEmpty();
+        assertThatThrownBy(()->enrollment.acceptVersioned(actor(outside),tenant,invite.invitationId(),1,0))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,1))
+            .isInstanceOf(IamLifecycleException.class);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        assertThatThrownBy(()->separation.cancelVersioned(actor(owner),tenant,staff,UUID.randomUUID(),1,0,version))
+            .isInstanceOf(IamLifecycleException.class);
+        var accepted=enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0);
+        assertThat(accepted.status()).isEqualTo("ACTIVE");
+        assertThat(enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0)).isEqualTo(accepted);
+        assertThatThrownBy(()->separation.cancelVersioned(actor(owner),tenant,staff,invite.invitationId(),1,0,version))
+            .isInstanceOf(IamLifecycleException.class);
+        assertThat(enrollment.pendingInvitations(actor(staff))).isEmpty();
+    }
 }
