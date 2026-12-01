@@ -18,9 +18,10 @@ import java.util.List;
 public class IamTenantController {
     private final NativeSessionService sessions;
     private final SelfServiceTenantOnboardingService onboarding;
-    public IamTenantController(NativeSessionService sessions, SelfServiceTenantOnboardingService onboarding) {
+    private final TenantReadinessService readiness;
+    public IamTenantController(NativeSessionService sessions, SelfServiceTenantOnboardingService onboarding,TenantReadinessService readiness) {
         this.sessions=sessions;
-        this.onboarding=onboarding;
+        this.onboarding=onboarding;this.readiness=readiness;
     }
 
     public record TenantRequest(@NotNull UUID tenantId,@NotBlank @Size(max=300) String legalName,
@@ -28,8 +29,12 @@ public class IamTenantController {
         @NotNull Boolean additional) {}
     @PostMapping
     public SelfServiceTenantOnboardingService.OnboardedTenant create(HttpServletRequest request,@Valid @RequestBody TenantRequest body){
-        return sessions.withActor(NativeSessionCookie.require(request),a->body.additional()
-            ?onboarding.createAdditionalTenant(a,body.tenantId(),body.legalName(),body.displayName(),body.countryCode())
-            :onboarding.createFirstTenant(a,body.tenantId(),body.legalName(),body.displayName(),body.countryCode()));
+        return sessions.withActor(NativeSessionCookie.require(request),a->{
+            var tenant=body.additional()
+                ?onboarding.createAdditionalTenant(a,body.tenantId(),body.legalName(),body.displayName(),body.countryCode())
+                :onboarding.createFirstTenant(a,body.tenantId(),body.legalName(),body.displayName(),body.countryCode());
+            readiness.prepare(a,tenant.tenantId());
+            return tenant;
+        });
     }
 }

@@ -57,6 +57,32 @@ public class TenantKeyService {
         }
     }
 
+    /** Join an authenticated organization setup transaction. No independent commit,
+     * no success on constraint failure. The caller already holds the workspace
+     * exclusive fence; standalone provisioning races fail closed and can retry.
+     */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void provisionForSetup(kz.rm.iam.TenantAuthorization.Decision permit) {
+        if(permit==null || !permit.validForCurrentTransaction()
+                || permit.permission()!=kz.rm.iam.DomainPermission.TENANT_RBAC_MANAGE)
+            throw new SecurityException("Tenant setup admission required");
+        UUID tenant=permit.tenantId();
+        UUID locked=jdbc.query("SELECT id FROM public.iam_workspace WHERE id=? AND kind='ORGANIZATION' AND status='ACTIVE' FOR UPDATE",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenant);
+        if(locked==null)throw new SecurityException("Tenant setup unavailable");
+        var existing=repository.findById(tenant);
+        if(existing.isPresent()) {
+            var slot=existing.get().active();
+            if(!ROOT_KEY_ID.equals(slot.wrappingKeyId()))throw new IllegalStateException("Unknown root wrapping key");
+            wrapping.unwrap(tenant,slot.generation(),slot.wrappedKey());
+            return;
+        }
+        Long legacy=jdbc.queryForObject("SELECT count(*) FROM security.tenant_key WHERE tenant_id=?",Long.class,tenant);
+        if(legacy!=null && legacy>0)throw new IllegalStateException("Legacy tenant key requires migration");
+        var wrapped=wrapping.wrap(tenant,1L,wrapping.generateTenantKey());
+        repository.saveAndFlush(TenantKeyEntity.first(tenant,wrapped,ROOT_KEY_ID,Instant.now()));
+    }
+
     private UUID inNewTransaction(java.util.function.Supplier<UUID> callback) {
         var template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

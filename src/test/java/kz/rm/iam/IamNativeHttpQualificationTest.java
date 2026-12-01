@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties={
     "rm.security.native.qualification-enabled=true",
     "rm.security.native.origin=https://rm.example.test",
+    "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
     "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
@@ -181,6 +182,27 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/iam/audit-events").secure(true).cookie(session))
             .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM security.kms_tenant_key WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+        mvc.perform(write(post(management+"/readiness/prepare"),session,fresh))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.kmsReady").value(true));
+        String employee=management+"/members/"+ownerId+"/personnel";
+        String personnel="{\"employeeNumber\":\"000125\",\"lastName\":\"Testov\",\"firstName\":\"Test\",\"middleName\":null,\"expectedVersion\":0}";
+        mvc.perform(write(put(employee),session,fresh).content(personnel))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.employeeNumber").value("000125"));
+        mvc.perform(write(put(employee),session,fresh).content(personnel))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_EMPLOYEE_VERSION_CONFLICT"));
+        mvc.perform(get(employee).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(write(post(management+"/members/search"),session,fresh)
+            .content("{\"fullName\":\"testov test\",\"page\":0,\"size\":20}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(write(post(management+"/members/search"),session,fresh)
+            .content("{\"employeeNumber\":\"000125\",\"page\":0,\"size\":20}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/iam/members/"+ownerId+"/personnel").secure(true).cookie(session))
+            .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam_pii.tenant_employee_event WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
         String locations=prefix+"/organization/locations";
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isForbidden());
         String roleJson=mvc.perform(write(post(prefix+"/iam/roles"),session,fresh)

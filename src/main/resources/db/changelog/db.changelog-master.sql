@@ -9465,3 +9465,38 @@ CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(
 CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS b(n)
 CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS c(n);
 -- Forward only: retain current attempt counters during deployment.
+
+
+--changeset rm:0270-tenant-employee-directory
+-- Tenant-local personnel attributes; global IAM profile remains self-only.
+ALTER TABLE public.iam_workspace ADD CONSTRAINT uq_iam_workspace_org_pair UNIQUE(id,organization_id);
+CREATE TABLE iam_pii.tenant_employee_profile (
+ tenant_id UUID NOT NULL, organization_id UUID NOT NULL, user_id UUID NOT NULL,
+ employee_number_envelope BYTEA NOT NULL, employee_number_hmac BYTEA NOT NULL,
+ last_name_envelope BYTEA NOT NULL, first_name_envelope BYTEA NOT NULL, middle_name_envelope BYTEA,
+ full_name_hmac BYTEA NOT NULL, last_name_hmac BYTEA NOT NULL, first_name_hmac BYTEA NOT NULL, middle_name_hmac BYTEA,
+ row_version BIGINT NOT NULL CHECK(row_version>=1),
+ updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,user_id),
+ CONSTRAINT uq_employee_number_tenant UNIQUE(tenant_id,employee_number_hmac),
+ CONSTRAINT fk_employee_workspace FOREIGN KEY(tenant_id,organization_id) REFERENCES public.iam_workspace(id,organization_id),
+ CONSTRAINT fk_employee_membership FOREIGN KEY(organization_id,user_id) REFERENCES public.iam_org_membership(organization_id,user_id)
+);
+CREATE INDEX idx_employee_full_name ON iam_pii.tenant_employee_profile(tenant_id,full_name_hmac);
+CREATE INDEX idx_employee_last_name ON iam_pii.tenant_employee_profile(tenant_id,last_name_hmac);
+CREATE INDEX idx_employee_first_name ON iam_pii.tenant_employee_profile(tenant_id,first_name_hmac);
+CREATE INDEX idx_employee_middle_name ON iam_pii.tenant_employee_profile(tenant_id,middle_name_hmac);
+CREATE TABLE iam_pii.tenant_employee_event (
+ tenant_id UUID NOT NULL, id UUID NOT NULL, user_id UUID NOT NULL, actor_user_id UUID NOT NULL,
+ action_code VARCHAR(24) NOT NULL CHECK(action_code IN ('CREATED','UPDATED')),
+ row_version BIGINT NOT NULL CHECK(row_version>=1),
+ occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,id),
+ FOREIGN KEY(tenant_id,user_id) REFERENCES iam_pii.tenant_employee_profile(tenant_id,user_id),
+ FOREIGN KEY(actor_user_id) REFERENCES public.iam_user_account(id)
+);
+-- Forward only: retain personnel records and evidence.
+
+--changeset rm:0271-tenant-employee-event-immutable dbms:postgresql
+CREATE TRIGGER trg_iam_employee_event_immutable BEFORE UPDATE OR DELETE ON iam_pii.tenant_employee_event
+FOR EACH ROW EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();

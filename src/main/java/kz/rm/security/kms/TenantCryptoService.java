@@ -68,6 +68,27 @@ public class TenantCryptoService implements TenantCryptoPort {
         }
     }
 
+    /** Tenant-scoped blind indexes, with explicit domain separation from AEAD.
+     * v1 is intentionally admitted only for the immutable generation-1 phase.
+     * Rotation requires a separately qualified reindex/cutover.
+     */
+    public byte[] personnelLookup(UUID tenantId,String field,String normalized) {
+        if(tenantId==null||normalized==null||!java.util.Set.of("employee_number","name").contains(field))
+            throw new IllegalArgumentException("Invalid personnel lookup context");
+        var slot=keys.active(tenantId);
+        if(slot.generation()!=1L||!"root-v1".equals(slot.wrappingKeyId()))
+            throw new IllegalStateException("Personnel index generation not admitted");
+        try {
+            var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+            var dek=wrapping.unwrap(tenantId,slot.generation(),slot.wrappedKey());
+            mac.init(new javax.crypto.spec.SecretKeySpec(dek.getEncoded(),"HmacSHA256"));
+            byte[] derived=mac.doFinal(("rm:iam:personnel:index-key:v1:"+tenantId).getBytes(StandardCharsets.UTF_8));
+            mac.init(new javax.crypto.spec.SecretKeySpec(derived,"HmacSHA256"));
+            java.util.Arrays.fill(derived,(byte)0);
+            return mac.doFinal(("rm:iam:personnel:index:v1:"+field+":"+normalized).getBytes(StandardCharsets.UTF_8));
+        }catch(GeneralSecurityException ex){throw new IllegalStateException("Personnel lookup unavailable",ex);}
+    }
+
     private SecretKey resolve(UUID tenantId, long generation, TenantKeyEntity.Slot active) {
         return cache.get(new KeyRef(tenantId, generation),
                 ref -> wrapping.unwrap(ref.tenantId(), ref.generation(), active.wrappedKey()));
