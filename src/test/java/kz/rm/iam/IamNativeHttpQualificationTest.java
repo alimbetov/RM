@@ -437,6 +437,90 @@ class IamNativeHttpQualificationTest {
         assertThat(completed.assigneeUserId()).isEqualTo(ownerId);
     }
 
+    @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var actual=new java.util.TreeSet<String>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            var handler=entry.getValue();
+            Class<?> type=handler.getBeanType();
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(type))continue;
+            if(!type.getPackageName().equals("kz.rm.iam") &&
+                    !type.equals(kz.rm.tasks.TaskResponsibilityController.class))continue;
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    assertThat(actual.add(method.name()+" "+path+" "+type.getSimpleName()+"#"+handler.getMethod().getName()))
+                            .as("Unique native route "+path).isTrue();
+        }
+        java.util.List<String> expected;
+        try(var input=getClass().getResourceAsStream("/contracts/iam-native-v1.routes")){
+            assertThat(input).isNotNull();
+            expected=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        }
+        assertThat(actual).containsExactlyElementsOf(expected);
+        // Every protected GET is exercised through the real security filter.
+        // Unsafe requests without CSRF must fail before business processing.
+        for(String row:expected){
+            String[] fields=row.split(" ");
+            String path=fields[1].replaceAll("\\{[^}]+\\}",UUID.randomUUID().toString());
+            if(fields[0].equals("GET")){
+                if(!path.equals("/api/v1/iam/auth/csrf"))
+                    mvc.perform(get(path).secure(true)).andExpect(status().isUnauthorized());
+            }else{
+                mvc.perform(request(org.springframework.http.HttpMethod.valueOf(fields[0]),path)
+                        .secure(true).header("Origin",ORIGIN).contentType("application/json").content("{}"))
+                    .andExpect(status().isForbidden());
+            }
+        }
+    }
+
+    @Test void invitationCodeRevocationRotationExpiryAndTenantBinding() throws Exception {
+        Cookie owner=registeredSession(),employee=registeredSession(),other=registeredSession();
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie(),otherCsrf=csrfCookie();
+        UUID tenant=UUID.randomUUID(),foreign=UUID.randomUUID();
+        for(var pair:java.util.List.of(java.util.Map.entry(tenant,owner),java.util.Map.entry(foreign,other))){
+            Cookie csrf=pair.getKey().equals(tenant)?ownerCsrf:otherCsrf;
+            mvc.perform(write(post("/api/v1/iam/me/tenants"),pair.getValue(),csrf)
+                .content("{\"tenantId\":\""+pair.getKey()+"\",\"legalName\":\"Invite test LLP\",\"displayName\":\"Invite test\",\"countryCode\":\"KZ\",\"additional\":false}"))
+                .andExpect(status().isOk());
+        }
+        String root="/api/v1/tenants/"+tenant+"/iam";
+        String endpoint="/api/v1/iam/me/invitation-code";
+        String first=issueCode(employee,employeeCsrf,tenant);
+        String second=issueCode(employee,employeeCsrf,tenant);
+        assertThat(first).isNotEqualTo(second);
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+first+"\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(post("/api/v1/tenants/"+foreign+"/iam/invitations/redeem-code"),other,otherCsrf)
+            .content("{\"token\":\""+second+"\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(delete(endpoint),employee,employeeCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+second+"\"}")).andExpect(status().isForbidden());
+        String expired=issueCode(employee,employeeCsrf,tenant);
+        // Deterministic expiry fixture; do not sleep or alter the production TTL.
+        var now=java.time.Instant.now();
+        assertThat(jdbc.update("""
+            UPDATE public.iam_member_share_code SET issued_at=?,expires_at=?
+            WHERE tenant_id=? AND token_digest=?
+            """,java.sql.Timestamp.from(now.minusSeconds(1200)),java.sql.Timestamp.from(now.minusSeconds(600)),
+            tenant,crypto.tokenHash("rm:iam:member-share:v1:"+expired))).isEqualTo(1);
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+expired+"\"}")).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/members/search").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        String valid=issueCode(employee,employeeCsrf,tenant);
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+valid+"\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("INVITED"));
+    }
+
+    private String issueCode(Cookie employee,Cookie csrf,UUID tenant) throws Exception {
+        String response=mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,csrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return new tools.jackson.databind.ObjectMapper().readTree(response).get("token").asText();
+    }
+
     private Cookie csrfCookie() throws Exception {
         Cookie result=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true)).andExpect(status().isOk())
             .andReturn().getResponse().getCookie("__Host-rm-csrf");
