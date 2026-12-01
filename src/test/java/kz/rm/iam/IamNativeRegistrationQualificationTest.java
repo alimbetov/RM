@@ -541,6 +541,37 @@ class IamNativeRegistrationQualificationTest {
         assertThatThrownBy(()->sessions.withActor(login.token(),VerifiedActor::userId)).isInstanceOf(IamAccessException.class);
     }
 
+    @Test void concurrentRateAdmissionSharesOneIdentityBudgetAcrossOperations() throws Exception {
+        String address=email();
+        long window=java.time.Instant.now().getEpochSecond()/60+2;
+        // Same synthetic fixed-window fixture as the failed-login quota test.
+        jdbc.update("UPDATE public.iam_native_auth_rate SET window_start=?,attempts=0",window);
+        try {
+            var go=new CountDownLatch(1);
+            try(var pool=Executors.newFixedThreadPool(8)){
+                var futures=new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+                for(int i=0;i<8;i++){
+                    final int index=i;
+                    futures.add(pool.submit(()->{
+                        if(!go.await(5,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                        return limits.acquire(index%2==0?NativeAuthRateLimiter.Operation.LOGIN:
+                            NativeAuthRateLimiter.Operation.REGISTER,"192.0.2.32",address);
+                    }));
+                }
+                go.countDown();
+                int admitted=0;
+                for(var future:futures)if(future.get(30,TimeUnit.SECONDS))admitted++;
+                assertThat(admitted).isEqualTo(5);
+            }
+            for(String scope:java.util.List.of("GLOBAL","SOURCE","SUBJECT")){
+                assertThat(jdbc.queryForObject("SELECT sum(attempts) FROM public.iam_native_auth_rate WHERE scope=?",Long.class,scope)).isEqualTo(5L);
+            }
+            assertThat(limits.acquire(NativeAuthRateLimiter.Operation.RESET_REQUEST,"192.0.2.33",address)).isFalse();
+        } finally {
+            jdbc.update("UPDATE public.iam_native_auth_rate SET window_start=0,attempts=0");
+        }
+    }
+
     @Test void failedLoginAttemptsCommitQuotaOutsideCredentialTransaction(){
         String email=email();
         var request=new org.springframework.mock.web.MockHttpServletRequest();
