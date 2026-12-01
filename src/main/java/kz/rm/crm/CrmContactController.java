@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -27,19 +29,19 @@ public class CrmContactController {
         this.queries=queries;
         this.history=history;
     }
-    public record Create(@NotNull UUID customerId,@NotBlank @Size(max=200) String name,@Size(max=320) String email,@Size(max=50) String phone) {
+    public record Create(@NotNull UUID customerId,@NotBlank @Size(max=RmValidationRules.NAME_MAX) String name,@Size(max=RmValidationRules.EMAIL_MAX) String email,@Size(max=RmValidationRules.CRM_PHONE_MAX) String phone) {
         @Override public String toString(){return "Create[REDACTED]";}
     }
-    public record Update(@NotBlank @Size(max=200) String name,@Size(max=320) String email,@Size(max=50) String phone,@NotNull @PositiveOrZero Long expectedVersion) {
+    public record Update(@NotBlank @Size(max=RmValidationRules.NAME_MAX) String name,@Size(max=RmValidationRules.EMAIL_MAX) String email,@Size(max=RmValidationRules.CRM_PHONE_MAX) String phone,@NotNull @PositiveOrZero Long expectedVersion) {
         @Override public String toString(){return "Update[REDACTED]";}
     }
-    public record Consent(@NotNull Boolean granted,@NotBlank String purpose,@NotBlank String policyVersion,@NotBlank String source,@NotBlank String requestKey) {
+    public record Consent(@NotNull Boolean granted,@NotBlank @Size(max=RmValidationRules.CONSENT_PURPOSE_MAX) String purpose,@NotBlank @Size(max=RmValidationRules.CONSENT_POLICY_MAX) String policyVersion,@NotBlank @Size(max=RmValidationRules.CONSENT_SOURCE_MAX) String source,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {
         @Override public String toString(){return "Consent[REDACTED]";}
     }
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @GetMapping
-    public CrmHttpPage<ContactSummary> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID customerId,@RequestParam(required=false) String status,@RequestParam(required=false) Boolean primaryOnly,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    public CrmHttpPage<ContactSummary> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID customerId,@RequestParam(required=false) @Pattern(regexp="ACTIVE|ARCHIVED") String status,@RequestParam(required=false) Boolean primaryOnly,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->CrmHttpPage.from(queries.contacts(a,tenantId,new ContactSearch(customerId,status,primaryOnly),page,size)));
     }
     @GetMapping("/{id}")
@@ -74,11 +76,11 @@ public class CrmContactController {
         return sessions.withActor(NativeSessionCookie.require(request),a->commands.recordEmailConsentOnce(a,tenantId,id,body.granted(),body.purpose(),body.policyVersion(),body.source(),body.requestKey()));
     }
     @GetMapping("/{id}/email-consents")
-    public boolean hasConsent(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam String purpose) {
+    public boolean hasConsent(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam @NotBlank @Size(max=RmValidationRules.CONSENT_PURPOSE_MAX) String purpose) {
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.hasEmailConsent(a,tenantId,id,purpose));
     }
     @GetMapping("/{id}/history")
-    public List<CrmHistoryService.ContactChange> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") int limit) {
+    public List<CrmHistoryService.ContactChange> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") @Min(1) @Max(RmValidationRules.HISTORY_LIMIT_MAX) int limit) {
         return sessions.withActor(NativeSessionCookie.require(request),a->history.contactHistory(a,tenantId,id,limit));
     }
 }

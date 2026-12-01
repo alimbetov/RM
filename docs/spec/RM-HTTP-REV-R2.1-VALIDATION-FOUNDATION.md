@@ -1,0 +1,7 @@
+# RM-HTTP-REV-R2.1 — validation foundation and source inventory recovery
+
+Baseline 2dfcc051b94e52549565ba24f24b88ea27483a80; source-schema rejected stale fingerprint of CrmContractService after typed exceptions. Reconciled only that reviewed blob, retained previous fingerprint, no gate weakening or runtime admission. New SHA NOT_RUN.
+
+Shared constants and bounded field validation in RmValidationRules; IAM role DTO/service aligned; Organization KATO nine-digit transport/profile format aligned with GEO; CRM query constraints, code formats, consent limits, request keys and boxed CAS retained; CRM create/update name and contact lengths aligned in services. MVC method validation errors use safe ProblemDetail, return-value violations remain 500. No class-level @Validated needed for native MVC method validation. Architectural test checks listed native request bodies are dedicated validated records with explicit boxed CAS. Unit tests exercise shared rule boundaries.
+
+Not in this increment: CRM email/phone format policy (existing semantics retained), Unicode normalization across all domains, code-point vs UTF-16 length policy, strict JSON unknown/duplicate/null field policy, full MVC malformed/valid payload tests and two-tenant PII/KMS qualification, automatic discovery of future controllers, OpenAPI. Contract service source unchanged. No migrations, no new business features. Catalog HOLD; production HOLD.

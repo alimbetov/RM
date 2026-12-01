@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
@@ -56,7 +58,7 @@ public class CrmInteractionService {
                               Instant nextActionAt, String requestKey) {
         UUID actorId=admit(actor,tenant,DomainPermission.CRM_WRITE);
         if(customer==null || kind==null || occurredAt==null || requestKey==null
-                || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
+                || !requestKey.matches(RmValidationRules.REQUEST_KEY))
             throw new IllegalArgumentException("Invalid interaction intent");
         byte[] fingerprint=digest(tenant+"|"+customer+"|"+contact+"|"+kind.name()+"|"
                 +responsible+"|"+occurredAt+"|"+nextActionAt);
@@ -106,8 +108,7 @@ public class CrmInteractionService {
     public Page<Interaction> search(VerifiedActor actor, UUID tenant, UUID customer,
                                     UUID responsible, Status status, int page, int size) {
         admit(actor,tenant,DomainPermission.CRM_READ);
-        if(page<0 || size<1 || size>100)
-            throw new IllegalArgumentException("Page must be nonnegative, size 1..100");
+        RmValidationRules.requirePage(page,size);
         StringBuilder where=new StringBuilder(" WHERE tenant_id=?");
         var args=new ArrayList<Object>(List.of(tenant));
         if(customer!=null){where.append(" AND customer_id=?");args.add(customer);}

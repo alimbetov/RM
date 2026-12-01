@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -23,12 +25,12 @@ public class CrmCategoryController {
         this.sessions=sessions;
         this.categories=categories;
     }
-    public record Create(@NotBlank String code,@NotBlank String name) {}
-    public record Rename(@NotBlank String name,@NotNull @PositiveOrZero Long expectedVersion) {}
+    public record Create(@NotBlank @Pattern(regexp=RmValidationRules.CATEGORY_CODE) String code,@NotBlank @Size(max=120) String name) {}
+    public record Rename(@NotBlank @Size(max=120) String name,@NotNull @PositiveOrZero Long expectedVersion) {}
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @GetMapping
-    public CrmHttpPage<CrmCategoryService.Category> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(defaultValue="false") boolean activeOnly,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    public CrmHttpPage<CrmCategoryService.Category> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(defaultValue="false") boolean activeOnly,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->CrmHttpPage.from(categories.list(a,tenantId,activeOnly,page,size)));
     }
     @GetMapping("/{id}")

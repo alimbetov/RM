@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.DomainPermission;
 import kz.rm.security.kms.CryptoContext;
@@ -42,7 +44,7 @@ public class CrmCustomerService {
     @Transactional
     Customer createPerson(UUID actorId, UUID tenantId, String fullName, String katoCode) {
         requireOrganizationMember(actorId, tenantId, true);
-        if (fullName == null || fullName.isBlank()) throw new IllegalArgumentException("Name required");
+        RmValidationRules.requireName(fullName);
         String zone = zone(katoCode);
         UUID id=UUID.randomUUID();
         // Keys are provisioned separately; never auto-generate a new unrelated DEK here.
@@ -61,7 +63,7 @@ public class CrmCustomerService {
     @Transactional
     Customer createCompany(UUID actorId, UUID tenantId, String name, String katoCode) {
         requireOrganizationMember(actorId, tenantId, true);
-        if (name == null || name.isBlank()) throw new IllegalArgumentException("Company name required");
+        RmValidationRules.requireName(name);
         String zone=zone(katoCode);
         UUID id=UUID.randomUUID();
         jdbc.update("""
@@ -99,7 +101,7 @@ public class CrmCustomerService {
     Contact addContact(UUID actorId, UUID tenantId, UUID customerId,
                               String name, String email, String phone) {
         requireOrganizationMember(actorId,tenantId,true);
-        if (name==null || name.isBlank()) throw new IllegalArgumentException("Contact name required");
+        RmValidationRules.requireContactFields(name,email,phone);
         // Ensures same-tenant and existing active customer before inserting a contact.
         // Consistent lock order: customer before contact; archive takes the same customer lock.
         var statuses=jdbc.query("""
@@ -179,10 +181,10 @@ public class CrmCustomerService {
                                 String source, String requestKey) {
         requireOrganizationMember(actorId,tenantId,true);
         if(tenantId==null || contactId==null || requestKey==null
-                || !requestKey.matches("[A-Za-z0-9_-]{8,100}")
-                || purpose==null || purpose.isBlank() || purpose.length()>80
-                || policyVersion==null || policyVersion.isBlank() || policyVersion.length()>40
-                || source==null || source.isBlank() || source.length()>100)
+                || !requestKey.matches(RmValidationRules.REQUEST_KEY)
+                || purpose==null || purpose.isBlank() || purpose.length()>RmValidationRules.CONSENT_PURPOSE_MAX
+                || policyVersion==null || policyVersion.isBlank() || policyVersion.length()>RmValidationRules.CONSENT_POLICY_MAX
+                || source==null || source.isBlank() || source.length()>RmValidationRules.CONSENT_SOURCE_MAX)
             throw new IllegalArgumentException("Consent request fields required");
         final int stripe;
         try {
@@ -253,8 +255,7 @@ public class CrmCustomerService {
     Customer updateCompany(UUID actorId, UUID tenantId, UUID customerId, String newName,
                            String katoCode, long expectedVersion) {
         requireOrganizationMember(actorId,tenantId,true);
-        if(newName==null || newName.isBlank() || newName.length()>200)
-            throw new IllegalArgumentException("Invalid organization name");
+        RmValidationRules.requireName(newName);
         String zone=zone(katoCode);
         int n=jdbc.update("""
           UPDATE crm.customer SET organization_label=?, kato_code=?,region_zone_id=?,
@@ -272,8 +273,7 @@ public class CrmCustomerService {
     Customer updatePerson(UUID actorId, UUID tenantId, UUID customerId, String fullName,
                           String katoCode, long expectedVersion) {
         requireOrganizationMember(actorId,tenantId,true);
-        if(fullName==null || fullName.isBlank() || fullName.length()>200)
-            throw new IllegalArgumentException("Invalid person name");
+        RmValidationRules.requireName(fullName);
         String zone=zone(katoCode);
         keys.active(tenantId);
         byte[] envelope=EncryptedValueCodec.encode(crypto.encrypt(
@@ -322,9 +322,7 @@ public class CrmCustomerService {
     Contact updateContact(UUID actor, UUID tenant, UUID id, String name, String email,
                           String phone, long expectedVersion) {
         requireOrganizationMember(actor,tenant,true);
-        if(name==null || name.isBlank() || name.length()>200
-                || (email!=null && email.length()>320) || (phone!=null && phone.length()>50))
-            throw new IllegalArgumentException("Invalid contact fields");
+        RmValidationRules.requireContactFields(name,email,phone);
         keys.active(tenant);
         var trimmedName=name.strip();
         var nameCipher=seal(tenant,id,"name",trimmedName);

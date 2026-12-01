@@ -1,9 +1,12 @@
 package kz.rm.organization;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Pattern;
 import kz.rm.iam.NativeSessionCookie;
 import kz.rm.iam.NativeSessionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,13 +41,13 @@ public class OrganizationCurrencyPolicyController {
     }
     @PutMapping("/allowed/{currency}/{purpose}")
     public TenantCurrencyPolicyService.Policy set(HttpServletRequest request,@PathVariable UUID tenantId,
-            @PathVariable String currency,@PathVariable String purpose,@Valid @RequestBody Change body) {
+            @PathVariable @Pattern(regexp=RmValidationRules.CURRENCY_CODE) String currency,@PathVariable @Pattern(regexp="PURCHASE|ACCOUNTING|INVENTORY_VALUATION|SALES_INTERNAL|PUBLIC_PRICE|PRICING_ANCHOR") String purpose,@Valid @RequestBody Change body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->policy.setCurrencyEnabled(
                 a,tenantId,currency,purpose,body.enabled(),body.expectedVersion()));
     }
     @PutMapping("/pricing-anchors/{currency}")
     public TenantCurrencyPolicyService.Policy anchor(HttpServletRequest request,@PathVariable UUID tenantId,
-            @PathVariable String currency,@Valid @RequestBody Change body) {
+            @PathVariable @Pattern(regexp=RmValidationRules.CURRENCY_CODE) String currency,@Valid @RequestBody Change body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->policy.setPricingAnchorEnabled(
                 a,tenantId,currency,body.enabled(),body.expectedVersion()));
     }

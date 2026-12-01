@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -23,13 +25,13 @@ public class CrmInteractionController {
         this.sessions=sessions;
         this.interactions=interactions;
     }
-    public record Create(@NotNull UUID customerId,UUID contactId,@NotNull CrmInteractionService.Kind kind,UUID responsibleUserId,@NotNull Instant occurredAt,Instant nextActionAt,@NotBlank String requestKey) {}
+    public record Create(@NotNull UUID customerId,UUID contactId,@NotNull CrmInteractionService.Kind kind,UUID responsibleUserId,@NotNull Instant occurredAt,Instant nextActionAt,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
     public record Responsible(@NotNull UUID userId,@NotNull @PositiveOrZero Long expectedVersion) {}
     public record NextAction(@NotNull Instant nextActionAt,@NotNull @PositiveOrZero Long expectedVersion) {}
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @GetMapping
-    public CrmHttpPage<CrmInteractionService.Interaction> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID customerId,@RequestParam(required=false) UUID responsibleUserId,@RequestParam(required=false) CrmInteractionService.Status status,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    public CrmHttpPage<CrmInteractionService.Interaction> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID customerId,@RequestParam(required=false) UUID responsibleUserId,@RequestParam(required=false) CrmInteractionService.Status status,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->CrmHttpPage.from(interactions.search(a,tenantId,customerId,responsibleUserId,status,page,size)));
     }
     @GetMapping("/{id}")
@@ -57,7 +59,7 @@ public class CrmInteractionController {
         return sessions.withActor(NativeSessionCookie.require(request),a->interactions.cancel(a,tenantId,id,body.expectedVersion()));
     }
     @GetMapping("/{id}/history")
-    public List<CrmInteractionService.Event> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") int limit) {
+    public List<CrmInteractionService.Event> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") @Min(1) @Max(RmValidationRules.HISTORY_LIMIT_MAX) int limit) {
         return sessions.withActor(NativeSessionCookie.require(request),a->interactions.history(a,tenantId,id,limit));
     }
 }

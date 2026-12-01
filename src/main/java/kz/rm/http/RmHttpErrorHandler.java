@@ -49,6 +49,12 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> invalid(Exception ignored) {
         return RmProblems.response(HttpStatus.BAD_REQUEST,"INVALID_REQUEST");
     }
+    @ExceptionHandler(org.springframework.web.method.annotation.HandlerMethodValidationException.class)
+    ResponseEntity<ProblemDetail> methodValidation(org.springframework.web.method.annotation.HandlerMethodValidationException error) {
+        return error.isForReturnValue()
+                ? RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR")
+                : RmProblems.response(HttpStatus.BAD_REQUEST,"INVALID_REQUEST");
+    }
     @ExceptionHandler(SecurityException.class)
     ResponseEntity<ProblemDetail> denied(SecurityException ignored) {
         return RmProblems.response(HttpStatus.FORBIDDEN,"ACCESS_DENIED");

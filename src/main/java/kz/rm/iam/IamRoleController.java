@@ -1,5 +1,7 @@
 package kz.rm.iam;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -23,7 +25,7 @@ public class IamRoleController {
         this.roles=roles;
     }
 
-    public record RoleRequest(@NotBlank @Size(max=100) String code,@NotBlank @Size(max=200) String displayName) {}
+    public record RoleRequest(@NotBlank @Pattern(regexp=RmValidationRules.ROLE_CODE) String code,@NotBlank @Size(max=RmValidationRules.ROLE_NAME_MAX) String displayName) {}
     public record ActiveRequest(@NotNull Boolean active) {}
     @GetMapping
     public List<TenantRoleService.TenantRole> list(HttpServletRequest request,@PathVariable UUID tenantId){

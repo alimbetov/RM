@@ -1,5 +1,7 @@
 package kz.rm.iam;
 
+import kz.rm.validation.RmValidationRules;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +31,8 @@ public class TenantRoleService {
     @Transactional
     TenantRole createRole(UUID actorId, UUID tenantId, String code, String displayName) {
         lockAndAuthorize(actorId,tenantId);
-        if(code==null || !code.matches("[A-Z][A-Z0-9_]{2,63}")
-                || displayName==null || displayName.isBlank() || displayName.length()>120)
+        if(code==null || !code.matches(RmValidationRules.ROLE_CODE)
+                || displayName==null || displayName.isBlank() || displayName.length()>RmValidationRules.ROLE_NAME_MAX)
             throw new IllegalArgumentException("Role code and display name required");
         UUID id=UUID.randomUUID();
         jdbc.update("""

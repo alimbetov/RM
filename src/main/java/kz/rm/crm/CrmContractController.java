@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -25,17 +27,17 @@ public class CrmContractController {
         this.contracts=contracts;
         this.history=history;
     }
-    public record Create(@NotNull UUID customerId,@NotBlank String code,@NotNull LocalDate startsOn,LocalDate endsOn,@NotNull LocalDate asOf) {}
+    public record Create(@NotNull UUID customerId,@NotBlank @Pattern(regexp=RmValidationRules.CONTRACT_CODE) String code,@NotNull LocalDate startsOn,LocalDate endsOn,@NotNull LocalDate asOf) {}
     public record Dates(@NotNull LocalDate startsOn,LocalDate endsOn,@NotNull @PositiveOrZero Long expectedVersion,@NotNull LocalDate asOf) {}
     public record State(@NotNull CustomerContractEntity.Status status,@NotNull @PositiveOrZero Long expectedVersion,@NotNull LocalDate asOf) {}
     public record Renew(@NotNull LocalDate extendedEnd,@NotNull @PositiveOrZero Long expectedVersion,@NotNull LocalDate asOf) {}
 
     @GetMapping
-    public CrmHttpPage<CrmContractService.Contract> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID customerId,@RequestParam LocalDate asOf,@RequestParam(defaultValue="30") int warningDays,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    public CrmHttpPage<CrmContractService.Contract> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID customerId,@RequestParam LocalDate asOf,@RequestParam(defaultValue="30") @Min(0) @Max(RmValidationRules.EXPIRY_DAYS_MAX) int warningDays,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->CrmHttpPage.from(contracts.list(a,tenantId,customerId,asOf,warningDays,page,size)));
     }
     @GetMapping("/{id}")
-    public CrmContractService.Contract get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam LocalDate asOf,@RequestParam(defaultValue="30") int warningDays) {
+    public CrmContractService.Contract get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam LocalDate asOf,@RequestParam(defaultValue="30") @Min(0) @Max(RmValidationRules.EXPIRY_DAYS_MAX) int warningDays) {
         return sessions.withActor(NativeSessionCookie.require(request),a->contracts.get(a,tenantId,id,asOf,warningDays));
     }
     @PostMapping
@@ -56,7 +58,7 @@ public class CrmContractController {
         return sessions.withActor(NativeSessionCookie.require(request),a->contracts.renew(a,tenantId,id,body.extendedEnd(),body.expectedVersion(),body.asOf()));
     }
     @GetMapping("/{id}/history")
-    public List<CrmHistoryService.ContractRevision> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") int limit) {
+    public List<CrmHistoryService.ContractRevision> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") @Min(1) @Max(RmValidationRules.HISTORY_LIMIT_MAX) int limit) {
         return sessions.withActor(NativeSessionCookie.require(request),a->history.contractHistory(a,tenantId,id,limit));
     }
 }

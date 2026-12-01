@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
@@ -16,7 +18,7 @@ import java.util.regex.Pattern;
 /** Category commands and reads; future controllers may call only this verified-actor boundary. */
 @Service
 public class CrmCategoryService {
-    private static final Pattern CODE = Pattern.compile("[A-Z0-9][A-Z0-9_-]{0,39}");
+    private static final Pattern CODE = Pattern.compile(RmValidationRules.CATEGORY_CODE);
     private final CustomerCategoryRepository categories;
     private final CrmCustomerRepository customers;
     private final TenantAuthorization authorization;
@@ -110,7 +112,7 @@ public class CrmCategoryService {
     @Transactional
     public Page<Category> list(VerifiedActor actor, UUID tenant, boolean activeOnly, int page, int size) {
         authorize(actor, tenant, DomainPermission.CRM_READ);
-        if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid pagination");
+        RmValidationRules.requirePage(page,size);
         var pageable = PageRequest.of(page, size, Sort.by("code").ascending().and(Sort.by("id")));
         return (activeOnly ? categories.findByTenantIdAndStatus(tenant, CustomerCategoryEntity.Status.ACTIVE, pageable)
                 : categories.findByTenantId(tenant, pageable)).map(CrmCategoryService::view);

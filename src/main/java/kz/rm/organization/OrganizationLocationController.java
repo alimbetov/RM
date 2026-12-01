@@ -1,5 +1,7 @@
 package kz.rm.organization;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -24,8 +26,8 @@ public class OrganizationLocationController {
         this.locations=locations;
     }
     public record Create(@NotNull OrganizationLocationEntity.Type type,@NotBlank String name,
-                         @NotBlank String katoCode,String addressLine) {}
-    public record Update(@NotBlank String name,@NotBlank String katoCode,String addressLine,
+                         @NotBlank @Pattern(regexp=RmValidationRules.KATO_CODE) String katoCode,String addressLine) {}
+    public record Update(@NotBlank String name,@NotBlank @Pattern(regexp=RmValidationRules.KATO_CODE) String katoCode,String addressLine,
                          @NotNull @PositiveOrZero Long expectedVersion) {}
     public record Transition(@NotNull @PositiveOrZero Long expectedVersion) {}
     public record LocationPage(List<LocationDto> items,int page,int size,long totalElements,int totalPages) {}
@@ -34,8 +36,8 @@ public class OrganizationLocationController {
     public LocationPage search(HttpServletRequest request,@PathVariable UUID tenantId,
             @RequestParam(required=false) OrganizationLocationEntity.Type type,
             @RequestParam(required=false) OrganizationLocationEntity.Status status,
-            @RequestParam(required=false) String name,
-            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+            @RequestParam(required=false) @Size(max=100) String name,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->{
             var result=locations.search(a,tenantId,new LocationSearch(type,status,name),page,size);
             return new LocationPage(result.getContent(),result.getNumber(),result.getSize(),

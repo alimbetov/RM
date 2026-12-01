@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -29,17 +31,17 @@ public class CrmCustomerController {
         this.categories=categories;
         this.history=history;
     }
-    public record Create(@NotBlank @Size(max=200) String name,String katoCode) {
+    public record Create(@NotBlank @Size(max=RmValidationRules.NAME_MAX) String name,@Pattern(regexp=RmValidationRules.KATO_CODE) String katoCode) {
         @Override public String toString(){return "Create[REDACTED]";}
     }
-    public record Update(@NotBlank @Size(max=200) String name,String katoCode,@NotNull @PositiveOrZero Long expectedVersion) {
+    public record Update(@NotBlank @Size(max=RmValidationRules.NAME_MAX) String name,@Pattern(regexp=RmValidationRules.KATO_CODE) String katoCode,@NotNull @PositiveOrZero Long expectedVersion) {
         @Override public String toString(){return "Update[REDACTED]";}
     }
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
     public record CategoryAssignment(UUID categoryId,@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @GetMapping
-    public CrmHttpPage<CustomerSummary> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) String type,@RequestParam(required=false) String status,@RequestParam(required=false) String regionZoneId,@RequestParam(required=false) String companyNameContains,@RequestParam(required=false) String categoryCode,@RequestParam(required=false) Instant createdFrom,@RequestParam(required=false) Instant createdTo,@RequestParam(required=false) LocalDate asOfDate,@RequestParam(required=false) Integer expiresWithinDays,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+    public CrmHttpPage<CustomerSummary> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) @Pattern(regexp="PERSON|COMPANY") String type,@RequestParam(required=false) @Pattern(regexp="ACTIVE|ARCHIVED") String status,@RequestParam(required=false) @Pattern(regexp="[0-9]{2}") String regionZoneId,@RequestParam(required=false) @Size(max=100) String companyNameContains,@RequestParam(required=false) @Pattern(regexp=RmValidationRules.CATEGORY_CODE) String categoryCode,@RequestParam(required=false) Instant createdFrom,@RequestParam(required=false) Instant createdTo,@RequestParam(required=false) LocalDate asOfDate,@RequestParam(required=false) @Min(0) @Max(RmValidationRules.EXPIRY_DAYS_MAX) Integer expiresWithinDays,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(RmValidationRules.PAGE_SIZE_MAX) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->CrmHttpPage.from(queries.customers(a,tenantId,new CustomerSearch(type,status,regionZoneId,companyNameContains,categoryCode,createdFrom,createdTo,asOfDate,expiresWithinDays),page,size)));
     }
     @GetMapping("/{id}")
@@ -84,7 +86,7 @@ public class CrmCustomerController {
         sessions.withActor(NativeSessionCookie.require(request),a->{categories.assignPrimary(a,tenantId,id,body.categoryId(),body.expectedVersion());return null;});
     }
     @GetMapping("/{id}/history")
-    public List<CrmHistoryService.CustomerChange> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") int limit) {
+    public List<CrmHistoryService.CustomerChange> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID id,@RequestParam(defaultValue="50") @Min(1) @Max(RmValidationRules.HISTORY_LIMIT_MAX) int limit) {
         return sessions.withActor(NativeSessionCookie.require(request),a->history.customerHistory(a,tenantId,id,limit));
     }
 }
