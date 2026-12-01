@@ -25,6 +25,53 @@ public class TenantMemberEnrollmentService {
     }
 
     public record Member(UUID userId, String membershipRole, String status) {}
+    public record Invitation(UUID invitationId,UUID tenantId,UUID userId,long generation,
+                             String status,long rowVersion,Instant createdAt,Instant decidedAt){}
+    private static final String INVITATION_SELECT="""
+        SELECT invitation_id,tenant_id,user_id,generation,status,row_version,created_at,decided_at
+        FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?
+        """;
+    private Invitation invitation(java.sql.ResultSet rs)throws java.sql.SQLException{
+        Timestamp decided=rs.getTimestamp(8);
+        return new Invitation(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+            rs.getObject(3,UUID.class),rs.getLong(4),rs.getString(5),rs.getLong(6),
+            rs.getTimestamp(7).toInstant(),decided==null?null:decided.toInstant());
+    }
+    private Invitation latest(UUID tenant,UUID user){
+        return jdbc.query(INVITATION_SELECT+" ORDER BY generation DESC LIMIT 1",
+            rs->rs.next()?invitation(rs):null,tenant,user);
+    }
+    @Transactional
+    public Invitation inviteVersioned(VerifiedActor owner,UUID tenant,UUID user){
+        invite(owner,tenant,user);
+        Invitation result=latest(tenant,user);
+        if(result==null||!"PENDING".equals(result.status()))throw new IllegalStateException("IAM_INVITATION_MISSING");
+        return result;
+    }
+    @Transactional(readOnly=true)
+    public List<Invitation> pendingInvitations(VerifiedActor recipient){
+        if(recipient==null)throw new SecurityException("Verified actor required");
+        UUID user=recipient.userId();
+        return jdbc.query("""
+            SELECT i.invitation_id,i.tenant_id,i.user_id,i.generation,i.status,i.row_version,i.created_at,i.decided_at
+            FROM public.iam_member_invitation i
+            JOIN public.iam_workspace w ON w.id=i.tenant_id
+            JOIN public.iam_org_membership m ON m.organization_id=w.organization_id AND m.user_id=i.user_id
+            JOIN public.iam_user_account u ON u.id=i.user_id
+            WHERE i.user_id=? AND i.status='PENDING' AND m.status='INVITED'
+              AND m.role='MEMBER' AND w.status='ACTIVE' AND u.status='ACTIVE'
+            ORDER BY i.created_at,i.invitation_id
+            """,(rs,n)->invitation(rs),user);
+    }
+    private Invitation createInitialInvitation(UUID tenant,UUID user,UUID owner){
+        UUID id=UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO public.iam_member_invitation
+            (invitation_id,tenant_id,user_id,generation,status,invited_by,created_at,row_version)
+            VALUES(?,?,?,1,'PENDING',?,?,0)
+            """,id,tenant,user,owner,Timestamp.from(Instant.now()));
+        return latest(tenant,user);
+    }
 
     @Transactional
     public Member invite(VerifiedActor owner, UUID tenantId, UUID employeeUserId) {
@@ -56,8 +103,12 @@ public class TenantMemberEnrollmentService {
                     ? new Member(employeeUserId,rs.getString(1),rs.getString(2)) : null,
                 organizationId,employeeUserId);
         if (existing != null) {
-            if ("INVITED".equals(existing.status()) && "MEMBER".equals(existing.membershipRole()))
+            if ("INVITED".equals(existing.status()) && "MEMBER".equals(existing.membershipRole())) {
+                Invitation current=latest(tenantId,employeeUserId);
+                if(current==null)createInitialInvitation(tenantId,employeeUserId,ownerId);
+                else if(!"PENDING".equals(current.status()))throw new IllegalStateException("IAM_INVITATION_TERMINAL");
                 return existing;
+            }
             throw new IllegalStateException("Employee already has a tenant membership");
         }
         jdbc.update("""
@@ -65,12 +116,23 @@ public class TenantMemberEnrollmentService {
                 (id,organization_id,user_id,role,status,joined_at,row_version)
                 VALUES (?,?,?,'MEMBER','INVITED',?,0)
                 """,UUID.randomUUID(),organizationId,employeeUserId,Timestamp.from(Instant.now()));
+        createInitialInvitation(tenantId,employeeUserId,ownerId);
         audit(tenantId,ownerId,employeeUserId,"MEMBER_INVITED");
         return new Member(employeeUserId,"MEMBER","INVITED");
     }
 
     @Transactional
     public Member accept(VerifiedActor employee, UUID tenantId) {
+        return acceptInternal(employee,tenantId,null,null,null);
+    }
+
+    @Transactional
+    public Member acceptVersioned(VerifiedActor employee,UUID tenantId,UUID invitationId,long generation,long expectedVersion){
+        if(invitationId==null||generation<1||expectedVersion<0)throw new IllegalArgumentException("IAM_INVITATION_VERSION_REQUIRED");
+        return acceptInternal(employee,tenantId,invitationId,generation,expectedVersion);
+    }
+
+    private Member acceptInternal(VerifiedActor employee,UUID tenantId,UUID invitationId,Long generation,Long expectedVersion){
         if (employee == null || tenantId == null)
             throw new SecurityException("Verified employee and tenant required");
         UUID userId = employee.userId();
@@ -100,7 +162,22 @@ public class TenantMemberEnrollmentService {
                 organizationId,userId);
         if (membership == null || !"MEMBER".equals(membership.membershipRole()))
             throw new SecurityException("Employee invitation required");
-        if ("ACTIVE".equals(membership.status())) return membership;
+        Invitation current=latest(tenantId,userId);
+        if(invitationId==null){
+            // Compatibility is restricted to the first invitation, never a rehire.
+            if(current!=null&&current.generation()!=1)throw new SecurityException("IAM_VERSIONED_INVITATION_REQUIRED");
+        }else{
+            if(current==null||!current.invitationId().equals(invitationId)||current.generation()!=generation)
+                throw new SecurityException("IAM_INVITATION_GENERATION_CONFLICT");
+            if("ACCEPTED".equals(current.status())&&"ACTIVE".equals(membership.status())
+                &&current.rowVersion()-1==expectedVersion)return membership;
+            if(!"PENDING".equals(current.status())||current.rowVersion()!=expectedVersion)
+                throw new IllegalStateException("IAM_INVITATION_VERSION_CONFLICT");
+        }
+        if ("ACTIVE".equals(membership.status())) {
+            if(invitationId!=null)throw new IllegalStateException("IAM_INVITATION_STATUS");
+            return membership;
+        }
         if (!"INVITED".equals(membership.status()))
             throw new SecurityException("Invitation no longer valid");
 
@@ -110,6 +187,11 @@ public class TenantMemberEnrollmentService {
                 WHERE organization_id=? AND user_id=? AND status='INVITED'
                 """,organizationId,userId);
         if (updated != 1) throw new IllegalStateException("Concurrent invitation acceptance");
+        if(current!=null && jdbc.update("""
+            UPDATE public.iam_member_invitation SET status='ACCEPTED',decided_at=?,row_version=row_version+1
+            WHERE invitation_id=? AND status='PENDING' AND row_version=?
+            """,Timestamp.from(Instant.now()),current.invitationId(),current.rowVersion())!=1)
+            throw new IllegalStateException("IAM_INVITATION_VERSION_CONFLICT");
         audit(tenantId,userId,userId,"MEMBER_JOINED");
         return new Member(userId,"MEMBER","ACTIVE");
     }

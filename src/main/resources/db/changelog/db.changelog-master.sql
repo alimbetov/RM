@@ -9569,3 +9569,21 @@ ALTER TABLE public.iam_tenant_rbac_event ADD CONSTRAINT ck_rbac_event_action CHE
   'OWNER_RECOVERED','OWNER_DEMOTED_BY_RECOVERY','MEMBER_OFFBOARDED','MEMBER_INVITATION_CANCELLED'));
 --rollback ALTER TABLE public.iam_tenant_rbac_event DROP CONSTRAINT ck_rbac_event_action;
 --rollback ALTER TABLE public.iam_tenant_rbac_event ADD CONSTRAINT ck_rbac_event_action CHECK(action_code IN ('ROLE_CREATED','GRANT_ADDED','GRANT_REVOKED','ROLE_ASSIGNED','ROLE_UNASSIGNED','RBAC_ENABLED','ROLE_DEACTIVATED','ROLE_ACTIVATED','MEMBER_SUSPENDED','MEMBER_RESTORED','TENANT_SUSPENDED','TENANT_RESTORED','TENANT_PROVISIONED','MEMBER_INVITED','MEMBER_JOINED','OWNER_TRANSFER_REQUESTED','OWNER_TRANSFER_ACCEPTED','OWNER_TRANSFER_CANCELLED','OWNER_RECOVERED','OWNER_DEMOTED_BY_RECOVERY'));
+
+
+--changeset rm:0278-iam-versioned-invitation-foundation
+CREATE TABLE public.iam_member_invitation (
+ invitation_id UUID PRIMARY KEY,
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ generation BIGINT NOT NULL CHECK (generation>0),
+ status VARCHAR(20) NOT NULL CHECK (status IN ('PENDING','ACCEPTED','CANCELLED')),
+ invited_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ decided_at TIMESTAMP WITH TIME ZONE,
+ row_version BIGINT NOT NULL CHECK (row_version>=0),
+ CONSTRAINT uk_iam_invitation_generation UNIQUE(tenant_id,user_id,generation),
+ CONSTRAINT ck_iam_invitation_decision CHECK ((status='PENDING' AND decided_at IS NULL)
+   OR (status<>'PENDING' AND decided_at IS NOT NULL))
+);
+--rollback DROP TABLE public.iam_member_invitation;

@@ -57,6 +57,10 @@ public class TenantEmployeeSeparationService {
             WHERE organization_id=? AND user_id=? AND row_version=? AND status=?
             """,member.organization(),target,expectedVersion,member.status())!=1)
             throw new IllegalStateException("IAM_MEMBERSHIP_VERSION_CONFLICT");
+        if(cancel)jdbc.update("""
+            UPDATE public.iam_member_invitation SET status='CANCELLED',decided_at=?,row_version=row_version+1
+            WHERE tenant_id=? AND user_id=? AND status='PENDING'
+            """,now,tenant,target);
         audit(tenant,actor,target,cancel?"MEMBER_INVITATION_CANCELLED":"MEMBER_OFFBOARDED",now);
         return new Receipt(target,Math.addExact(expectedVersion,1),removed,scopes);
     }
