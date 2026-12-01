@@ -122,6 +122,64 @@ class IamNativeRegistrationQualificationTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_event WHERE challenge_id=?",Integer.class,p.challengeId())).isEqualTo(1);
     }
+    @Test void concurrentInitialRegistrationCreatesOnePendingAccountAndDelivery() throws Exception {
+        String address=email();
+        var go=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(()->{if(!go.await(5,TimeUnit.SECONDS))throw new AssertionError("start timeout"); emails.registerNativeEmail(address);return null;});
+            var b=pool.submit(()->{if(!go.await(5,TimeUnit.SECONDS))throw new AssertionError("start timeout"); emails.registerNativeEmail(address.toUpperCase(java.util.Locale.ROOT));return null;});
+            go.countDown();
+            a.get(30,TimeUnit.SECONDS);b.get(30,TimeUnit.SECONDS);
+        }
+        Proof p=proof(address);
+        assertPendingRegistrationFootprint(address,p);
+        emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);
+        assertThat(status(p.userId())).isEqualTo("ACTIVE");
+        assertThat(emails.matchesNativePassword(address,PASSWORD)).isTrue();
+    }
+
+    @Test void initialRegistrationRollbackLeavesNoIdentityOrDependentRowsAndAllowsRetry(){
+        String address=email();
+        Proof rolledBack=tx.execute(s->{
+            emails.registerNativeEmail(address);
+            Proof p=proof(address);
+            assertPendingRegistrationFootprint(address,p);
+            s.setRollbackOnly();
+            return p;
+        });
+        assertThat(rolledBack).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_user_account WHERE id=?",Integer.class,rolledBack.userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_native_credential WHERE user_id=?",Integer.class,rolledBack.userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE id=? OR active_lookup_hmac=?",Integer.class,rolledBack.identityId(),crypto.lookup(address))).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_challenge WHERE id=? OR email_identity_id=?",Integer.class,rolledBack.challengeId(),rolledBack.identityId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_delivery_outbox WHERE challenge_id=? OR email_identity_id=?",Integer.class,rolledBack.challengeId(),rolledBack.identityId())).isZero();
+        emails.registerNativeEmail(address);
+        Proof fresh=proof(address);
+        assertThat(fresh.userId()).isNotEqualTo(rolledBack.userId());
+        assertPendingRegistrationFootprint(address,fresh);
+        assertThatThrownBy(()->emails.confirmNativeRegistration(rolledBack.challengeId(),rolledBack.token(),PASSWORD)).isInstanceOf(SecurityException.class);
+        emails.confirmNativeRegistration(fresh.challengeId(),fresh.token(),PASSWORD);
+        assertThat(emails.matchesNativePassword(address,PASSWORD)).isTrue();
+    }
+
+    private void assertPendingRegistrationFootprint(String address,Proof p){
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE active_lookup_hmac=?",Integer.class,crypto.lookup(address))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_user_account u
+            JOIN public.iam_email_identity e ON e.user_id=u.id
+            JOIN public.iam_native_credential c ON c.user_id=u.id
+            WHERE u.id=? AND u.status='PENDING' AND u.principal_kind='HUMAN'
+              AND u.external_subject IS NULL AND e.id=? AND e.pending_owner_id=u.id
+              AND e.lifecycle_state='PENDING' AND e.pending_reason='REGISTRATION'
+              AND e.verified_at IS NULL AND c.status='PENDING' AND c.password_hash IS NULL
+            """,Integer.class,p.userId(),p.identityId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_challenge WHERE email_identity_id=? AND purpose='NATIVE_REGISTRATION'",Integer.class,p.identityId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_delivery_outbox WHERE email_identity_id=?",Integer.class,p.identityId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_delivery_outbox WHERE challenge_id=? AND state='PENDING'",Integer.class,p.challengeId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_org_membership WHERE user_id=?",Integer.class,p.userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_native_session WHERE user_id=?",Integer.class,p.userId())).isZero();
+    }
+
     @Test void suspendedAccountCannotMatchPassword(){
         String email=email(); emails.registerNativeEmail(email); Proof p=proof(email);
         emails.confirmNativeRegistration(p.challengeId(),p.token(),PASSWORD);
