@@ -31,13 +31,57 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/crm/customers",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/status",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/history",
+                        "/api/v1/tenants/{tenantId}/crm/contacts",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}/status",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}/history",
+                        "/api/v1/tenants/{tenantId}/crm/categories",
+                        "/api/v1/tenants/{tenantId}/crm/categories/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/contracts",
+                        "/api/v1/tenants/{tenantId}/crm/contracts/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/contracts/{id}/history",
+                        "/api/v1/tenants/{tenantId}/crm/interactions",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{id}/history").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/crm/customers/persons",
+                        "/api/v1/tenants/{tenantId}/crm/customers/companies",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/archive",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/restore",
+                        "/api/v1/tenants/{tenantId}/crm/contacts",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}/archive",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}/restore",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+                        "/api/v1/tenants/{tenantId}/crm/categories",
+                        "/api/v1/tenants/{tenantId}/crm/categories/{id}/archive",
+                        "/api/v1/tenants/{tenantId}/crm/contracts",
+                        "/api/v1/tenants/{tenantId}/crm/contracts/{id}/renew",
+                        "/api/v1/tenants/{tenantId}/crm/interactions",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{id}/complete",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{id}/cancel").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/person",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/company",
+                        "/api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category",
+                        "/api/v1/tenants/{tenantId}/crm/contacts/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/categories/{id}",
+                        "/api/v1/tenants/{tenantId}/crm/contracts/{id}/dates",
+                        "/api/v1/tenants/{tenantId}/crm/contracts/{id}/status",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible",
+                        "/api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/organization/currency-policy","/api/v1/tenants/{tenantId}/organization/currency-policy/allowed").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,

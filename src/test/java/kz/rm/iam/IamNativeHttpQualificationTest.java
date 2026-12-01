@@ -200,5 +200,15 @@ class IamNativeHttpQualificationTest {
         return request.secure(true).cookie(session,csrf).header("Origin",ORIGIN)
             .header("X-RM-CSRF",csrf.getValue()).contentType("application/json");
     }
+    @Test void crmNativeNamespaceRejectsAnonymousBearerAndMissingCsrf() throws Exception {
+        String root="/api/v1/tenants/"+UUID.randomUUID()+"/crm";
+        for(String resource:java.util.List.of("customers","contacts","categories","contracts","interactions")) {
+            mvc.perform(get(root+"/"+resource).secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(root+"/"+resource).secure(true).header("Authorization","Bearer invalid"))
+                .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post(root+"/customers/persons").secure(true).header("Origin",ORIGIN)
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+    }
     private record Proof(UUID id,String token){}
 }
