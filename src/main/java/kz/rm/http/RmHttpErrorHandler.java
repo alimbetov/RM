@@ -59,6 +59,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> denied(SecurityException ignored) {
         return RmProblems.response(HttpStatus.FORBIDDEN,"ACCESS_DENIED");
     }
+    @ExceptionHandler(java.io.IOException.class)
+    ResponseEntity<ProblemDetail> binaryIo(java.io.IOException ignored) {
+        return RmProblems.response(HttpStatus.SERVICE_UNAVAILABLE,"BINARY_IO_UNAVAILABLE");
+    }
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
         return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");

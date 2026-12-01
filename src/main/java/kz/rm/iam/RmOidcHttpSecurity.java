@@ -24,13 +24,27 @@ public class RmOidcHttpSecurity {
     @ConditionalOnProperty(name="rm.security.oidc.enabled",havingValue="true")
     SecurityFilterChain rmOidcChain(HttpSecurity http,UserAccountRepository users,
             @Value("${rm.intelligence.scheduler.service-audience:}") String serviceAudience,
-            @Value("${rm.intelligence.scheduler.service-client-id:}") String serviceClient) throws Exception {
+            @Value("${rm.intelligence.scheduler.service-client-id:}") String serviceClient,
+            @Value("${rm.security.binary.qualification-enabled:false}") boolean binaryQualification) throws Exception {
         var converter=new JwtAuthenticationConverter();
         http.csrf(csrf->csrf.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth->auth
-                .requestMatchers(HttpMethod.GET,"/api/v1/health").permitAll()
-                .anyRequest().authenticated())
+            .authorizeHttpRequests(auth->{
+                auth.requestMatchers(HttpMethod.GET,"/api/v1/health").permitAll();
+                if(binaryQualification) {
+                    auth.requestMatchers(HttpMethod.POST,
+                        "/api/v1/binary/tenants/{tenantId}/files/upload-intents",
+                        "/api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images").authenticated();
+                    auth.requestMatchers(HttpMethod.PUT,
+                        "/api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content").authenticated();
+                    auth.requestMatchers(HttpMethod.GET,
+                        "/api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content").authenticated();
+                    auth.requestMatchers(HttpMethod.DELETE,
+                        "/api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}").authenticated();
+                }
+                auth.requestMatchers("/api/v1/binary/**").denyAll();
+                auth.anyRequest().authenticated();
+            })
             .oauth2ResourceServer(oauth->oauth.jwt(jwt->jwt.jwtAuthenticationConverter(token->{
                 String subject=token.getSubject();
                 boolean service=(!serviceAudience.isBlank()&&java.util.Objects.requireNonNullElse(token.getAudience(),java.util.List.<String>of()).contains(serviceAudience))
