@@ -450,9 +450,35 @@ class TaskCalendarQualificationTest {
                 assertThat(p.items()).containsExactly(rows.getFirst());
             }
         }
-        hierarchy.setManager(t.owner(),t.id(),staff,null,1);
+        // User journey: transfer an employee with outstanding work to another manager.
+        // The old manager must lose live scope, including on a previously issued page cursor.
+        UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-successor-"+UUID.randomUUID(),"Successor manager")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),t.orgId(),successor,OrganizationMembershipEntity.Role.MANAGER));
+        UUID managerRole=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a
+            JOIN public.iam_tenant_role_permission p ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_MANAGE'
+            """,UUID.class,t.id(),manager);
+        roles.assign(t.owner(),t.id(),successor,managerRole);
+        VerifiedActor newManager=verified(successor);
+        assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null))).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),staff,successor,1);
         assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),1,p.nextCursor()))).isEmpty();
+        assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),100,null))).isEmpty();
+        assertThatThrownBy(()->tasks.managerDetail(t.manager(),t.id(),first)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->calendar.listManaged(newManager,t.id(),november(),1,p.nextCursor()))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null)))
+            .containsExactly(first,second).doesNotContain(hidden,foreign);
+        assertThat(tasks.managerDetail(newManager,t.id(),first).assigneeUserId()).isEqualTo(staff);
+        assertThat(tasks.managerDetail(newManager,t.id(),first).version()).isZero();
+        assertThat(tasks.managerDetail(newManager,t.id(),second).version()).isZero();
+        assertThat(pageIds(calendar.listMine(t.staff(),t.id(),november(),100,null))).containsExactly(first,second);
         assertThat(pageIds(calendar.listMine(t.manager(),t.id(),november(),100,null))).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),staff,null,2);
+        assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null))).isEmpty();
     }
     @Test void managedCalendarRequiresFunctionalPermissionAndKeepsTiming()throws Exception{
         var t=tenant();
