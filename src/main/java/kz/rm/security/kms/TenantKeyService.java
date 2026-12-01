@@ -89,20 +89,78 @@ public class TenantKeyService {
         return template.execute(status -> callback.get());
     }
 
+    /** Read persisted slots directly rather than a possibly stale JPA entity.
+     * Slot data is authoritative at statement time; this read is not a writer fence. */
     @Transactional(readOnly = true)
     public TenantKeyEntity.Slot active(UUID tenantId) {
-        return repository.findById(tenantId).orElseThrow(() ->
-                new IllegalStateException("Tenant key not provisioned")).active();
+        return readSlots(tenantId,"").active();
     }
 
     @Transactional(readOnly = true)
     public TenantKeyEntity.Slot forDecrypt(UUID tenantId, long generation) {
-        var slot = repository.findById(tenantId).orElseThrow(() ->
-                new IllegalStateException("Tenant key not provisioned")).forGeneration(generation);
-        if (slot.status() != KeyStatus.ACTIVE && slot.status() != KeyStatus.DECRYPT_ONLY) {
+        var slot=readSlots(tenantId,"").forGeneration(generation);
+        if(slot.status()!=KeyStatus.ACTIVE && slot.status()!=KeyStatus.DECRYPT_ONLY)
             throw new IllegalStateException("Generation is not available for normal decryption");
-        }
         return slot;
+    }
+
+    /**
+     * Internal transaction-scoped writer admission. Join the caller's writable
+     * transaction; standalone crypto calls own a short transaction. PostgreSQL
+     * shared row locks allow concurrent encryption but exclude maintenance UPDATE.
+     * Never suspend an outer transaction to obtain this fence.
+     *
+     * For external ciphertext publication, this only covers the crypto callback,
+     * not a subsequent object-store write. Such publication needs its own gate.
+     */
+    <T> T withEncryptionKey(UUID tenantId,java.util.function.Function<TenantKeyEntity.Slot,T> operation) {
+        if(operation==null)throw new IllegalArgumentException("Crypto operation required");
+        var tx=new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        return tx.execute(status->{
+            if(org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly())
+                throw new IllegalStateException("Encryption requires a writable transaction");
+            String db=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                    connection->connection.getMetaData().getDatabaseProductName());
+            if(db==null)throw new IllegalStateException("KMS database unavailable");
+            String lock=db.toLowerCase(java.util.Locale.ROOT).contains("postgresql")
+                    ?" FOR SHARE":" FOR UPDATE";
+            return operation.apply(readSlots(tenantId,lock).active());
+        });
+    }
+
+    private record PersistedSlots(String activeSlot,TenantKeyEntity.Slot a,TenantKeyEntity.Slot b,TenantKeyEntity.Slot c){
+        TenantKeyEntity.Slot active(){
+            var slot=switch(activeSlot){case "A"->a;case "B"->b;case "C"->c;
+                default->throw new IllegalStateException("Invalid active slot");};
+            if(slot.status()!=KeyStatus.ACTIVE||slot.generation()==null)
+                throw new IllegalStateException("No valid ACTIVE key");
+            return slot;
+        }
+        TenantKeyEntity.Slot forGeneration(long generation){
+            if(generation<1)throw new IllegalArgumentException("Invalid key generation");
+            for(var slot:java.util.List.of(a,b,c))
+                if(Long.valueOf(generation).equals(slot.generation()))return slot;
+            throw new IllegalStateException("Key generation not available");
+        }
+    }
+
+    private PersistedSlots readSlots(UUID tenantId,String lock){
+        if(tenantId==null)throw new IllegalArgumentException("Tenant required");
+        var result=jdbc.query("""
+            SELECT active_slot,generation_a,status_a,key_a,wrapping_key_id_a,
+                generation_b,status_b,key_b,wrapping_key_id_b,
+                generation_c,status_c,key_c,wrapping_key_id_c
+            FROM security.kms_tenant_key WHERE tenant_id=?
+            """+lock,rs->rs.next()?new PersistedSlots(rs.getString(1),
+                readSlot(rs,2),readSlot(rs,6),readSlot(rs,10)):null,tenantId);
+        if(result==null)throw new IllegalStateException("Tenant key not provisioned");
+        return result;
+    }
+
+    private static TenantKeyEntity.Slot readSlot(java.sql.ResultSet rs,int offset) throws java.sql.SQLException{
+        return new TenantKeyEntity.Slot(rs.getObject(offset,Long.class),KeyStatus.valueOf(rs.getString(offset+1)),
+                rs.getBytes(offset+2),rs.getString(offset+3));
     }
 
     private record SearchKeyRow(long generation,String wrappingKeyId,byte[] wrapped){}

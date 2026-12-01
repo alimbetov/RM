@@ -1,7 +1,5 @@
 package kz.rm.security.kms;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Cipher;
@@ -13,20 +11,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
-import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Single-JVM MVP crypto path. Caller authorizes access before constructing CryptoContext.
- * Rotation/revocation remains disabled until in-flight transaction fencing is qualified.
+ * Caller authorizes access before constructing CryptoContext.
+ * Encryption holds the database writer fence through the owning transaction.
+ * Rotation/revocation remains disabled until all persistence paths are qualified.
  */
 @Service
 public class TenantCryptoService implements TenantCryptoPort {
     private final TenantKeyService keys;
     private final KeyWrappingService wrapping;
     private final SecureRandom random = new SecureRandom();
-    private final Cache<KeyRef, SecretKey> cache = Caffeine.newBuilder()
-            .maximumSize(1000).expireAfterAccess(Duration.ofMinutes(10)).build();
 
     public TenantCryptoService(TenantKeyService keys, KeyWrappingService wrapping) {
         this.keys = keys;
@@ -36,9 +32,12 @@ public class TenantCryptoService implements TenantCryptoPort {
     @Override
     public EncryptedValue encrypt(CryptoContext context, String plaintext) {
         if (context == null || plaintext == null) throw new IllegalArgumentException("Context and plaintext required");
-        var active = keys.active(context.tenantId());
-        long generation = active.generation();
-        SecretKey dek = resolve(context.tenantId(), generation, active);
+        return keys.withEncryptionKey(context.tenantId(),active->encryptWithSlot(context,plaintext,active));
+    }
+
+    private EncryptedValue encryptWithSlot(CryptoContext context,String plaintext,TenantKeyEntity.Slot active){
+        long generation=active.generation();
+        SecretKey dek=resolve(context.tenantId(),active);
         byte[] nonce = new byte[12];
         random.nextBytes(nonce);
         try {
@@ -57,8 +56,7 @@ public class TenantCryptoService implements TenantCryptoPort {
         if (context == null || encrypted == null) throw new IllegalArgumentException("Context and envelope required");
         try {
             var generation = encrypted.keyGeneration();
-            var dek = cache.get(new KeyRef(context.tenantId(), generation),
-                    ref -> resolveUncached(ref.tenantId(), ref.generation()));
+            var dek=resolve(context.tenantId(),keys.forDecrypt(context.tenantId(),generation));
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, dek, new GCMParameterSpec(128, encrypted.nonce()));
             cipher.updateAAD(aad(context, generation));
@@ -81,17 +79,10 @@ public class TenantCryptoService implements TenantCryptoPort {
         }catch(GeneralSecurityException ex){throw new IllegalStateException("Personnel lookup unavailable",ex);}
     }
 
-    private SecretKey resolve(UUID tenantId, long generation, TenantKeyEntity.Slot active) {
-        return cache.get(new KeyRef(tenantId, generation),
-                ref -> wrapping.unwrap(ref.tenantId(), ref.generation(), active.wrappedKey()));
-    }
-
-    private SecretKey resolveUncached(UUID tenantId, long generation) {
-        var slot = keys.forDecrypt(tenantId, generation);
-        if (!"root-v1".equals(slot.wrappingKeyId())) {
+    private SecretKey resolve(UUID tenantId,TenantKeyEntity.Slot slot){
+        if(!"root-v1".equals(slot.wrappingKeyId()))
             throw new IllegalStateException("Unknown root wrapping key ID");
-        }
-        return wrapping.unwrap(tenantId, generation, slot.wrappedKey());
+        return wrapping.unwrap(tenantId,slot.generation(),slot.wrappedKey());
     }
 
     // Binary length-prefixing prevents ambiguous AAD concatenation.
@@ -121,10 +112,8 @@ public class TenantCryptoService implements TenantCryptoPort {
         out.write(bytes);
     }
 
-    /** Control path must call this after a successfully committed state change. */
+    /** Compatibility hook: no process-local DEK cache remains. */
     public void invalidateTenant(UUID tenantId) {
-        cache.asMap().keySet().removeIf(key -> key.tenantId().equals(tenantId));
+        if(tenantId==null)throw new IllegalArgumentException("Tenant required");
     }
-
-    private record KeyRef(UUID tenantId, long generation) {}
 }
