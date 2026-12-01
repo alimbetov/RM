@@ -634,4 +634,34 @@ class IamUserOnboardingProcessQualificationTest {
             DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
     }
 
+
+    @Autowired TenantEmployeeSeparationService separation;
+
+    @Test void permanentSeparationRevokesRoleAndPreservesMembership(){
+        UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(admin),tenant,owner,"Separation LLP","Separation","KZ");
+        var role=roleCommands.createRole(actor(owner),tenant,"STAFF_READ","Staff read");
+        roleCommands.grant(actor(owner),tenant,role.id(),DomainPermission.CRM_READ);
+        enrollment.invite(actor(owner),tenant,staff);
+        enrollment.accept(actor(staff),tenant);
+        roleCommands.assign(actor(owner),tenant,staff,role.id());
+        UUID membership=jdbc.queryForObject("SELECT id FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",UUID.class,org.organizationId(),staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE id=?",Long.class,membership);
+        assertThatThrownBy(()->separation.offboard(actor(owner),tenant,staff,version-1)).isInstanceOf(IllegalStateException.class);
+        assertThat(separation.offboard(actor(owner),tenant,staff,version).revokedRoles()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE id=?",String.class,membership)).isEqualTo("LEFT");
+        assertThatThrownBy(()->authorization.require(staff,tenant,DomainPermission.CRM_READ)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->access.restoreMember(actor(owner),tenant,staff)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void cancelledInvitationCannotBeAccepted(){
+        UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(admin),tenant,owner,"Cancellation LLP","Cancellation","KZ");
+        enrollment.invite(actor(owner),tenant,staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        separation.cancelInvitation(actor(owner),tenant,staff,version);
+        assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_INVITATION_CANCELLED'",Integer.class,tenant)).isEqualTo(1);
+    }
 }
