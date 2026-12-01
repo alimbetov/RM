@@ -204,10 +204,12 @@
     {
       "path": "src/main/java/kz/rm/tasks/TaskService.java",
       "designBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
-      "baselineBlob": "0c0043bb34ab131d6cf9d4406f58e74f5cfe8139",
+      "baselineBlob": "ec53c0ddf093ebbefeca26964be102d7c04b4b92",
       "status": "DRIFT",
       "preRadarF2HQ0BaselineBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
-      "preXdR10C3QBaselineBlob": "348dab73c1e101157c220604c25b89854e162f8a"
+      "preXdR10C3QBaselineBlob": "348dab73c1e101157c220604c25b89854e162f8a",
+      "preResponsibilityHttpBaselineBlob": "0c0043bb34ab131d6cf9d4406f58e74f5cfe8139",
+      "lastObservedChangeset": "RM-HTTP-FC-01B.3"
     },
     {
       "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",

@@ -33,6 +33,8 @@ class IamNativeHttpQualificationTest {
     @Autowired EmailIdentityService emails;
     @Autowired EmailIdentityCrypto crypto;
     @Autowired JdbcTemplate jdbc;
+    @Autowired NativeSessionService nativeSessions;
+    @Autowired kz.rm.tasks.TaskService taskService;
     MockMvc mvc;
     private static final String ORIGIN="https://rm.example.test";
     @BeforeEach void setup(){mvc=MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();}
@@ -364,6 +366,75 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(get(root+"/members/"+ownerId).secure(true).cookie(employee))
             .andExpect(status().isOk()).andExpect(jsonPath("$.member.membershipRole").value("MEMBER"));
+    }
+
+    @Test void suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions() throws Exception {
+        Cookie owner=registeredSession(),employee=registeredSession();
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        UUID tenant=UUID.randomUUID();
+        String tenantJson=mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"FC Recovery LLP\",\"displayName\":\"FC Recovery\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        UUID ownerId=UUID.fromString(mapper.readTree(tenantJson).get("ownerUserId").asText());
+        String root="/api/v1/tenants/"+tenant+"/iam",queue=root+"/responsibility/tasks";
+        String code=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,employeeCsrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        UUID employeeId=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+code+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("userId").asText());
+        mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk());
+        mvc.perform(get(queue).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String managerRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"RECOVERY_MANAGER\",\"displayName\":\"Recovery manager\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String staffRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"RECOVERY_STAFF\",\"displayName\":\"Recovery staff\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE"))
+            mvc.perform(write(put(root+"/roles/"+managerRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
+        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE"))
+            mvc.perform(write(put(root+"/roles/"+staffRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+managerRole+"/own-working-role"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        // Service fixtures: general task creation and execution HTTP are outside this package.
+        var task=nativeSessions.withActorAndAccounts(owner.getValue(),java.util.Set.of(employeeId),
+            a->taskService.create(a,tenant,"General operations",employeeId,java.time.Instant.now().plusSeconds(3600),"create_"+UUID.randomUUID()));
+        nativeSessions.withActor(employee.getValue(),a->taskService.start(a,tenant,task.id(),task.version()));
+        String item=queue+"/"+task.id();
+        mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        String stop="{\"expectedAssigneeUserId\":\""+employeeId+"\",\"expectedVersion\":1,\"requestKey\":\"stop_recovery\"}";
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TASK_ASSIGNEE_AVAILABLE"));
+        mvc.perform(write(post(root+"/members/"+employeeId+"/suspend"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(queue).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(task.id().toString()));
+        mvc.perform(get(queue).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BLOCKED")).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":1,\"requestKey\":\"stale_queue\"}")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
+        mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("QUEUED")).andExpect(jsonPath("$.version").value(3));
+        mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+employeeId+"\",\"expectedVersion\":3,\"requestKey\":\"denied_assign\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN")).andExpect(jsonPath("$.version").value(4));
+        mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActor(employee.getValue(),
+            a->taskService.start(a,tenant,task.id(),4))).isInstanceOf(SecurityException.class);
+        nativeSessions.withActor(owner.getValue(),a->taskService.start(a,tenant,task.id(),4));
+        var completed=nativeSessions.withActor(owner.getValue(),a->taskService.complete(a,tenant,task.id(),5));
+        assertThat(completed.state()).isEqualTo(kz.rm.tasks.TaskState.COMPLETED);
+        assertThat(completed.assigneeUserId()).isEqualTo(ownerId);
     }
 
     private Cookie csrfCookie() throws Exception {

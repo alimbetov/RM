@@ -108,7 +108,7 @@ public class TaskService {
                 rs.getObject(3,UUID.class)):null,tenant,requestKey);
         if(old!=null) {
             if(!old.fingerprint().equals(fingerprint)||!creator.equals(old.creator()))
-                throw new IllegalStateException("TASK_REQUEST_REPLAY_CONFLICT");
+                throw new TaskConflictException("TASK_REQUEST_REPLAY_CONFLICT");
             return load(tenant,old.id());
         }
         requireMember(tenant,assignee);
@@ -149,7 +149,7 @@ public class TaskService {
         Task before=lockTask(tenant,id,expectedVersion);
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED
                 && before.state()!=TaskState.QUEUED)
-            throw new IllegalStateException("TASK_REASSIGN_STATE_INVALID");
+            throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");
         if(before.state()!=TaskState.QUEUED
                 && java.util.Objects.equals(before.assigneeUserId(),assignee))return before;
         if(before.state()==TaskState.QUEUED) {
@@ -158,7 +158,7 @@ public class TaskService {
                     row_version=row_version+1,updated_at=?
                 WHERE tenant_id=? AND id=? AND row_version=?
                 """,assignee,Timestamp.from(clock.instant()),tenant,id,expectedVersion);
-            if(updated!=1)throw new IllegalStateException("TASK_CONCURRENT_MODIFICATION");
+            if(updated!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
         } else {
             update(tenant,id,expectedVersion,"assignee_user_id",assignee);
         }
@@ -167,6 +167,17 @@ public class TaskService {
                 expectedVersion,expectedVersion+1,before.assigneeUserId(),assignee,
                 requestKey,fingerprint);
         return load(tenant,id);
+    }
+
+    /** Native recovery assignment: require effective recipient execution permission. */
+    @Transactional
+    public Task assignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
+                                  long expectedVersion,String requestKey) {
+        if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
+        // Native caller holds both account fences already.
+        admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
+        return assign(actor,tenant,id,assignee,expectedVersion,requestKey);
     }
 
     /**
@@ -189,7 +200,7 @@ public class TaskService {
             if(replay!=null)return replay;
         }
         if(before.version()!=expectedVersion)
-            throw new IllegalStateException("TASK_STALE_VERSION");
+            throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.IN_PROGRESS
                 && before.state()!=TaskState.BLOCKED)
             throw new IllegalStateException("TASK_RESCHEDULE_TERMINAL");
@@ -200,7 +211,7 @@ public class TaskService {
             WHERE tenant_id=? AND id=? AND row_version=?
             """,Timestamp.from(newDue),Timestamp.from(clock.instant()),
             tenant,id,expectedVersion);
-        if(n!=1)throw new IllegalStateException("TASK_CONCURRENT_MODIFICATION");
+        if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
         eventDue(tenant,id,manager,before,expectedVersion,requestKey,
                  fingerprint,newDue);
         return load(tenant,id);
@@ -232,6 +243,19 @@ public class TaskService {
     @Transactional
     public Task stopUnavailableAssigneeWork(VerifiedActor actor,UUID tenant,UUID id,
                                             long expectedVersion,String requestKey) {
+        return stopUnavailableAssigneeWorkInternal(actor,tenant,id,null,expectedVersion,requestKey);
+    }
+
+    /** Native adapter prelocks the observed assignee account in UUID order. */
+    @Transactional
+    public Task stopUnavailableAssigneeWork(VerifiedActor actor,UUID tenant,UUID id,
+                                            UUID expectedAssignee,long expectedVersion,String requestKey) {
+        if(expectedAssignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
+        return stopUnavailableAssigneeWorkInternal(actor,tenant,id,expectedAssignee,expectedVersion,requestKey);
+    }
+
+    private Task stopUnavailableAssigneeWorkInternal(VerifiedActor actor,UUID tenant,UUID id,
+                                            UUID expectedAssignee,long expectedVersion,String requestKey) {
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey==null||!requestKey.matches("[A-Za-z0-9_-]{8,100}"))
@@ -241,6 +265,8 @@ public class TaskService {
         // No mutation or admission is based on this possibly stale snapshot.
         authorization.require(manager,tenant,DomainPermission.TASK_MANAGE);
         Task candidate=load(tenant,id);
+        if(expectedAssignee!=null&&!expectedAssignee.equals(candidate.assigneeUserId()))
+            throw new TaskConflictException("TASK_STALE_VERSION");
         // Account fences BEFORE workspace admission; same UUID ordering as
         // membership restoration. In particular do not lock the assignee
         // after the workspace or task row. Global restoration is fenced too.
@@ -260,16 +286,16 @@ public class TaskService {
         if(replay!=null)return replay;
         if(before.version()!=expectedVersion
                 ||!java.util.Objects.equals(before.assigneeUserId(),candidate.assigneeUserId()))
-            throw new IllegalStateException("TASK_STALE_VERSION");
+            throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.IN_PROGRESS||before.assigneeUserId()==null)
-            throw new IllegalStateException("TASK_RECOVERY_STATE_INVALID");
+            throw new TaskConflictException("TASK_RECOVERY_STATE_INVALID");
         // Account and workspace fences serialize account, membership and RBAC
         // writers. The canonical task is locked and its assignee rechecked.
         Boolean active=jdbc.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND EXISTS ("
                 +EXECUTABLE_ASSIGNEE+"))",Boolean.class,tenant,id);
         if(Boolean.TRUE.equals(active))
-            throw new IllegalStateException("TASK_ASSIGNEE_AVAILABLE");
+            throw new TaskConflictException("TASK_ASSIGNEE_AVAILABLE");
         actor.userId();
         update(tenant,id,expectedVersion,"status",TaskState.BLOCKED.name());
         eventWithReason(tenant,id,manager,"BLOCKED",TaskState.IN_PROGRESS,TaskState.BLOCKED,
@@ -296,15 +322,15 @@ public class TaskService {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        if(before.version()!=expectedVersion)throw new IllegalStateException("TASK_STALE_VERSION");
+        if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED)
-            throw new IllegalStateException("TASK_REQUEUE_STATE_INVALID");
+            throw new TaskConflictException("TASK_REQUEUE_STATE_INVALID");
         int updated=jdbc.update("""
             UPDATE crm.task_item SET assignee_user_id=NULL,status='QUEUED',
                 row_version=row_version+1,updated_at=?
             WHERE tenant_id=? AND id=? AND row_version=?
             """,Timestamp.from(clock.instant()),tenant,id,expectedVersion);
-        if(updated!=1)throw new IllegalStateException("TASK_CONCURRENT_MODIFICATION");
+        if(updated!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
         eventWithReason(tenant,id,manager,"REQUEUED",before.state(),TaskState.QUEUED,
             expectedVersion,expectedVersion+1,before.assigneeUserId(),null,
             requestKey,fingerprint,"RETURNED_TO_QUEUE");
@@ -357,7 +383,7 @@ public class TaskService {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        if(before.version()!=expectedVersion)throw new IllegalStateException("TASK_STALE_VERSION");
+        if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()==TaskState.COMPLETED||before.state()==TaskState.ARCHIVED
                 ||before.state()==TaskState.CANCELLED)
             throw new IllegalStateException("TASK_CANCEL_TERMINAL");
@@ -467,7 +493,7 @@ public class TaskService {
             Task replay=loadReplayed(tenant,employee,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        if(before.version()!=version)throw new IllegalStateException("TASK_STALE_VERSION");
+        if(before.version()!=version)throw new TaskConflictException("TASK_STALE_VERSION");
         if(!employee.equals(before.assigneeUserId()))
             throw new SecurityException("TASK_ASSIGNEE_ONLY");
         if(before.state()!=from)
@@ -524,6 +550,12 @@ public class TaskService {
     @Transactional
     public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
                                                       int limit,UUID afterId) {
+        return managerUnavailableAssigneeTasks(actor,tenant,null,limit,afterId);
+    }
+
+    @Transactional
+    public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
+                                                      UUID assignee,int limit,UUID afterId) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
@@ -534,10 +566,11 @@ public class TaskService {
             WHERE t.tenant_id=? AND t.assignee_user_id IS NOT NULL
               AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED')
               AND NOT EXISTS (
-            """+EXECUTABLE_ASSIGNEE+")"+(afterId==null?"":" AND t.id>? ")
-            +" ORDER BY t.id ASC LIMIT ?";
+            """+EXECUTABLE_ASSIGNEE+")"+(assignee==null?"":" AND t.assignee_user_id=? ")
+            +(afterId==null?"":" AND t.id>? ")+" ORDER BY t.id ASC LIMIT ?";
         var args=new ArrayList<Object>();
         args.add(tenant);
+        if(assignee!=null)args.add(assignee);
         if(afterId!=null)args.add(afterId);
         args.add(limit+1);
         List<Task> rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
@@ -609,17 +642,17 @@ public class TaskService {
                 rs.getString(2),rs.getLong(3)):null,tenant,actor,requestKey);
         if(receipt==null)return null;
         if(!taskId.equals(receipt.taskId())||!fingerprint.equals(receipt.fingerprint()))
-            throw new IllegalStateException("TASK_REQUEST_REPLAY_CONFLICT");
+            throw new TaskConflictException("TASK_REQUEST_REPLAY_CONFLICT");
         Task current=load(tenant,taskId);
         if(current.version()!=receipt.version())
-            throw new IllegalStateException("TASK_RECEIPT_SUPERSEDED");
+            throw new TaskConflictException("TASK_RECEIPT_SUPERSEDED");
         return current;
     }
 
     private Task lockTask(UUID tenant,UUID id,long version) {
         if(version<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         Task task=lockTaskCurrent(tenant,id);
-        if(task.version()!=version)throw new IllegalStateException("TASK_STALE_VERSION");
+        if(task.version()!=version)throw new TaskConflictException("TASK_STALE_VERSION");
         return task;
     }
 
@@ -675,7 +708,7 @@ public class TaskService {
         int n=jdbc.update("UPDATE crm.task_item SET "+column+
             "=?,row_version=row_version+1,updated_at=? WHERE tenant_id=? AND id=? AND row_version=?",
             value,Timestamp.from(clock.instant()),tenant,id,version);
-        if(n!=1)throw new IllegalStateException("TASK_CONCURRENT_MODIFICATION");
+        if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
     }
 
     private void event(UUID tenant,UUID id,UUID user,String action,
