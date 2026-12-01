@@ -103,6 +103,10 @@ public class TaskService {
     }
     private void nativeTaskScope(VerifiedActor actor,UUID tenant,UUID task,boolean recovery){
         if(!actor.isNativeSession())return;
+        requireTaskScope(actor,tenant,task,recovery);
+    }
+
+    private void requireTaskScope(VerifiedActor actor,UUID tenant,UUID task,boolean recovery){
         if(recovery){hierarchy.requireRecoveryOwner(actor,tenant);return;}
         UUID user=actor.userId();
         if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND "+TaskTimingEngine.calendarVisibility(true)+")",
@@ -416,7 +420,7 @@ public class TaskService {
             FOR UPDATE OF i
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,interactionId,id);
         if(rows.isEmpty())throw new IllegalStateException("TASK_CRM_SOURCE_NOT_CANCELLED");
-        nativeManagement(actor,tenant);
+        hierarchy.requireManagementScope(actor,tenant);
         return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
     }
 
@@ -427,7 +431,8 @@ public class TaskService {
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|CANCELLED|"+reason+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
-        nativeTaskScope(actor,tenant,id,false);
+        if("SOURCE_CANCELLED".equals(reason))requireTaskScope(actor,tenant,id,false);
+        else nativeTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -574,23 +579,7 @@ public class TaskService {
 
     @Transactional
     public QueuePage managerQueue(VerifiedActor actor,UUID tenant,int limit,UUID afterId) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
-        if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
-        String sql="""
-            SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version
-            FROM crm.task_item
-            WHERE tenant_id=? AND status='QUEUED'
-            """+(afterId==null?"":" AND id>? ")
-            +" ORDER BY id ASC LIMIT ?";
-        var args=new ArrayList<Object>();
-        args.add(tenant);
-        if(afterId!=null)args.add(afterId);
-        args.add(limit+1);
-        List<Task> rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
-        boolean hasMore=rows.size()>limit;
-        List<Task> page=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
-        return new QueuePage(page,hasMore?page.getLast().id():null);
+        return scopedManagerQueue(actor,tenant,limit,afterId);
     }
 
     @Transactional

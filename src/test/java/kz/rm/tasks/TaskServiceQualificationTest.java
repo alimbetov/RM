@@ -2224,4 +2224,34 @@ class TaskServiceQualificationTest {
         } finally {release.countDown();}
     }
 
+
+    @Test void oidcReconciliationAndQueueDoNotExposeOtherManagersTasks(){
+        var t=tenant();
+        UUID other=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "scope-manager-"+UUID.randomUUID(),"Other manager")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),
+            t.orgId(),other,OrganizationMembershipEntity.Role.MANAGER));
+        var role=roles.createRole(t.owner(),t.id(),"SCOPE_"+UUID.randomUUID().toString()
+            .replace("-","").toUpperCase(java.util.Locale.ROOT),"Scope manager");
+        for(var permission:java.util.List.of(DomainPermission.TASK_MANAGE,DomainPermission.TASK_READ,DomainPermission.CRM_READ))
+            roles.grant(t.owner(),t.id(),role.id(),permission);
+        roles.assign(t.owner(),t.id(),other,role.id());
+        var outsider=verified(other);
+        UUID source=crmInteraction(t,"OPEN");
+        var task=followups.create(t.manager(),t.id(),source,"Review order",
+            t.staff().userId(),DUE,"scope-crm-hidden-001");
+        jdbc.update("UPDATE crm.customer_interaction SET status='CANCELLED',row_version=row_version+1 WHERE tenant_id=? AND id=?",
+            t.id(),source);
+        assertThat(reconciliation.pending(outsider,t.id(),source,10)).isEmpty();
+        assertThat(reconciliation.pendingPage(outsider,t.id(),source,null,10).items()).isEmpty();
+        assertThatThrownBy(()->reconciliation.reconcileCancelled(outsider,t.id(),source,task.id(),task.version(),"scope-crm-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(reconciliation.pending(t.manager(),t.id(),source,10)).extracting(TaskCrmReconciliationService.Pending::taskId)
+            .containsExactly(task.id());
+        var queued=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-queue-create-001");
+        tasks.requeue(t.manager(),t.id(),queued.id(),queued.version(),"scope-queue-requeue-001");
+        assertThat(tasks.managerQueue(outsider,t.id(),10,null).items()).isEmpty();
+        assertThat(tasks.managerQueue(t.manager(),t.id(),10,null).items()).extracting(TaskService.Task::id)
+            .containsExactly(queued.id());
+    }
 }
