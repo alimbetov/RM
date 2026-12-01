@@ -120,7 +120,7 @@ class IamNativeHttpQualificationTest {
         String roleJson=mvc.perform(write(post(prefix+"/iam/roles"),session,fresh)
             .content("{\"code\":\"ORG_HTTP\",\"displayName\":\"Organization operator\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String role=new com.fasterxml.jackson.databind.ObjectMapper().readTree(roleJson).get("id").asText();
+        String role=new tools.jackson.databind.ObjectMapper().readTree(roleJson).get("id").asText();
         String rolePath=prefix+"/iam/roles/"+role;
         for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE"))
             mvc.perform(write(put(rolePath+"/permissions/"+permission),session,fresh)).andExpect(status().isNoContent());
@@ -132,7 +132,7 @@ class IamNativeHttpQualificationTest {
             .content("{\"type\":\"WAREHOUSE\",\"name\":\"HTTP depot\",\"katoCode\":\""+kato+"\"}"))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.rowVersion").value(0))
             .andReturn().getResponse().getContentAsString();
-        String id=new com.fasterxml.jackson.databind.ObjectMapper().readTree(created).get("id").asText();
+        String id=new tools.jackson.databind.ObjectMapper().readTree(created).get("id").asText();
         String item=locations+"/"+id;
         mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(1));
