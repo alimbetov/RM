@@ -45,6 +45,6 @@ public class TaskResponsibilityController {
     @PutMapping("/{taskId}/assignee")
     public TaskService.Task assign(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Assign body){
         return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(body.assigneeUserId()),
-                a->tasks.assignForRecovery(a,tenantId,taskId,body.assigneeUserId(),body.expectedVersion(),body.requestKey()));
+                a->tasks.ownerAssignForRecovery(a,tenantId,taskId,body.assigneeUserId(),body.expectedVersion(),body.requestKey()));
     }
 }

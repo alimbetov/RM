@@ -23,6 +23,8 @@ public class TaskCrmReconciliationService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
     private final TaskService tasks;
+    @org.springframework.beans.factory.annotation.Autowired
+    private kz.rm.iam.ReportingHierarchyService hierarchy;
 
     public TaskCrmReconciliationService(JdbcTemplate jdbc,
                                         TenantAuthorization authorization,
@@ -37,6 +39,7 @@ public class TaskCrmReconciliationService {
             throw new SecurityException("TASK_CRM_VERIFIED_TENANT_REQUIRED");
         authorization.requireForCommand(actor.userId(),tenant,DomainPermission.TASK_MANAGE);
         authorization.requireForCommand(actor.userId(),tenant,DomainPermission.CRM_READ);
+        if(actor.isNativeSession())hierarchy.requireManagementScope(actor,tenant);
     }
 
     /**
@@ -49,6 +52,7 @@ public class TaskCrmReconciliationService {
         admit(actor,tenant);
         if(interactionId==null||limit<1||limit>100)
             throw new IllegalArgumentException("TASK_RECONCILE_QUERY_INVALID");
+        if(actor.isNativeSession())return pendingPage(actor,tenant,interactionId,null,limit).items();
         return jdbc.query("""
             SELECT t.id,t.status,t.assignee_user_id,t.row_version
             FROM crm.customer_interaction i
@@ -88,11 +92,12 @@ public class TaskCrmReconciliationService {
               ON t.tenant_id=l.tenant_id AND t.id=l.task_id
             WHERE i.tenant_id=? AND i.id=? AND i.status='CANCELLED'
               AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED','QUEUED')
-            """+(afterTaskId==null?"":" AND t.id>? ")
+            """+(actor.isNativeSession()?" AND "+TaskTimingEngine.calendarVisibility(true):"")+(afterTaskId==null?"":" AND t.id>? ")
             +" ORDER BY t.id ASC LIMIT ?";
         var params=new java.util.ArrayList<Object>();
         params.add(tenant);
         params.add(interactionId);
+        if(actor.isNativeSession()){UUID user=actor.userId();params.add(user);params.add(user);params.add(user);}
         if(afterTaskId!=null)params.add(afterTaskId);
         params.add(limit+1);
         List<Pending> rows=jdbc.query(sql,(rs,row)->

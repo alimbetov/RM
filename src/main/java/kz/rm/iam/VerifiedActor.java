@@ -28,6 +28,7 @@ public final class VerifiedActor {
     }
 
     boolean isNative(){return nativeAdmission!=null;}
+    public boolean isNativeSession(){userId();return nativeAdmission!=null;}
     void closeNativeAdmission(){nativeAdmissionClosed=true;}
 
     public UUID userId() {

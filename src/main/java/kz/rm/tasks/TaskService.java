@@ -91,6 +91,25 @@ public class TaskService {
         return actor.userId();
     }
 
+    private void nativeManagement(VerifiedActor actor,UUID tenant){
+        if(actor.isNativeSession())hierarchy.requireManagementScope(actor,tenant);
+    }
+    private void nativeRecipient(VerifiedActor actor,UUID tenant,UUID recipient,boolean recovery){
+        if(!actor.isNativeSession())return;
+        if(recovery)hierarchy.requireRecoveryOwner(actor,tenant);
+        else if(!actor.userId().equals(recipient)&&!hierarchy.isDirectReport(actor,tenant,recipient))
+            throw new SecurityException("TASK_REPORTING_SCOPE_DENIED");
+        authorization.requireForCommand(recipient,tenant,DomainPermission.TASK_EXECUTE);
+    }
+    private void nativeTaskScope(VerifiedActor actor,UUID tenant,UUID task,boolean recovery){
+        if(!actor.isNativeSession())return;
+        if(recovery){hierarchy.requireRecoveryOwner(actor,tenant);return;}
+        UUID user=actor.userId();
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND "+TaskTimingEngine.calendarVisibility(true)+")",
+                Boolean.class,tenant,task,user,user,user)))
+            throw new SecurityException("TASK_NOT_ACCESSIBLE");
+    }
+
     @Transactional
     public Task create(VerifiedActor actor, UUID tenant, String title, UUID assignee,
                        Instant dueAt, String requestKey) {
@@ -100,6 +119,8 @@ public class TaskService {
                 || assignee==null || dueAt==null
                 || requestKey==null || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("TASK_CREATE_INVALID");
+        nativeManagement(actor,tenant);
+        nativeRecipient(actor,tenant,assignee,false);
         String cleanTitle=TaskTitlePolicy.requireApproved(title);
         String fingerprint=sha(tenant+"|"+cleanTitle+"|"+assignee+"|"+dueAt);
         lockRequestStripe(requestKey);
@@ -112,6 +133,8 @@ public class TaskService {
         if(old!=null) {
             if(!old.fingerprint().equals(fingerprint)||!creator.equals(old.creator()))
                 throw new TaskConflictException("TASK_REQUEST_REPLAY_CONFLICT");
+            lockTaskCurrent(tenant,old.id());
+            nativeTaskScope(actor,tenant,old.id(),false);
             return load(tenant,old.id());
         }
         requireMember(tenant,assignee);
@@ -137,19 +160,28 @@ public class TaskService {
     @Transactional
     public Task assign(VerifiedActor actor, UUID tenant, UUID id, UUID assignee,
                        long expectedVersion,String requestKey) {
+        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false);
+    }
+
+    private Task assignInternal(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
+                       long expectedVersion,String requestKey,boolean recovery) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
+        nativeManagement(actor,tenant);
+        nativeRecipient(actor,tenant,assignee,recovery);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|ASSIGNED|"+assignee+"|"+expectedVersion);
         if(requestKey!=null) {
             lockRequestStripe(requestKey);
+            if(actor.isNativeSession()){lockTaskCurrent(tenant,id);nativeTaskScope(actor,tenant,id,recovery);}
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
         // Lock target IAM actor before task row, retaining the established lock order.
         requireMember(tenant,assignee);
         Task before=lockTask(tenant,id,expectedVersion);
+        nativeTaskScope(actor,tenant,id,recovery);
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED
                 && before.state()!=TaskState.QUEUED)
             throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");
@@ -180,7 +212,14 @@ public class TaskService {
         // Native caller holds both account fences already.
         admit(actor,tenant,DomainPermission.TASK_MANAGE);
         authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
-        return assign(actor,tenant,id,assignee,expectedVersion,requestKey);
+        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false);
+    }
+
+    @Transactional
+    public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key){
+        hierarchy.requireRecoveryOwner(actor,tenant);
+        authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
+        return assignInternal(actor,tenant,id,assignee,version,key,true);
     }
 
     /**
@@ -192,12 +231,14 @@ public class TaskService {
     public Task reschedule(VerifiedActor actor,UUID tenant,UUID id,Instant newDue,
                            long expectedVersion,String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        nativeManagement(actor,tenant);
         if(id==null||newDue==null||expectedVersion<0)
             throw new IllegalArgumentException("TASK_DUE_DATE_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|DUE_DATE_CHANGED|"+newDue+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        nativeTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -282,6 +323,7 @@ public class TaskService {
             if(status==null)throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
         }
         admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        if(actor.isNativeSession())hierarchy.requireRecoveryOwner(actor,tenant);
         lockRequestStripe(requestKey);
         String fingerprint=sha(tenant+"|"+id+"|RECOVERY_BLOCKED|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
@@ -316,6 +358,7 @@ public class TaskService {
     public Task requeue(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        if(actor.isNativeSession())hierarchy.requireRecoveryOwner(actor,tenant);
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
@@ -348,7 +391,8 @@ public class TaskService {
     public Task cancel(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                        String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        return cancelAdmitted(tenant,id,manager,expectedVersion,requestKey,"MANAGER_CANCELLED");
+        nativeManagement(actor,tenant);
+        return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"MANAGER_CANCELLED");
     }
 
     /**
@@ -372,16 +416,18 @@ public class TaskService {
             FOR UPDATE OF i
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,interactionId,id);
         if(rows.isEmpty())throw new IllegalStateException("TASK_CRM_SOURCE_NOT_CANCELLED");
-        return cancelAdmitted(tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
+        nativeManagement(actor,tenant);
+        return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
     }
 
-    private Task cancelAdmitted(UUID tenant,UUID id,UUID manager,long expectedVersion,
+    private Task cancelAdmitted(VerifiedActor actor,UUID tenant,UUID id,UUID manager,long expectedVersion,
                                 String requestKey,String reason) {
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|CANCELLED|"+reason+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        nativeTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -462,15 +508,18 @@ public class TaskService {
     public Task archive(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        nativeManagement(actor,tenant);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|ARCHIVED|"+expectedVersion);
         if(requestKey!=null) {
             lockRequestStripe(requestKey);
+            if(actor.isNativeSession()){lockTaskCurrent(tenant,id);nativeTaskScope(actor,tenant,id,false);}
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
         Task before=lockTask(tenant,id,expectedVersion);
+        nativeTaskScope(actor,tenant,id,false);
         if(before.state()!=TaskState.COMPLETED)
             throw new IllegalStateException("TASK_ARCHIVE_REQUIRES_COMPLETED");
         update(tenant,id,expectedVersion,"status",TaskState.ARCHIVED.name());

@@ -404,10 +404,30 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(put(root+"/roles/"+staffRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+managerRole+"/own-working-role"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        String line="/api/v1/tenants/"+tenant+"/employees/"+employeeId+"/manager";
+        String assignment="{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":0}";
+        mvc.perform(write(put(line),employee,employeeCsrf).content(assignment)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf).content(assignment)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(line),owner,ownerCsrf).content(assignment)).andExpect(status().isConflict());
+        mvc.perform(get(line).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.managerId").value(ownerId.toString()));
         // Service fixtures: general task creation and execution HTTP are outside this package.
         var task=nativeSessions.withActorAndAccounts(owner.getValue(),java.util.Set.of(employeeId),
             a->taskService.create(a,tenant,"General operations",employeeId,java.time.Instant.now().plusSeconds(3600),"create_"+UUID.randomUUID()));
         nativeSessions.withActor(employee.getValue(),a->taskService.start(a,tenant,task.id(),task.version()));
+        String calendar="/api/v1/tenants/"+tenant+"/tasks/manager/calendar";
+        mvc.perform(get(calendar).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].timing.taskId").value(task.id().toString()));
+        mvc.perform(write(delete(line),owner,ownerCsrf).param("expectedVersion","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActorAndAccounts(
+            owner.getValue(),java.util.Set.of(employeeId),a->taskService.create(a,tenant,"General operations",
+                employeeId,java.time.Instant.now().plusSeconds(3600),"denied_"+UUID.randomUUID())))
+            .isInstanceOf(SecurityException.class);
+        mvc.perform(write(put(line),owner,ownerCsrf)
+            .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":2}"))
+            .andExpect(status().isOk());
         String item=queue+"/"+task.id();
         mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         String stop="{\"expectedAssigneeUserId\":\""+employeeId+"\",\"expectedVersion\":1,\"requestKey\":\"stop_recovery\"}";

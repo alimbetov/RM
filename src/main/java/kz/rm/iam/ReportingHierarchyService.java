@@ -99,6 +99,12 @@ public class ReportingHierarchyService {
         manager.userId();
     }
 
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void requireRecoveryOwner(VerifiedActor actor,UUID tenant){
+        requireManagementScope(actor,tenant);
+        auth.requireForCommand(actor.userId(),tenant,DomainPermission.TENANT_RBAC_MANAGE);
+    }
+
     /** Direct reports only; point-in-time statement scope, never a reusable grant. */
     @Transactional(propagation=Propagation.MANDATORY)
     public boolean isDirectReport(VerifiedActor manager,UUID tenant,UUID employee){
