@@ -292,8 +292,13 @@ public class CrmBuyerLinkService {
                 rs.getTimestamp(4).toInstant()),tenant,customer);
     }
 
-    /** Buyer discovery: no CRM names, contacts or other buyer records. */
-    public record OwnLink(UUID tenantId,UUID linkId,State state,long rowVersion) {}
+    /** Buyer discovery: only own links and an already published storefront identifier.
+     * A proposal alone must not disclose unpublished seller information. */
+    public record OwnLink(UUID tenantId,UUID linkId,State state,long rowVersion,String publishedStoreSlug) {
+        public OwnLink(UUID tenantId,UUID linkId,State state,long rowVersion) {
+            this(tenantId,linkId,state,rowVersion,null);
+        }
+    }
 
     @Transactional
     public List<OwnLink> listOwn(VerifiedActor buyer,int limit,int offset) {
@@ -302,10 +307,18 @@ public class CrmBuyerLinkService {
         UUID user=buyer.userId();
         if(!"ACTIVE".equals(lockActiveBuyer(user)))throw new SecurityException("Inactive buyer");
         return jdbc.query("""
-            SELECT tenant_id,id,status,row_version FROM crm.customer_buyer_link
-            WHERE buyer_user_id=? ORDER BY tenant_id,id LIMIT ? OFFSET ?
+            SELECT l.tenant_id,l.id,l.status,l.row_version,
+                   CASE WHEN w.status='ACTIVE' AND w.kind='ORGANIZATION'
+                        AND sf.state='PUBLISHED' AND EXISTS (
+                            SELECT 1 FROM crm.sales_order o
+                            WHERE o.tenant_id=l.tenant_id AND o.buyer_user_id=l.buyer_user_id
+                        ) THEN sf.slug ELSE NULL END
+            FROM crm.customer_buyer_link l
+            LEFT JOIN public.iam_workspace w ON w.id=l.tenant_id
+            LEFT JOIN crm.store_front sf ON sf.tenant_id=l.tenant_id
+            WHERE l.buyer_user_id=? ORDER BY l.tenant_id,l.id LIMIT ? OFFSET ?
             """,(rs,n)->new OwnLink(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-                State.valueOf(rs.getString(3)),rs.getLong(4)),user,limit,offset);
+                State.valueOf(rs.getString(3)),rs.getLong(4),rs.getString(5)),user,limit,offset);
     }
 
     /** Native adapter prelocks the observed buyer; reject a changed mapping before locking another account. */
