@@ -69,6 +69,7 @@ public class TenantMemberEnrollmentService {
     public List<Invitation> pendingInvitations(VerifiedActor recipient){
         if(recipient==null)throw new SecurityException("Verified actor required");
         UUID user=recipient.userId();
+        Instant now=decisionTime();
         return jdbc.query("""
             SELECT i.invitation_id,i.tenant_id,i.user_id,i.generation,i.status,i.row_version,i.created_at,i.decided_at,i.expired_at
             FROM public.iam_member_invitation i
@@ -80,7 +81,7 @@ public class TenantMemberEnrollmentService {
               AND EXISTS(SELECT 1 FROM public.iam_tenant_rbac_config c WHERE c.tenant_id=w.id AND c.enforced=TRUE)
               AND m.role='MEMBER' AND w.status='ACTIVE' AND u.status='ACTIVE'
             ORDER BY i.created_at,i.invitation_id
-            """,(rs,n)->invitation(rs),user).stream().filter(i->!expired(i,decisionTime())).toList();
+            """,(rs,n)->invitation(rs),user).stream().filter(i->!expired(i,now)).toList();
     }
     private Invitation createInitialInvitation(UUID tenant,UUID user,UUID owner){
         return createInvitation(tenant,user,owner,1,decisionTime());

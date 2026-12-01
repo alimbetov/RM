@@ -13,9 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EmployeeResponsibilityRecoveryService {
     private final TenantRoleService roles;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final Map<EmployeeResponsibilityProbe.Domain,EmployeeResponsibilityProbe> probes;
-    public EmployeeResponsibilityRecoveryService(TenantRoleService roles,List<EmployeeResponsibilityProbe> installed){
+    public EmployeeResponsibilityRecoveryService(TenantRoleService roles,List<EmployeeResponsibilityProbe> installed,org.springframework.jdbc.core.JdbcTemplate jdbc){
         this.roles=roles;
+        this.jdbc=jdbc;
         var map=new EnumMap<EmployeeResponsibilityProbe.Domain,EmployeeResponsibilityProbe>(EmployeeResponsibilityProbe.Domain.class);
         for(var probe:installed)if(map.putIfAbsent(probe.domain(),probe)!=null)
             throw new IllegalStateException("Duplicate responsibility domain");
@@ -29,6 +31,10 @@ public class EmployeeResponsibilityRecoveryService {
         if(owner==null||tenant==null||user==null)throw new SecurityException("Verified owner required");
         roles.lockAndAuthorizeWithTarget(owner.userId(),tenant,user);
         owner.userId();
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM public.iam_org_membership m JOIN public.iam_workspace w
+              ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?)
+            """,Boolean.class,tenant,user)))throw new SecurityException("Tenant membership required");
         return underFence(tenant,user);
     }
     @Transactional(propagation=Propagation.MANDATORY)

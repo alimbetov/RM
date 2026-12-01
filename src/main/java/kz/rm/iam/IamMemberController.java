@@ -21,12 +21,14 @@ public class IamMemberController {
     private final TenantMemberEnrollmentService members;
     private final TenantAccessStatusService status;
     private final TenantEmployeeSeparationService separation;
-    public IamMemberController(NativeSessionService sessions, MyAccessService access, TenantMemberEnrollmentService members, TenantAccessStatusService status,TenantEmployeeSeparationService separation) {
+    private final EmployeeResponsibilityRecoveryService recovery;
+    public IamMemberController(NativeSessionService sessions, MyAccessService access, TenantMemberEnrollmentService members, TenantAccessStatusService status,TenantEmployeeSeparationService separation,EmployeeResponsibilityRecoveryService recovery) {
         this.sessions=sessions;
         this.access=access;
         this.members=members;
         this.status=status;
         this.separation=separation;
+        this.recovery=recovery;
     }
 
     public record InviteRequest(@NotNull UUID userId) {}
@@ -80,6 +82,19 @@ public class IamMemberController {
             @PathVariable UUID userId,@Valid @RequestBody Separation body){
         return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
             a->separation.offboard(a,tenantId,userId,body.expectedVersion()));
+    }
+    public record RehireRequest(@NotNull @PositiveOrZero Long expectedVersion,@NotNull UUID requestId){}
+    @PostMapping("/members/{userId}/rehire")
+    public TenantMemberEnrollmentService.Invitation rehire(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID userId,@Valid @RequestBody RehireRequest body){
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
+            a->members.rehire(a,tenantId,userId,body.expectedVersion(),body.requestId()));
+    }
+    @GetMapping("/members/{userId}/offboarding")
+    public EmployeeResponsibilityRecoveryService.Summary offboarding(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID userId){
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
+            a->recovery.review(a,tenantId,userId));
     }
     @PostMapping("/members/{userId}/suspend")
     public ResponseEntity<Void> suspend(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID userId){

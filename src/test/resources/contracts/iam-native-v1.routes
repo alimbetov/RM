@@ -23,6 +23,7 @@ GET /api/v1/tenants/{tenantId}/iam/members IamMemberController#list
 GET /api/v1/tenants/{tenantId}/iam/members/search IamManagementController#members
 GET /api/v1/tenants/{tenantId}/iam/members/{userId} IamManagementController#member
 GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access IamManagementController#effective
+GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding IamMemberController#offboarding
 GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel IamEmployeeController#get
 GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes IamManagementController#memberScopes
 GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current IamManagementController#current
@@ -54,6 +55,7 @@ POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept IamMemberC
 POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel IamMemberController#cancelVersioned
 POST /api/v1/tenants/{tenantId}/iam/members/search IamEmployeeController#search
 POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard IamMemberController#offboard
+POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire IamMemberController#rehire
 POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore IamMemberController#restore
 POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend IamMemberController#suspend
 POST /api/v1/tenants/{tenantId}/iam/ownership-transfers IamOwnershipController#request
