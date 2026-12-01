@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * RM-R4-W0.1: verified OIDC-linked, email-confirmed principal can create its
+ * RM-R4-W0.1: verified provider-bound, email-confirmed principal can create its
  * own first organization tenant. No platform-admin privilege is minted.
  *
  * Provisioning key is caller-supplied for exact retry; row-lock on the user
@@ -58,11 +58,15 @@ public class SelfServiceTenantOnboardingService {
         UUID owner = actor.userId();
         String status = jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND principal_kind='HUMAN' AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0 FOR UPDATE
-                """, rs -> rs.next() ? rs.getString(1) : null, owner);
+                WHERE id=? AND principal_kind='HUMAN' AND
+                  ((?=FALSE AND (external_subject IS NOT NULL AND length(trim(external_subject))>0)) OR (?=TRUE AND (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)))) FOR UPDATE
+                """, rs -> rs.next() ? rs.getString(1) : null, owner,actor.isNative(),actor.isNative());
         if (!"ACTIVE".equals(status)) {
-            throw new SecurityException("Active OIDC-linked account required");
+            throw new SecurityException("Active authenticated account required");
         }
         Boolean confirmed = jdbc.query("""
                 SELECT 1 FROM public.iam_email_identity

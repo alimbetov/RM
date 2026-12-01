@@ -292,4 +292,91 @@ class IamPiiPopulatedDatabaseQualificationTest {
                 .isInstanceOfAny(IllegalStateException.class,SecurityException.class);
     }
 
+
+
+    /**
+     * A1a.4: real, migrated PostgreSQL schema, synthetic fixture, no committed
+     * mutations. Deliberately fails if the current constraint admits NULL
+     * lifecycle markers or a mismatched active lookup. No H2 substitute.
+     */
+    @Test @Order(11)
+    void postgresEmailLifecycleRejectsMalformedRowsWithoutResidualData() throws Exception {
+        UUID owner=UUID.randomUUID();
+        UUID identity=UUID.randomUUID();
+        byte[] digest=new byte[32];
+        byte[] otherDigest=new byte[32];
+        new java.security.SecureRandom().nextBytes(digest);
+        new java.security.SecureRandom().nextBytes(otherDigest);
+        var outcomes=new java.util.LinkedHashMap<String,String>();
+        try(Connection c=source.getConnection()) {
+            assertThat(c.getMetaData().getDatabaseProductName()).isEqualTo("PostgreSQL");
+            c.setAutoCommit(false);
+            try {
+                try(PreparedStatement st=c.prepareStatement("""
+                    INSERT INTO public.iam_user_account
+                        (id,status,created_at,updated_at,row_version,principal_kind)
+                    VALUES (?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,'HUMAN')
+                    """)) {
+                    st.setObject(1,owner);
+                    assertThat(st.executeUpdate()).isEqualTo(1);
+                }
+                record Probe(String name,String state,UUID current,UUID pending,
+                             String reason,byte[] active,boolean verified,boolean valid) {}
+                var probes=java.util.List.of(
+                    new Probe("valid-current","CURRENT",owner,null,null,digest,true,true),
+                    new Probe("valid-pending","PENDING",null,owner,"REGISTRATION",digest,false,true),
+                    new Probe("valid-historical","HISTORICAL",null,null,null,null,true,true),
+                    new Probe("current-null-owner","CURRENT",null,null,null,digest,true,false),
+                    new Probe("pending-null-owner","PENDING",null,null,"REGISTRATION",digest,false,false),
+                    new Probe("pending-null-reason","PENDING",null,owner,null,digest,false,false),
+                    new Probe("current-wrong-digest","CURRENT",owner,null,null,otherDigest,true,false),
+                    new Probe("historical-active-lookup","HISTORICAL",null,null,null,digest,true,false)
+                );
+                for(Probe p:probes) {
+                    Savepoint sp=c.setSavepoint();
+                    try(PreparedStatement st=c.prepareStatement("""
+                        INSERT INTO public.iam_email_identity
+                          (id,user_id,lookup_hmac,email_envelope,verified_at,created_at,
+                           lifecycle_state,pending_reason,active_lookup_hmac,current_owner_id,pending_owner_id)
+                        VALUES (?,?,?,?,?,CURRENT_TIMESTAMP,?,?,?,?,?)
+                        """)) {
+                        st.setObject(1,identity);
+                        st.setObject(2,owner);
+                        st.setBytes(3,digest);
+                        st.setBytes(4,new byte[48]);
+                        st.setTimestamp(5,p.verified()?Timestamp.from(Instant.now()):null);
+                        st.setString(6,p.state());
+                        st.setString(7,p.reason());
+                        st.setBytes(8,p.active());
+                        st.setObject(9,p.current(),java.sql.Types.OTHER);
+                        st.setObject(10,p.pending(),java.sql.Types.OTHER);
+                        st.executeUpdate();
+                        outcomes.put(p.name(),"ACCEPTED");
+                    } catch(java.sql.SQLException ex) {
+                        outcomes.put(p.name(),ex.getSQLState()+":"+
+                            (ex.getMessage()!=null && ex.getMessage().contains("ck_iam_email_lifecycle")
+                                ?"ck_iam_email_lifecycle":"other-constraint-or-error"));
+                    } finally {
+                        c.rollback(sp);
+                        c.releaseSavepoint(sp);
+                    }
+                }
+            } finally {
+                c.rollback();
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_user_account WHERE id=?",
+                Integer.class,owner)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE id=?",
+                Integer.class,identity)).isZero();
+        System.out.println("IAM_EMAIL_LIFECYCLE_PROBE "+outcomes);
+        assertThat(outcomes.get("valid-current")).isEqualTo("ACCEPTED");
+        assertThat(outcomes.get("valid-pending")).isEqualTo("ACCEPTED");
+        assertThat(outcomes.get("valid-historical")).isEqualTo("ACCEPTED");
+        assertThat(outcomes.entrySet().stream().filter(e->!e.getKey().startsWith("valid-"))
+                .map(java.util.Map.Entry::getValue).toList())
+                .as("All malformed lifecycle rows must be rejected by the lifecycle CHECK: %s",outcomes)
+                .containsOnly("23514:ck_iam_email_lifecycle");
+    }
+
 }

@@ -14,6 +14,7 @@ import java.util.Map;
  * existence or bearer token contents to untrusted HTTP clients.
  * Invalid/expired/missing JWTs are handled before MVC by the resource server.
  */
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes={CommercialAuthenticatedReadsController.class,
         SalesAuthenticatedCommandController.class})
 @ConditionalOnProperty(name="rm.security.oidc.enabled",havingValue="true")

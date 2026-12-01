@@ -98,15 +98,17 @@ class CrmBuyerLinkQualificationTest {
                 """,rs->rs.next()?rs.getObject(1,UUID.class):null,buyer);
         if(identity==null) {
             identity=UUID.randomUUID();
+            byte[] lookup = new byte[32];
+            new java.security.SecureRandom().nextBytes(lookup);
             jdbc.update("""
                     INSERT INTO public.iam_email_identity
                     (id,user_id,lookup_hmac,email_envelope,verified_at,created_at,
                      lifecycle_state,active_lookup_hmac,current_owner_id)
                     VALUES (?,?,?,?,?,?,'CURRENT',?,?)
-                    """,identity,buyer,UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    """,identity,buyer,lookup,
                     new byte[]{1,2,3},java.sql.Timestamp.from(Instant.now()),
                     java.sql.Timestamp.from(Instant.now()),
-                    UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),buyer);
+                    lookup,buyer);
         }
         UUID order=UUID.randomUUID();
         jdbc.update("""

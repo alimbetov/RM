@@ -49,6 +49,19 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Correct synthetic fixture digest consistency on historical schema
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java")
+          old = "            jdbc.update(\"\"\"\n                    INSERT INTO public.iam_email_identity\n                    (id,user_id,lookup_hmac,email_envelope,verified_at,created_at,\n                     lifecycle_state,active_lookup_hmac,current_owner_id)\n                    VALUES (?,?,?,?,?,?,'CURRENT',?,?)\n                    \"\"\",identity,buyer,UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),\n                    new byte[]{1,2,3},java.sql.Timestamp.from(Instant.now()),\n                    java.sql.Timestamp.from(Instant.now()),\n                    UUID.randomUUID().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),buyer);"
+          new = "            byte[] lookup = new byte[32];\n            new java.security.SecureRandom().nextBytes(lookup);\n            jdbc.update(\"\"\"\n                    INSERT INTO public.iam_email_identity\n                    (id,user_id,lookup_hmac,email_envelope,verified_at,created_at,\n                     lifecycle_state,active_lookup_hmac,current_owner_id)\n                    VALUES (?,?,?,?,?,?,'CURRENT',?,?)\n                    \"\"\",identity,buyer,lookup,\n                    new byte[]{1,2,3},java.sql.Timestamp.from(Instant.now()),\n                    java.sql.Timestamp.from(Instant.now()),\n                    lookup,buyer);"
+          source = p.read_text()
+          assert source.count(old) == 1, 'Historical fixture drift'
+          p.write_text(source.replace(old, new, 1))
+          PY
+          git diff --check
+          git diff --stat
       - name: Populate old schema with buyer links and immutable events
         run: mvn -B -ntp -Dtest=CrmBuyerLinkQualificationTest test
       - name: Snapshot old tenant-composite link identities and audit

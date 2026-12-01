@@ -634,4 +634,123 @@ class IamUserOnboardingProcessQualificationTest {
             DomainPermission.SALES_ORDER_READ,DomainPermission.CRM_READ);
     }
 
+
+    @Autowired TenantEmployeeSeparationService separation;
+
+    @Test void permanentSeparationRevokesRoleAndPreservesMembership(){
+        UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(admin),tenant,owner,"Separation LLP","Separation","KZ");
+        var role=roleCommands.createRole(actor(owner),tenant,"STAFF_READ","Staff read");
+        roleCommands.grant(actor(owner),tenant,role.id(),DomainPermission.CRM_READ);
+        enrollment.invite(actor(owner),tenant,staff);
+        enrollment.accept(actor(staff),tenant);
+        roleCommands.assign(actor(owner),tenant,staff,role.id());
+        UUID membership=jdbc.queryForObject("SELECT id FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",UUID.class,org.organizationId(),staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE id=?",Long.class,membership);
+        assertThatThrownBy(()->separation.offboard(actor(owner),tenant,staff,version-1)).isInstanceOf(IllegalStateException.class);
+        assertThat(separation.offboard(actor(owner),tenant,staff,version).revokedRoles()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE id=?",String.class,membership)).isEqualTo("LEFT");
+        assertThatThrownBy(()->authorization.require(staff,tenant,DomainPermission.CRM_READ)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->access.restoreMember(actor(owner),tenant,staff)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void cancelledInvitationCannotBeAccepted(){
+        UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(admin),tenant,owner,"Cancellation LLP","Cancellation","KZ");
+        enrollment.invite(actor(owner),tenant,staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        separation.cancelInvitation(actor(owner),tenant,staff,version);
+        assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_INVITATION_CANCELLED'",Integer.class,tenant)).isEqualTo(1);
+    }
+
+    @Test void versionedInvitationRejectsForeignRecipientAndStaleDecision(){
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),outside=user("Outside"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Versioned LLP","Versioned","KZ");
+        var invite=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        assertThat(enrollment.inviteVersioned(actor(owner),tenant,staff)).isEqualTo(invite);
+        assertThat(enrollment.pendingInvitations(actor(staff))).containsExactly(invite);
+        assertThat(enrollment.pendingInvitations(actor(outside))).isEmpty();
+        assertThatThrownBy(()->enrollment.acceptVersioned(actor(outside),tenant,invite.invitationId(),1,0))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,1))
+            .isInstanceOf(IamLifecycleException.class);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        assertThatThrownBy(()->separation.cancelVersioned(actor(owner),tenant,staff,UUID.randomUUID(),1,0,version))
+            .isInstanceOf(IamLifecycleException.class);
+        var accepted=enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0);
+        assertThat(accepted.status()).isEqualTo("ACTIVE");
+        assertThat(enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0)).isEqualTo(accepted);
+        assertThatThrownBy(()->separation.cancelVersioned(actor(owner),tenant,staff,invite.invitationId(),1,0,version))
+            .isInstanceOf(IamLifecycleException.class);
+        assertThat(enrollment.pendingInvitations(actor(staff))).isEmpty();
+    }
+
+    @Autowired kz.rm.tasks.TaskService lifecycleTasks;
+    @Autowired EmployeeResponsibilityRecoveryService lifecycleRecovery;
+
+    @Test void rehireRequiresRecoveryAndNeverRestoresPreviousRole() throws Exception {
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Rehire LLP","Rehire","KZ");
+        var initial=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        enrollment.acceptVersioned(actor(staff),tenant,initial.invitationId(),1,0);
+        var manager=roleCommands.createRole(actor(owner),tenant,"RECOVERY_MANAGER","Recovery manager");
+        roleCommands.grant(actor(owner),tenant,manager.id(),DomainPermission.TASK_MANAGE);
+        roleCommands.assignOwnWorkingRole(actor(owner),tenant,manager.id());
+        var staffRole=roleCommands.createRole(actor(owner),tenant,"OLD_STAFF_READ","Old staff read");
+        roleCommands.grant(actor(owner),tenant,staffRole.id(),DomainPermission.CRM_READ);
+        roleCommands.assign(actor(owner),tenant,staff,staffRole.id());
+        var task=lifecycleTasks.create(actor(owner),tenant,"Review order",staff,Instant.now().plusSeconds(3600),"rehire-task-001");
+        UUID membership=jdbc.queryForObject("SELECT id FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",UUID.class,org.organizationId(),staff);
+        long activeVersion=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE id=?",Long.class,membership);
+        long leftVersion=separation.offboard(actor(owner),tenant,staff,activeVersion).rowVersion();
+        UUID request=UUID.randomUUID();
+        assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).pending().get(EmployeeResponsibilityProbe.Domain.TASKS)).isEqualTo(1L);
+        assertThatThrownBy(()->enrollment.rehire(actor(owner),tenant,staff,leftVersion,request))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        lifecycleTasks.cancel(actor(owner),tenant,task.id(),task.version(),"rehire-task-cancel-001");
+        assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).clear()).isTrue();
+        // Two independent service transactions race the same durable command.
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            java.util.concurrent.Callable<TenantMemberEnrollmentService.Invitation> command=()->{
+                if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                return enrollment.rehire(actor(owner),tenant,staff,leftVersion,request);
+            };
+            var a=pool.submit(command);var b=pool.submit(command);start.countDown();
+            var second=a.get(30,TimeUnit.SECONDS);
+            assertThat(b.get(30,TimeUnit.SECONDS)).isEqualTo(second);
+            assertThat(second.generation()).isEqualTo(2);
+            assertThat(second.invitationId()).isNotEqualTo(initial.invitationId());
+            assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,initial.invitationId(),1,0)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(()->enrollment.rehire(actor(owner),tenant,staff,leftVersion+1,request))
+                .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_IDEMPOTENCY_CONFLICT));
+            assertThat(enrollment.acceptVersioned(actor(staff),tenant,second.invitationId(),2,0).status()).isEqualTo("ACTIVE");
+            assertThat(enrollment.rehire(actor(owner),tenant,staff,leftVersion,request)).isEqualTo(second);
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE id=?",String.class,membership)).isEqualTo("ACTIVE");
+        assertThat(myAccess.myEffectiveAccess(actor(staff),tenant).permissions()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?",Integer.class,tenant,staff)).isEqualTo(2);
+    }
+
+    @Test void expiredInvitationCannotBeAcceptedOrResurrectedByRenewal(){
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Renewal LLP","Renewal","KZ");
+        var old=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        jdbc.update("UPDATE public.iam_member_invitation SET created_at=? WHERE invitation_id=?",
+            Timestamp.from(Instant.now().minusSeconds(8*86400)),old.invitationId());
+        assertThat(enrollment.pendingInvitations(actor(staff))).isEmpty();
+        assertThatThrownBy(()->enrollment.accept(actor(staff),tenant))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_INVITATION_EXPIRED));
+        assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,old.invitationId(),1,0))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_INVITATION_EXPIRED));
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        var renewed=enrollment.rehire(actor(owner),tenant,staff,version,UUID.randomUUID());
+        assertThat(renewed.generation()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT expired_at IS NOT NULL FROM public.iam_member_invitation WHERE invitation_id=?",Boolean.class,old.invitationId())).isTrue();
+        assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,old.invitationId(),1,0)).isInstanceOf(SecurityException.class);
+        assertThat(enrollment.acceptVersioned(actor(staff),tenant,renewed.invitationId(),2,0).status()).isEqualTo("ACTIVE");
+    }
 }

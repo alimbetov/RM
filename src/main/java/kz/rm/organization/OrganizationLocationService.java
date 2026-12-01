@@ -57,14 +57,14 @@ class OrganizationLocationService {
         if(request==null) throw new IllegalArgumentException("Location update required");
         var current=locked(tenantId,id,request.expectedVersion());
         if(current.getStatus()==OrganizationLocationEntity.Status.CLOSED)
-            throw new IllegalStateException("Closed location cannot be edited");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.LOCATION_CLOSED,"Closed location cannot be edited");
         var fields=LocationFields.profile(request.name(),request.katoCode(),request.addressLine());
         if(!current.getKatoCode().equals(fields.katoCode())) {
             var blockers=inventoryUsage.blockers(tenantId,id);
             if(blockers.hasOnHand() || blockers.hasReservedBalance()
                     || blockers.hasActiveReservation() || blockers.hasOpenStocktake()
                     || inventoryUsage.hasMovementOrReservationHistory(tenantId,id))
-                throw new IllegalStateException("KATO_CHANGE_BLOCKED_BY_HISTORY");
+                throw new OrganizationConflictException(OrganizationConflictException.Code.KATO_CHANGE_BLOCKED_BY_HISTORY,"KATO_CHANGE_BLOCKED_BY_HISTORY");
             kato.requireOrganizationLocationEligible(fields.katoCode());
         }
         if(!current.replaceProfile(fields.name(),fields.katoCode(),fields.addressLine()))
@@ -96,7 +96,7 @@ class OrganizationLocationService {
         var state=current.getStatus();
         if(state==target) return current; // fresh expectedVersion required even for replay
         if(state==OrganizationLocationEntity.Status.CLOSED)
-            throw new IllegalStateException("CLOSED is terminal");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.LOCATION_CLOSED,"CLOSED is terminal");
         boolean deactivation=state==OrganizationLocationEntity.Status.ACTIVE
                 && target==OrganizationLocationEntity.Status.INACTIVE;
         boolean activation=state==OrganizationLocationEntity.Status.INACTIVE
@@ -104,14 +104,14 @@ class OrganizationLocationService {
         boolean closure=state==OrganizationLocationEntity.Status.INACTIVE
                 && target==OrganizationLocationEntity.Status.CLOSED;
         if(!deactivation && !activation && !closure)
-            throw new IllegalStateException("Invalid location state transition");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.INVALID_LOCATION_TRANSITION,"Invalid location state transition");
         if(deactivation || closure) {
             var blockers=inventoryUsage.blockers(tenantId,id);
             if(blockers.hasReservedBalance() || blockers.hasActiveReservation()
                     || blockers.hasOpenStocktake())
-                throw new IllegalStateException("Location has active inventory commitments");
+                throw new OrganizationConflictException(OrganizationConflictException.Code.LOCATION_ACTIVE_COMMITMENTS,"Location has active inventory commitments");
             if(closure && blockers.hasOnHand())
-                throw new IllegalStateException("Cannot close location with stock");
+                throw new OrganizationConflictException(OrganizationConflictException.Code.LOCATION_STOCK_REMAINS,"Cannot close location with stock");
         }
         // Reactivation retains the existing KATO reference. GEO may have deprecated
         // it since creation; changing KATO is a separate guarded update.
@@ -134,9 +134,9 @@ class OrganizationLocationService {
         if(id==null || expectedVersion<0)
             throw new IllegalArgumentException("Location identity and version required");
         var current=locations.lockByWorkspaceIdAndId(tenantId,id)
-                .orElseThrow(()->new IllegalArgumentException("Location not found in tenant"));
+                .orElseThrow(()->new OrganizationNotFoundException("Location not found in tenant"));
         if(current.getRowVersion()!=expectedVersion)
-            throw new IllegalStateException("STALE_LOCATION_VERSION");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.STALE_LOCATION_VERSION,"STALE_LOCATION_VERSION");
         return current;
     }
 

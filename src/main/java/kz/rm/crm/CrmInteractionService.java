@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.validation.RmValidationRules;
+
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
@@ -56,7 +58,7 @@ public class CrmInteractionService {
                               Instant nextActionAt, String requestKey) {
         UUID actorId=admit(actor,tenant,DomainPermission.CRM_WRITE);
         if(customer==null || kind==null || occurredAt==null || requestKey==null
-                || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
+                || !requestKey.matches(RmValidationRules.REQUEST_KEY))
             throw new IllegalArgumentException("Invalid interaction intent");
         byte[] fingerprint=digest(tenant+"|"+customer+"|"+contact+"|"+kind.name()+"|"
                 +responsible+"|"+occurredAt+"|"+nextActionAt);
@@ -106,8 +108,7 @@ public class CrmInteractionService {
     public Page<Interaction> search(VerifiedActor actor, UUID tenant, UUID customer,
                                     UUID responsible, Status status, int page, int size) {
         admit(actor,tenant,DomainPermission.CRM_READ);
-        if(page<0 || size<1 || size>100)
-            throw new IllegalArgumentException("Page must be nonnegative, size 1..100");
+        RmValidationRules.requirePage(page,size);
         StringBuilder where=new StringBuilder(" WHERE tenant_id=?");
         var args=new ArrayList<Object>(List.of(tenant));
         if(customer!=null){where.append(" AND customer_id=?");args.add(customer);}
@@ -175,12 +176,12 @@ public class CrmInteractionService {
                 SELECT id FROM crm.customer_interaction
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """,(rs,row)->rs.getObject(1,UUID.class),tenant,id);
-        if(rows.isEmpty()) throw new IllegalArgumentException("Interaction not found in tenant");
+        if(rows.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.INTERACTION_NOT_FOUND,"Interaction not found in tenant");
         Interaction existing=load(tenant,id);
         if(existing.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("Stale interaction version");
+            throw new CrmConflictException(CrmConflictException.Code.STALE_INTERACTION_VERSION,"Stale interaction version");
         if(existing.status()!=Status.OPEN)
-            throw new IllegalStateException("Interaction is terminal");
+            throw new CrmConflictException(CrmConflictException.Code.INTERACTION_TERMINAL,"Interaction is terminal");
         if("RESPONSIBLE_ASSIGNED".equals(action)||"NEXT_ACTION_SET".equals(action))
             requireActiveCustomer(tenant,existing.customerId());
         String field;
@@ -197,7 +198,7 @@ public class CrmInteractionService {
         int updated=jdbc.update("UPDATE crm.customer_interaction SET "+field+
                 "=?,row_version=row_version+1,updated_at=? WHERE tenant_id=? AND id=? AND row_version=?",
                 value,Timestamp.from(Instant.now()),tenant,id,expectedVersion);
-        if(updated!=1) throw new IllegalStateException("Concurrent interaction update");
+        if(updated!=1) throw new CrmConflictException(CrmConflictException.Code.STALE_INTERACTION_VERSION,"Concurrent interaction update");
         CrmCancellationEventRef cancellationEvent =
                 event(tenant,id,actorId,action,expectedVersion,expectedVersion+1);
         if(cancellationEvent!=null) cancellationIntentPort.onCancelled(cancellationEvent);
@@ -211,7 +212,7 @@ public class CrmInteractionService {
                        occurred_at,next_action_at,row_version
                 FROM crm.customer_interaction WHERE tenant_id=? AND id=?
                 """,(rs,row)->map(rs),tenant,id);
-        if(list.isEmpty()) throw new IllegalArgumentException("Interaction not found in tenant");
+        if(list.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.INTERACTION_NOT_FOUND,"Interaction not found in tenant");
         return list.getFirst();
     }
 

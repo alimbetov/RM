@@ -1,6 +1,8 @@
 package kz.rm.iam;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import java.util.concurrent.Semaphore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,10 @@ import java.util.UUID;
 public class EmailIdentityService {
     private final JdbcTemplate jdbc;
     private final EmailIdentityCrypto crypto;
+    // Bounded per-process KDF capacity; public ingress throttling is a separate gate.
+    private static final Semaphore NATIVE_KDF = new Semaphore(4);
+    private static final Argon2PasswordEncoder NATIVE_PASSWORDS =
+            new Argon2PasswordEncoder(16,32,1,19456,2);
 
     public EmailIdentityService(JdbcTemplate jdbc, EmailIdentityCrypto crypto) {
         this.jdbc=jdbc;
@@ -53,6 +59,300 @@ public class EmailIdentityService {
         if ("PENDING".equals(status)) {
             queueChallenge(identity.identityId(),"REGISTRATION",true);
         }
+    }
+
+    /**
+     * Internal Native enrollment only. Never adopt an existing checkout, legacy
+     * or OIDC account. The pending credential row is the reservation marker.
+     * Do not expose until ingress limits and delivery admission are qualified.
+     */
+    @Transactional
+    void registerNativeEmail(String rawEmail) {
+        String normalized=crypto.normalize(rawEmail);
+        byte[] lookup=crypto.lookup(normalized);
+        lockEmailStripe(lookup);
+        Identity existing=jdbc.query("""
+            SELECT id,user_id FROM public.iam_email_identity WHERE active_lookup_hmac=?
+            """,rs->rs.next()?new Identity(rs.getObject(1,UUID.class),
+                rs.getObject(2,UUID.class)):null,lookup);
+        if(existing!=null) {
+            // Lock account then re-read eligibility; never use the unlocked hint
+            // as permission to enqueue another proof.
+            String status=jdbc.query("""
+                SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
+                """,rs->rs.next()?rs.getString(1):null,existing.userId());
+            if("PENDING".equals(status) && nativePending(existing.userId())
+                    && eligibleNativePendingIdentity(existing.identityId(),existing.userId()))
+                queueChallenge(existing.identityId(),"NATIVE_REGISTRATION",true);
+            return;
+        }
+        Boolean legacy=jdbc.query("""
+            SELECT 1 FROM public.iam_user_account WHERE email_normalized=? AND status<>'DELETED'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),normalized);
+        if(Boolean.TRUE.equals(legacy))return;
+        // Do not resurrect a historical address in this bounded slice.
+        Boolean historical=jdbc.query("""
+            SELECT 1 FROM public.iam_email_identity WHERE lookup_hmac=? AND lifecycle_state='HISTORICAL'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),lookup);
+        if(Boolean.TRUE.equals(historical))return;
+        UUID userId=UUID.randomUUID(), identityId=UUID.randomUUID();
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+            INSERT INTO public.iam_user_account
+                (id,status,principal_kind,created_at,updated_at,row_version)
+            VALUES (?,'PENDING','HUMAN',?,?,0)
+            """,userId,now,now);
+        jdbc.update("""
+            INSERT INTO public.iam_email_identity
+                (id,user_id,lookup_hmac,email_envelope,created_at,
+                 lifecycle_state,pending_reason,active_lookup_hmac,pending_owner_id)
+            VALUES (?,?,?,?,?,'PENDING','REGISTRATION',?,?)
+            """,identityId,userId,lookup,crypto.encrypt(normalized),now,lookup,userId);
+        jdbc.update("""
+            INSERT INTO public.iam_native_credential(user_id,status,created_at)
+            VALUES (?,'PENDING',?)
+            """,userId,now);
+        queueChallenge(identityId,"NATIVE_REGISTRATION",true);
+    }
+
+    private boolean nativePending(UUID userId) {
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_native_credential WHERE user_id=? AND status='PENDING'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId));
+    }
+
+    private boolean eligibleNativePendingIdentity(UUID identityId,UUID userId) {
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_email_identity e
+            JOIN public.iam_user_account u ON u.id=e.user_id
+            WHERE e.id=? AND e.user_id=? AND e.pending_owner_id=u.id
+              AND e.lifecycle_state='PENDING' AND e.pending_reason='REGISTRATION'
+              AND e.verified_at IS NULL AND u.status='PENDING'
+              AND u.principal_kind='HUMAN' AND u.external_subject IS NULL
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),
+                identityId,userId));
+    }
+
+    /** Password selected by the mailbox holder, never at initial request. */
+    @Transactional
+    void confirmNativeRegistration(UUID challengeId,String proof,String password) {
+        if(challengeId==null || proof==null || proof.length()<32 || proof.length()>256)
+            throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid registration proof");
+        validateNativePassword(password);
+        // KDF before acquiring database row locks. Recheck proof and eligibility
+        // in the owning transaction; any failed credential write rolls proof back.
+        String hash=withNativeKdf(()->NATIVE_PASSWORDS.encode(password));
+        UUID userId=verifyForPurpose(challengeId,proof,"NATIVE_REGISTRATION");
+        int changed=jdbc.update("""
+            UPDATE public.iam_native_credential
+            SET status='ACTIVE',password_hash=?,credential_version=1,password_changed_at=?
+            WHERE user_id=? AND status='PENDING' AND password_hash IS NULL
+            """,hash,Timestamp.from(Instant.now()),userId);
+        if(changed!=1)throw new SecurityException("Native registration unavailable");
+    }
+
+    private record NativeCredential(UUID userId, UUID identityId, String hash, long version) {}
+
+    private NativeCredential activeNativeCredential(byte[] lookup) {
+        return jdbc.query("""
+            SELECT u.id,e.id,c.password_hash,c.credential_version
+            FROM public.iam_user_account u
+            JOIN public.iam_native_credential c ON c.user_id=u.id
+            JOIN public.iam_email_identity e ON e.current_owner_id=u.id
+            WHERE e.active_lookup_hmac=? AND e.lifecycle_state='CURRENT'
+              AND e.verified_at IS NOT NULL AND u.status='ACTIVE'
+              AND u.principal_kind='HUMAN' AND u.external_subject IS NULL
+              AND c.status='ACTIVE'
+            """,rs->rs.next()?new NativeCredential(rs.getObject(1,UUID.class),
+                rs.getObject(2,UUID.class),rs.getString(3),rs.getLong(4)):null,lookup);
+    }
+
+    private boolean lockActiveNativeAccount(UUID userId) {
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_user_account
+            WHERE id=? AND status='ACTIVE' AND principal_kind='HUMAN'
+              AND external_subject IS NULL FOR UPDATE
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId));
+    }
+
+    /** Neutral internal response; does not create an account or a session. */
+    @Transactional
+    void requestNativePasswordReset(String rawEmail) {
+        byte[] lookup=crypto.lookup(crypto.normalize(rawEmail));
+        NativeCredential hint=activeNativeCredential(lookup);
+        if(hint==null || !lockActiveNativeAccount(hint.userId()))return;
+        NativeCredential current=activeNativeCredential(lookup);
+        if(current==null || !current.userId().equals(hint.userId())
+                || !current.identityId().equals(hint.identityId()))return;
+        queueChallenge(current.identityId(),"PASSWORD_RESET",true);
+    }
+
+    /** Internal change by current password proof, not an authenticated HTTP API.
+     * A future session-bound adapter must also verify the same actor and session
+     * in this transaction before exposing this operation.
+     */
+    @Transactional
+    void changeNativePassword(String rawEmail,String oldPassword,String newPassword) {
+        changeNativePasswordInternal(null,rawEmail,oldPassword,newPassword);
+    }
+
+    /** Only the session-bound overload is eligible for a future HTTP adapter. */
+    @Transactional
+    void changeNativePassword(VerifiedActor actor,String rawEmail,String oldPassword,String newPassword) {
+        if(actor==null || !actor.isNative())throw new SecurityException("Native session required");
+        changeNativePasswordInternal(actor.userId(),rawEmail,oldPassword,newPassword);
+    }
+
+    private void changeNativePasswordInternal(UUID expectedUser,String rawEmail,String oldPassword,String newPassword) {
+        validateNativePassword(newPassword);
+        if(oldPassword==null || oldPassword.length()>256)
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");
+        byte[] lookup=crypto.lookup(crypto.normalize(rawEmail));
+        NativeCredential hint=activeNativeCredential(lookup);
+        if(hint==null || (expectedUser!=null && !expectedUser.equals(hint.userId()))
+                || !withNativeKdf(()->NATIVE_PASSWORDS.matches(oldPassword,hint.hash())))
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");
+        String replacement=withNativeKdf(()->NATIVE_PASSWORDS.encode(newPassword));
+        if(!lockActiveNativeAccount(hint.userId()))
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");
+        NativeCredential current=activeNativeCredential(lookup);
+        if(current==null || !current.userId().equals(hint.userId())
+                || !current.identityId().equals(hint.identityId())
+                || current.version()!=hint.version() || !current.hash().equals(hint.hash()))
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Credentials changed");
+        replaceNativePassword(current.userId(),current.version(),replacement,Timestamp.from(Instant.now()));
+    }
+
+    /** Reset proof is distinct from registration, checkout and email change. */
+    @Transactional
+    void confirmNativePasswordReset(UUID challengeId,String proof,String newPassword) {
+        if(challengeId==null || proof==null || proof.length()<32 || proof.length()>256)
+            throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid reset proof");
+        validateNativePassword(newPassword);
+        String replacement=withNativeKdf(()->NATIVE_PASSWORDS.encode(newPassword));
+        UUID userId=jdbc.query("""
+            SELECT e.user_id FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE c.id=? AND c.purpose='PASSWORD_RESET'
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,challengeId);
+        if(userId==null || !lockActiveNativeAccount(userId))
+            throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid reset proof");
+        byte[] supplied=crypto.tokenHash(proof);
+        UUID identityId=jdbc.query("""
+            SELECT email_identity_id,token_sha256,expires_at,consumed_at,purpose,
+                   native_credential_version
+            FROM public.iam_email_verification_challenge WHERE id=? FOR UPDATE
+            """,rs->{
+                if(!rs.next() || rs.getTimestamp(4)!=null
+                        || !rs.getTimestamp(3).toInstant().isAfter(Instant.now())
+                        || !"PASSWORD_RESET".equals(rs.getString(5))
+                        || !MessageDigest.isEqual(supplied,rs.getBytes(2)))
+                    throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid reset proof");
+                return rs.getObject(1,UUID.class);
+            },challengeId);
+        Long generation=jdbc.query("""
+            SELECT c.credential_version FROM public.iam_native_credential c
+            JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+            JOIN public.iam_email_verification_challenge p ON p.email_identity_id=e.id
+            WHERE c.user_id=? AND c.status='ACTIVE' AND e.id=?
+              AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+              AND p.id=? AND p.native_credential_version=c.credential_version
+            """,rs->rs.next()?rs.getLong(1):null,userId,identityId,challengeId);
+        if(generation==null)throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid reset proof");
+        Timestamp now=Timestamp.from(Instant.now());
+        int consumed=jdbc.update("""
+            UPDATE public.iam_email_verification_challenge SET consumed_at=?
+            WHERE id=? AND consumed_at IS NULL
+            """,now,challengeId);
+        if(consumed!=1)throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid reset proof");
+        replaceNativePassword(userId,generation,replacement,now);
+        proofEvent(challengeId,identityId,userId,"PASSWORD_RESET",now);
+    }
+
+    private void replaceNativePassword(UUID userId,long generation,String replacement,Timestamp now) {
+        int changed=jdbc.update("""
+            UPDATE public.iam_native_credential
+            SET password_hash=?,credential_version=credential_version+1,password_changed_at=?
+            WHERE user_id=? AND status='ACTIVE' AND credential_version=?
+            """,replacement,now,userId,generation);
+        if(changed!=1)throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Credentials changed");
+        invalidatePasswordResetProofs(userId,now);
+        jdbc.update("""
+            UPDATE public.iam_native_session SET revoked_at=?
+            WHERE user_id=? AND revoked_at IS NULL
+            """,now,userId);
+    }
+
+    private void invalidatePasswordResetProofs(UUID userId,Timestamp now) {
+        jdbc.update("""
+            UPDATE public.iam_email_delivery_outbox SET state='FAILED'
+            WHERE state='PENDING' AND challenge_id IN (
+              SELECT c.id FROM public.iam_email_verification_challenge c
+              JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+              WHERE e.user_id=? AND c.purpose='PASSWORD_RESET' AND c.consumed_at IS NULL)
+            """,userId);
+        jdbc.update("""
+            UPDATE public.iam_email_verification_challenge SET consumed_at=?
+            WHERE purpose='PASSWORD_RESET' AND consumed_at IS NULL
+              AND email_identity_id IN (SELECT id FROM public.iam_email_identity WHERE user_id=?)
+            """,now,userId);
+    }
+
+    private static void validateNativePassword(String password) {
+        if(password==null || password.length()>256
+                || password.codePointCount(0,password.length())<15
+                || password.codePointCount(0,password.length())>128)
+            throw new IllegalArgumentException("Password length must be 15 to 128 characters");
+    }
+
+    private static <T> T withNativeKdf(java.util.function.Supplier<T> operation) {
+        if(!NATIVE_KDF.tryAcquire())throw new IamLifecycleException(IamLifecycleException.Code.CREDENTIAL_BUSY,"Password verification busy");
+        try {return operation.get();}
+        finally {NATIVE_KDF.release();}
+    }
+
+    /** Account row remains locked until the caller's session issuance commits. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    NativeLogin authenticateNativeForSession(String rawEmail,String password) {
+        if(password==null || password.length()>256)
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");
+        byte[] lookup;
+        try {lookup=crypto.lookup(crypto.normalize(rawEmail));}
+        catch(IllegalArgumentException ex) {throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");}
+        NativeCredential hint=activeNativeCredential(lookup);
+        String candidate=hint==null?DummyPassword.HASH:hint.hash();
+        boolean matches=withNativeKdf(()->NATIVE_PASSWORDS.matches(password,candidate));
+        if(hint==null || !matches || !lockActiveNativeAccount(hint.userId()))
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");
+        NativeCredential current=activeNativeCredential(lookup);
+        if(current==null || !current.userId().equals(hint.userId())
+                || !current.identityId().equals(hint.identityId())
+                || current.version()!=hint.version() || !current.hash().equals(hint.hash()))
+            throw new IamAccessException(IamAccessException.Code.INVALID_CREDENTIALS,"Invalid credentials");
+        return new NativeLogin(current.userId(),current.version());
+    }
+
+    record NativeLogin(UUID userId,long credentialVersion) {}
+    private static final class DummyPassword {
+        private static final String HASH=NATIVE_PASSWORDS.encode(UUID.randomUUID().toString());
+    }
+
+    /** Internal credential check, not authentication/session issuance. */
+    boolean matchesNativePassword(String rawEmail,String password) {
+        if(password==null || password.length()>256)return false;
+        String normalized=crypto.normalize(rawEmail);
+        String hash=jdbc.query("""
+            SELECT c.password_hash FROM public.iam_native_credential c
+            JOIN public.iam_user_account u ON u.id=c.user_id
+            JOIN public.iam_email_identity e ON e.current_owner_id=u.id
+            WHERE e.active_lookup_hmac=? AND e.lifecycle_state='CURRENT'
+              AND e.verified_at IS NOT NULL AND u.status='ACTIVE'
+              AND u.principal_kind='HUMAN' AND u.external_subject IS NULL
+              AND c.status='ACTIVE'
+            """,rs->rs.next()?rs.getString(1):null,crypto.lookup(normalized));
+        // Not a public login API. M2 must add dummy-hash timing protection,
+        // shared throttling and a final generation/account recheck at issuance.
+        return hash!=null && withNativeKdf(()->NATIVE_PASSWORDS.matches(password,hash));
     }
 
     /**
@@ -94,19 +394,30 @@ public class EmailIdentityService {
             SELECT id FROM public.iam_email_identity
             WHERE user_id=? AND lifecycle_state IN ('CURRENT','PENDING')
             """,(rs,n)->rs.getObject(1,UUID.class),userId);
-        if(!owned.isEmpty() && (collision.isEmpty()
-                || !owned.getFirst().equals(collision.getFirst().identityId())))
-            throw new SecurityException("Email change requires separate verification process");
 
         UUID identityId;
         if(!collision.isEmpty()) {
             identityId=collision.getFirst().identityId();
-            boolean verified=Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT verified_at IS NOT NULL FROM public.iam_email_identity
-                WHERE id=? AND lifecycle_state='CURRENT'
-                """,Boolean.class,identityId));
-            if(verified)return new EmailVerificationStatus(true);
+            String state=jdbc.query("""
+                SELECT lifecycle_state,pending_reason,verified_at
+                FROM public.iam_email_identity WHERE id=? AND user_id=?
+                """,rs->{
+                    if(!rs.next())return "UNAVAILABLE";
+                    if("CURRENT".equals(rs.getString(1)) && rs.getTimestamp(3)!=null)
+                        return "VERIFIED";
+                    if("PENDING".equals(rs.getString(1))
+                            && "REGISTRATION".equals(rs.getString(2))
+                            && rs.getTimestamp(3)==null)
+                        return "INITIAL_PENDING";
+                    return "UNAVAILABLE";
+                },identityId,userId);
+            if("VERIFIED".equals(state))return new EmailVerificationStatus(true);
+            if(!"INITIAL_PENDING".equals(state) || owned.size()!=1
+                    || !owned.contains(identityId))
+                throw new SecurityException("Email change requires separate verification process");
         } else {
+            if(!owned.isEmpty())
+                throw new SecurityException("Email change requires separate verification process");
             identityId=UUID.randomUUID();
             jdbc.update("""
                 INSERT INTO public.iam_email_identity
@@ -156,6 +467,8 @@ public class EmailIdentityService {
             if ("CHANGE_EMAIL".equals(found.getFirst().pendingReason()))
                 throw new SecurityException("Email temporarily unavailable");
             assertNotDisabled(found.getFirst().userId());
+            if(nativePending(found.getFirst().userId()))
+                throw new SecurityException("Email temporarily unavailable");
             return new Identity(found.getFirst().id(),found.getFirst().userId());
         }
         // Legacy identity compatibility; no implicit login or order claim.
@@ -192,14 +505,31 @@ public class EmailIdentityService {
      * Account-scoped request for a different email: active previous email remains
      * intact until the successor proves ownership of the new mailbox.
      */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void lockNativeEmailChangeAddress(String rawNewEmail) {
+        lockEmailStripe(crypto.lookup(crypto.normalize(rawNewEmail)));
+    }
+
     @Transactional
     public EmailChangeStatus requestEmailChange(VerifiedActor actor,String rawNewEmail) {
+        if(actor!=null && actor.isNative())
+            throw new SecurityException("Use native session email-change boundary");
+        return requestEmailChangeInternal(actor,rawNewEmail);
+    }
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    EmailChangeStatus requestNativeEmailChange(VerifiedActor actor,String rawNewEmail) {
+        if(actor==null || !actor.isNative())throw new SecurityException("Native session required");
+        return requestEmailChangeInternal(actor,rawNewEmail);
+    }
+
+    private EmailChangeStatus requestEmailChangeInternal(VerifiedActor actor,String rawNewEmail) {
         if(actor==null)throw new SecurityException("Verified principal required");
         String normalized=crypto.normalize(rawNewEmail);
         byte[] lookup=crypto.lookup(normalized);
         lockEmailStripe(lookup);
         UUID userId=actor.userId();
-        lockActiveLinkedAccount(userId);
+        lockActiveEmailAccount(actor,userId);
         UUID current=jdbc.query("""
             SELECT id FROM public.iam_email_identity
             WHERE current_owner_id=? AND lifecycle_state='CURRENT' AND verified_at IS NOT NULL
@@ -212,12 +542,18 @@ public class EmailIdentityService {
         if(MessageDigest.isEqual(currentLookup,lookup))
             return new EmailChangeStatus(true,false);
 
+        boolean legacyCollision=Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM public.iam_user_account
+            WHERE email_normalized=? AND id<>? AND status<>'DELETED'
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),normalized,userId));
+        if(legacyCollision)throw new IamAccessException(IamAccessException.Code.EMAIL_UNAVAILABLE,"Email unavailable");
+
         // Existing ACTIVE claim, including another user's pending proposal, is protected.
         UUID activeOwner=jdbc.query("""
             SELECT user_id FROM public.iam_email_identity WHERE active_lookup_hmac=?
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,lookup);
         if(activeOwner!=null&&!activeOwner.equals(userId))
-            throw new SecurityException("Email unavailable");
+            throw new IamAccessException(IamAccessException.Code.EMAIL_UNAVAILABLE,"Email unavailable");
 
         Pending oldPending=jdbc.query("""
             SELECT id,lookup_hmac FROM public.iam_email_identity
@@ -227,9 +563,10 @@ public class EmailIdentityService {
             queueChallenge(oldPending.id(),"CHANGE_EMAIL",true);
             return new EmailChangeStatus(true,false);
         }
-        if(activeOwner!=null)throw new SecurityException("Email already claimed");
+        if(activeOwner!=null)throw new IamAccessException(IamAccessException.Code.EMAIL_UNAVAILABLE,"Email already claimed");
 
         if(oldPending!=null) {
+            invalidatePendingEmailChange(oldPending.id());
             jdbc.update("""
                 UPDATE public.iam_email_identity
                 SET lifecycle_state='HISTORICAL',pending_reason=NULL,
@@ -255,12 +592,13 @@ public class EmailIdentityService {
     public void cancelEmailChange(VerifiedActor actor) {
         if(actor==null)throw new SecurityException("Verified principal required");
         UUID userId=actor.userId();
-        lockActiveLinkedAccount(userId);
+        lockActiveEmailAccount(actor,userId);
         UUID pending=jdbc.query("""
             SELECT id FROM public.iam_email_identity
             WHERE pending_owner_id=? AND pending_reason='CHANGE_EMAIL'
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,userId);
         if(pending==null)return;
+        invalidatePendingEmailChange(pending);
         int updated=jdbc.update("""
             UPDATE public.iam_email_identity
             SET lifecycle_state='HISTORICAL',pending_reason=NULL,
@@ -279,7 +617,7 @@ public class EmailIdentityService {
         UUID userId=actor.userId();
         // Account lock before challenge. Registration/checkout may lock their own
         // challenge first but cannot have CHANGE_EMAIL purpose for that identity.
-        lockActiveLinkedAccount(userId);
+        lockActiveEmailAccount(actor,userId);
         byte[] suppliedHash=crypto.tokenHash(token);
         UUID identityId=jdbc.query("""
             SELECT c.email_identity_id,c.token_sha256,c.consumed_at,c.expires_at,c.purpose
@@ -289,7 +627,7 @@ public class EmailIdentityService {
                    !rs.getTimestamp(4).toInstant().isAfter(Instant.now()) ||
                    !"CHANGE_EMAIL".equals(rs.getString(5)) ||
                    !MessageDigest.isEqual(suppliedHash,rs.getBytes(2)))
-                    throw new SecurityException("Invalid or expired email change proof");
+                    throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid or expired email change proof");
                 return rs.getObject(1,UUID.class);
             },challengeId);
         UUID ownedPending=jdbc.query("""
@@ -298,7 +636,7 @@ public class EmailIdentityService {
               AND lifecycle_state='PENDING' AND verified_at IS NULL
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,identityId,userId);
         if(ownedPending==null)
-            throw new SecurityException("Email change is no longer pending");
+            throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Email change is no longer pending");
         UUID current=jdbc.query("""
             SELECT id FROM public.iam_email_identity
             WHERE current_owner_id=? AND lifecycle_state='CURRENT' AND verified_at IS NOT NULL
@@ -334,16 +672,47 @@ public class EmailIdentityService {
             """,now,challengeId);
         proofEvent(challengeId,identityId,userId,"CHANGE_EMAIL",now);
         lifecycleEvent(identityId,userId,"CHANGE_CONFIRMED");
+        if(actor.isNative()) {
+            int changed=jdbc.update("""
+                UPDATE public.iam_native_credential SET credential_version=credential_version+1
+                WHERE user_id=? AND status='ACTIVE'
+                """,userId);
+            if(changed!=1)throw new SecurityException("Native credentials unavailable");
+            invalidatePasswordResetProofs(userId,now);
+            jdbc.update("""
+                UPDATE public.iam_native_session SET revoked_at=?
+                WHERE user_id=? AND revoked_at IS NULL
+                """,now,userId);
+        }
         return new EmailChangeStatus(true,false);
     }
 
-    private void lockActiveLinkedAccount(UUID userId) {
+    private void lockActiveEmailAccount(VerifiedActor actor,UUID userId) {
+        if(actor.isNative()) {
+            if(!lockActiveNativeAccount(userId) || !Boolean.TRUE.equals(jdbc.query("""
+                SELECT 1 FROM public.iam_native_credential WHERE user_id=? AND status='ACTIVE'
+                """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId)))
+                throw new SecurityException("Active native account required");
+            return;
+        }
         boolean valid=jdbc.query("""
             SELECT 1 FROM public.iam_user_account
             WHERE id=? AND status='ACTIVE' AND external_subject IS NOT NULL
              AND length(trim(external_subject))>0 FOR UPDATE
             """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),userId);
         if(!valid)throw new SecurityException("Active OIDC-linked account required");
+    }
+
+    private void invalidatePendingEmailChange(UUID identityId) {
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+            UPDATE public.iam_email_delivery_outbox SET state='FAILED'
+            WHERE email_identity_id=? AND state='PENDING'
+            """,identityId);
+        jdbc.update("""
+            UPDATE public.iam_email_verification_challenge SET consumed_at=?
+            WHERE email_identity_id=? AND purpose='CHANGE_EMAIL' AND consumed_at IS NULL
+            """,now,identityId);
     }
 
     private void lifecycleEvent(UUID identityId,UUID userId,String event) {
@@ -382,6 +751,24 @@ public class EmailIdentityService {
                 """,rs->rs.next()?rs.getString(1):null,identityOwner);
         if(!"ACTIVE".equals(status) && !"PENDING".equals(status))
             throw new SecurityException("Account not eligible for email delivery");
+        if(nativePending(identityOwner) != "NATIVE_REGISTRATION".equals(purpose))
+            throw new SecurityException("Email proof purpose unavailable");
+        if("NATIVE_REGISTRATION".equals(purpose)
+                && !eligibleNativePendingIdentity(identityId,identityOwner))
+            throw new SecurityException("Native registration unavailable");
+        Long resetGeneration=null;
+        if("PASSWORD_RESET".equals(purpose)) {
+            resetGeneration=jdbc.query("""
+                SELECT c.credential_version FROM public.iam_native_credential c
+                JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                JOIN public.iam_user_account u ON u.id=c.user_id
+                WHERE c.user_id=? AND c.status='ACTIVE' AND e.id=?
+                  AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+                  AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+                  AND u.external_subject IS NULL
+                """,rs->rs.next()?rs.getLong(1):null,identityOwner,identityId);
+            if(resetGeneration==null)throw new SecurityException("Password reset unavailable");
+        }
         String identityState=jdbc.query("""
                 SELECT lifecycle_state FROM public.iam_email_identity
                 WHERE id=? AND user_id=?
@@ -403,12 +790,13 @@ public class EmailIdentityService {
         UUID challengeId=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO public.iam_email_verification_challenge
-              (id,email_identity_id,token_sha256,token_envelope,expires_at,created_at,purpose)
-            VALUES (?,?,?,?,?,?,?)
+              (id,email_identity_id,token_sha256,token_envelope,expires_at,created_at,purpose,
+               native_credential_version)
+            VALUES (?,?,?,?,?,?,?,?)
             """,challengeId,identityId,crypto.tokenHash(token),
                 crypto.encrypt(token),
                 Timestamp.from(now.plus(15,ChronoUnit.MINUTES)),
-                Timestamp.from(now),purpose);
+                Timestamp.from(now),purpose,resetGeneration);
         jdbc.update("""
             INSERT INTO public.iam_email_delivery_outbox
               (id,challenge_id,email_identity_id,state,next_attempt_at,created_at)
@@ -432,7 +820,7 @@ public class EmailIdentityService {
 
     private UUID verifyForPurpose(UUID challengeId,String presentedToken,String requiredPurpose) {
         if(challengeId==null || presentedToken==null || presentedToken.length()<32 ||
-                presentedToken.length()>256)throw new SecurityException("Invalid challenge");
+                presentedToken.length()>256)throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid challenge");
         byte[] hash=crypto.tokenHash(presentedToken);
         // IAM deletion holds the user row before invalidating challenges.
         // Resolve a non-locking identity hint, then acquire locks in identical
@@ -444,11 +832,13 @@ public class EmailIdentityService {
             JOIN public.iam_email_identity i ON i.id=c.email_identity_id
             WHERE c.id=?
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,challengeId);
-        if(hintedUserId==null)throw new SecurityException("Invalid challenge");
+        if(hintedUserId==null)throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid challenge");
         String status=jdbc.query("""
             SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
             """,rs->rs.next()?rs.getString(1):null,hintedUserId);
         if(status==null)throw new SecurityException("Account unavailable");
+        if(nativePending(hintedUserId) != "NATIVE_REGISTRATION".equals(requiredPurpose))
+            throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid challenge purpose");
         UUID identityId=jdbc.query("""
             SELECT email_identity_id,token_sha256,expires_at,consumed_at,purpose
             FROM public.iam_email_verification_challenge WHERE id=? FOR UPDATE
@@ -457,13 +847,16 @@ public class EmailIdentityService {
                         !rs.getTimestamp(3).toInstant().isAfter(Instant.now())||
                         !requiredPurpose.equals(rs.getString(5))||
                         !MessageDigest.isEqual(hash,rs.getBytes(2)))
-                    throw new SecurityException("Invalid or expired challenge");
+                    throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid or expired challenge");
                 return rs.getObject(1,UUID.class);
             },challengeId);
         UUID userId=jdbc.queryForObject("""
             SELECT user_id FROM public.iam_email_identity WHERE id=?
             """,UUID.class,identityId);
         if(!hintedUserId.equals(userId))throw new SecurityException("Challenge ownership changed");
+        if("NATIVE_REGISTRATION".equals(requiredPurpose)
+                && !eligibleNativePendingIdentity(identityId,userId))
+            throw new SecurityException("Native registration unavailable");
         if(!"ACTIVE".equals(status) && !"PENDING".equals(status))
             throw new SecurityException("Account not eligible for verification");
         String stateAndPurpose=jdbc.query("""

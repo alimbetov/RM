@@ -13,7 +13,7 @@ import java.util.UUID;
  * Emergency recovery only when a tenant has NO ACTIVE, eligible OWNER.
  * Does not make the platform administrator a tenant member or give it any
  * tenant business permissions. A replacement must already be an ACTIVE,
- * OIDC-linked tenant member: no arbitrary outsider may be inserted as OWNER.
+ * authentication-eligible tenant member: no arbitrary outsider may be inserted as OWNER.
  */
 @Service
 public class PlatformTenantRecoveryService {
@@ -37,11 +37,14 @@ public class PlatformTenantRecoveryService {
         // Target account lock must precede workspace lock, consistent with commands.
         String replacementStatus=jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0 FOR UPDATE
+                WHERE id=? AND principal_kind='HUMAN' AND ((external_subject IS NOT NULL AND length(trim(external_subject))>0) OR (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL))) FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,replacementUserId);
         if(!"ACTIVE".equals(replacementStatus))
-            throw new SecurityException("Active OIDC-linked recovery target required");
+            throw new SecurityException("Active authentication-eligible recovery target required");
 
         UUID organizationId=jdbc.query("""
                 SELECT organization_id FROM public.iam_workspace

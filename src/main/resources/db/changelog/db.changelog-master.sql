@@ -9355,3 +9355,263 @@ CREATE TRIGGER trg_iam_oidc_revocation_history BEFORE UPDATE OR DELETE ON public
  FOR EACH ROW EXECUTE FUNCTION public.iam_guard_oidc_revocation_history();
 CREATE TRIGGER trg_iam_oidc_revocation_no_truncate BEFORE TRUNCATE ON public.iam_deletion_oidc_revocation_outbox
  FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_account_status_event_mutation();
+
+
+--changeset rm:0265-iam-email-lifecycle-integrity
+-- A1a.4-Q: install and validate the stronger CHECK before removing the old
+-- guard. Existing malformed rows must fail the upgrade; never guess an owner,
+-- rewrite a digest, discard history, or silently mark a row verified.
+-- Keep the canonical constraint name for the existing diagnostic contract.
+ALTER TABLE public.iam_email_identity ADD CONSTRAINT ck_iam_email_lifecycle_strict CHECK (
+    (lifecycle_state='CURRENT'
+      AND current_owner_id IS NOT NULL AND current_owner_id=user_id
+      AND pending_owner_id IS NULL AND pending_reason IS NULL
+      AND active_lookup_hmac IS NOT NULL AND active_lookup_hmac=lookup_hmac
+      AND verified_at IS NOT NULL)
+ OR (lifecycle_state='PENDING'
+      AND pending_owner_id IS NOT NULL AND pending_owner_id=user_id
+      AND current_owner_id IS NULL AND pending_reason IS NOT NULL
+      AND pending_reason IN ('REGISTRATION','CHANGE_EMAIL')
+      AND active_lookup_hmac IS NOT NULL AND active_lookup_hmac=lookup_hmac
+      AND verified_at IS NULL)
+ OR (lifecycle_state='HISTORICAL'
+      AND current_owner_id IS NULL AND pending_owner_id IS NULL
+      AND active_lookup_hmac IS NULL AND pending_reason IS NULL)
+);
+ALTER TABLE public.iam_email_identity DROP CONSTRAINT ck_iam_email_lifecycle;
+ALTER TABLE public.iam_email_identity RENAME CONSTRAINT ck_iam_email_lifecycle_strict TO ck_iam_email_lifecycle;
+-- Forward-only security hardening. Do not restore a constraint known to admit
+-- invalid identity ownership and lookup state.
+
+
+--changeset rm:0266-native-credential-registration
+CREATE TABLE public.iam_native_credential (
+    user_id UUID PRIMARY KEY REFERENCES public.iam_user_account(id),
+    status VARCHAR(16) NOT NULL,
+    password_hash VARCHAR(512),
+    credential_version BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL,
+    password_changed_at TIMESTAMP,
+    CONSTRAINT ck_iam_native_credential_state CHECK (
+       (status='PENDING' AND password_hash IS NULL AND credential_version=0
+         AND password_changed_at IS NULL)
+       OR (status='ACTIVE' AND password_hash IS NOT NULL AND credential_version>=1
+         AND password_changed_at IS NOT NULL)
+    )
+);
+ALTER TABLE public.iam_email_verification_challenge DROP CONSTRAINT ck_iam_email_challenge_purpose;
+ALTER TABLE public.iam_email_verification_challenge ADD CONSTRAINT ck_iam_email_challenge_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION'));
+ALTER TABLE public.iam_email_verification_event DROP CONSTRAINT ck_iam_verification_event_purpose;
+ALTER TABLE public.iam_email_verification_event ADD CONSTRAINT ck_iam_verification_event_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION'));
+-- Forward only: never discard credential or proof history to downgrade.
+
+
+--changeset rm:0267-native-password-reset
+ALTER TABLE public.iam_email_verification_challenge ADD COLUMN native_credential_version BIGINT;
+ALTER TABLE public.iam_email_verification_challenge DROP CONSTRAINT ck_iam_email_challenge_purpose;
+ALTER TABLE public.iam_email_verification_challenge ADD CONSTRAINT ck_iam_email_challenge_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION','PASSWORD_RESET'));
+ALTER TABLE public.iam_email_verification_challenge ADD CONSTRAINT ck_iam_password_reset_generation
+ CHECK ((purpose='PASSWORD_RESET' AND native_credential_version IS NOT NULL AND native_credential_version>=1)
+     OR (purpose<>'PASSWORD_RESET' AND native_credential_version IS NULL));
+ALTER TABLE public.iam_email_verification_event DROP CONSTRAINT ck_iam_verification_event_purpose;
+ALTER TABLE public.iam_email_verification_event ADD CONSTRAINT ck_iam_verification_event_purpose
+ CHECK (purpose IN ('CHECKOUT','REGISTRATION','CHANGE_EMAIL','NATIVE_REGISTRATION','PASSWORD_RESET'));
+-- Forward-only: reset evidence and credential generations must survive upgrades.
+
+
+--changeset rm:0268-native-server-session
+CREATE TABLE public.iam_native_session (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+    token_digest BYTEA NOT NULL UNIQUE,
+    digest_key_id VARCHAR(32) NOT NULL,
+    credential_version BIGINT NOT NULL CHECK (credential_version>=1),
+    created_at TIMESTAMP NOT NULL,
+    last_activity_at TIMESTAMP NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP,
+    CONSTRAINT ck_iam_native_session_time CHECK (
+        last_activity_at>=created_at AND expires_at>created_at
+        AND last_activity_at<=expires_at
+        AND (revoked_at IS NULL OR revoked_at>=created_at))
+);
+CREATE INDEX idx_iam_native_session_user ON public.iam_native_session(user_id);
+CREATE INDEX idx_iam_native_session_expiry ON public.iam_native_session(expires_at);
+-- Forward only; do not restore revoked sessions.
+
+
+--changeset rm:0269-native-auth-rate-limit
+CREATE TABLE public.iam_native_auth_rate (
+    scope VARCHAR(16) NOT NULL,
+    bucket INTEGER NOT NULL,
+    window_start BIGINT NOT NULL,
+    attempts INTEGER NOT NULL CHECK (attempts>=0),
+    PRIMARY KEY(scope,bucket),
+    CONSTRAINT ck_iam_native_auth_rate_scope CHECK (
+        (scope='GLOBAL' AND bucket=0)
+        OR (scope='SOURCE' AND bucket BETWEEN 0 AND 4095)
+        OR (scope='SUBJECT' AND bucket BETWEEN 0 AND 4095))
+);
+INSERT INTO public.iam_native_auth_rate(scope,bucket,window_start,attempts)
+VALUES ('GLOBAL',0,0,0);
+-- Fixed cardinality; no attacker-controlled rows or plaintext identifiers.
+INSERT INTO public.iam_native_auth_rate(scope,bucket,window_start,attempts)
+SELECT s.scope,a.n+16*b.n+256*c.n,0,0
+FROM (VALUES ('SOURCE'),('SUBJECT')) AS s(scope)
+CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS a(n)
+CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS b(n)
+CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15)) AS c(n);
+-- Forward only: retain current attempt counters during deployment.
+
+
+--changeset rm:0270-tenant-employee-directory
+-- Tenant-local personnel attributes; global IAM profile remains self-only.
+ALTER TABLE public.iam_workspace ADD CONSTRAINT uq_iam_workspace_org_pair UNIQUE(id,organization_id);
+CREATE TABLE iam_pii.tenant_employee_profile (
+ tenant_id UUID NOT NULL, organization_id UUID NOT NULL, user_id UUID NOT NULL,
+ employee_number_envelope BYTEA NOT NULL, employee_number_hmac BYTEA NOT NULL,
+ last_name_envelope BYTEA NOT NULL, first_name_envelope BYTEA NOT NULL, middle_name_envelope BYTEA,
+ full_name_hmac BYTEA NOT NULL, last_name_hmac BYTEA NOT NULL, first_name_hmac BYTEA NOT NULL, middle_name_hmac BYTEA,
+ row_version BIGINT NOT NULL CHECK(row_version>=1),
+ updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,user_id),
+ CONSTRAINT uq_employee_number_tenant UNIQUE(tenant_id,employee_number_hmac),
+ CONSTRAINT fk_employee_workspace FOREIGN KEY(tenant_id,organization_id) REFERENCES public.iam_workspace(id,organization_id),
+ CONSTRAINT fk_employee_membership FOREIGN KEY(organization_id,user_id) REFERENCES public.iam_org_membership(organization_id,user_id)
+);
+CREATE INDEX idx_employee_full_name ON iam_pii.tenant_employee_profile(tenant_id,full_name_hmac);
+CREATE INDEX idx_employee_last_name ON iam_pii.tenant_employee_profile(tenant_id,last_name_hmac);
+CREATE INDEX idx_employee_first_name ON iam_pii.tenant_employee_profile(tenant_id,first_name_hmac);
+CREATE INDEX idx_employee_middle_name ON iam_pii.tenant_employee_profile(tenant_id,middle_name_hmac);
+CREATE TABLE iam_pii.tenant_employee_event (
+ tenant_id UUID NOT NULL, id UUID NOT NULL, user_id UUID NOT NULL, actor_user_id UUID NOT NULL,
+ action_code VARCHAR(24) NOT NULL CHECK(action_code IN ('CREATED','UPDATED')),
+ row_version BIGINT NOT NULL CHECK(row_version>=1),
+ occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,id),
+ FOREIGN KEY(tenant_id,user_id) REFERENCES iam_pii.tenant_employee_profile(tenant_id,user_id),
+ FOREIGN KEY(actor_user_id) REFERENCES public.iam_user_account(id)
+);
+-- Forward only: retain personnel records and evidence.
+
+--changeset rm:0271-tenant-employee-event-immutable dbms:postgresql
+CREATE TRIGGER trg_iam_employee_event_immutable BEFORE UPDATE OR DELETE ON iam_pii.tenant_employee_event
+FOR EACH ROW EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
+
+
+--changeset rm:0272-tenant-invitation-share-code
+-- One live slot per global account, recipient-issued and explicitly tenant-bound.
+CREATE TABLE public.iam_member_share_code (
+ user_id UUID PRIMARY KEY REFERENCES public.iam_user_account(id),
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ token_digest BYTEA NOT NULL UNIQUE,
+ issued_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ consumed_at TIMESTAMP WITH TIME ZONE,
+ CONSTRAINT ck_member_share_time CHECK(expires_at>issued_at AND (consumed_at IS NULL OR consumed_at>=issued_at))
+);
+-- Forward only; never restore a consumed code.
+
+
+--changeset rm:0273-kms-independent-personnel-search-key
+-- Stable legacy-compatible wrapped search key. Independent rotation is not yet admitted.
+CREATE TABLE security.kms_tenant_search_key (
+ tenant_id UUID NOT NULL REFERENCES security.kms_tenant_key(tenant_id),
+ purpose VARCHAR(32) NOT NULL CHECK(purpose='PERSONNEL'),
+ key_generation BIGINT NOT NULL CHECK(key_generation=1),
+ wrapping_key_id VARCHAR(128) NOT NULL CHECK(wrapping_key_id='root-v1'),
+ wrapped_key BYTEA NOT NULL,
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,purpose),
+ CONSTRAINT ck_kms_search_key_length CHECK(octet_length(wrapped_key)=60)
+);
+-- Forward only. Existing employee envelopes and HMAC values are unchanged.
+
+
+--changeset rm:0274-kms-key-promotion-audit
+-- No plaintext key material or business actor. One receipt per activated generation.
+CREATE TABLE security.kms_key_promotion_event (
+ tenant_id UUID NOT NULL REFERENCES security.kms_tenant_key(tenant_id),
+ from_generation BIGINT NOT NULL CHECK(from_generation>0),
+ to_generation BIGINT NOT NULL,
+ fence_token BIGINT NOT NULL CHECK(fence_token>0),
+ promoted_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,to_generation),
+ CONSTRAINT ck_kms_promotion_monotonic CHECK(to_generation>from_generation)
+);
+-- Forward only. Keep generation history.
+
+--changeset rm:0275-kms-key-promotion-audit-immutable dbms:postgresql splitStatements:false
+CREATE FUNCTION security.kms_reject_promotion_event_mutation() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ RAISE EXCEPTION 'KMS promotion events are immutable';
+END;
+$$;
+
+--changeset rm:0276-kms-key-promotion-audit-trigger dbms:postgresql
+CREATE TRIGGER trg_kms_promotion_event_immutable
+BEFORE UPDATE OR DELETE ON security.kms_key_promotion_event
+FOR EACH ROW EXECUTE FUNCTION security.kms_reject_promotion_event_mutation();
+
+
+--changeset rm:0277-iam-employee-separation-evidence
+ALTER TABLE public.iam_tenant_rbac_event DROP CONSTRAINT ck_rbac_event_action;
+ALTER TABLE public.iam_tenant_rbac_event ADD CONSTRAINT ck_rbac_event_action CHECK(action_code IN
+ ('ROLE_CREATED','GRANT_ADDED','GRANT_REVOKED','ROLE_ASSIGNED','ROLE_UNASSIGNED',
+  'RBAC_ENABLED','ROLE_DEACTIVATED','ROLE_ACTIVATED',
+  'MEMBER_SUSPENDED','MEMBER_RESTORED','TENANT_SUSPENDED','TENANT_RESTORED',
+  'TENANT_PROVISIONED','MEMBER_INVITED','MEMBER_JOINED',
+  'OWNER_TRANSFER_REQUESTED','OWNER_TRANSFER_ACCEPTED','OWNER_TRANSFER_CANCELLED',
+  'OWNER_RECOVERED','OWNER_DEMOTED_BY_RECOVERY','MEMBER_OFFBOARDED','MEMBER_INVITATION_CANCELLED'));
+--rollback ALTER TABLE public.iam_tenant_rbac_event DROP CONSTRAINT ck_rbac_event_action;
+--rollback ALTER TABLE public.iam_tenant_rbac_event ADD CONSTRAINT ck_rbac_event_action CHECK(action_code IN ('ROLE_CREATED','GRANT_ADDED','GRANT_REVOKED','ROLE_ASSIGNED','ROLE_UNASSIGNED','RBAC_ENABLED','ROLE_DEACTIVATED','ROLE_ACTIVATED','MEMBER_SUSPENDED','MEMBER_RESTORED','TENANT_SUSPENDED','TENANT_RESTORED','TENANT_PROVISIONED','MEMBER_INVITED','MEMBER_JOINED','OWNER_TRANSFER_REQUESTED','OWNER_TRANSFER_ACCEPTED','OWNER_TRANSFER_CANCELLED','OWNER_RECOVERED','OWNER_DEMOTED_BY_RECOVERY'));
+
+
+--changeset rm:0278-iam-versioned-invitation-foundation
+CREATE TABLE public.iam_member_invitation (
+ invitation_id UUID PRIMARY KEY,
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ generation BIGINT NOT NULL CHECK (generation>0),
+ status VARCHAR(20) NOT NULL CHECK (status IN ('PENDING','ACCEPTED','CANCELLED')),
+ invited_by UUID NOT NULL REFERENCES public.iam_user_account(id),
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ decided_at TIMESTAMP WITH TIME ZONE,
+ row_version BIGINT NOT NULL CHECK (row_version>=0),
+ CONSTRAINT uk_iam_invitation_generation UNIQUE(tenant_id,user_id,generation),
+ CONSTRAINT ck_iam_invitation_decision CHECK ((status='PENDING' AND decided_at IS NULL)
+   OR (status<>'PENDING' AND decided_at IS NOT NULL))
+);
+--rollback DROP TABLE public.iam_member_invitation;
+
+
+--changeset rm:0279-iam-rehire-and-expiration-evidence
+-- Existing statuses remain compatible. An expired PENDING generation is denied
+-- by its fixed seven-day deadline and terminalized on authorized renewal.
+ALTER TABLE public.iam_member_invitation ADD COLUMN expired_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.iam_member_invitation ADD CONSTRAINT ck_iam_invitation_expired
+ CHECK (expired_at IS NULL OR (status='CANCELLED' AND decided_at IS NOT NULL AND expired_at=decided_at));
+ALTER TABLE public.iam_member_invitation ADD CONSTRAINT uk_iam_invitation_exact_receipt
+ UNIQUE(tenant_id,user_id,invitation_id,generation);
+CREATE TABLE public.iam_rehire_receipt (
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ actor_user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ request_id UUID NOT NULL,
+ target_user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ expected_membership_version BIGINT NOT NULL CHECK(expected_membership_version>=0),
+ invitation_id UUID NOT NULL,
+ generation BIGINT NOT NULL CHECK(generation>=2),
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,actor_user_id,request_id),
+ UNIQUE(invitation_id),
+ CONSTRAINT fk_iam_rehire_invitation FOREIGN KEY(tenant_id,target_user_id,invitation_id,generation)
+ REFERENCES public.iam_member_invitation(tenant_id,user_id,invitation_id,generation)
+);
+--rollback DROP TABLE public.iam_rehire_receipt;
+--rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT uk_iam_invitation_exact_receipt;
+--rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT ck_iam_invitation_expired;
+--rollback ALTER TABLE public.iam_member_invitation DROP COLUMN expired_at;

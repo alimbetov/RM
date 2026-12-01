@@ -162,6 +162,50 @@ class IamInitialEmailRegistrationQualificationTest {
                 """,Integer.class,userId)).isEqualTo(1);
     }
 
+    @Test void repeatedInitialVerificationOfPendingEmailUsesExistingChallenge() {
+        UUID userId=oidcAccount();
+        String email=uniqueEmail();
+        assertThat(emails.requestInitialVerification(actor(userId),email).emailVerified()).isFalse();
+        UUID identity=identityId(email);
+        var first=challenge(email,"REGISTRATION");
+        assertThat(emails.requestInitialVerification(actor(userId),email).emailVerified()).isFalse();
+        assertThat(challenge(email,"REGISTRATION").id()).isEqualTo(first.id());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_email_verification_challenge
+                WHERE email_identity_id=? AND purpose='REGISTRATION'
+                """,Integer.class,identity)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_email_delivery_outbox
+                WHERE email_identity_id=?
+                """,Integer.class,identity)).isEqualTo(1);
+        assertThat(events(identity)).isZero();
+        assertThat(emails.verifyRegistration(first.id(),first.token())).isTrue();
+        assertThat(emails.requestInitialVerification(actor(userId),email).emailVerified()).isTrue();
+    }
+
+    @Test void initialVerificationCannotReplaceOrRePurposePendingEmailChange() {
+        UUID userId=oidcAccount();
+        String current=uniqueEmail(), pending=uniqueEmail();
+        emails.requestInitialVerification(actor(userId),current);
+        var initial=challenge(current,"REGISTRATION");
+        emails.verifyRegistration(initial.id(),initial.token());
+        emails.requestEmailChange(actor(userId),pending);
+        UUID pendingId=identityId(pending);
+        var change=challenge(pending,"CHANGE_EMAIL");
+        assertThat(emails.requestInitialVerification(actor(userId),current).emailVerified()).isTrue();
+        assertThatThrownBy(()->emails.requestInitialVerification(actor(userId),pending))
+                .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_email_verification_challenge
+                WHERE email_identity_id=? AND purpose='REGISTRATION'
+                """,Integer.class,pendingId)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?
+                """,Timestamp.class,change.id())).isNull();
+        assertThat(emails.confirmEmailChange(actor(userId),change.id(),change.token())
+                .currentEmailVerified()).isTrue();
+    }
+
     @Test void oneAccountCannotClaimOtherUsersEmailOrLegacyPlaintextEmail() {
         UUID owner=oidcAccount(),outsider=oidcAccount();
         String email=uniqueEmail();

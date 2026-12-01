@@ -1,5 +1,8 @@
 # RM-IDENTITY-ORG-CRM-R0 — Пользователи, тарифы, организации и CRM
 
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). R0 сохраняет утверждённые семь продуктовых режимов, но не задаёт семь разных аккаунтов или логинов. FREE/PAID — billing/entitlement, не security roles; PERSONAL_OWNER/ORG_OWNER/ORG_MEMBER — контексты, не дополнительные глобальные роли. Физическая модель и реализованность проверяются по актуальной схеме, не по проектным Entity из R0. Один global userId; HUMAN и SERVICE различны. PLATFORM_AUDITOR остаётся целевой read-only ролью без автоматического PII/decrypt, но наличие enum не доказывает API/admission. Native/OIDC не требуют второго аккаунта; неизвестный login не создаёт аккаунт. Ссылка на приглашение по email/phone в §2–3 — целевая модель, а не реализованный контракт. Текущий employee invite использует существующий ACTIVE userId. PERSONAL/billing/auditor — не автоматически включённый объём Native IAM Web MVP. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Статус:** APPROVED — семь пользовательских режимов утверждены; модель сущностей остаётся проектной до реализации. Liquibase/JPA не изменены.  
 **Ветка:** `feat/rm-kms-r1-implementation` (без merge в main).  
 **Архитектура:** Spring Boot modular monolith, PostgreSQL production, H2 dev, multi-pod, KMS tenant-scoped.

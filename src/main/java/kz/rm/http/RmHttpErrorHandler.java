@@ -1,0 +1,66 @@
+package kz.rm.http;
+
+import kz.rm.iam.IamAccessException;
+import kz.rm.iam.IamLifecycleException;
+import kz.rm.iam.IamProfileException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Existing scoped legacy handlers retain priority; new controllers use this contract.
+ * Unknown IllegalStateException is NOT a conflict. No message-based classification.
+ */
+@RestControllerAdvice
+@Order(Ordered.LOWEST_PRECEDENCE)
+public class RmHttpErrorHandler {
+    @ExceptionHandler(kz.rm.iam.NativeRateLimitException.class)
+    ResponseEntity<ProblemDetail> rateLimited(kz.rm.iam.NativeRateLimitException ignored) {
+        return RmProblems.response(HttpStatus.TOO_MANY_REQUESTS,"AUTH_RATE_LIMITED");
+    }
+    @ExceptionHandler(IamAccessException.class)
+    ResponseEntity<ProblemDetail> iamAccess(IamAccessException error) {
+        HttpStatus status=switch(error.code()) {
+            case INVALID_CREDENTIALS,INVALID_SESSION -> HttpStatus.UNAUTHORIZED;
+            case INVALID_PROOF -> HttpStatus.BAD_REQUEST;
+            case EMAIL_UNAVAILABLE,OWNER_TRANSFER_REQUIRED,ADMIN_REVOCATION_REQUIRED -> HttpStatus.CONFLICT;
+            case ACCESS_DENIED -> HttpStatus.FORBIDDEN;
+        };
+        return RmProblems.response(status,error.code().name());
+    }
+    @ExceptionHandler(IamLifecycleException.class)
+    ResponseEntity<ProblemDetail> lifecycle(IamLifecycleException error) {
+        return RmProblems.response(error.code()==IamLifecycleException.Code.CREDENTIAL_BUSY?
+                HttpStatus.SERVICE_UNAVAILABLE:HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(IamProfileException.class)
+    ResponseEntity<ProblemDetail> profile(IamProfileException error) {
+        return RmProblems.response(error.code()==IamProfileException.Code.PROFILE_NOT_PROVISIONED?
+                HttpStatus.NOT_FOUND:HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            jakarta.validation.ConstraintViolationException.class,IllegalArgumentException.class})
+    ResponseEntity<ProblemDetail> invalid(Exception ignored) {
+        return RmProblems.response(HttpStatus.BAD_REQUEST,"INVALID_REQUEST");
+    }
+    @ExceptionHandler(org.springframework.web.method.annotation.HandlerMethodValidationException.class)
+    ResponseEntity<ProblemDetail> methodValidation(org.springframework.web.method.annotation.HandlerMethodValidationException error) {
+        return error.isForReturnValue()
+                ? RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR")
+                : RmProblems.response(HttpStatus.BAD_REQUEST,"INVALID_REQUEST");
+    }
+    @ExceptionHandler(SecurityException.class)
+    ResponseEntity<ProblemDetail> denied(SecurityException ignored) {
+        return RmProblems.response(HttpStatus.FORBIDDEN,"ACCESS_DENIED");
+    }
+    @ExceptionHandler(IllegalStateException.class)
+    ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
+        return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");
+    }
+}

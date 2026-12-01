@@ -6,13 +6,11 @@ import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
-import java.net.IDN;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.Locale;
 
 /**
  * Separate GLOBAL IAM identity keys (not a seller/tenant DEK).
@@ -33,18 +31,7 @@ public class EmailIdentityCrypto {
     }
 
     public String normalize(String email) {
-        if (email==null || email.length()>320 || email.indexOf('\n')>=0 || email.indexOf('\r')>=0)
-            throw new IllegalArgumentException("Valid email required");
-        String trimmed=email.trim();
-        int at=trimmed.lastIndexOf('@');
-        if(at<=0 || at==trimmed.length()-1 || trimmed.indexOf('@')!=at)
-            throw new IllegalArgumentException("Valid email required");
-        String local=trimmed.substring(0,at);
-        String domain=IDN.toASCII(trimmed.substring(at+1),IDN.USE_STD3_ASCII_RULES);
-        if(local.length()>64 || domain.length()>253 || !local.matches("[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+")
-                || !domain.contains(".") || domain.startsWith(".") || domain.endsWith("."))
-            throw new IllegalArgumentException("Valid email required");
-        return (local+"@"+domain).toLowerCase(Locale.ROOT);
+        return kz.rm.validation.EmailValidator.normalizeIam(email);
     }
 
     public byte[] lookup(String normalized) {

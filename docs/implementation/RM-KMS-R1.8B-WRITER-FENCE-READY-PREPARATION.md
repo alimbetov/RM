@@ -1,0 +1,12 @@
+# RM-KMS-R1.8B — transaction writer fence and internal READY preparation
+
+Baseline f3a9257a6ff43fcf9cbffb36d4ba5e0d6cf1aea6. H2 success; postgres-pii-populated job 142499429032 failed Maven Central HTTP 429 resolving maven-clean-plugin:3.5.0, not an application assertion. Full baseline admission remains unconfirmed. Grouped development uses fresh SHA without relaxing gates.
+
+Implemented:
+- Authoritative JDBC slot reads rather than JPA persistence-context snapshots. Remove process-local decrypted DEK cache; unknown root ID fails closed for encryption and decryption. Existing invalidateTenant compatibility hook has no cache to clear.
+- Internal REQUIRED transaction callback acquires PostgreSQL FOR SHARE on tenant KMS row (H2 FOR UPDATE); encrypts under the fence, joins existing writable business transaction through commit/rollback. Standalone encryption has short owning transaction. File sealing uses same callback; its subsequent external object-storage publication is NOT fenced by this operation alone.
+- Automatic internal due-key preparation, exclusive existing fenced lease + atomic READY insert into empty A/B/C slot, exact monotonic generation, wrapped-key round trip, independent personnel key bootstrapped in same transaction before READY. Existing READY is a durable checkpoint; never promote or overwrite it. No new DDL or public HTTP. No user-triggered key operation.
+- Optional bounded scheduler: rm.kms.rotation-prepare.enabled=false; interval-ms=300000; initial-delay-ms=60000; batch-size=10 (1..25). Due date comes from persisted rotate_after. Scheduler only prepares, not rotates. No cross-pod global worker quota yet; per-tenant lease governs contention.
+- Tests: future date no allocation, durable preparation/restart/legacy HMAC parity, two contenders one READY, transaction writer vs maintenance, corruption rollback. New tests NOT_RUN.
+
+Explicit limitations: no claim of end-to-end distributed writer admission yet. Inventory all encrypted SQL writers and asynchronous/external file publication; check lock graph and read-only callers, mixed-version deployment, independent JVM and populated PostgreSQL. Registry still root-v1, no root keyring/rewrap or global IAM generations. Read-only decryption uses a fresh DB lookup but is not a long-lived revocation fence. No ACTIVE promotion, data migration, archival or destruction. KmsDeploymentGuard and rotate() remain fail closed. Q2 employee lifecycle remains open. Production HOLD.

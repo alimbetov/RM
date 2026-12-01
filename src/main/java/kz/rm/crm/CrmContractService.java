@@ -56,11 +56,11 @@ public class CrmContractService {
             throw new IllegalArgumentException("Invalid contract code or reference date");
         var lockedCustomers=jdbc.query("SELECT id FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE",
                 (rs,n)->rs.getObject(1,UUID.class),tenant,customer);
-        if (lockedCustomers.isEmpty()) throw new IllegalArgumentException("Customer not found in tenant");
+        if (lockedCustomers.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
         var client = customers.findByTenantIdAndId(tenant, customer)
-                .orElseThrow(() -> new IllegalArgumentException("Customer not found in tenant"));
+                .orElseThrow(() -> new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant"));
         if (client.getStatus() != CrmCustomerEntity.Status.ACTIVE)
-            throw new IllegalStateException("Customer is archived");
+            throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_ARCHIVED,"Customer is archived");
         var created=contracts.saveAndFlush(CustomerContractEntity.create(tenant, customer, code, starts, ends,
                 Instant.now()));
         history.contract(tenant,created.getId(),actor.userId(),"CREATED",
@@ -76,7 +76,7 @@ public class CrmContractService {
         var contract = contract(tenant, id, expectedVersion);
         if (contract.getStatus() == CustomerContractEntity.Status.CANCELLED
                 || contract.getStatus() == CustomerContractEntity.Status.CLOSED)
-            throw new IllegalStateException("Terminal contract is immutable");
+            throw new CrmConflictException(CrmConflictException.Code.CONTRACT_TERMINAL,"Terminal contract is immutable");
         captureBaselineIfMissing(contract, actor.userId());
         contract.dates(starts, ends, Instant.now());
         var saved=contracts.saveAndFlush(contract);
@@ -96,14 +96,14 @@ public class CrmContractService {
                     (next == CustomerContractEntity.Status.ACTIVE || next == CustomerContractEntity.Status.CANCELLED))
                     || (current == CustomerContractEntity.Status.ACTIVE &&
                     (next == CustomerContractEntity.Status.CLOSED || next == CustomerContractEntity.Status.CANCELLED));
-            if (!allowed) throw new IllegalStateException("Invalid contract state transition");
+            if (!allowed) throw new CrmConflictException(CrmConflictException.Code.INVALID_CONTRACT_TRANSITION,"Invalid contract state transition");
             if (next == CustomerContractEntity.Status.ACTIVE) {
                 // Same customer lock ordering as archiveCustomer and create.
                 String customerStatus = jdbc.queryForObject("""
                     SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
                     """, String.class, tenant, c.getCustomerId());
                 if (!"ACTIVE".equals(customerStatus))
-                    throw new IllegalStateException("Cannot activate contract for archived customer");
+                    throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_ARCHIVED,"Cannot activate contract for archived customer");
             }
             captureBaselineIfMissing(c, actor.userId());
             c.status(next, Instant.now());
@@ -127,7 +127,7 @@ public class CrmContractService {
         var c=contract(tenant,id,expectedVersion);
         if(c.getStatus()!=CustomerContractEntity.Status.ACTIVE || c.getEndsOn()==null
                 || !extendedEnd.isAfter(c.getEndsOn()))
-            throw new IllegalStateException("Renewal requires active fixed-term contract and later end");
+            throw new CrmConflictException(CrmConflictException.Code.INVALID_CONTRACT_RENEWAL,"Renewal requires active fixed-term contract and later end");
         captureBaselineIfMissing(c,actor.userId());
         c.dates(c.getStartsOn(),extendedEnd,Instant.now());
         var saved=contracts.saveAndFlush(c);
@@ -150,8 +150,8 @@ public class CrmContractService {
 
     private CustomerContractEntity contract(UUID tenant, UUID id, long expectedVersion) {
         var c = contracts.findByTenantIdAndId(tenant, id)
-                .orElseThrow(() -> new IllegalArgumentException("Contract not found in tenant"));
-        if (c.getRowVersion() != expectedVersion) throw new IllegalStateException("Stale contract revision");
+                .orElseThrow(() -> new CrmNotFoundException(CrmNotFoundException.Code.CONTRACT_NOT_FOUND,"Contract not found in tenant"));
+        if (c.getRowVersion() != expectedVersion) throw new CrmConflictException(CrmConflictException.Code.STALE_CONTRACT_VERSION,"Stale contract revision");
         return c;
     }
     @Transactional
@@ -159,7 +159,7 @@ public class CrmContractService {
         authorize(actor, tenant, DomainPermission.CRM_READ);
         if (asOf == null) throw new IllegalArgumentException("asOf required");
         return view(contracts.findByTenantIdAndId(tenant, id)
-                .orElseThrow(() -> new IllegalArgumentException("Contract not found in tenant")), asOf, warningDays);
+                .orElseThrow(() -> new CrmNotFoundException(CrmNotFoundException.Code.CONTRACT_NOT_FOUND,"Contract not found in tenant")), asOf, warningDays);
     }
     @Transactional
     public Page<Contract> list(VerifiedActor actor, UUID tenant, UUID customerId,

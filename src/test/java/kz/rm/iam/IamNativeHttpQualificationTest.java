@@ -1,0 +1,707 @@
+package kz.rm.iam;
+
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.UUID;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(properties={
+    "rm.security.native.qualification-enabled=true",
+    "rm.security.native.origin=https://rm.example.test",
+    "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+    "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+    "RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+    "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+    "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="
+})
+class IamNativeHttpQualificationTest {
+    @Autowired WebApplicationContext context;
+    @Autowired @Qualifier("springSecurityFilterChain") Filter securityFilter;
+    @Autowired EmailIdentityService emails;
+    @Autowired EmailIdentityCrypto crypto;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired NativeSessionService nativeSessions;
+    @Autowired kz.rm.tasks.TaskService taskService;
+    MockMvc mvc;
+    private static final String ORIGIN="https://rm.example.test";
+    @BeforeEach void setup(){mvc=MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();}
+    @Test void anonymousOriginAndCsrfAreEnforced() throws Exception {
+        mvc.perform(get("/api/v1/iam/me/tenants").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin","https://wrong.test")
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/iam/auth/csrf").secure(true).header("Authorization","Bearer invalid"))
+            .andExpect(status().isUnauthorized());
+    }
+    @Test void loginCookieTenantReadAndLogout() throws Exception {
+        String email="http-"+UUID.randomUUID()+"@example.kz", password="long http password 123";
+        emails.registerNativeEmail(email);
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("missing proof");
+            return new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},crypto.lookup(email));
+        emails.confirmNativeRegistration(proof.id(),proof.token(),password);
+        var csrf=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true)).andExpect(status().isOk()).andReturn().getResponse();
+        Cookie csrfCookie=csrf.getCookie("__Host-rm-csrf");
+        assertThat(csrfCookie).isNotNull();
+        var login=mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .cookie(csrfCookie).header("X-RM-CSRF",csrfCookie.getValue())
+            .contentType("application/json").content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String setCookie=login.getHeaders("Set-Cookie").stream()
+                .filter(value->value.startsWith(NativeSessionCookie.NAME+"=")).findFirst().orElseThrow();
+        assertThat(login.getHeaders("Set-Cookie")).anyMatch(value->value.startsWith("__Host-rm-csrf=")&&value.contains("Max-Age=0"));
+        assertThat(setCookie).contains("__Host-rm-session=","Secure","HttpOnly","SameSite=Strict");
+        String token=setCookie.substring(setCookie.indexOf('=')+1,setCookie.indexOf(';'));
+        var cookie=new Cookie(NativeSessionCookie.NAME,token);
+        mvc.perform(get("/api/v1/iam/me/tenants").secure(true).cookie(cookie))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));
+        Cookie freshCsrf=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("__Host-rm-csrf");
+        assertThat(freshCsrf).isNotNull();
+        assertThat(freshCsrf.getValue()).isNotEqualTo(csrfCookie.getValue());
+        mvc.perform(post("/api/v1/iam/auth/logout").secure(true).header("Origin",ORIGIN)
+            .cookie(cookie,freshCsrf).header("X-RM-CSRF",freshCsrf.getValue()))
+            .andExpect(status().isNoContent());
+        Cookie retryCsrf=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true))
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("__Host-rm-csrf");
+        mvc.perform(post("/api/v1/iam/auth/logout").secure(true).header("Origin",ORIGIN)
+            .cookie(cookie,retryCsrf).header("X-RM-CSRF",retryCsrf.getValue()))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/iam/me/tenants").secure(true).cookie(cookie)).andExpect(status().isUnauthorized());
+    }
+    @Test void organizationRoutesRejectAnonymousBearerAndMissingCsrf() throws Exception {
+        String root="/api/v1/tenants/"+UUID.randomUUID()+"/organization/locations";
+        mvc.perform(get(root).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(root).secure(true).header("Authorization","Bearer invalid"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post(root).secure(true).header("Origin",ORIGIN)
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+    }
+    @Test void organizationLifecycleAndCurrencyPolicyUseNativeAdmission() throws Exception {
+        String email="org-http-"+UUID.randomUUID()+"@example.kz", password="long http password 123";
+        emails.registerNativeEmail(email);
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("missing proof");
+            return new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},crypto.lookup(email));
+        emails.confirmNativeRegistration(proof.id(),proof.token(),password);
+        Cookie csrf=csrfCookie();
+        var login=mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .cookie(csrf).header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
+            .content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String header=login.getHeaders("Set-Cookie").stream().filter(v->v.startsWith(NativeSessionCookie.NAME+"="))
+            .findFirst().orElseThrow();
+        Cookie session=new Cookie(NativeSessionCookie.NAME,header.substring(header.indexOf('=')+1,header.indexOf(';')));
+        Cookie fresh=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,fresh)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"HTTP LLP\",\"displayName\":\"HTTP\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        String prefix="/api/v1/tenants/"+tenant;
+        String katoApi="/api/v1/reference/kato";
+        mvc.perform(get(katoApi+"/regions").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(katoApi+"/regions").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(20));
+        mvc.perform(get(katoApi+"/territories").secure(true).cookie(session)
+                .param("regionCode","750000000").param("type","CITY_DISTRICT"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(8));
+        mvc.perform(get(katoApi+"/territories/751410000").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.regionCode").value("750000000"));
+        mvc.perform(get(katoApi+"/territories/751410000/ancestors").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].code").value("750000000"));
+        mvc.perform(get(katoApi+"/territories/000000000").secure(true).cookie(session))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("KATO_TERRITORY_NOT_FOUND"));
+        mvc.perform(get(katoApi+"/territories").secure(true).cookie(session).param("size","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(write(post(katoApi+"/territories"),session,fresh).content("{}"))
+            .andExpect(status().isForbidden());
+        String profile="/api/v1/iam/me/profile";
+        for(String malformed:java.util.List.of(
+                "{}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0,\"unexpected\":true}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0,\"expectedVersion\":1}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":\"0\"}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0.5}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":null}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":-1}",
+                "{\"displayName\":\"Safe\",\"expectedVersion\":0}{}",
+                "{\"displayName\":123,\"expectedVersion\":0}")) {
+            mvc.perform(write(put(profile),session,fresh).content(malformed))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        mvc.perform(write(put(profile),session,fresh)
+                .content("{\"displayName\":\"Safe\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0));
+        String management=prefix+"/iam";
+        var ownerList=mvc.perform(get(management+"/members/search").secure(true).cookie(session)
+                .param("role","OWNER").param("status","ACTIVE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andReturn().getResponse().getContentAsString();
+        String ownerId=new tools.jackson.databind.ObjectMapper().readTree(ownerList).get("items").get(0).get("userId").asText();
+        mvc.perform(get(management+"/members/"+ownerId).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.member.membershipRole").value("OWNER"))
+            .andExpect(jsonPath("$.roles.length()").value(0));
+        mvc.perform(get(management+"/members/"+UUID.randomUUID()).secure(true).cookie(session))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IAM_MEMBER_NOT_FOUND"));
+        mvc.perform(get(management+"/members/search").secure(true).cookie(session).param("size","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(management+"/ownership-transfers/current").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(management+"/ownership-transfers/"+UUID.randomUUID()).secure(true).cookie(session))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(management+"/audit-events").secure(true).cookie(session).param("actionCode","TENANT_PROVISIONED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(management+"/members/"+ownerId+"/warehouse-scopes").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(management+"/audit-events").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(management+"/audit-events").secure(true).header("Authorization","Bearer invalid"))
+            .andExpect(status().isUnauthorized());
+        UUID foreignTenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,fresh)
+            .content("{\"tenantId\":\""+foreignTenant+"\",\"legalName\":\"Second HTTP LLP\",\"displayName\":\"Second\",\"countryCode\":\"KZ\",\"additional\":true}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/iam/members/search").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/iam/audit-events").secure(true).cookie(session))
+            .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM security.kms_tenant_key WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+        mvc.perform(write(post(management+"/readiness/prepare"),session,fresh))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.kmsReady").value(true));
+        String employee=management+"/members/"+ownerId+"/personnel";
+        String personnel="{\"employeeNumber\":\"000125\",\"lastName\":\"Testov\",\"firstName\":\"Test\",\"middleName\":null,\"expectedVersion\":0}";
+        mvc.perform(write(put(employee),session,fresh).content(personnel))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.employeeNumber").value("000125"));
+        mvc.perform(write(put(employee),session,fresh).content(personnel))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_EMPLOYEE_VERSION_CONFLICT"));
+        mvc.perform(get(employee).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(write(post(management+"/members/search"),session,fresh)
+            .content("{\"fullName\":\"testov test\",\"page\":0,\"size\":20}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(write(post(management+"/members/search"),session,fresh)
+            .content("{\"employeeNumber\":\"000125\",\"page\":0,\"size\":20}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/iam/members/"+ownerId+"/personnel").secure(true).cookie(session))
+            .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM iam_pii.tenant_employee_event WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+        String locations=prefix+"/organization/locations";
+        mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isForbidden());
+        String roleJson=mvc.perform(write(post(prefix+"/iam/roles"),session,fresh)
+            .content("{\"code\":\"ORG_HTTP\",\"displayName\":\"Organization operator\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String role=new tools.jackson.databind.ObjectMapper().readTree(roleJson).get("id").asText();
+        String rolePath=prefix+"/iam/roles/"+role;
+        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE"))
+            mvc.perform(write(put(rolePath+"/permissions/"+permission),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(write(put(rolePath+"/own-working-role"),session,fresh)).andExpect(status().isNoContent());
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        String created=mvc.perform(write(post(locations),session,fresh)
+            .content("{\"type\":\"WAREHOUSE\",\"name\":\"HTTP depot\",\"katoCode\":\""+kato+"\"}"))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.rowVersion").value(0))
+            .andReturn().getResponse().getContentAsString();
+        String id=new tools.jackson.databind.ObjectMapper().readTree(created).get("id").asText();
+        String item=locations+"/"+id;
+        String warehouseStaff=management+"/warehouses/"+id+"/staff";
+        mvc.perform(write(put(warehouseStaff+"/"+ownerId),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(get(warehouseStaff).secure(true).cookie(session).param("state","ACTIVE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(write(delete(warehouseStaff+"/"+ownerId),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(get(warehouseStaff).secure(true).cookie(session).param("state","REVOKED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].rowVersion").value(1));
+        mvc.perform(get(management+"/management-audit").secure(true).cookie(session).param("source","WAREHOUSE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(management+"/management-audit").secure(true).cookie(session).param("source","PERSONNEL"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(locations).secure(true).cookie(session).param("size","101"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(get(item).secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("HTTP depot"));
+        mvc.perform(write(put(item),session,fresh).content("{\"name\":\"Renamed\",\"katoCode\":\""+kato+"\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(post(item+"/deactivate"),session,fresh).content("{\"expectedVersion\":0}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_LOCATION_VERSION"));
+        mvc.perform(write(post(item+"/deactivate"),session,fresh).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
+        mvc.perform(write(post(item+"/reactivate"),session,fresh).content("{\"expectedVersion\":2}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(write(post(item+"/deactivate"),session,fresh).content("{\"expectedVersion\":3}"))
+            .andExpect(status().isOk());
+        mvc.perform(write(post(item+"/close"),session,fresh).content("{\"expectedVersion\":4}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        mvc.perform(write(post(item+"/reactivate"),session,fresh).content("{\"expectedVersion\":5}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LOCATION_CLOSED"));
+        mvc.perform(write(delete(rolePath+"/permissions/ORGANIZATION_LOCATION_WRITE"),session,fresh))
+            .andExpect(status().isNoContent());
+        mvc.perform(write(post(locations),session,fresh)
+            .content("{\"type\":\"WAREHOUSE\",\"name\":\"Denied\",\"katoCode\":\""+kato+"\"}"))
+            .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.org_location WHERE workspace_id=?",Integer.class,tenant)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code LIKE 'ORG_LOCATION_%'",
+                Integer.class,tenant,UUID.fromString(id))).isEqualTo(6);
+
+        String currency=prefix+"/organization/currency-policy";
+        mvc.perform(write(post(currency+"/initialize"),session,fresh)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.publicPriceCurrency").value("KZT"));
+        mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(0));
+        mvc.perform(get(currency+"/allowed").secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(4));
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":true,\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(currency+"/pricing-anchors/USD"),session,fresh).content("{\"enabled\":true,\"expectedVersion\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TENANT_CURRENCY_STALE_VERSION"));
+        mvc.perform(write(put(currency+"/allowed/KZT/PUBLIC_PRICE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":2}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TENANT_CURRENCY_MANDATORY_KZT"));
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":2}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3));
+        String foreign="/api/v1/tenants/"+UUID.randomUUID()+"/organization";
+        mvc.perform(get(foreign+"/currency-policy").secure(true).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(get(foreign+"/locations/"+id).secure(true).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(put(currency+"/allowed/USD/PURCHASE").secure(true).cookie(session).header("Origin",ORIGIN)
+            .contentType("application/json").content("{\"enabled\":true,\"expectedVersion\":3}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post("/api/v1/iam/auth/logout"),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isUnauthorized());
+    }
+    private Cookie registeredSession() throws Exception {
+        return registeredSession("127.0.0.1");
+    }
+
+    private Cookie registeredSession(String source) throws Exception {
+        String email="fc-http-"+UUID.randomUUID()+"@example.kz",password="long http password 123";
+        emails.registerNativeEmail(email);
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("missing proof");
+            return new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},crypto.lookup(email));
+        emails.confirmNativeRegistration(proof.id(),proof.token(),password);
+        var csrf=csrfCookie();
+        var response=mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .cookie(csrf).header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
+            .content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String header=response.getHeaders("Set-Cookie").stream().filter(v->v.startsWith(NativeSessionCookie.NAME+"="))
+            .findFirst().orElseThrow();
+        return new Cookie(NativeSessionCookie.NAME,header.substring(header.indexOf('=')+1,header.indexOf(';')));
+    }
+
+    @Test void recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions() throws Exception {
+        Cookie owner=registeredSession(),employee=registeredSession(),outsider=registeredSession();
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie(),outsiderCsrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String tenantJson=mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"FC Ownership LLP\",\"displayName\":\"FC Ownership\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String ownerId=mapper.readTree(tenantJson).get("ownerUserId").asText();
+        String root="/api/v1/tenants/"+tenant+"/iam";
+        String code=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,employeeCsrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("token").asText();
+        String redeem="{\"token\":\""+code+"\"}";
+        mvc.perform(write(post(root+"/invitations/redeem-code"),outsider,outsiderCsrf).content(redeem))
+            .andExpect(status().isForbidden());
+        String employeeId=mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content(redeem)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INVITED"))
+            .andReturn().getResponse().getContentAsString()).get("userId").asText();
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf).content(redeem)).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.eligible").value(false));
+        mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(get(root+"/management-audit").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        String roleId=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"FC_READER\",\"displayName\":\"FC reader\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(put(root+"/roles/"+roleId+"/permissions/CRM_READ"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+roleId+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.eligible").value(true))
+            .andExpect(jsonPath("$.effective.permissions[0]").value("CRM_READ"));
+        mvc.perform(get(root+"/roles/page").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(root+"/roles/assignments/page").secure(true).cookie(owner).param("userId",employeeId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(write(delete(root+"/roles/"+roleId+"/permissions/CRM_READ"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.effective.permissions.length()").value(0));
+        String transfer=mapper.readTree(mvc.perform(write(post(root+"/ownership-transfers"),owner,ownerCsrf)
+            .content("{\"successorUserId\":\""+employeeId+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(get(root+"/ownership-transfers/"+transfer).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PENDING"));
+        mvc.perform(get(root+"/ownership-transfers/"+transfer).secure(true).cookie(outsider)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/ownership-transfers/"+transfer+"/accept"),outsider,outsiderCsrf)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/ownership-transfers/"+transfer+"/accept"),employee,employeeCsrf))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ACCEPTED"));
+        mvc.perform(get(root+"/management-audit").secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/management-audit").secure(true).cookie(employee).param("source","RBAC").param("actionCode","OWNER_TRANSFER_ACCEPTED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(root+"/members/"+ownerId).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.member.membershipRole").value("MEMBER"));
+    }
+
+    @Test void suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions() throws Exception {
+        Cookie owner=registeredSession(),employee=registeredSession();
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        UUID tenant=UUID.randomUUID();
+        String tenantJson=mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"FC Recovery LLP\",\"displayName\":\"FC Recovery\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        UUID ownerId=UUID.fromString(mapper.readTree(tenantJson).get("ownerUserId").asText());
+        String root="/api/v1/tenants/"+tenant+"/iam",queue=root+"/responsibility/tasks";
+        String code=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,employeeCsrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        UUID employeeId=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+code+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("userId").asText());
+        mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk());
+        mvc.perform(get(queue).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String managerRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"RECOVERY_MANAGER\",\"displayName\":\"Recovery manager\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String staffRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"RECOVERY_STAFF\",\"displayName\":\"Recovery staff\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE"))
+            mvc.perform(write(put(root+"/roles/"+managerRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
+        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE"))
+            mvc.perform(write(put(root+"/roles/"+staffRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+managerRole+"/own-working-role"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        // Service fixtures: general task creation and execution HTTP are outside this package.
+        var task=nativeSessions.withActorAndAccounts(owner.getValue(),java.util.Set.of(employeeId),
+            a->taskService.create(a,tenant,"General operations",employeeId,java.time.Instant.now().plusSeconds(3600),"create_"+UUID.randomUUID()));
+        nativeSessions.withActor(employee.getValue(),a->taskService.start(a,tenant,task.id(),task.version()));
+        String item=queue+"/"+task.id();
+        mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        String stop="{\"expectedAssigneeUserId\":\""+employeeId+"\",\"expectedVersion\":1,\"requestKey\":\"stop_recovery\"}";
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TASK_ASSIGNEE_AVAILABLE"));
+        mvc.perform(write(post(root+"/members/"+employeeId+"/suspend"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(queue).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(task.id().toString()));
+        mvc.perform(get(queue).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BLOCKED")).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":1,\"requestKey\":\"stale_queue\"}")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
+        mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("QUEUED")).andExpect(jsonPath("$.version").value(3));
+        mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+employeeId+"\",\"expectedVersion\":3,\"requestKey\":\"denied_assign\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN")).andExpect(jsonPath("$.version").value(4));
+        mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActor(employee.getValue(),
+            a->taskService.start(a,tenant,task.id(),4))).isInstanceOf(SecurityException.class);
+        nativeSessions.withActor(owner.getValue(),a->taskService.start(a,tenant,task.id(),4));
+        var completed=nativeSessions.withActor(owner.getValue(),a->taskService.complete(a,tenant,task.id(),5));
+        assertThat(completed.state()).isEqualTo(kz.rm.tasks.TaskState.COMPLETED);
+        assertThat(completed.assigneeUserId()).isEqualTo(ownerId);
+    }
+
+    @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var actual=new java.util.TreeSet<String>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            var handler=entry.getValue();
+            Class<?> type=handler.getBeanType();
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(type))continue;
+            if(!type.getPackageName().equals("kz.rm.iam") &&
+                    !type.equals(kz.rm.tasks.TaskResponsibilityController.class))continue;
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    assertThat(actual.add(method.name()+" "+path+" "+type.getSimpleName()+"#"+handler.getMethod().getName()))
+                            .as("Unique native route "+path).isTrue();
+        }
+        java.util.List<String> expected;
+        try(var input=getClass().getResourceAsStream("/contracts/iam-native-v1.routes")){
+            assertThat(input).isNotNull();
+            expected=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        }
+        assertThat(actual).containsExactlyElementsOf(expected);
+        // Every protected GET is exercised through the real security filter.
+        // Unsafe requests without CSRF must fail before business processing.
+        for(String row:expected){
+            String[] fields=row.split(" ");
+            String path=fields[1].replaceAll("\\{[^}]+\\}",UUID.randomUUID().toString());
+            if(fields[0].equals("GET")){
+                if(!path.equals("/api/v1/iam/auth/csrf"))
+                    mvc.perform(get(path).secure(true)).andExpect(status().isUnauthorized());
+            }else{
+                mvc.perform(request(org.springframework.http.HttpMethod.valueOf(fields[0]),path)
+                        .secure(true).header("Origin",ORIGIN).contentType("application/json").content("{}"))
+                    .andExpect(status().isForbidden());
+            }
+        }
+    }
+
+    @Test void invitationCodeRevocationRotationExpiryAndTenantBinding() throws Exception {
+        Cookie owner=registeredSession(),employee=registeredSession(),other=registeredSession();
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie(),otherCsrf=csrfCookie();
+        UUID tenant=UUID.randomUUID(),foreign=UUID.randomUUID();
+        for(var pair:java.util.List.of(java.util.Map.entry(tenant,owner),java.util.Map.entry(foreign,other))){
+            Cookie csrf=pair.getKey().equals(tenant)?ownerCsrf:otherCsrf;
+            mvc.perform(write(post("/api/v1/iam/me/tenants"),pair.getValue(),csrf)
+                .content("{\"tenantId\":\""+pair.getKey()+"\",\"legalName\":\"Invite test LLP\",\"displayName\":\"Invite test\",\"countryCode\":\"KZ\",\"additional\":false}"))
+                .andExpect(status().isOk());
+        }
+        String root="/api/v1/tenants/"+tenant+"/iam";
+        String endpoint="/api/v1/iam/me/invitation-code";
+        String first=issueCode(employee,employeeCsrf,tenant);
+        String second=issueCode(employee,employeeCsrf,tenant);
+        assertThat(first).isNotEqualTo(second);
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+first+"\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(post("/api/v1/tenants/"+foreign+"/iam/invitations/redeem-code"),other,otherCsrf)
+            .content("{\"token\":\""+second+"\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(delete(endpoint),employee,employeeCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+second+"\"}")).andExpect(status().isForbidden());
+        String expired=issueCode(employee,employeeCsrf,tenant);
+        // Deterministic expiry fixture; do not sleep or alter the production TTL.
+        var now=java.time.Instant.now();
+        assertThat(jdbc.update("""
+            UPDATE public.iam_member_share_code SET issued_at=?,expires_at=?
+            WHERE tenant_id=? AND token_digest=?
+            """,java.sql.Timestamp.from(now.minusSeconds(1200)),java.sql.Timestamp.from(now.minusSeconds(600)),
+            tenant,crypto.tokenHash("rm:iam:member-share:v1:"+expired))).isEqualTo(1);
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+expired+"\"}")).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/members/search").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        String valid=issueCode(employee,employeeCsrf,tenant);
+        mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+valid+"\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("INVITED"));
+    }
+
+    private String issueCode(Cookie employee,Cookie csrf,UUID tenant) throws Exception {
+        String response=mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,csrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return new tools.jackson.databind.ObjectMapper().readTree(response).get("token").asText();
+    }
+
+    @Test void nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp() throws Exception {
+        String email="lifecycle-"+UUID.randomUUID()+"@example.kz";
+        String newEmail="lifecycle-new-"+UUID.randomUUID()+"@example.kz";
+        String initialPassword="Initial test password 123",resetPassword="Reset test password 456",finalPassword="Final test password 789";
+        String auth="/api/v1/iam/auth",me="/api/v1/iam/me";
+        // Dedicated synthetic source: this test exercises real rate admission,
+        // without sharing the 30/min source budget with other MVC fixtures.
+        String source="192.0.2.41";
+        var registration=mvc.perform(publicAuthPost(auth+"/registrations",source)
+            .content("{\"email\":\""+email+"\"}"))
+            .andExpect(status().isAccepted()).andReturn().getResponse();
+        assertThat(registration.getHeaders("Set-Cookie")).noneMatch(v->v.startsWith(NativeSessionCookie.NAME+"="));
+        Proof signup=queuedProof(email,"NATIVE_REGISTRATION");
+        String signupBody=proofBody(signup,initialPassword);
+        mvc.perform(publicAuthPost(auth+"/password-reset-confirmations",source).content(signupBody))
+            .andExpect(status().isBadRequest());
+        var verification=mvc.perform(publicAuthPost(auth+"/registrations/verify",source).content(signupBody))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(verification.getHeaders("Set-Cookie")).noneMatch(v->v.startsWith(NativeSessionCookie.NAME+"="));
+        mvc.perform(publicAuthPost(auth+"/registrations/verify",source).content(signupBody))
+            .andExpect(status().isBadRequest());
+        Cookie original=loginForLifecycle(email,initialPassword,source);
+        mvc.perform(get(me+"/email-verification").secure(true).cookie(original))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+        mvc.perform(publicAuthPost(auth+"/password-reset-requests",source)
+            .content("{\"email\":\""+email+"\"}")).andExpect(status().isAccepted());
+        Proof reset=queuedProof(email,"PASSWORD_RESET");
+        mvc.perform(publicAuthPost(auth+"/password-reset-confirmations",source).content(proofBody(reset,resetPassword)))
+            .andExpect(status().isNoContent());
+        mvc.perform(publicAuthPost(auth+"/password-reset-confirmations",source).content(proofBody(reset,resetPassword)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(me+"/tenants").secure(true).cookie(original)).andExpect(status().isUnauthorized());
+        mvc.perform(publicAuthPost(auth+"/login",source).content(loginBody(email,initialPassword)))
+            .andExpect(status().isUnauthorized());
+        Cookie resetSession=loginForLifecycle(email,resetPassword,source);
+        Cookie csrf=csrfCookie();
+        mvc.perform(write(post(me+"/email-change-requests"),resetSession,csrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"email\":\""+newEmail+"\"}")).andExpect(status().isOk());
+        Proof change=queuedProof(newEmail,"CHANGE_EMAIL");
+        mvc.perform(write(post(me+"/email-change-confirmations"),resetSession,csrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"challengeId\":\""+change.id()+"\",\"proof\":\""+change.token()+"\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(me+"/tenants").secure(true).cookie(resetSession)).andExpect(status().isUnauthorized());
+        Cookie changedEmail=loginForLifecycle(newEmail,resetPassword,source);
+        Cookie changeCsrf=csrfCookie();
+        mvc.perform(write(post(me+"/password/change"),changedEmail,changeCsrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"email\":\""+newEmail+"\",\"oldPassword\":\""+resetPassword+"\",\"newPassword\":\""+finalPassword+"\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(me+"/tenants").secure(true).cookie(changedEmail)).andExpect(status().isUnauthorized());
+        mvc.perform(publicAuthPost(auth+"/login",source).content(loginBody(newEmail,resetPassword)))
+            .andExpect(status().isUnauthorized());
+        Cookie finalSession=loginForLifecycle(newEmail,finalPassword,source);
+        mvc.perform(get(me+"/email-verification").secure(true).cookie(finalSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder publicAuthPost(String path,String source) throws Exception {
+        Cookie csrf=csrfCookie();
+        return post(path).secure(true).cookie(csrf).header("Origin",ORIGIN)
+            .header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
+            .with(r->{r.setRemoteAddr(source);return r;});
+    }
+
+    private static String loginBody(String email,String password){
+        return "{\"email\":\""+email+"\",\"password\":\""+password+"\"}";
+    }
+
+    private static String proofBody(Proof proof,String password){
+        return "{\"challengeId\":\""+proof.id()+"\",\"proof\":\""+proof.token()+"\",\"password\":\""+password+"\"}";
+    }
+
+    private Cookie loginForLifecycle(String email,String password,String source) throws Exception {
+        var response=mvc.perform(publicAuthPost("/api/v1/iam/auth/login",source).content(loginBody(email,password)))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String header=response.getHeaders("Set-Cookie").stream()
+            .filter(v->v.startsWith(NativeSessionCookie.NAME+"=")).findFirst().orElseThrow();
+        return new Cookie(NativeSessionCookie.NAME,header.substring(header.indexOf('=')+1,header.indexOf(';')));
+    }
+
+    /** Test-only mailbox fixture. Verify the durable outbox contract, not actual delivery. */
+    private Proof queuedProof(String email,String purpose){
+        Proof proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            JOIN public.iam_email_delivery_outbox o ON o.challenge_id=c.id
+              AND o.email_identity_id=e.id AND o.state='PENDING'
+            WHERE e.active_lookup_hmac=? AND c.purpose=? AND c.consumed_at IS NULL
+            """,rs->{if(!rs.next())throw new AssertionError("No queued proof");
+            var value=new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));
+            if(rs.next())throw new AssertionError("Ambiguous queued proof");
+            return value;},crypto.lookup(email),purpose);
+        assertThat(proof).isNotNull();
+        return proof;
+    }
+
+    @Test void concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce() throws Exception {
+        Cookie owner=registeredSession("192.0.2.42"),employee=registeredSession("192.0.2.43");
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"Concurrent invitation LLP\",\"displayName\":\"Concurrent invitation\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        String root="/api/v1/tenants/"+tenant+"/iam";
+        String code=issueCode(employee,employeeCsrf,tenant);
+        var redeemed=raceRequests(()->mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+code+"\"}")).andReturn().getResponse().getStatus());
+        assertThat(redeemed).containsExactlyInAnyOrder(200,403);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_member_share_code
+            WHERE tenant_id=? AND token_digest=? AND consumed_at IS NOT NULL
+            """,Integer.class,tenant,crypto.tokenHash("rm:iam:member-share:v1:"+code))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_INVITED'
+            """,Integer.class,tenant)).isEqualTo(1);
+        var accepted=raceRequests(()->mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf))
+            .andReturn().getResponse().getStatus());
+        assertThat(accepted).containsExactly(200,200);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_JOINED'
+            """,Integer.class,tenant)).isEqualTo(1);
+        mvc.perform(get(root+"/members/search").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(root+"/me/access").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.permissions.length()").value(0));
+    }
+
+    /** Separate HTTP request threads and transaction boundaries, bounded deadlines.
+     * Simultaneous arrival is tested; exhaustive forced interleavings remain separate. */
+    private static java.util.List<Integer> raceRequests(java.util.concurrent.Callable<Integer> request) throws Exception {
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        var ready=new java.util.concurrent.CountDownLatch(2);
+        var go=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> contender=()->{
+            ready.countDown();
+            if(!go.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Race start timeout");
+            return request.call();
+        };
+        try{
+            var first=pool.submit(contender);
+            var second=pool.submit(contender);
+            assertThat(ready.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            return java.util.List.of(first.get(30,java.util.concurrent.TimeUnit.SECONDS),
+                second.get(30,java.util.concurrent.TimeUnit.SECONDS));
+        }finally{
+            go.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    private Cookie csrfCookie() throws Exception {
+        Cookie result=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true)).andExpect(status().isOk())
+            .andReturn().getResponse().getCookie("__Host-rm-csrf");
+        assertThat(result).isNotNull();
+        return result;
+    }
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder write(
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,Cookie session,Cookie csrf) {
+        return request.secure(true).cookie(session,csrf).header("Origin",ORIGIN)
+            .header("X-RM-CSRF",csrf.getValue()).contentType("application/json");
+    }
+    @Test void crmNativeNamespaceRejectsAnonymousBearerAndMissingCsrf() throws Exception {
+        String root="/api/v1/tenants/"+UUID.randomUUID()+"/crm";
+        for(String resource:java.util.List.of("customers","contacts","categories","contracts","interactions")) {
+            mvc.perform(get(root+"/"+resource).secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(root+"/"+resource).secure(true).header("Authorization","Bearer invalid"))
+                .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post(root+"/customers/persons").secure(true).header("Origin",ORIGIN)
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+    }
+    private record Proof(UUID id,String token){
+        @Override public String toString(){return "Proof[REDACTED]";}
+    }
+}

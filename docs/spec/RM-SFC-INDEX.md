@@ -120,3 +120,8 @@ COMMON C1–C9 → IAM → ORG → 12 остальных предметных м
 Baseline `61431ae872cc6e3c4bb64a4738fad1bea18c7726`. **INVENTORY COMPLETE / SEMANTIC RECONCILIATION OPEN / DELETION HOLD.** Единый управляющий реестр — существующий [canonical index](RM-SFC-CANONICAL-INDEX-v1.json), секция `documentationReset` (целевая консолидация, не отмена действующих контрактов).
 
 Зафиксированы 344 docs (path/blob/предварительная классификация), 321 production Java, 147 test Java, 102 Service-suffix классов, 25 модулей + COMMON и 109 кандидатных функциональных групп. Сохранены прежние 383 записи и 59 базовых BSR. Проверены выбранные CI-ссылки: 13 защищённых путей; полный consumer audit ещё не выполнен. Ноль документов разрешено к удалению. Действующие Freeze/CR, Platform Standard, domain DEC, evidence и CI gates не изменены. Следующий шаг: section-level semantic reconciliation и method/SQL mapping в этом же реестре, без новых ТЗ. Статусы реализации и квалификации не повышались.
+
+
+## RM-BPC-R1 — Business Process Closure
+
+На baseline `b0e697475ee2cd119b189e0176ca5d339943e676` в существующий canonical index добавлена секция `businessProcessClosure`: 25 пакетов (23 в очереди проверки действующего scope, 2 POST-MVP), 181 кандидатных процессных групп и точное взаимно однозначное распределение 59 обязательных BSR по 15 модулям. Процессные группы не являются новым знаменателем покрытия. Для каждого пакета сохраняются исходное ТЗ, ограничения scope, кандидаты сервисов/контроллеров/DTO, M0–M10 и существующие gates. Новая работа только после method-level gap review; отсутствие отдельного контроллера не считается дефектом для internal-only capability. No scope or admission change. Next: DTO/controller/validation/service sufficiency review in this same index.

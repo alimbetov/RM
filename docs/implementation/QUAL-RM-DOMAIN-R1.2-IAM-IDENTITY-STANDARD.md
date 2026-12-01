@@ -1,5 +1,11 @@
 # QUAL-RM-DOMAIN-R1.2 — стандартизация IAM Email Identity / AUTOORDER
 
+> **R1.10 bounded contract update:** [RM-IAM-API-R1 §18](../spec/RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#18-r110--four-bounded-implementation-contracts-2026-11-30). R1.10 §18.4 explicitly excludes general global account merge and public checkout-only claim based solely on email; identity linking may add a proven authentication method to the same userId only in separately admitted migration mode. Historical orders, buyer links, identity IDs and tenant grants never move automatically. Existing email proof remains distinct from login.
+
+
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](../spec/RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). Фраза о получении userId из OIDC principal относится к существующему OIDC adapter. Целевой Native adapter обязан получать тот же trusted VerifiedActor через independently qualified session proof; proof email/checkout не становится логином, не создаёт tenant membership, не даёт order-history access и не заменяет buyer authorization. AUTOORDER по-прежнему использует IAM-owned email identity/challenges/outbox и стабильные исторические identity IDs. Никакого автоматического merge, claim по совпадению адреса или перепривязки order. Global keys/PII ownership и existing tenant/business guards сохраняются. Native registration/identity claim остаются отдельными design/qualification gaps. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Дата:** 2026-11-21. **Ветка:** `feat/rm-kms-r1-implementation`. **Статус:** HARDENING IN PROGRESS, публичный admission и production = HOLD.
 **Связанные документы:** [R1.1](QUAL-RM-DOMAIN-R1.1.md), [AUTOORDER ТЗ](../spec/RM-STOREFRONT-AUTOORDER-R1.md), [аудит](../reviews/RM-DOMAIN-TECHNICAL-AUDIT-2026-11-21.md).
 

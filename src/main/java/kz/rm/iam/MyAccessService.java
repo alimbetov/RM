@@ -148,6 +148,16 @@ public class MyAccessService {
         if(tenantId==null)throw new SecurityException("Tenant required");
         authorization.lockActorAndTenant(userId,tenantId);
         actor.userId();
+        EffectiveAccess result=effectiveSnapshot(userId,tenantId);
+        if(result==null)throw new SecurityException("Active tenant membership required");
+        actor.userId();
+        return result;
+    }
+
+    /** Shared projection; caller must hold the appropriate workspace admission fence.
+     * A target account snapshot is informational, never an authorization permit.
+     */
+    EffectiveAccess effectiveSnapshot(UUID userId,UUID tenantId) {
         var membership=jdbc.query("""
                 SELECT m.role,COALESCE(c.enforced,FALSE)
                 FROM public.iam_workspace w
@@ -159,7 +169,7 @@ public class MyAccessService {
                   AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
                 """,rs->rs.next()?new MembershipAccess(OrganizationMembershipEntity.Role.valueOf(rs.getString(1)),
                     rs.getBoolean(2)):null,tenantId,userId);
-        if(membership==null)throw new SecurityException("Active tenant membership required");
+        if(membership==null)return null;
         var roleCodes=jdbc.query("""
                 SELECT r.role_code FROM public.iam_tenant_user_role a
                 JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id
@@ -183,7 +193,6 @@ public class MyAccessService {
         effective.remove(DomainPermission.EVT_WORKER_DISCOVER);
         if(membership.role()==OrganizationMembershipEntity.Role.OWNER)
             effective.add(DomainPermission.TENANT_RBAC_MANAGE);
-        actor.userId();
         return new EffectiveAccess(tenantId,membership.role().name(),membership.enforced(),
             roleCodes,List.copyOf(effective));
     }

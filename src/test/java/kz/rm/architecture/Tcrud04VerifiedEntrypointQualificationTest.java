@@ -39,7 +39,10 @@ class Tcrud04VerifiedEntrypointQualificationTest {
                 AuthenticatedFilesAttachments.class, AuthenticatedFilesBinaryReads.class,
                 AuthenticatedBuyerOrders.class, VerifiedTenantRoleCommands.class,
                 TenantAccessStatusService.class, PlatformTenantRecoveryService.class,
-                MyAccessService.class, GlobalUserProfileService.class
+                MyAccessService.class, GlobalUserProfileService.class,
+                IamManagementQueryService.class, TenantEmployeeDirectory.class,
+                TenantInvitationCodeService.class, TenantReadinessService.class,
+                kz.rm.tasks.TaskService.class
         );
         for(Class<?> type:exposed) {
             var methods=java.util.Arrays.stream(type.getDeclaredMethods())

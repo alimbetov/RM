@@ -65,12 +65,23 @@ public class TenantOwnershipTransferService {
         return new Transfer(requestId,from,successorId,"PENDING");
     }
 
+    /** Lock hints only, never a permission. The command revalidates the request
+     * and authenticated recipient under the workspace fence. */
+    @Transactional(readOnly=true)
+    java.util.Set<UUID> participatingAccounts(UUID tenantId,UUID requestId) {
+        return jdbc.query("""
+            SELECT from_user_id,to_user_id FROM public.iam_owner_transfer_request
+            WHERE tenant_id=? AND request_id=?
+            """,rs->rs.next()?java.util.Set.of(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class)):
+                java.util.Set.<UUID>of(),tenantId,requestId);
+    }
+
     @Transactional
     public Transfer acceptTransfer(VerifiedActor successor,UUID tenantId,UUID requestId) {
         if(successor==null || tenantId==null || requestId==null)
             throw new SecurityException("Verified successor and valid request required");
         UUID to=successor.userId();
-        requireActiveLinked(to); // account lock precedes tenant workspace lock
+        requireActiveLinked(successor,to); // account lock precedes tenant workspace lock
         Workspace workspace=lockWorkspace(tenantId);
         if(workspace==null || !"ACTIVE".equals(workspace.status()))
             throw new SecurityException("Organization is not active");
@@ -134,8 +145,11 @@ public class TenantOwnershipTransferService {
         // Locking target after workspace here could deadlock request vs acceptance.
         String status=jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0
+                WHERE id=? AND principal_kind='HUMAN' AND ((external_subject IS NOT NULL AND length(trim(external_subject))>0) OR (external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)))
                 """,rs->rs.next()?rs.getString(1):null,successorId);
         if(!"ACTIVE".equals(status))throw new SecurityException("Successor identity inactive");
         boolean eligible=jdbc.query("""
@@ -147,12 +161,17 @@ public class TenantOwnershipTransferService {
         if(!eligible)throw new SecurityException("Active tenant employee required");
     }
 
-    private void requireActiveLinked(UUID userId) {
+    private void requireActiveLinked(VerifiedActor actor,UUID userId) {
         String status=jdbc.query("""
                 SELECT status FROM public.iam_user_account
-                WHERE id=? AND external_subject IS NOT NULL
-                  AND length(trim(external_subject))>0 FOR UPDATE
-                """,rs->rs.next()?rs.getString(1):null,userId);
+                WHERE id=? AND principal_kind='HUMAN' AND
+                  ((?=FALSE AND external_subject IS NOT NULL AND length(trim(external_subject))>0)
+                    OR (?=TRUE AND external_subject IS NULL AND EXISTS (
+                    SELECT 1 FROM public.iam_native_credential c
+                    JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE'
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL))) FOR UPDATE
+                """,rs->rs.next()?rs.getString(1):null,userId,actor.isNative(),actor.isNative());
         if(!"ACTIVE".equals(status))throw new SecurityException("Successor account inactive");
     }
 

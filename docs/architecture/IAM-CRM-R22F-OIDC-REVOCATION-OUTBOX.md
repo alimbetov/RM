@@ -1,5 +1,8 @@
 # IAM–CRM-R2.2F — OIDC Revocation Outbox Worker Contract & Security Approval
 
+> **Актуализация согласованности IAM — R1.9 (2026-11-30).** [Единые правила и открытые решения, §17](../spec/RM-IAM-API-R1-NATIVE-AUTH-REFERENCE-CONTROLLERS.md#17-r19--междокументное-согласование-iam-2026-11-30). Этот контракт относится только к OIDC-linked accounts и внешнему provider ACK. Native sessions отзываются локально, атомарно в PostgreSQL; не ждать Keycloak ACK для Native-only account и не синтезировать subject. При OIDC deletion существующая encrypted outbox/retirement policy сохраняется, external ACK не заменяет локальный DENY. Hybrid/migration/linking двух способов входа к одному account — отдельный security ADR; автоматическое linking по email запрещено. Retention и external OIDC production gates не закрываются Native PASS. Исторические статусы и результаты ниже сохраняются как evidence на исходных SHA; новый runtime/production допуск не предоставляется.
+
+
 **Status:** implementation under exact-SHA PostgreSQL qualification; provider-live E2E and Security/Legal approval **HOLD**.
 **Branch:** `base_dev`. **No controllers/UI**, no automatic scheduler, no `main` merge.
 

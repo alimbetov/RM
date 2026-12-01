@@ -120,14 +120,14 @@ public class TenantCurrencyPolicyService {
         requireKnownCurrency(currency);
         if(("PUBLIC_PRICE".equals(purpose)||"ACCOUNTING".equals(purpose))
                 && (!"KZT".equals(currency)||!enabled))
-            throw new IllegalStateException("TENANT_CURRENCY_MANDATORY_KZT");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.TENANT_CURRENCY_MANDATORY_KZT,"TENANT_CURRENCY_MANDATORY_KZT");
         authorization.requireForCommand(user,tenantId,DomainPermission.TENANT_RBAC_MANAGE);
         // Shared currency row is locked before any allowlist read/write.
         Policy policy=loadRequired(tenantId,true);
         if(!"ACTIVE".equals(policy.status()))
-            throw new IllegalStateException("TENANT_CURRENCY_POLICY_REVIEW_REQUIRED");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.TENANT_CURRENCY_POLICY_REVIEW_REQUIRED,"TENANT_CURRENCY_POLICY_REVIEW_REQUIRED");
         if(policy.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("TENANT_CURRENCY_STALE_VERSION");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.TENANT_CURRENCY_STALE_VERSION,"TENANT_CURRENCY_STALE_VERSION");
         String state=enabled?"ENABLED":"DISABLED";
         String current=jdbc.query("""
             SELECT state FROM public.tenant_allowed_currency
@@ -154,7 +154,7 @@ public class TenantCurrencyPolicyService {
                 approved_by=?,approved_at=?,updated_at=?
             WHERE tenant_id=? AND row_version=?
             """,user,now,now,tenantId,expectedVersion);
-        if(changed!=1)throw new IllegalStateException("TENANT_CURRENCY_STALE_VERSION");
+        if(changed!=1)throw new OrganizationConflictException(OrganizationConflictException.Code.TENANT_CURRENCY_STALE_VERSION,"TENANT_CURRENCY_STALE_VERSION");
         jdbc.update("""
             INSERT INTO public.tenant_currency_policy_event
             (tenant_id,id,revision_no,actor_user_id,action_code,currency_code,purpose,occurred_at)
@@ -182,7 +182,7 @@ public class TenantCurrencyPolicyService {
         }
         Policy p=loadRequired(tenantId,true);
         if(!"ACTIVE".equals(p.status()))
-            throw new IllegalStateException("TENANT_CURRENCY_POLICY_REVIEW_REQUIRED");
+            throw new OrganizationConflictException(OrganizationConflictException.Code.TENANT_CURRENCY_POLICY_REVIEW_REQUIRED,"TENANT_CURRENCY_POLICY_REVIEW_REQUIRED");
         Integer count=jdbc.queryForObject("""
             SELECT count(*) FROM public.tenant_allowed_currency
             WHERE tenant_id=? AND currency_code=? AND purpose=? AND state='ENABLED'
@@ -226,7 +226,7 @@ public class TenantCurrencyPolicyService {
 
     private Policy loadRequired(UUID tenantId,boolean lock) {
         Policy p=load(tenantId,lock);
-        if(p==null)throw new IllegalStateException("TENANT_CURRENCY_POLICY_NOT_INITIALIZED");
+        if(p==null)throw new OrganizationConflictException(OrganizationConflictException.Code.TENANT_CURRENCY_POLICY_NOT_INITIALIZED,"TENANT_CURRENCY_POLICY_NOT_INITIALIZED");
         return p;
     }
 

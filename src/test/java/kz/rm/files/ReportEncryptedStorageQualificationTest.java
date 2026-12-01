@@ -29,9 +29,7 @@ class ReportEncryptedStorageQualificationTest {
         var wrapping=new KeyWrappingService(Base64.getEncoder().encodeToString(new byte[32]));
         var wrapped=wrapping.wrap(e.tenantId(),1,wrapping.generateTenantKey());
         var slot=new TenantKeyEntity.Slot(1L,KeyStatus.ACTIVE,wrapped,"root-v1");
-        var keys=mock(TenantKeyService.class);
-        when(keys.active(e.tenantId())).thenReturn(slot);
-        when(keys.forDecrypt(e.tenantId(),1L)).thenReturn(slot);
+        var keys=kz.rm.security.kms.SyntheticTenantKeyFixture.mockFor(e.tenantId(),slot);
         var local=new LocalFileStorage(root.toString());
         return new Fixture(e,local,new ReportEncryptedStorage(local,new FileContentCryptoService(keys,wrapping)),keys);
     }
