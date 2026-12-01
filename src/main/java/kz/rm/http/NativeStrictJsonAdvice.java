@@ -70,6 +70,19 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
             else if(field==Long.class || field==long.class)valid=value.isIntegralNumber()&&value.canConvertToLong();
             else if(field==Integer.class || field==int.class)valid=value.isIntegralNumber()&&value.canConvertToInt();
             else if(field==java.math.BigDecimal.class)valid=value.isNumber();
+            else if(field==java.util.List.class) {
+                var component=java.util.Arrays.stream(type.getRecordComponents())
+                        .filter(c->c.getName().equals(entry.getKey())).findFirst().orElseThrow();
+                valid=component.getGenericType() instanceof java.lang.reflect.ParameterizedType generic
+                        && generic.getActualTypeArguments().length==1
+                        && generic.getActualTypeArguments()[0]==java.util.UUID.class
+                        && value.isArray() && value.size()<=100;
+                if(valid)for(JsonNode element:value) {
+                    if(!element.isTextual()) {valid=false;break;}
+                    try {if(!java.util.UUID.fromString(element.asText()).toString().equalsIgnoreCase(element.asText())) {valid=false;break;}}
+                    catch(IllegalArgumentException malformed) {valid=false;break;}
+                }
+            }
             else if(field.isRecord()) {validateRecord(value,field);valid=true;}
             else throw new IllegalArgumentException("Unqualified native DTO field type");
             if(!valid)throw new IllegalArgumentException("Invalid request field type");

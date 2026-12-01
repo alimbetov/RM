@@ -31,13 +31,50 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/sales/orders",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
+                        "/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}",
+                        "/api/v1/tenants/{tenantId}/inventory/positions",
+                        "/api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",
+                        "/api/v1/tenants/{tenantId}/inventory/movements",
+                        "/api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",
+                        "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}",
+                        "/api/v1/tenants/{tenantId}/inventory/settings",
+                        "/api/v1/buyer/orders",
+                        "/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",
+                        "/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}/respond",
+                        "/api/v1/tenants/{tenantId}/inventory/receipts",
+                        "/api/v1/tenants/{tenantId}/inventory/corrections",
+                        "/api/v1/tenants/{tenantId}/inventory/write-offs",
+                        "/api/v1/tenants/{tenantId}/inventory/transfers",
+                        "/api/v1/tenants/{tenantId}/inventory/stocktakes",
+                        "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/post",
+                        "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/cancel",
+                        "/api/v1/tenants/{tenantId}/inventory/settings/initialize",
+                        "/api/v1/tenants/{tenantId}/fx/calculations",
+                        "/api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision",
+                        "/api/v1/buyer/checkout/qr",
+                        "/api/v1/buyer/tenants/{tenantId}/quotes/{quoteId}/checkout",
+                        "/api/v1/buyer/price-proposals",
+                        "/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}/respond").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/lines/{itemId}",
+                        "/api/v1/tenants/{tenantId}/inventory/settings/cost-policy",
+                        "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy",
+                        "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/catalog/items",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}",
