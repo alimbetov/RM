@@ -18,24 +18,40 @@ import java.util.UUID;
 public class TenantMemberEnrollmentService {
     private final JdbcTemplate jdbc;
     private final TenantRoleService roleService;
+    private final EmployeeResponsibilityRecoveryService recovery;
+    private static final java.time.Duration INVITATION_TTL=java.time.Duration.ofDays(7);
+    private boolean postgres;
 
-    public TenantMemberEnrollmentService(JdbcTemplate jdbc, TenantRoleService roleService) {
+    public TenantMemberEnrollmentService(JdbcTemplate jdbc, TenantRoleService roleService,EmployeeResponsibilityRecoveryService recovery) {
         this.jdbc = jdbc;
         this.roleService = roleService;
+        this.recovery=recovery;
     }
 
+    @jakarta.annotation.PostConstruct
+    void initializeClock(){
+        postgres=Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>)c->
+            c.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql")));
+    }
+    private Instant decisionTime(){
+        return postgres?jdbc.queryForObject("SELECT clock_timestamp()",Timestamp.class).toInstant():Instant.now();
+    }
+    private boolean expired(Invitation invitation,Instant now){
+        return "PENDING".equals(invitation.status())&&!now.isBefore(invitation.expiresAt());
+    }
     public record Member(UUID userId, String membershipRole, String status) {}
     public record Invitation(UUID invitationId,UUID tenantId,UUID userId,long generation,
-                             String status,long rowVersion,Instant createdAt,Instant decidedAt){}
+                             String status,long rowVersion,Instant createdAt,Instant decidedAt,Instant expiresAt){}
     private static final String INVITATION_SELECT="""
-        SELECT invitation_id,tenant_id,user_id,generation,status,row_version,created_at,decided_at
+        SELECT invitation_id,tenant_id,user_id,generation,status,row_version,created_at,decided_at,expired_at
         FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?
         """;
     private Invitation invitation(java.sql.ResultSet rs)throws java.sql.SQLException{
         Timestamp decided=rs.getTimestamp(8);
+        Instant created=rs.getTimestamp(7).toInstant();
         return new Invitation(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-            rs.getObject(3,UUID.class),rs.getLong(4),rs.getString(5),rs.getLong(6),
-            rs.getTimestamp(7).toInstant(),decided==null?null:decided.toInstant());
+            rs.getObject(3,UUID.class),rs.getLong(4),rs.getTimestamp(9)==null?rs.getString(5):"EXPIRED",rs.getLong(6),
+            created,decided==null?null:decided.toInstant(),created.plus(INVITATION_TTL));
     }
     private Invitation latest(UUID tenant,UUID user){
         return jdbc.query(INVITATION_SELECT+" ORDER BY generation DESC LIMIT 1",
@@ -45,7 +61,8 @@ public class TenantMemberEnrollmentService {
     public Invitation inviteVersioned(VerifiedActor owner,UUID tenant,UUID user){
         invite(owner,tenant,user);
         Invitation result=latest(tenant,user);
-        if(result==null||!"PENDING".equals(result.status()))throw new IllegalStateException("IAM_INVITATION_MISSING");
+        if(result==null||!"PENDING".equals(result.status()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_STATUS);
+        if(expired(result,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
         return result;
     }
     @Transactional(readOnly=true)
@@ -53,7 +70,7 @@ public class TenantMemberEnrollmentService {
         if(recipient==null)throw new SecurityException("Verified actor required");
         UUID user=recipient.userId();
         return jdbc.query("""
-            SELECT i.invitation_id,i.tenant_id,i.user_id,i.generation,i.status,i.row_version,i.created_at,i.decided_at
+            SELECT i.invitation_id,i.tenant_id,i.user_id,i.generation,i.status,i.row_version,i.created_at,i.decided_at,i.expired_at
             FROM public.iam_member_invitation i
             JOIN public.iam_workspace w ON w.id=i.tenant_id
             JOIN public.iam_org_membership m ON m.organization_id=w.organization_id AND m.user_id=i.user_id
@@ -63,15 +80,18 @@ public class TenantMemberEnrollmentService {
               AND EXISTS(SELECT 1 FROM public.iam_tenant_rbac_config c WHERE c.tenant_id=w.id AND c.enforced=TRUE)
               AND m.role='MEMBER' AND w.status='ACTIVE' AND u.status='ACTIVE'
             ORDER BY i.created_at,i.invitation_id
-            """,(rs,n)->invitation(rs),user);
+            """,(rs,n)->invitation(rs),user).stream().filter(i->!expired(i,decisionTime())).toList();
     }
     private Invitation createInitialInvitation(UUID tenant,UUID user,UUID owner){
+        return createInvitation(tenant,user,owner,1,decisionTime());
+    }
+    private Invitation createInvitation(UUID tenant,UUID user,UUID owner,long generation,Instant now){
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO public.iam_member_invitation
             (invitation_id,tenant_id,user_id,generation,status,invited_by,created_at,row_version)
-            VALUES(?,?,?,1,'PENDING',?,?,0)
-            """,id,tenant,user,owner,Timestamp.from(Instant.now()));
+            VALUES(?,?,?,?,'PENDING',?,?,0)
+            """,id,tenant,user,generation,owner,Timestamp.from(now));
         return latest(tenant,user);
     }
 
@@ -108,7 +128,8 @@ public class TenantMemberEnrollmentService {
             if ("INVITED".equals(existing.status()) && "MEMBER".equals(existing.membershipRole())) {
                 Invitation current=latest(tenantId,employeeUserId);
                 if(current==null)createInitialInvitation(tenantId,employeeUserId,ownerId);
-                else if(!"PENDING".equals(current.status()))throw new IllegalStateException("IAM_INVITATION_TERMINAL");
+                else if(!"PENDING".equals(current.status()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_STATUS);
+                else if(expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
                 return existing;
             }
             throw new IllegalStateException("Employee already has a tenant membership");
@@ -181,9 +202,12 @@ public class TenantMemberEnrollmentService {
             return membership;
         }
         if(current!=null&&!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
+        if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
+        if(current!=null&&current.generation()>1)requireRecoveryClear(tenantId,userId);
         if (!"INVITED".equals(membership.status()))
             throw new SecurityException("Invitation no longer valid");
 
+        if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
         int updated = jdbc.update("""
                 UPDATE public.iam_org_membership
                 SET status='ACTIVE',row_version=row_version+1
@@ -193,10 +217,89 @@ public class TenantMemberEnrollmentService {
         if(current!=null && jdbc.update("""
             UPDATE public.iam_member_invitation SET status='ACCEPTED',decided_at=?,row_version=row_version+1
             WHERE invitation_id=? AND status='PENDING' AND row_version=?
-            """,Timestamp.from(Instant.now()),current.invitationId(),current.rowVersion())!=1)
+            """,Timestamp.from(decisionTime()),current.invitationId(),current.rowVersion())!=1)
             throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT,"Invitation version conflict");
         audit(tenantId,userId,userId,"MEMBER_JOINED");
         return new Member(userId,"MEMBER","ACTIVE");
+    }
+
+    private static IamLifecycleException conflict(IamLifecycleException.Code code){
+        return new IamLifecycleException(code,code.name());
+    }
+    private void requireRecoveryClear(UUID tenant,UUID user){
+        if(!recovery.underFence(tenant,user).clear()
+           || jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",Long.class,tenant,user)!=0
+           || jdbc.queryForObject("SELECT count(*) FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'",Long.class,tenant,user)!=0)
+            throw conflict(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED);
+    }
+    private record RehireReceipt(UUID target,long expected,UUID invitationId,long generation,Instant created){}
+    private record RehireMember(String role,String status,long version){}
+    /** Owner-authorized rehire/renewal; immutable receipt is bound to actor,
+     * tenant, target and expected membership version. Never activates access. */
+    @Transactional
+    public Invitation rehire(VerifiedActor owner,UUID tenant,UUID user,long expectedVersion,UUID requestId){
+        if(owner==null||tenant==null||user==null||requestId==null||expectedVersion<0)
+            throw new IllegalArgumentException("IAM_REHIRE_ARGUMENTS");
+        UUID actor=owner.userId();
+        if(actor.equals(user))throw new SecurityException("IAM_REHIRE_SELF_DENIED");
+        roleService.lockAndAuthorizeWithTarget(actor,tenant,user);
+        owner.userId();
+        assertEnforced(tenant);
+        var receipt=jdbc.query("""
+            SELECT target_user_id,expected_membership_version,invitation_id,generation,created_at
+            FROM public.iam_rehire_receipt WHERE tenant_id=? AND actor_user_id=? AND request_id=?
+            """,rs->rs.next()?new RehireReceipt(rs.getObject(1,UUID.class),rs.getLong(2),rs.getObject(3,UUID.class),
+                rs.getLong(4),rs.getTimestamp(5).toInstant()):null,tenant,actor,requestId);
+        if(receipt!=null){
+            if(!receipt.target().equals(user)||receipt.expected()!=expectedVersion)
+                throw conflict(IamLifecycleException.Code.IAM_IDEMPOTENCY_CONFLICT);
+            return new Invitation(receipt.invitationId(),tenant,user,receipt.generation(),"PENDING",0,
+                receipt.created(),null,receipt.created().plus(INVITATION_TTL));
+        }
+        String account=jdbc.query("""
+            SELECT status FROM public.iam_user_account
+            WHERE id=? AND principal_kind='HUMAN' AND ((external_subject IS NOT NULL AND length(trim(external_subject))>0)
+                OR (external_subject IS NULL AND EXISTS(
+                    SELECT 1 FROM public.iam_native_credential c JOIN public.iam_email_identity e ON e.current_owner_id=c.user_id
+                    WHERE c.user_id=iam_user_account.id AND c.status='ACTIVE' AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL)))
+            """,rs->rs.next()?rs.getString(1):null,user);
+        if(!"ACTIVE".equals(account))throw new SecurityException("Employee account must be active");
+        UUID org=organization(tenant);
+        var member=jdbc.query("""
+            SELECT role,status,row_version FROM public.iam_org_membership
+            WHERE organization_id=? AND user_id=? FOR UPDATE
+            """,rs->rs.next()?new RehireMember(rs.getString(1),rs.getString(2),rs.getLong(3)):null,org,user);
+        if(member==null||"OWNER".equals(member.role()))throw new SecurityException("IAM_REHIRE_MEMBER_REQUIRED");
+        if(member.version()!=expectedVersion)throw conflict(IamLifecycleException.Code.IAM_MEMBERSHIP_VERSION_CONFLICT);
+        Invitation previous=latest(tenant,user);
+        Instant now=decisionTime();
+        boolean renewal="INVITED".equals(member.status())&&previous!=null&&expired(previous,now);
+        if(!"LEFT".equals(member.status())&&!renewal)throw conflict(IamLifecycleException.Code.IAM_INVITATION_STATUS);
+        requireRecoveryClear(tenant,user);
+        // No previous row is possible on populated legacy LEFT. Reserve G1 so
+        // the tenant-only compatibility accept can never activate this rehire.
+        long generation=previous==null?2:Math.addExact(previous.generation(),1);
+        if(previous!=null&&"PENDING".equals(previous.status())){
+            if(!renewal)throw conflict(IamLifecycleException.Code.IAM_INVITATION_STATUS);
+            if(jdbc.update("""
+                UPDATE public.iam_member_invitation SET status='CANCELLED',decided_at=?,expired_at=?,row_version=row_version+1
+                WHERE invitation_id=? AND status='PENDING' AND row_version=?
+                """,Timestamp.from(now),Timestamp.from(now),previous.invitationId(),previous.rowVersion())!=1)
+                throw conflict(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT);
+        }
+        if(jdbc.update("""
+            UPDATE public.iam_org_membership SET role='MEMBER',status='INVITED',row_version=row_version+1
+            WHERE organization_id=? AND user_id=? AND row_version=? AND status=?
+            """,org,user,expectedVersion,member.status())!=1)
+            throw conflict(IamLifecycleException.Code.IAM_MEMBERSHIP_VERSION_CONFLICT);
+        Invitation issued=createInvitation(tenant,user,actor,generation,now);
+        jdbc.update("""
+            INSERT INTO public.iam_rehire_receipt
+                (tenant_id,actor_user_id,request_id,target_user_id,expected_membership_version,invitation_id,generation,created_at)
+            VALUES(?,?,?,?,?,?,?,?)
+            """,tenant,actor,requestId,user,expectedVersion,issued.invitationId(),generation,Timestamp.from(issued.createdAt()));
+        audit(tenant,actor,user,"MEMBER_INVITED");
+        return issued;
     }
 
     @Transactional

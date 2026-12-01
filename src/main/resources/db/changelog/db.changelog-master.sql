@@ -9587,3 +9587,31 @@ CREATE TABLE public.iam_member_invitation (
    OR (status<>'PENDING' AND decided_at IS NOT NULL))
 );
 --rollback DROP TABLE public.iam_member_invitation;
+
+
+--changeset rm:0279-iam-rehire-and-expiration-evidence
+-- Existing statuses remain compatible. An expired PENDING generation is denied
+-- by its fixed seven-day deadline and terminalized on authorized renewal.
+ALTER TABLE public.iam_member_invitation ADD COLUMN expired_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.iam_member_invitation ADD CONSTRAINT ck_iam_invitation_expired
+ CHECK (expired_at IS NULL OR (status='CANCELLED' AND decided_at IS NOT NULL AND expired_at=decided_at));
+ALTER TABLE public.iam_member_invitation ADD CONSTRAINT uk_iam_invitation_exact_receipt
+ UNIQUE(tenant_id,user_id,invitation_id,generation);
+CREATE TABLE public.iam_rehire_receipt (
+ tenant_id UUID NOT NULL REFERENCES public.iam_workspace(id),
+ actor_user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ request_id UUID NOT NULL,
+ target_user_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ expected_membership_version BIGINT NOT NULL CHECK(expected_membership_version>=0),
+ invitation_id UUID NOT NULL,
+ generation BIGINT NOT NULL CHECK(generation>=2),
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,actor_user_id,request_id),
+ UNIQUE(invitation_id),
+ CONSTRAINT fk_iam_rehire_invitation FOREIGN KEY(tenant_id,target_user_id,invitation_id,generation)
+ REFERENCES public.iam_member_invitation(tenant_id,user_id,invitation_id,generation)
+);
+--rollback DROP TABLE public.iam_rehire_receipt;
+--rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT uk_iam_invitation_exact_receipt;
+--rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT ck_iam_invitation_expired;
+--rollback ALTER TABLE public.iam_member_invitation DROP COLUMN expired_at;

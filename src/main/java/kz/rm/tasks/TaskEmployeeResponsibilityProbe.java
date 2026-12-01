@@ -17,7 +17,7 @@ public class TaskEmployeeResponsibilityProbe implements EmployeeResponsibilityPr
     public long unresolved(UUID tenant,UUID user){
         return jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_item
-            WHERE tenant_id=? AND assignee_user_id=? AND status NOT IN ('COMPLETED','CANCELLED')
+            WHERE tenant_id=? AND assignee_user_id=? AND status NOT IN ('COMPLETED','CANCELLED','ARCHIVED')
             """,Long.class,tenant,user);
     }
 }
