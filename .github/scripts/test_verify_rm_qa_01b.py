@@ -142,6 +142,7 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                         "xdUnavailableRecoveryRejectsActiveAssigneeAndRollsBackAtomically",
                         "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership",
                         "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore",
+                        "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks",
                     ]
                     suite_cases={"TaskServiceQualificationTest":names}
                     if artifact_name.startswith("rm-task-h2-"):
@@ -537,14 +538,21 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                          if c.find("skipped") is not None}
             with self.subTest(artifact=prefix):
                 try:
-                    self.assertEqual(len(names), 57)
+                    self.assertEqual(len(names), 58)
                     self.assertEqual(len(skips), 19 if prefix == "rm-task-h2-" else 0)
+                    self.assertIn("oidcReconciliationAndQueueDoNotExposeOtherManagersTasks", names)
+                    self.assertNotIn((suite, "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks"), skips)
                     # Preserve the count but substitute a fake successful case.
                     altered = ["unrelatedReplacement" if n == "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership"
                                else n for n in names]
                     self.artifact_bytes[artifact_id] = self.make_zip({suite: altered}, skips)
                     self.assertEqual(self.verify_fixture(), 1)
                     self.assertTrue(any("TASK exact method mismatch" in e and e.startswith(prefix)
+                                        for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
+                    altered = ["unrelatedReplacement" if n == "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks" else n for n in names]
+                    self.artifact_bytes[artifact_id] = self.make_zip({suite: altered}, skips)
+                    self.assertEqual(self.verify_fixture(), 1)
+                    self.assertTrue(any("TASK exact method mismatch" in e and "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks" in e and e.startswith(prefix)
                                         for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
                     if prefix == "rm-task-h2-":
                         # Same counts, wrong skip identities: a portable case must not disappear.
