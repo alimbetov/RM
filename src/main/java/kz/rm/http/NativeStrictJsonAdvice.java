@@ -73,11 +73,15 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
             else if(field==java.util.List.class) {
                 var component=java.util.Arrays.stream(type.getRecordComponents())
                         .filter(c->c.getName().equals(entry.getKey())).findFirst().orElseThrow();
-                valid=component.getGenericType() instanceof java.lang.reflect.ParameterizedType generic
-                        && generic.getActualTypeArguments().length==1
-                        && generic.getActualTypeArguments()[0]==java.util.UUID.class
-                        && value.isArray() && value.size()<=100;
+                java.lang.reflect.Type elementType=component.getGenericType() instanceof java.lang.reflect.ParameterizedType generic
+                        && generic.getActualTypeArguments().length==1 ? generic.getActualTypeArguments()[0]:null;
+                boolean uuidList=elementType==java.util.UUID.class;
+                boolean fxTargets=type==kz.rm.fx.auto.FxAutoGovernanceController.Draft.class
+                        && entry.getKey().equals("targets")
+                        && elementType==kz.rm.fx.auto.FxAutoGovernanceController.Target.class;
+                valid=(uuidList||fxTargets)&&value.isArray()&&value.size()<=100;
                 if(valid)for(JsonNode element:value) {
+                    if(fxTargets){validateRecord(element,kz.rm.fx.auto.FxAutoGovernanceController.Target.class);continue;}
                     if(!element.isTextual()) {valid=false;break;}
                     try {if(!java.util.UUID.fromString(element.asText()).toString().equalsIgnoreCase(element.asText())) {valid=false;break;}}
                     catch(IllegalArgumentException malformed) {valid=false;break;}

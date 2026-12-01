@@ -76,6 +76,13 @@ public class NativeSessionService {
         return withActorAndAccounts(token,java.util.Set.of(),operation);
     }
 
+    /** Dedicated synchronous diagnostic admission. No actor escapes this transaction. */
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ,
+            propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public <T> T withActorRepeatableRead(String token,Function<VerifiedActor,T> operation) {
+        return withActorAndAccounts(token,java.util.Set.of(),operation);
+    }
+
     /**
      * Trusted application adapter supplies the complete set of participating
      * account IDs for multi-account commands before any actor/workspace lock.
