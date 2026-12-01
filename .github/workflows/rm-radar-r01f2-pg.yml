@@ -86,14 +86,14 @@ jobs:
           root=Path('target/surefire-reports')
           p=root/'TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml'
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==4
-          assert {c.attrib['name'] for c in cases}=={'qualificationLifecycleAndRecovery','generationCheckpointAndSemanticDrift','backfillAndShadowParity','threeOwnerInsertFamiliesAndRollback'}
+          assert len(cases)==5
+          assert {c.attrib['name'] for c in cases}=={'qualificationLifecycleAndRecovery','generationCheckpointAndSemanticDrift','backfillAndShadowParity','threeOwnerInsertFamiliesAndRollback','managedShadowParityUsesLiveReportingScope'}
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
           p=root/'TEST-kz.rm.tasks.TaskTimingProjectionTest.xml'
           cases=list(E.parse(p).getroot().iter('testcase'))
           assert len(cases)==3
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
-          print('RADAR_F2H_Q0 technical tests PASS: 7/7')
+          print('RADAR_F2H_Q0 technical tests PASS: 8/8')
           PY
       - name: Independent competition diagnostics (including failed workloads)
         if: always()
