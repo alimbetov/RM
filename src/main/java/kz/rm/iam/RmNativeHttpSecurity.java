@@ -39,6 +39,12 @@ public class RmNativeHttpSecurity {
             .authorizeHttpRequests(a->{
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/organization/currency-policy","/api/v1/tenants/{tenantId}/organization/currency-policy/allowed").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/organization/currency-policy/initialize").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}","/api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}").authenticated();
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/organization/locations","/api/v1/tenants/{tenantId}/organization/locations/{locationId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
                         "/api/v1/tenants/{tenantId}/organization/locations","/api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",

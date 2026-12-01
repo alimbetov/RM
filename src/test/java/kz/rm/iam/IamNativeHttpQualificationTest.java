@@ -91,5 +91,114 @@ class IamNativeHttpQualificationTest {
         mvc.perform(post(root).secure(true).header("Origin",ORIGIN)
             .contentType("application/json").content("{}")).andExpect(status().isForbidden());
     }
+    @Test void organizationLifecycleAndCurrencyPolicyUseNativeAdmission() throws Exception {
+        String email="org-http-"+UUID.randomUUID()+"@example.kz", password="long http password 123";
+        emails.registerNativeEmail(email);
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("missing proof");
+            return new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));},crypto.lookup(email));
+        emails.confirmNativeRegistration(proof.id(),proof.token(),password);
+        Cookie csrf=csrfCookie();
+        var login=mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .cookie(csrf).header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
+            .content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String header=login.getHeaders("Set-Cookie").stream().filter(v->v.startsWith(NativeSessionCookie.NAME+"="))
+            .findFirst().orElseThrow();
+        Cookie session=new Cookie(NativeSessionCookie.NAME,header.substring(header.indexOf('=')+1,header.indexOf(';')));
+        Cookie fresh=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,fresh)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"HTTP LLP\",\"displayName\":\"HTTP\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        String prefix="/api/v1/tenants/"+tenant;
+        String locations=prefix+"/organization/locations";
+        mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isForbidden());
+        String roleJson=mvc.perform(write(post(prefix+"/iam/roles"),session,fresh)
+            .content("{\"code\":\"ORG_HTTP\",\"displayName\":\"Organization operator\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String role=new com.fasterxml.jackson.databind.ObjectMapper().readTree(roleJson).get("id").asText();
+        String rolePath=prefix+"/iam/roles/"+role;
+        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE"))
+            mvc.perform(write(put(rolePath+"/permissions/"+permission),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(write(put(rolePath+"/own-working-role"),session,fresh)).andExpect(status().isNoContent());
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        String created=mvc.perform(write(post(locations),session,fresh)
+            .content("{\"type\":\"WAREHOUSE\",\"name\":\"HTTP depot\",\"katoCode\":\""+kato+"\"}"))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.rowVersion").value(0))
+            .andReturn().getResponse().getContentAsString();
+        String id=new com.fasterxml.jackson.databind.ObjectMapper().readTree(created).get("id").asText();
+        String item=locations+"/"+id;
+        mvc.perform(get(locations).secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(item).secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("HTTP depot"));
+        mvc.perform(write(put(item),session,fresh).content("{\"name\":\"Renamed\",\"katoCode\":\""+kato+"\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(post(item+"/deactivate"),session,fresh).content("{\"expectedVersion\":0}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_LOCATION_VERSION"));
+        mvc.perform(write(post(item+"/deactivate"),session,fresh).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
+        mvc.perform(write(post(item+"/reactivate"),session,fresh).content("{\"expectedVersion\":2}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(write(post(item+"/deactivate"),session,fresh).content("{\"expectedVersion\":3}"))
+            .andExpect(status().isOk());
+        mvc.perform(write(post(item+"/close"),session,fresh).content("{\"expectedVersion\":4}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        mvc.perform(write(post(item+"/reactivate"),session,fresh).content("{\"expectedVersion\":5}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LOCATION_CLOSED"));
+        mvc.perform(write(delete(rolePath+"/permissions/ORGANIZATION_LOCATION_WRITE"),session,fresh))
+            .andExpect(status().isNoContent());
+        mvc.perform(write(post(locations),session,fresh)
+            .content("{\"type\":\"WAREHOUSE\",\"name\":\"Denied\",\"katoCode\":\""+kato+"\"}"))
+            .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.org_location WHERE workspace_id=?",Integer.class,tenant)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code LIKE 'ORG_LOCATION_%'",
+                Integer.class,tenant,UUID.fromString(id))).isEqualTo(6);
+
+        String currency=prefix+"/organization/currency-policy";
+        mvc.perform(write(post(currency+"/initialize"),session,fresh)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.publicPriceCurrency").value("KZT"));
+        mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(0));
+        mvc.perform(get(currency+"/allowed").secure(true).cookie(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(4));
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":true,\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(currency+"/pricing-anchors/USD"),session,fresh).content("{\"enabled\":true,\"expectedVersion\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TENANT_CURRENCY_STALE_VERSION"));
+        mvc.perform(write(put(currency+"/allowed/KZT/PUBLIC_PRICE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":2}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TENANT_CURRENCY_MANDATORY_KZT"));
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":2}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3));
+        String foreign="/api/v1/tenants/"+UUID.randomUUID()+"/organization";
+        mvc.perform(get(foreign+"/currency-policy").secure(true).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(get(foreign+"/locations/"+id).secure(true).cookie(session)).andExpect(status().isForbidden());
+        mvc.perform(put(currency+"/allowed/USD/PURCHASE").secure(true).cookie(session).header("Origin",ORIGIN)
+            .contentType("application/json").content("{\"enabled\":true,\"expectedVersion\":3}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post("/api/v1/iam/auth/logout"),session,fresh)).andExpect(status().isNoContent());
+        mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isUnauthorized());
+    }
+    private Cookie csrfCookie() throws Exception {
+        Cookie result=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true)).andExpect(status().isOk())
+            .andReturn().getResponse().getCookie("__Host-rm-csrf");
+        assertThat(result).isNotNull();
+        return result;
+    }
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder write(
+            org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,Cookie session,Cookie csrf) {
+        return request.secure(true).cookie(session,csrf).header("Origin",ORIGIN)
+            .header("X-RM-CSRF",csrf.getValue()).contentType("application/json");
+    }
     private record Proof(UUID id,String token){}
 }
