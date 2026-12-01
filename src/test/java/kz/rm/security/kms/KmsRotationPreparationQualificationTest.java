@@ -48,6 +48,23 @@ class KmsRotationPreparationQualificationTest {
         assertThatThrownBy(()->keys.rotate(tenant)).isInstanceOf(UnsupportedOperationException.class);
     }
 
+    @Test void realFileCryptoUsesPersistedActiveSlotAndRejectsMissingAdmission() throws Exception {
+        UUID tenant=due();
+        byte[] plain="%PDF-1.7\nsynthetic KMS report\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        String digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(plain));
+        var expected=new FileContentCryptoPort.Expected(tenant,UUID.randomUUID(),UUID.randomUUID(),
+                FileContentCryptoPort.Format.PDF,plain.length,digest);
+        var binary=new FileContentCryptoService(keys,wrapping);
+        assertThat(prepare.prepareDue(tenant)).isEqualTo(KmsRotationPreparationService.Outcome.PREPARED);
+        byte[] sealed=binary.seal(expected,plain);
+        assertThat(sealed).hasSize(FileContentCryptoPort.envelopeSize(expected));
+        assertThat(ReportFileEnvelopeV1.generation(expected,sealed)).isEqualTo(1L);
+        assertThat(binary.open(expected,sealed)).containsExactly(plain);
+        var missing=new FileContentCryptoService(org.mockito.Mockito.mock(TenantKeyService.class),wrapping);
+        assertThatThrownBy(()->missing.seal(expected,plain))
+            .isInstanceOf(FileContentCryptoPort.CryptoUnavailable.class);
+    }
+
     @Test void futureDueDateDoesNotAllocateNextGeneration(){
         UUID tenant=UUID.randomUUID();keys.provision(tenant);
         assertThat(prepare.prepareDue(tenant)).isEqualTo(KmsRotationPreparationService.Outcome.NOT_DUE);

@@ -25,12 +25,15 @@ public final class FileContentCryptoService implements FileContentCryptoPort {
         Objects.requireNonNull(expected);
         if (plaintext == null || plaintext.length != expected.sizeBytes()) throw new IntegrityFailure();
         try {
-            return keys.withEncryptionKey(expected.tenantId(),slot->{
+            byte[] envelope=keys.withEncryptionKey(expected.tenantId(),slot->{
                 SecretKey tenantKey=unwrap(expected,slot);
                 byte[] salt=new byte[32],nonce=new byte[12];
                 random.nextBytes(salt);random.nextBytes(nonce);
                 return ReportFileEnvelopeV1.seal(expected,plaintext,slot.generation(),tenantKey,salt,nonce);
             });
+            if(envelope==null||envelope.length!=FileContentCryptoPort.envelopeSize(expected))
+                throw new IllegalStateException("KMS encryption returned invalid envelope");
+            return envelope;
         } catch(IntegrityFailure e){throw e;}
         catch(RuntimeException e){throw new CryptoUnavailable(e);}
     }
