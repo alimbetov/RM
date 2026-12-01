@@ -293,6 +293,10 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isUnauthorized());
     }
     private Cookie registeredSession() throws Exception {
+        return registeredSession("127.0.0.1");
+    }
+
+    private Cookie registeredSession(String source) throws Exception {
         String email="fc-http-"+UUID.randomUUID()+"@example.kz",password="long http password 123";
         emails.registerNativeEmail(email);
         var proof=jdbc.query("""
@@ -304,6 +308,7 @@ class IamNativeHttpQualificationTest {
         emails.confirmNativeRegistration(proof.id(),proof.token(),password);
         var csrf=csrfCookie();
         var response=mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin",ORIGIN)
+            .with(r->{r.setRemoteAddr(source);return r;})
             .cookie(csrf).header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
             .content("{\"email\":\""+email+"\",\"password\":\""+password+"\"}"))
             .andExpect(status().isNoContent()).andReturn().getResponse();
@@ -521,6 +526,160 @@ class IamNativeHttpQualificationTest {
         return new tools.jackson.databind.ObjectMapper().readTree(response).get("token").asText();
     }
 
+    @Test void nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp() throws Exception {
+        String email="lifecycle-"+UUID.randomUUID()+"@example.kz";
+        String newEmail="lifecycle-new-"+UUID.randomUUID()+"@example.kz";
+        String initialPassword="Initial test password 123",resetPassword="Reset test password 456",finalPassword="Final test password 789";
+        String auth="/api/v1/iam/auth",me="/api/v1/iam/me";
+        // Dedicated synthetic source: this test exercises real rate admission,
+        // without sharing the 30/min source budget with other MVC fixtures.
+        String source="192.0.2.41";
+        var registration=mvc.perform(publicAuthPost(auth+"/registrations",source)
+            .content("{\"email\":\""+email+"\"}"))
+            .andExpect(status().isAccepted()).andReturn().getResponse();
+        assertThat(registration.getHeaders("Set-Cookie")).noneMatch(v->v.startsWith(NativeSessionCookie.NAME+"="));
+        Proof signup=queuedProof(email,"NATIVE_REGISTRATION");
+        String signupBody=proofBody(signup,initialPassword);
+        mvc.perform(publicAuthPost(auth+"/password-reset-confirmations",source).content(signupBody))
+            .andExpect(status().isBadRequest());
+        var verification=mvc.perform(publicAuthPost(auth+"/registrations/verify",source).content(signupBody))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(verification.getHeaders("Set-Cookie")).noneMatch(v->v.startsWith(NativeSessionCookie.NAME+"="));
+        mvc.perform(publicAuthPost(auth+"/registrations/verify",source).content(signupBody))
+            .andExpect(status().isBadRequest());
+        Cookie original=loginForLifecycle(email,initialPassword,source);
+        mvc.perform(get(me+"/email-verification").secure(true).cookie(original))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+        mvc.perform(publicAuthPost(auth+"/password-reset-requests",source)
+            .content("{\"email\":\""+email+"\"}")).andExpect(status().isAccepted());
+        Proof reset=queuedProof(email,"PASSWORD_RESET");
+        mvc.perform(publicAuthPost(auth+"/password-reset-confirmations",source).content(proofBody(reset,resetPassword)))
+            .andExpect(status().isNoContent());
+        mvc.perform(publicAuthPost(auth+"/password-reset-confirmations",source).content(proofBody(reset,resetPassword)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(me+"/tenants").secure(true).cookie(original)).andExpect(status().isUnauthorized());
+        mvc.perform(publicAuthPost(auth+"/login",source).content(loginBody(email,initialPassword)))
+            .andExpect(status().isUnauthorized());
+        Cookie resetSession=loginForLifecycle(email,resetPassword,source);
+        Cookie csrf=csrfCookie();
+        mvc.perform(write(post(me+"/email-change-requests"),resetSession,csrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"email\":\""+newEmail+"\"}")).andExpect(status().isOk());
+        Proof change=queuedProof(newEmail,"CHANGE_EMAIL");
+        mvc.perform(write(post(me+"/email-change-confirmations"),resetSession,csrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"challengeId\":\""+change.id()+"\",\"proof\":\""+change.token()+"\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(me+"/tenants").secure(true).cookie(resetSession)).andExpect(status().isUnauthorized());
+        Cookie changedEmail=loginForLifecycle(newEmail,resetPassword,source);
+        Cookie changeCsrf=csrfCookie();
+        mvc.perform(write(post(me+"/password/change"),changedEmail,changeCsrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"email\":\""+newEmail+"\",\"oldPassword\":\""+resetPassword+"\",\"newPassword\":\""+finalPassword+"\"}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(me+"/tenants").secure(true).cookie(changedEmail)).andExpect(status().isUnauthorized());
+        mvc.perform(publicAuthPost(auth+"/login",source).content(loginBody(newEmail,resetPassword)))
+            .andExpect(status().isUnauthorized());
+        Cookie finalSession=loginForLifecycle(newEmail,finalPassword,source);
+        mvc.perform(get(me+"/email-verification").secure(true).cookie(finalSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder publicAuthPost(String path,String source) throws Exception {
+        Cookie csrf=csrfCookie();
+        return post(path).secure(true).cookie(csrf).header("Origin",ORIGIN)
+            .header("X-RM-CSRF",csrf.getValue()).contentType("application/json")
+            .with(r->{r.setRemoteAddr(source);return r;});
+    }
+
+    private static String loginBody(String email,String password){
+        return "{\"email\":\""+email+"\",\"password\":\""+password+"\"}";
+    }
+
+    private static String proofBody(Proof proof,String password){
+        return "{\"challengeId\":\""+proof.id()+"\",\"proof\":\""+proof.token()+"\",\"password\":\""+password+"\"}";
+    }
+
+    private Cookie loginForLifecycle(String email,String password,String source) throws Exception {
+        var response=mvc.perform(publicAuthPost("/api/v1/iam/auth/login",source).content(loginBody(email,password)))
+            .andExpect(status().isNoContent()).andReturn().getResponse();
+        String header=response.getHeaders("Set-Cookie").stream()
+            .filter(v->v.startsWith(NativeSessionCookie.NAME+"=")).findFirst().orElseThrow();
+        return new Cookie(NativeSessionCookie.NAME,header.substring(header.indexOf('=')+1,header.indexOf(';')));
+    }
+
+    /** Test-only mailbox fixture. Verify the durable outbox contract, not actual delivery. */
+    private Proof queuedProof(String email,String purpose){
+        Proof proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            JOIN public.iam_email_delivery_outbox o ON o.challenge_id=c.id
+              AND o.email_identity_id=e.id AND o.state='PENDING'
+            WHERE e.active_lookup_hmac=? AND c.purpose=? AND c.consumed_at IS NULL
+            """,rs->{if(!rs.next())throw new AssertionError("No queued proof");
+            var value=new Proof(rs.getObject(1,UUID.class),crypto.decrypt(rs.getBytes(2)));
+            if(rs.next())throw new AssertionError("Ambiguous queued proof");
+            return value;},crypto.lookup(email),purpose);
+        assertThat(proof).isNotNull();
+        return proof;
+    }
+
+    @Test void concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce() throws Exception {
+        Cookie owner=registeredSession("192.0.2.42"),employee=registeredSession("192.0.2.43");
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"Concurrent invitation LLP\",\"displayName\":\"Concurrent invitation\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        String root="/api/v1/tenants/"+tenant+"/iam";
+        String code=issueCode(employee,employeeCsrf,tenant);
+        var redeemed=raceRequests(()->mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+code+"\"}")).andReturn().getResponse().getStatus());
+        assertThat(redeemed).containsExactlyInAnyOrder(200,403);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_member_share_code
+            WHERE tenant_id=? AND token_digest=? AND consumed_at IS NOT NULL
+            """,Integer.class,tenant,crypto.tokenHash("rm:iam:member-share:v1:"+code))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_INVITED'
+            """,Integer.class,tenant)).isEqualTo(1);
+        var accepted=raceRequests(()->mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf))
+            .andReturn().getResponse().getStatus());
+        assertThat(accepted).containsExactly(200,200);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_JOINED'
+            """,Integer.class,tenant)).isEqualTo(1);
+        mvc.perform(get(root+"/members/search").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(root+"/me/access").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.permissions.length()").value(0));
+    }
+
+    /** Separate HTTP request threads and transaction boundaries, bounded deadlines.
+     * Simultaneous arrival is tested; exhaustive forced interleavings remain separate. */
+    private static java.util.List<Integer> raceRequests(java.util.concurrent.Callable<Integer> request) throws Exception {
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        var ready=new java.util.concurrent.CountDownLatch(2);
+        var go=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> contender=()->{
+            ready.countDown();
+            if(!go.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Race start timeout");
+            return request.call();
+        };
+        try{
+            var first=pool.submit(contender);
+            var second=pool.submit(contender);
+            assertThat(ready.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            return java.util.List.of(first.get(30,java.util.concurrent.TimeUnit.SECONDS),
+                second.get(30,java.util.concurrent.TimeUnit.SECONDS));
+        }finally{
+            go.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
     private Cookie csrfCookie() throws Exception {
         Cookie result=mvc.perform(get("/api/v1/iam/auth/csrf").secure(true)).andExpect(status().isOk())
             .andReturn().getResponse().getCookie("__Host-rm-csrf");
@@ -542,5 +701,7 @@ class IamNativeHttpQualificationTest {
         mvc.perform(post(root+"/customers/persons").secure(true).header("Origin",ORIGIN)
             .contentType("application/json").content("{}")).andExpect(status().isForbidden());
     }
-    private record Proof(UUID id,String token){}
+    private record Proof(UUID id,String token){
+        @Override public String toString(){return "Proof[REDACTED]";}
+    }
 }
