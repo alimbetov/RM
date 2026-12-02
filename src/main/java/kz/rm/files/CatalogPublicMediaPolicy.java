@@ -26,7 +26,7 @@ class CatalogPublicMediaPolicy {
     record Blob(UUID tenant, UUID fileId, String storageKey, long size, String sha256) {}
     private record Stored(String state, String scan, String classification, String mime,
                           UUID uploadedBy, long size, String sha256,
-                          String storageKey, int cryptoVersion) {}
+                          String storageKey, int cryptoVersion,String requestKey) {}
     private record Entry(UUID itemId, UUID sourceFileId, int sortOrder,
                          UUID approvedBy, String state,
                          CatalogPublicProductMedia.Image result) {}
@@ -72,7 +72,7 @@ class CatalogPublicMediaPolicy {
     @Transactional
     CatalogPublicProductMedia.Image approve(VerifiedActor actor, UUID tenant,
                      UUID itemId, UUID originalId, UUID derivativeId,
-                     int sortOrder, String requestKey, int width, int height) {
+                     int sortOrder, String requestKey, int width, int height,Source source,String derivativeHash) {
         UUID user=admit(actor,tenant,DomainPermission.FILES_ATTACH);
         authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
         validateInput(itemId,originalId,sortOrder,requestKey);
@@ -99,6 +99,9 @@ class CatalogPublicMediaPolicy {
         lockFile(tenant,originalId);
         Stored original=stored(tenant,originalId);
         requireSafeOriginal(user,original);
+        if(source==null||!source.fileId().equals(originalId)||!source.storageKey().equals(original.storageKey())||
+            !source.sha256().equals(original.sha256())||source.size()!=original.size()||!source.mime().equals(original.mime()))
+            throw new GalleryConflict("GALLERY_SOURCE_CHANGED");
         if("BUSINESS_PUBLIC_CANDIDATE".equals(original.classification())){
             authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
             authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
@@ -114,7 +117,9 @@ class CatalogPublicMediaPolicy {
                 || derivative.cryptoVersion()!=0
                 || derivative.size()<1 || derivative.size()>20L*1024*1024
                 || derivative.sha256()==null || derivative.sha256().length()!=64
-                || !user.equals(derivative.uploadedBy()))
+                || !user.equals(derivative.uploadedBy())
+                || !CatalogPublicProductMedia.derivativeKey(tenant,user,itemId,originalId,sortOrder,requestKey).equals(derivative.requestKey())
+                || !derivative.sha256().equals(derivativeHash))
             throw new SecurityException("Sanitized product derivative not eligible");
         requireUnattached(tenant,derivativeId);
 
@@ -309,13 +314,13 @@ class CatalogPublicMediaPolicy {
         List<Stored> rows=jdbc.query("""
                 SELECT f.state,f.scan_status,f.content_class,f.mime_type,
                        f.uploaded_by,f.size_bytes,f.sha256,s.storage_key,
-                       s.encrypted_format_version
+                       s.encrypted_format_version,f.request_key
                 FROM crm.file_object f JOIN crm.file_storage s
                   ON s.tenant_id=f.tenant_id AND s.file_id=f.id
                 WHERE f.tenant_id=? AND f.id=? AND s.state='ACTIVE'
                 """,(rs,n)->new Stored(rs.getString(1),rs.getString(2),rs.getString(3),
                 rs.getString(4),rs.getObject(5,UUID.class),rs.getLong(6),
-                rs.getString(7),rs.getString(8),rs.getInt(9)),tenant,file);
+                rs.getString(7),rs.getString(8),rs.getInt(9),rs.getString(10)),tenant,file);
         if(rows.isEmpty())throw new SecurityException("Owned source FILES object unavailable");
         return rows.getFirst();
     }
@@ -325,6 +330,7 @@ class CatalogPublicMediaPolicy {
                 ||!(file.mime().equals("image/png")||file.mime().equals("image/jpeg"))
                 ||file.cryptoVersion()!=0 || file.size()<1 || file.size()>20L*1024*1024
                 ||file.sha256()==null || file.sha256().length()!=64
+                ||FileMetadataService.derivativeKey(file.requestKey())
                 ||(!"BUSINESS_PUBLIC_CANDIDATE".equals(file.classification())&&!user.equals(file.uploadedBy())))
             throw new SecurityException("Public source candidate not eligible");
     }
@@ -410,7 +416,7 @@ class CatalogPublicMediaPolicy {
 
     @Transactional
     CatalogPublicProductMedia.Gallery approveGallery(VerifiedActor actor,UUID tenant,UUID item,
-            Source source,UUID derivative,int slot,String key,String expected,UUID replaceId,int width,int height){
+            Source source,UUID derivative,int slot,String key,String expected,UUID replaceId,int width,int height,String derivativeHash){
         UUID user=admit(actor,tenant,DomainPermission.FILES_ATTACH);
         authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
         authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
@@ -431,7 +437,7 @@ class CatalogPublicMediaPolicy {
             var old=current.images().stream().filter(x->x.id().equals(replaceId)).findFirst().orElseThrow();
             revoke(actor,tenant,old.publicRef());
         }
-        approve(actor,tenant,item,source.fileId(),derivative,slot,key,width,height);
+        approve(actor,tenant,item,source.fileId(),derivative,slot,key,width,height,source,derivativeHash);
         return snapshot(tenant,item);
     }
 

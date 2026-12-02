@@ -21,15 +21,29 @@ class FileMetadataService {
 
     @Transactional
     FileUploadIntent begin(UUID actor,UUID tenant,String mime,long declaredSize,String requestKey) {
+        rejectReservedDerivativeKey(requestKey);
         return beginClassified(actor,tenant,mime,declaredSize,requestKey,"INTERNAL");
     }
 
     @Transactional
     FileUploadIntent beginMedia(UUID actor,UUID tenant,String mime,long declaredSize,String requestKey) {
+        rejectReservedDerivativeKey(requestKey);
         authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
         if(!List.of("image/png","image/jpeg").contains(mime==null?"":mime))
             throw new IllegalArgumentException("Catalog media MIME is not allowed");
         return beginClassified(actor,tenant,mime,declaredSize,requestKey,"BUSINESS_PUBLIC_CANDIDATE");
+    }
+
+    static boolean derivativeKey(String key){return key!=null&&key.startsWith("QRIMG_");}
+    private static void rejectReservedDerivativeKey(String key){
+        if(derivativeKey(key))throw new IllegalArgumentException("Reserved derivative request key");
+    }
+    @Transactional
+    FileUploadIntent beginDerivative(UUID actor,UUID tenant,long size,String key){
+        if(key==null||!key.matches("QRIMG_V2_[0-9a-f]{48}"))
+            throw new IllegalArgumentException("Invalid trusted derivative key");
+        authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
+        return beginClassified(actor,tenant,"image/png",size,key,"INTERNAL");
     }
 
     private FileUploadIntent beginClassified(UUID actor,UUID tenant,String mime,long declaredSize,String requestKey,String classification) {
@@ -73,6 +87,7 @@ class FileMetadataService {
             SELECT id,mime_type,size_bytes,state,scan_status
             FROM crm.file_object
             WHERE tenant_id=? AND id=? AND uploaded_by=? AND state='STAGED'
+              AND (request_key IS NULL OR substring(request_key,1,6)<>'QRIMG_')
             """,rs->{
                 if(!rs.next())throw new IllegalArgumentException("Draft file not found");
                 return new FileUploadIntent(rs.getObject(1,UUID.class),rs.getString(4),
@@ -88,6 +103,7 @@ class FileMetadataService {
         return jdbc.query("""
             SELECT id,state,scan_status,mime_type,size_bytes
             FROM crm.file_object WHERE tenant_id=? AND id=? AND uploaded_by=?
+              AND (request_key IS NULL OR substring(request_key,1,6)<>'QRIMG_')
             """,rs->{
                 if(!rs.next())throw new IllegalArgumentException("Upload intent not found");
                 return new FileUploadIntent(rs.getObject(1,UUID.class),rs.getString(2),
@@ -102,7 +118,7 @@ class FileMetadataService {
         boolean alreadyAvailable(){return token==null;}
     }
     private record Locked(String state,String scanStatus,String mime,long size,
-                          UUID uploader,String checksum,UUID token,String classification) {}
+                          UUID uploader,String checksum,UUID token,String classification,String requestKey) {}
 
     /**
      * Serializable per-file admission with a durable claim. No transaction spans IO.
@@ -110,19 +126,32 @@ class FileMetadataService {
      */
     @Transactional
     UploadClaim claim(UUID actor,UUID tenant,UUID fileId) {
+        return claimInternal(actor,tenant,fileId,false);
+    }
+
+    @Transactional
+    UploadClaim claimDerivative(UUID actor,UUID tenant,UUID fileId){
+        authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
+        return claimInternal(actor,tenant,fileId,true);
+    }
+
+    private UploadClaim claimInternal(UUID actor,UUID tenant,UUID fileId,boolean derivative) {
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_UPLOAD);
         if(fileId==null)throw new IllegalArgumentException("File ID required");
         var r=jdbc.query("""
             SELECT state,scan_status,mime_type,size_bytes,uploaded_by,sha256,
-                   processing_token,processing_started_at,content_class
+                   processing_token,processing_started_at,content_class,request_key
               FROM crm.file_object WHERE tenant_id=? AND id=? FOR UPDATE
             """,rs->{
                 if(!rs.next())throw new IllegalArgumentException("Upload intent not found");
                 return new ClaimRow(rs.getString(1),rs.getString(2),rs.getString(3),
                         rs.getLong(4),rs.getObject(5,UUID.class),rs.getString(6),
                         rs.getObject(7,UUID.class),
-                        rs.getTimestamp(8)==null?null:rs.getTimestamp(8).toInstant(),rs.getString(9));
+                        rs.getTimestamp(8)==null?null:rs.getTimestamp(8).toInstant(),rs.getString(9),rs.getString(10));
             },tenant,fileId);
+        if(derivative!=derivativeKey(r.requestKey())||
+            (derivative&&!r.requestKey().startsWith("QRIMG_V2_")))
+            throw new SecurityException("Trusted derivative upload required");
         if(!actor.equals(r.uploader()))throw new SecurityException("Only original uploader may finalize");
         if("CONFIDENTIAL".equals(r.classification()))throw new SecurityException("REPORT_TRUSTED_UPLOAD_REQUIRED");
         if("BUSINESS_PUBLIC_CANDIDATE".equals(r.classification()))
@@ -148,7 +177,7 @@ class FileMetadataService {
         return new UploadClaim(intent,token);
     }
     private record ClaimRow(String state,String scanStatus,String mime,long size,
-                            UUID uploader,String checksum,UUID token,Instant started,String classification) {}
+                            UUID uploader,String checksum,UUID token,Instant started,String classification,String requestKey) {}
 
     /** Release only one's own claim. Stale workers cannot touch a newer claim. */
     @Transactional
@@ -184,16 +213,16 @@ class FileMetadataService {
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_UPLOAD);
         var locked=jdbc.query("""
                 SELECT state,scan_status,mime_type,size_bytes,uploaded_by,sha256,
-                       processing_token,content_class
+                       processing_token,content_class,request_key
                   FROM crm.file_object
                  WHERE tenant_id=? AND id=? FOR UPDATE
                 """,rs->{
                     if(!rs.next())throw new IllegalArgumentException("File not found");
                     return new Locked(rs.getString(1),rs.getString(2),rs.getString(3),
                             rs.getLong(4),rs.getObject(5,UUID.class),rs.getString(6),
-                            rs.getObject(7,UUID.class),rs.getString(8));
+                            rs.getObject(7,UUID.class),rs.getString(8),rs.getString(9));
                 },tenant,fileId);
-        if("BUSINESS_PUBLIC_CANDIDATE".equals(locked.classification()))
+        if("BUSINESS_PUBLIC_CANDIDATE".equals(locked.classification())||derivativeKey(locked.requestKey()))
             authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
         if(staged.cryptoVersion()!=0 || "CONFIDENTIAL".equals(locked.classification()))
             throw new SecurityException("REPORT_TRUSTED_UPLOAD_REQUIRED");

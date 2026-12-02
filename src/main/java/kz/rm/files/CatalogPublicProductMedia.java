@@ -65,22 +65,21 @@ public class CatalogPublicProductMedia {
             throw new IOException("Source file integrity verification failed");
         var incoming=new BoundedBuffer(MAX_BYTES);
         storage.streamVerified(tenant,source.fileId(),source.storageKey(),incoming);
-        if(incoming.size()!=source.size())
-            throw new IOException("Source file length differs from authorized snapshot");
+        byte[] sourceBytes=incoming.toByteArray();
+        if(sourceBytes.length!=source.size()||!digestBytes(sourceBytes).equals(source.sha256()))
+            throw new IOException("Source content differs from authorized snapshot");
 
-        Raster safe=sanitize(incoming.toByteArray(),source.mime());
+        Raster safe=sanitize(sourceBytes,source.mime());
         String derivativeKey=derivativeKey(tenant,actor.userId(),itemId,sourceFileId,
                                           sortOrder,requestKey);
         // Existing FILES upload/scan remains the only publisher of AVAILABLE bytes.
-        var intent=metadata.begin(actor.userId(),tenant,"image/png",safe.png().length,
-                derivativeKey);
-        var ready=completion.acceptAndComplete(actor,tenant,intent.fileId(),
-                new ByteArrayInputStream(safe.png()));
+        var intent=metadata.beginDerivative(actor.userId(),tenant,safe.png().length,derivativeKey);
+        var ready=completion.acceptDerived(actor,tenant,intent.fileId(),safe.png());
         if(!"AVAILABLE".equals(ready.state())||!"CLEAN".equals(ready.scanStatus()))
             throw new IOException("Derived public image was not virus-scanned clean");
         // Fresh IAM, PRODUCT and FILES checks after IO, all bindings atomically.
         return policy.approve(actor,tenant,itemId,sourceFileId,ready.fileId(),sortOrder,
-                              requestKey,safe.width(),safe.height());
+                              requestKey,safe.width(),safe.height(),source,digestBytes(safe.png()));
     }
 
     public record GalleryImage(UUID id,UUID sourceFileId,String publicRef,int width,int height,int sortOrder){}
@@ -101,13 +100,13 @@ public class CatalogPublicProductMedia {
         if(bytes.length!=source.size()||!digestBytes(bytes).equals(source.sha256()))
             throw new IOException("Source content integrity failed");
         Raster safe=sanitize(bytes,source.mime());
-        var intent=sessions.withActor(token,a->metadata.begin(a.userId(),tenant,"image/png",safe.png().length,
+        var intent=sessions.withActor(token,a->metadata.beginDerivative(a.userId(),tenant,safe.png().length,
             derivativeKey(tenant,a.userId(),item,sourceFile,slot,requestKey)));
-        var ready=completion.acceptNative(token,tenant,intent.fileId(),safe.png().length,new ByteArrayInputStream(safe.png()));
+        var ready=completion.acceptNativeDerived(token,tenant,intent.fileId(),safe.png());
         if(!"AVAILABLE".equals(ready.state())||!"CLEAN".equals(ready.scanStatus()))
             throw new IOException("Derived public image not clean");
         return sessions.withActor(token,a->policy.approveGallery(a,tenant,item,source,ready.fileId(),slot,
-            requestKey,expected,replaceId,safe.width(),safe.height()));
+            requestKey,expected,replaceId,safe.width(),safe.height(),digestBytes(safe.png())));
     }
     public Gallery reorder(String token,UUID tenant,UUID item,List<UUID> order,String expected){
         return sessions.withActor(token,a->policy.reorderGallery(a,tenant,item,order,expected));
@@ -129,12 +128,17 @@ public class CatalogPublicProductMedia {
     public long copyPublished(String publicMediaRef,OutputStream sink) throws IOException {
         if(sink==null)throw new IllegalArgumentException("Public binary sink required");
         var blob=policy.authorizePublishedBinary(publicMediaRef);
-        if(!storage.matches(blob.storageKey(),blob.size(),blob.sha256()))
+        if(blob.size()<1||blob.size()>MAX_BYTES)throw new IOException("Invalid public image size");
+        var buffer=new BoundedBuffer((int)blob.size());
+        storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),buffer);
+        byte[] bytes=buffer.toByteArray();
+        if(bytes.length!=blob.size()||!digestBytes(bytes).equals(blob.sha256()))
             throw new IOException("Public image integrity verification failed");
-        // May finish if a concurrent revoke commits AFTER admission; new reads
-        // must recheck publication. Bounded in-flight revocation is documented.
-        storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),sink);
-        return blob.size();
+        // No bytes escape before fresh publication admission.
+        if(!blob.equals(policy.authorizePublishedBinary(publicMediaRef)))
+            throw new IOException("Public image admission changed");
+        sink.write(bytes);
+        return bytes.length;
     }
 
     public void revoke(VerifiedActor actor,UUID tenant,String publicMediaRef) {
@@ -183,12 +187,12 @@ public class CatalogPublicProductMedia {
         }
     }
 
-    private static String derivativeKey(UUID tenant,UUID actor,UUID item,UUID file,
+    static String derivativeKey(UUID tenant,UUID actor,UUID item,UUID file,
                                         int slot,String key) {
         String canonical="RM/FILE-CATALOG-PNG-R1|"+tenant+"|"+actor+"|"+item
                 +"|"+file+"|"+slot+"|"+key;
         try {
-            return "QRIMG_"+HexFormat.of().formatHex(
+            return "QRIMG_V2_"+HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256").digest(
                     canonical.getBytes(StandardCharsets.UTF_8))).substring(0,48);
         }catch(NoSuchAlgorithmException impossible){

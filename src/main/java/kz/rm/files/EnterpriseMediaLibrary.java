@@ -17,6 +17,7 @@ public class EnterpriseMediaLibrary {
                         Instant createdAt,long rowVersion,boolean downloadable){}
     private static final String PRIVATE_SCOPE="""
         f.content_class='INTERNAL' AND f.uploaded_by=?
+        AND (f.request_key IS NULL OR substring(f.request_key,1,6)<>'QRIMG_')
         AND NOT EXISTS (SELECT 1 FROM crm.file_attachment a
             WHERE a.tenant_id=f.tenant_id AND a.file_id=f.id)
         AND NOT EXISTS (SELECT 1 FROM crm.file_catalog_public_variant v

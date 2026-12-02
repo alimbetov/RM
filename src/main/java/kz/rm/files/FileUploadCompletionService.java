@@ -45,7 +45,7 @@ public class FileUploadCompletionService {
         if(actor==null)throw new SecurityException("Verified actor required");
         return complete(new Admission(){
             public <T> T execute(Function<UUID,T> command){return command.apply(actor.userId());}
-        },tenant,fileId,binary,null);
+        },tenant,fileId,binary,null,false);
     }
 
     /** No ambient transaction: neither streaming nor scanning may hold IAM locks. */
@@ -59,16 +59,38 @@ public class FileUploadCompletionService {
             public <T> T execute(Function<UUID,T> command){
                 return sessions.withActor(sessionToken,a->command.apply(a.userId()));
             }
-        },tenant,fileId,binary,contentLength);
+        },tenant,fileId,binary,contentLength,false);
+    }
+
+    // Only the sanitizer calls these package-private boundaries.
+    FileUploadIntent acceptDerived(VerifiedActor actor,UUID tenant,UUID fileId,byte[] png) throws IOException{
+        if(actor==null)throw new SecurityException("Verified actor required");
+        requireNoTransaction();
+        return complete(new Admission(){
+            public <T> T execute(Function<UUID,T> command){return command.apply(actor.userId());}
+        },tenant,fileId,new java.io.ByteArrayInputStream(png),null,true);
+    }
+    FileUploadIntent acceptNativeDerived(String token,UUID tenant,UUID fileId,byte[] png) throws IOException{
+        requireNoTransaction();
+        return complete(new Admission(){
+            public <T> T execute(Function<UUID,T> command){return sessions.withActor(token,a->command.apply(a.userId()));}
+        },tenant,fileId,new java.io.ByteArrayInputStream(png),(long)png.length,true);
+    }
+    private static void requireNoTransaction(){
+        if(TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Binary IO requires independent transactions");
+    }
+    private FileMetadataService.UploadClaim claim(UUID user,UUID tenant,UUID file,boolean derivative){
+        return derivative?metadata.claimDerivative(user,tenant,file):metadata.claim(user,tenant,file);
     }
 
     private record Claimed(UUID uploader,FileMetadataService.UploadClaim claim){}
 
     private FileUploadIntent complete(Admission admission,UUID tenant,UUID fileId,
-                                       InputStream binary,Long nativeLength) throws IOException {
+                                       InputStream binary,Long nativeLength,boolean derivative) throws IOException {
         boolean nativeUpload=nativeLength!=null;
         Claimed admitted=admission.execute(user->{
-            var claim=metadata.claim(user,tenant,fileId);
+            var claim=claim(user,tenant,fileId,derivative);
             if(nativeUpload && nativeLength.longValue()!=claim.intent().declaredSizeBytes())
                 throw new IllegalArgumentException("Binary length does not match upload intent");
             return new Claimed(user,claim);
@@ -84,12 +106,12 @@ public class FileUploadCompletionService {
                         persisted==null?"":persisted.key());
                 throw new IOException("Persisted file integrity failed");
             }
-            if(nativeUpload){
+            if(nativeUpload||derivative){
                 // A changed body may not be acknowledged as an exact retry.
                 requireExactBody(binary,persisted.size(),persisted.sha());
                 return admission.execute(user->{
                     requireSameUploader(admitted,user);
-                    var current=metadata.claim(user,tenant,fileId);
+                    var current=claim(user,tenant,fileId,derivative);
                     if(!current.alreadyAvailable()||!persisted.equals(stored(tenant,fileId)))
                         throw new IllegalStateException("File changed during replay");
                     return current.intent();
@@ -131,11 +153,9 @@ public class FileUploadCompletionService {
                 // A Native final transaction may have committed even if the
                 // client observed an exception. Never delete a potentially
                 // referenced immutable blob; durable recovery owns reclamation.
-                if(finalKey!=null && !nativeUpload)try {storage.delete(finalKey);}catch(IOException ignored){}
-                if(nativeUpload){
-                    try {metadata.release(admitted.uploader(),tenant,fileId,token);}
-                    catch(RuntimeException unavailable){/* fenced durable recovery */}
-                }else metadata.release(admitted.uploader(),tenant,fileId,token);
+                // A promoted candidate is retained for fenced recovery on all transports.
+                try {metadata.release(admitted.uploader(),tenant,fileId,token);}
+                catch(RuntimeException unavailable){/* fenced durable recovery */}
             }
         }
     }

@@ -53,6 +53,7 @@ class CatalogPublicProductMediaQualificationTest {
     @Autowired AuthenticatedFilesCommands files;
     @Autowired FileUploadCompletionService complete;
     @Autowired CatalogPublicProductMedia media;
+    @Autowired FileMetadataService metadata;
     @Autowired PublishedOfferQrService qr;
     @Autowired PublishedOfferCardQuery cards;
 
@@ -231,6 +232,23 @@ class CatalogPublicProductMediaQualificationTest {
                 SELECT count(*) FROM crm.file_catalog_public_variant
                 WHERE tenant_id=? AND item_id=?
                 """,Integer.class,f.tenant(),f.item())).isEqualTo(1);
+    }
+
+    @Test void galleryDerivativeNamespaceIsNotAUserUploadCapability() throws Exception {
+        var f=setup();
+        UUID original=upload(f,jpeg(),"image/jpeg");
+        String key="MEDIA_RESERVED_TEST";
+        String derivedKey=CatalogPublicProductMedia.derivativeKey(f.tenant(),f.staff().userId(),f.item(),original,0,key);
+        assertThatThrownBy(()->files.begin(f.staff(),f.tenant(),"image/png",64,derivedKey))
+            .isInstanceOf(IllegalArgumentException.class);
+        var reserved=metadata.beginDerivative(f.staff().userId(),f.tenant(),64,derivedKey);
+        assertThatThrownBy(()->complete.acceptAndComplete(f.staff(),f.tenant(),reserved.fileId(),new ByteArrayInputStream(new byte[64])))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,f.tenant(),reserved.fileId()))
+            .isEqualTo("STAGED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,f.tenant(),reserved.fileId())).isZero();
+        assertThatThrownBy(()->metadata.ownStaged(f.staff().userId(),f.tenant(),reserved.fileId()))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test void qr02aForeignTenantAndUnavailableOriginalFailClosed() throws Exception {
