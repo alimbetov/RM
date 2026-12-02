@@ -2321,6 +2321,16 @@ class TaskServiceQualificationTest {
             Integer.class,t.id(),task.id())).isEqualTo(1);
         UUID executionRole=staffExecuteRole(t);
         roles.revoke(t.owner(),t.id(),executionRole,DomainPermission.TASK_EXECUTE);
+        assertThat(tasks.managerUnavailableAssigneeTasks(outsider,t.id(),1,null).items()).isEmpty();
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),1,null).items()).containsExactly(task);
+        assertThatThrownBy(()->tasks.ownerUnavailableAssigneeTasks(outsider,t.id(),t.staff().userId(),1,null))
+            .isInstanceOf(SecurityException.class);
+        var ownerRecovery=roles.createRole(t.owner(),t.id(),"SCOPE_OWNER_RECOVERY","Explicit owner recovery");
+        roles.grant(t.owner(),t.id(),ownerRecovery.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(t.owner(),t.id(),ownerRecovery.id(),DomainPermission.TASK_READ);
+        roles.assignOwnWorkingRole(t.owner(),t.id(),ownerRecovery.id());
+        assertThat(tasks.managerUnavailableAssigneeTasks(t.owner(),t.id(),1,null).items()).isEmpty();
+        assertThat(tasks.ownerUnavailableAssigneeTasks(t.owner(),t.id(),t.staff().userId(),1,null).items()).containsExactly(task);
         assertThatThrownBy(()->tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-execute-denied-001"))
             .isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->followups.create(t.manager(),t.id(),source,"Review order",t.staff().userId(),DUE,"scope-crm-hidden-001"))

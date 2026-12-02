@@ -603,8 +603,8 @@ public class TaskService {
      */
     @Transactional
     public QueuePage ownerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,UUID assignee,int limit,UUID afterId){
-        authorization.requireForCommand(actor.userId(),tenant,DomainPermission.TENANT_RBAC_MANAGE);
-        return managerUnavailableAssigneeTasks(actor,tenant,assignee,limit,afterId);
+        hierarchy.requireRecoveryOwner(actor,tenant);
+        return unavailableAssigneePage(actor,tenant,assignee,limit,afterId,true);
     }
 
     @Transactional
@@ -616,8 +616,12 @@ public class TaskService {
     @Transactional
     public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
                                                       UUID assignee,int limit,UUID afterId) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
+        hierarchy.requireManagementScope(actor,tenant);
+        return unavailableAssigneePage(actor,tenant,assignee,limit,afterId,false);
+    }
+
+    private QueuePage unavailableAssigneePage(VerifiedActor actor,UUID tenant,UUID assignee,int limit,UUID afterId,boolean ownerRecovery){
+        UUID manager=actor.userId();
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
         String sql="""
             SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,
@@ -626,10 +630,13 @@ public class TaskService {
             WHERE t.tenant_id=? AND t.assignee_user_id IS NOT NULL
               AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED')
               AND NOT EXISTS (
-            """+EXECUTABLE_ASSIGNEE+")"+(assignee==null?"":" AND t.assignee_user_id=? ")
+            """+EXECUTABLE_ASSIGNEE+")"
+            +(ownerRecovery?"":" AND "+TaskTimingEngine.calendarVisibility(true))
+            +(assignee==null?"":" AND t.assignee_user_id=? ")
             +(afterId==null?"":" AND t.id>? ")+" ORDER BY t.id ASC LIMIT ?";
         var args=new ArrayList<Object>();
         args.add(tenant);
+        if(!ownerRecovery){args.add(manager);args.add(manager);args.add(manager);}
         if(assignee!=null)args.add(assignee);
         if(afterId!=null)args.add(afterId);
         args.add(limit+1);
