@@ -71,7 +71,8 @@ class PublishedQrCheckoutQualificationTest {
         return new OidcActorResolver(decoder,users).resolve("synthetic-qcheckout");
     }
 
-    private Fixture setup() {
+    private Fixture setup(){return setup("PRODUCT");}
+    private Fixture setup(String kind) {
         var org=organizations.saveAndFlush(new OrganizationEntity(
                 UUID.randomUUID(),"QR Commerce LLP","QR Commerce","KZ"));
         UUID tenant=workspaces.saveAndFlush(
@@ -97,8 +98,8 @@ class PublishedQrCheckoutQualificationTest {
         String slug="qco-"+UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
-                VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
-                """,tenant,item,"QCO-"+UUID.randomUUID());
+                VALUES (?,?,?,?,'ru','PUBLISHED',CURRENT_TIMESTAMP)
+                """,tenant,item,"QCO-"+UUID.randomUUID(),kind);
         jdbc.update("""
                 INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at)
                 VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)
@@ -155,6 +156,16 @@ class PublishedQrCheckoutQualificationTest {
                 now,now,crypto.lookup(address),userId);
         }
         return new MvpBuyer(verified(userId),userId,emailId);
+    }
+
+    @Test void serviceDisplayQrCannotCreateProductOrder(){
+        var f=setup("SERVICE");var buyer=mvpBuyer(true);
+        String requestKey=key();
+        assertThatThrownBy(()->buy(f,buyer,1,0,new BigDecimal("250"),requestKey))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("published PRODUCT");
+        assertThat(orders(f)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,f.tenant())).isZero();
     }
 
     @Test void qrMvpVerifiedListCheckoutCreatesOneBuyerOwnedOrder() {

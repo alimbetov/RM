@@ -69,7 +69,8 @@ class CatalogPublicProductMediaQualificationTest {
                 .expiresAt(Instant.now().plusSeconds(600)).build();
         return new OidcActorResolver(decoder,users).resolve("synthetic-files-qr");
     }
-    private Fixture setup() {
+    private Fixture setup(){return setup("PRODUCT");}
+    private Fixture setup(String kind) {
         var org=organizations.saveAndFlush(new OrganizationEntity(
                 UUID.randomUUID(),"Image Seller LLC","Image Seller","KZ"));
         UUID tenant=workspaces.saveAndFlush(
@@ -99,8 +100,8 @@ class CatalogPublicProductMediaQualificationTest {
         UUID item=UUID.randomUUID(),store=UUID.randomUUID(),offer=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
-                VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
-                """,tenant,item,"IMG-"+UUID.randomUUID());
+                VALUES (?,?,?,?,'ru','PUBLISHED',CURRENT_TIMESTAMP)
+                """,tenant,item,"IMG-"+UUID.randomUUID(),kind);
         jdbc.update("""
                 INSERT INTO crm.cat_item_i18n
                  (tenant_id,item_id,locale,name,description)
@@ -249,6 +250,25 @@ class CatalogPublicProductMediaQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,f.tenant(),reserved.fileId())).isZero();
         assertThatThrownBy(()->metadata.ownStaged(f.staff().userId(),f.tenant(),reserved.fileId()))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void serviceMediaFollowsOfferStoreAndQrVisibility() throws Exception {
+        var f=setup("SERVICE");
+        UUID original=upload(f,jpeg(),"image/jpeg");
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),original,0,
+            "SERVICE_MEDIA_"+UUID.randomUUID().toString().replace("-",""),true);
+        var card=cards.findPublished(f.offerRef(),"ru");
+        assertThat(card.itemKind()).isEqualTo("SERVICE");
+        assertThat(card.checkoutAllowed()).isFalse();
+        assertThat(card.images()).containsExactly(image);
+        var bytes=new ByteArrayOutputStream();
+        assertThat(media.copyPublished(image.publicRef(),bytes)).isPositive();
+        jdbc.update("UPDATE crm.store_front SET state='PAUSED' WHERE tenant_id=?",f.tenant());
+        assertThatThrownBy(()->cards.findPublished(f.offerRef(),"ru")).hasMessage("QR_UNAVAILABLE");
+        assertThat(media.listPublished(f.offerRef(),20)).isEmpty();
+        var denied=new ByteArrayOutputStream();
+        assertThatThrownBy(()->media.copyPublished(image.publicRef(),denied)).hasMessage("PUBLIC_MEDIA_UNAVAILABLE");
+        assertThat(denied.size()).isZero();
     }
 
     @Test void qr02aForeignTenantAndUnavailableOriginalFailClosed() throws Exception {

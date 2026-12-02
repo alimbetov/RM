@@ -36,10 +36,12 @@ class CatalogPublicMediaPolicy {
     private static final SecureRandom RANDOM=new SecureRandom();
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
+    private final kz.rm.organization.CommerceCurrencyAdmission currencyAdmission;
 
-    CatalogPublicMediaPolicy(JdbcTemplate jdbc,TenantAuthorization authorization) {
+    CatalogPublicMediaPolicy(JdbcTemplate jdbc,TenantAuthorization authorization,kz.rm.organization.CommerceCurrencyAdmission currencyAdmission) {
         this.jdbc=jdbc;
         this.authorization=authorization;
+        this.currencyAdmission=currencyAdmission;
     }
 
     @Transactional
@@ -188,38 +190,14 @@ class CatalogPublicMediaPolicy {
                 || limit<1 || limit>20)
             throw new IllegalArgumentException("Invalid public media query");
         return jdbc.query("""
-                SELECT v.public_ref,v.width_pixels,v.height_pixels,v.sort_order
-                FROM crm.store_offer_qr_ref q
-                JOIN crm.store_offer o ON o.tenant_id=q.tenant_id AND o.id=q.offer_id
-                JOIN crm.store_front sf ON sf.tenant_id=o.tenant_id
-                JOIN public.iam_workspace w ON w.id=q.tenant_id
-                JOIN crm.cat_item c ON c.tenant_id=o.tenant_id AND c.id=o.catalog_item_id
-                JOIN crm.file_catalog_public_variant v
-                  ON v.tenant_id=c.tenant_id AND v.item_id=c.id
-                JOIN crm.file_attachment a
-                  ON a.tenant_id=v.tenant_id AND a.id=v.attachment_id
-                JOIN crm.file_object f
-                  ON f.tenant_id=v.tenant_id AND f.id=v.derivative_file_id
-                JOIN crm.file_object src
-                  ON src.tenant_id=v.tenant_id AND src.id=v.original_file_id
-                JOIN crm.file_storage s
-                  ON s.tenant_id=f.tenant_id AND s.file_id=f.id
-                WHERE q.public_ref=? AND q.state='ACTIVE'
-                  AND q.active_offer_id=q.offer_id
-                  AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
-                  AND sf.state='PUBLISHED' AND o.state='PUBLISHED'
-                  AND c.kind='PRODUCT' AND c.state='PUBLISHED'
-                  AND v.state='ACTIVE' AND v.active_slot=v.sort_order
-                  AND v.sanitizer_version='PNG_R1'
-                  AND a.owner_type='CATALOG_ITEM' AND a.owner_id=c.id
-                  AND a.detached_at IS NULL
-                  AND f.state='AVAILABLE' AND f.scan_status='CLEAN'
-                  AND f.content_class='INTERNAL' AND f.mime_type='image/png'
-                  AND src.state='AVAILABLE' AND src.scan_status='CLEAN'
-                  AND s.state='ACTIVE' AND s.encrypted_format_version=0
-                ORDER BY v.sort_order ASC,v.id ASC LIMIT ?
-                """,(rs,n)->new CatalogPublicProductMedia.Image(rs.getString(1),
-                "image/png",rs.getInt(2),rs.getInt(3),rs.getInt(4)),
+                SELECT m.public_ref,m.width_pixels,m.height_pixels,m.sort_order
+                FROM (
+                """+kz.rm.storefront.PublicPublicationSql.offers(currencyAdmission.enabled())+"""
+                ) p JOIN (
+                """+kz.rm.storefront.PublicPublicationSql.IMAGES+"""
+                ) m ON m.tenant_id=p.tenant_id AND m.item_id=p.item_id
+                WHERE p.public_ref=? ORDER BY m.sort_order,m.id LIMIT ?
+                """,(rs,n)->new CatalogPublicProductMedia.Image(rs.getString(1),"image/png",rs.getInt(2),rs.getInt(3),rs.getInt(4)),
                 offerPublicRef,limit);
     }
 
@@ -228,46 +206,19 @@ class CatalogPublicMediaPolicy {
     Blob authorizePublishedBinary(String publicMediaRef) {
         if(publicMediaRef==null || !publicMediaRef.matches("[A-Za-z0-9_-]{32}"))
             throw new IllegalArgumentException("PUBLIC_MEDIA_UNAVAILABLE");
-        List<Blob> blobs=jdbc.query("""
-                SELECT v.tenant_id,f.id,s.storage_key,f.size_bytes,f.sha256
-                FROM crm.file_catalog_public_variant v
-                JOIN crm.file_attachment a
-                  ON a.tenant_id=v.tenant_id AND a.id=v.attachment_id
-                JOIN crm.file_object f
-                  ON f.tenant_id=v.tenant_id AND f.id=v.derivative_file_id
-                JOIN crm.file_object src
-                  ON src.tenant_id=v.tenant_id AND src.id=v.original_file_id
-                JOIN crm.file_storage s
-                  ON s.tenant_id=f.tenant_id AND s.file_id=f.id
-                JOIN crm.cat_item c
-                  ON c.tenant_id=v.tenant_id AND c.id=v.item_id
-                JOIN public.iam_workspace w ON w.id=v.tenant_id
-                WHERE v.public_ref=? AND v.state='ACTIVE'
-                  AND v.active_slot=v.sort_order AND v.sanitizer_version='PNG_R1'
-                  AND a.owner_type='CATALOG_ITEM' AND a.owner_id=c.id
-                  AND a.detached_at IS NULL
-                  AND c.kind='PRODUCT' AND c.state='PUBLISHED'
-                  AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
-                  AND f.state='AVAILABLE' AND f.scan_status='CLEAN'
-                  AND f.mime_type='image/png' AND f.content_class='INTERNAL'
-                  AND src.state='AVAILABLE' AND src.scan_status='CLEAN'
-                  AND s.state='ACTIVE' AND s.encrypted_format_version=0
-                  AND EXISTS (
-                     SELECT 1 FROM crm.store_offer o
-                     JOIN crm.store_front sf ON sf.tenant_id=o.tenant_id
-                     JOIN crm.store_offer_qr_ref q
-                       ON q.tenant_id=o.tenant_id AND q.offer_id=o.id
-                     WHERE o.tenant_id=v.tenant_id AND o.catalog_item_id=v.item_id
-                       AND o.state='PUBLISHED' AND sf.state='PUBLISHED'
-                       AND q.state='ACTIVE' AND q.active_offer_id=q.offer_id
-                  )
-                """,(rs,n)->new Blob(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-                rs.getString(3),rs.getLong(4),rs.getString(5)),publicMediaRef);
-        if(blobs.isEmpty())throw new IllegalArgumentException("PUBLIC_MEDIA_UNAVAILABLE");
-        Blob b=blobs.getFirst();
-        if(b.sha256()==null || b.sha256().length()!=64 || b.size()<1)
-            throw new SecurityException("PUBLIC_MEDIA_UNAVAILABLE");
-        return b;
+        Blob blob=jdbc.query("""
+                SELECT m.tenant_id,m.file_id,m.storage_key,m.size_bytes,m.sha256 FROM (
+                """+kz.rm.storefront.PublicPublicationSql.IMAGES+"""
+                ) m WHERE m.public_ref=? AND EXISTS (
+                    SELECT 1 FROM (
+                """+kz.rm.storefront.PublicPublicationSql.offers(currencyAdmission.enabled())+"""
+                    ) p WHERE p.tenant_id=m.tenant_id AND p.item_id=m.item_id
+                )
+                """,rs->rs.next()?new Blob(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getString(3),rs.getLong(4),rs.getString(5)):null,publicMediaRef);
+        if(blob==null)throw new IllegalArgumentException("PUBLIC_MEDIA_UNAVAILABLE");
+        if(!blob.sha256().matches("[0-9a-f]{64}"))throw new SecurityException("PUBLIC_MEDIA_UNAVAILABLE");
+        return blob;
     }
 
     private Entry existing(UUID tenant,String key) {

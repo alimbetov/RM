@@ -38,7 +38,7 @@ public class StorefrontOfferController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public StorefrontOfferService.Offer create(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Create body) {
-        return sessions.withActor(NativeSessionCookie.require(request),a->offers.createDraft(a,tenantId,body.catalogItemId(),body.title(),body.amount(),body.currency()));
+        return sessions.withActor(NativeSessionCookie.require(request),a->offers.createDisplayDraft(a,tenantId,body.catalogItemId(),body.title(),body.amount(),body.currency()));
     }
 
     @GetMapping("/{offerId}")

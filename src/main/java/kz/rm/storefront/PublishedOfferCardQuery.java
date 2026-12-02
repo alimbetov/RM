@@ -24,7 +24,7 @@ public class PublishedOfferCardQuery {
                              String sourceLocale, BigDecimal unitPrice,
                              String currency, long offerRowVersion,
                              String availabilityBand,
-                             List<CatalogPublicProductMedia.Image> images) {}
+                             List<CatalogPublicProductMedia.Image> images,String itemKind,boolean checkoutAllowed) {}
 
     private final JdbcTemplate jdbc;
     private final CatalogPublicProductMedia publicMedia;
@@ -54,52 +54,51 @@ public class PublishedOfferCardQuery {
             throw new IllegalArgumentException("QR_UNAVAILABLE");
         if (locale == null || !List.of("kk","ru","en","zh-Hans").contains(locale))
             throw new IllegalArgumentException("Unsupported locale");
-        List<PublicCard> rows = jdbc.query("""
-                SELECT q.public_ref, sf.slug, c.sku,
-                       COALESCE(trans.name, src.name, o.title),
-                       COALESCE(trans.description, src.description),
-                       c.source_locale, trans.locale, src.locale,
-                       o.unit_price, o.currency, o.row_version
-                FROM crm.store_offer_qr_ref q
-                JOIN crm.store_offer o
-                  ON o.tenant_id=q.tenant_id AND o.id=q.offer_id
-                JOIN crm.store_front sf ON sf.tenant_id=q.tenant_id
-                JOIN crm.cat_item c
-                  ON c.tenant_id=o.tenant_id AND c.id=o.catalog_item_id
-                JOIN public.iam_workspace w ON w.id=q.tenant_id
-                LEFT JOIN crm.cat_item_i18n trans
-                  ON trans.tenant_id=c.tenant_id AND trans.item_id=c.id
-                 AND trans.locale=?
-                LEFT JOIN crm.cat_item_i18n src
-                  ON src.tenant_id=c.tenant_id AND src.item_id=c.id
-                 AND src.locale=c.source_locale
-                WHERE q.public_ref=? AND q.state='ACTIVE'
-                  AND q.active_offer_id=q.offer_id
-                  AND sf.state='PUBLISHED' AND o.state='PUBLISHED'
-                  AND c.kind='PRODUCT' AND c.state='PUBLISHED'
-                  AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
-                """, (rs,n) -> new PublicCard(rs.getString(1),rs.getString(2),
-                rs.getString(3),rs.getString(4),rs.getString(5),
-                rs.getString(7)!=null ? rs.getString(7)
-                    : rs.getString(8)!=null ? rs.getString(8) : rs.getString(6),
-                rs.getString(6),rs.getBigDecimal(9),rs.getString(10),
-                rs.getLong(11),"UNKNOWN",List.of()), locale, publicRef);
-        if (rows.isEmpty()) throw new IllegalArgumentException("QR_UNAVAILABLE");
-        var card = rows.getFirst();
-        if (currencyAdmission != null && currencyAdmission.enabled()) {
-            java.util.UUID tenant=jdbc.query("""
-                SELECT tenant_id FROM crm.store_offer_qr_ref
-                WHERE public_ref=? AND state='ACTIVE'
-                """,rs->rs.next()?rs.getObject(1,java.util.UUID.class):null,publicRef);
-            currencyAdmission.assertPublicRead(tenant,card.currency());
+        boolean strict=currencyAdmission!=null&&currencyAdmission.enabled();
+        // Card and gallery are one statement snapshot. No card-first/media-later race.
+        record Row(PublicCard card,CatalogPublicProductMedia.Image image){}
+        var rows=jdbc.query("""
+            SELECT p.public_ref,p.slug,p.sku,COALESCE(trans.name,src.name,p.title),
+                COALESCE(trans.description,src.description),p.source_locale,trans.locale,src.locale,
+                p.unit_price,p.currency,p.row_version,p.kind,
+                m.public_ref,m.width_pixels,m.height_pixels,m.sort_order
+            FROM (
+            """+PublicPublicationSql.offers(strict)+"""
+            ) p
+            LEFT JOIN crm.cat_item_i18n trans ON trans.tenant_id=p.tenant_id AND trans.item_id=p.item_id AND trans.locale=?
+            LEFT JOIN crm.cat_item_i18n src ON src.tenant_id=p.tenant_id AND src.item_id=p.item_id AND src.locale=p.source_locale
+            LEFT JOIN (
+            """+PublicPublicationSql.IMAGES+"""
+            ) m ON m.tenant_id=p.tenant_id AND m.item_id=p.item_id
+            WHERE p.public_ref=? ORDER BY m.sort_order,m.id
+            """,(rs,n)->{
+                String kind=rs.getString(12);
+                boolean product="PRODUCT".equals(kind);
+                var card=new PublicCard(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),
+                    rs.getString(7)!=null?rs.getString(7):rs.getString(8)!=null?rs.getString(8):rs.getString(6),
+                    rs.getString(6),rs.getBigDecimal(9),rs.getString(10),rs.getLong(11),
+                    product?"UNKNOWN":"NOT_APPLICABLE",List.of(),kind,product);
+                String mediaRef=rs.getString(13);
+                return new Row(card,mediaRef==null?null:new CatalogPublicProductMedia.Image(mediaRef,"image/png",
+                    rs.getInt(14),rs.getInt(15),rs.getInt(16)));
+            },locale,publicRef);
+        if(rows.isEmpty()){
+            // Keep existing currency-specific service errors for a visible
+            // reference denied by currency policy; never return partial media.
+            if(strict){
+                record CurrencyTarget(java.util.UUID tenant,String currency){}
+                var target=jdbc.query("SELECT p.tenant_id,p.currency FROM ("+
+                    PublicPublicationSql.offers(false)+") p WHERE p.public_ref=?",
+                    rs->rs.next()?new CurrencyTarget(rs.getObject(1,java.util.UUID.class),rs.getString(2)):null,publicRef);
+                if(target!=null)currencyAdmission.assertPublicRead(target.tenant(),target.currency());
+            }
+            throw new IllegalArgumentException("QR_UNAVAILABLE");
         }
-        // Second SQL statement is admission-checked again by FILES, never
-        // returns detached, infected or previously-private original bytes.
-        var images = List.copyOf(publicMedia.listPublished(publicRef,20));
-        return new PublicCard(card.publicRef(),card.storeSlug(),card.sku(),
-                card.title(),card.description(),card.locale(),card.sourceLocale(),
-                card.unitPrice(),card.currency(),card.offerRowVersion(),
-                card.availabilityBand(),images);
+        PublicCard card=rows.getFirst().card();
+        var images=rows.stream().map(Row::image).filter(java.util.Objects::nonNull).limit(20).toList();
+        return new PublicCard(card.publicRef(),card.storeSlug(),card.sku(),card.title(),card.description(),
+            card.locale(),card.sourceLocale(),card.unitPrice(),card.currency(),card.offerRowVersion(),
+            card.availabilityBand(),images,card.itemKind(),card.checkoutAllowed());
     }
 
     /** QR-02B: exact KATO and requested integer quantity. This is an
@@ -108,11 +107,14 @@ public class PublishedOfferCardQuery {
     public PublicCard findPublished(String publicRef,String locale,
                                     String exactKato,int requestedQuantity) {
         PublicCard card=findPublished(publicRef,locale);
+        if(!card.checkoutAllowed())throw new IllegalArgumentException("SERVICE_STOCK_NOT_APPLICABLE");
         var snapshot=regional.summary(publicRef,exactKato,requestedQuantity);
+        // Regional band is advisory. Revalidate card and gallery after stock read.
+        if(!card.equals(findPublished(publicRef,locale)))throw new IllegalArgumentException("QR_UNAVAILABLE");
         return new PublicCard(card.publicRef(),card.storeSlug(),card.sku(),
                 card.title(),card.description(),card.locale(),card.sourceLocale(),
                 card.unitPrice(),card.currency(),card.offerRowVersion(),
-                snapshot.band().name(),card.images());
+                snapshot.band().name(),card.images(),card.itemKind(),card.checkoutAllowed());
     }
 
 }
