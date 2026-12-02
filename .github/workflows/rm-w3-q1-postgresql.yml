@@ -1,0 +1,95 @@
+name: RM W3-Q1 PostgreSQL Concurrent and Populated Qualification
+on:
+  push:
+    branches: [base_dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  w3-q1-postgresql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      JAVA_TOOL_OPTIONS: '-Dspring.test.context.cache.maxSize=4'
+    steps:
+      - name: Checkout pre-W3 qualified baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 3d6ed6b7725a409ada3884bbe174bad43bb134b5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Populate historical approved media
+        run: mvn -B -ntp '-Dtest=CatalogPublicProductMediaQualificationTest#qr02aApprovedDerivativeIsPublicPNGButOriginalStaysPrivate' test
+      - name: Capture historical rows
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "SELECT md5(to_jsonb(v)::text) FROM crm.file_catalog_public_variant v ORDER BY 1" > /tmp/w3-variants-before.txt
+          test -s /tmp/w3-variants-before.txt
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: true
+      - name: Qualify exact SHA on populated PostgreSQL
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1
+          printf '%s\n' "$GITHUB_SHA" > target/w3-q1/exact-sha.txt
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=CatalogPublicProductMediaQualificationTest,PublishedOfferQrQualificationTest,RegionalPublicAvailabilityQualificationTest,CommerceCurrencyAdmissionQualificationTest,PublishedQrCheckoutQualificationTest,IamNativeHttpQualificationTest#nativeUploadFencesSessionAcrossScanAndRequiresExactReplay' test 2>&1 | tee target/w3-q1/console.log
+      - name: Verify retained historical records and required race evidence
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "SELECT md5(to_jsonb(v)::text) FROM crm.file_catalog_public_variant v ORDER BY 1" > target/w3-q1/variants-after.txt
+          cp /tmp/w3-variants-before.txt target/w3-q1/variants-before.txt
+          test -z "$(comm -23 target/w3-q1/variants-before.txt target/w3-q1/variants-after.txt)"
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          p = Path("target/surefire-reports/TEST-kz.rm.files.CatalogPublicProductMediaQualificationTest.xml")
+          cases = {x.attrib["name"]:x for x in ET.parse(p).getroot().findall("testcase")}
+          for name in ("w3q1ConcurrentIdenticalReorderCommitsOneReceipt",
+                       "w3q1RollbackReleasesRevisionAndReceiptForWaitingWriter",
+                       "w3q1PublicVisibilityChangesOnlyAtCommit",
+                       "revokeDuringBinaryIoNeverEmitsPreviouslyAdmittedBytes",
+                       "corruptBinaryQuarantinesAdmittedDerivativeAndEmitsNothing"):
+              assert name in cases, name
+              assert not any(cases[name].find(x) is not None for x in ("failure","error","skipped")), name
+          assert Path("target/w3-q1/console.log").read_text().count("W3-Q1 blocking holder=") >= 2
+          PY
+      - name: Preserve exact-SHA W3-Q1 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-w3-q1-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            target/w3-q1/
+            target/surefire-reports/
+          if-no-files-found: warn
