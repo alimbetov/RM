@@ -50,7 +50,15 @@ public class MediaFileLifecycle {
             count("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=? AND detached_at IS NULL",tenant,file),
             count("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND original_file_id=?",tenant,file),
             count("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND derivative_file_id=?",tenant,file),
-            count("SELECT count(*) FROM reporting.int_report_file_intent WHERE tenant_id=? AND file_id=?",tenant,file));
+            reportReferences(tenant,file));
+    }
+    private long reportReferences(UUID tenant,UUID file){
+        // 0235 is PostgreSQL-only; H2 smoke has no report publication schema.
+        // Never treat a missing relation or a failed query on PostgreSQL as zero.
+        String database=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+            connection->connection.getMetaData().getDatabaseProductName());
+        if("H2".equals(database))return 0;
+        return count("SELECT count(*) FROM reporting.int_report_file_intent WHERE tenant_id=? AND file_id=?",tenant,file);
     }
     private static void requireUnreferenced(References r){
         if(r.attachments()>0||r.gallerySources()>0||r.galleryDerivatives()>0||r.reportIntents()>0)

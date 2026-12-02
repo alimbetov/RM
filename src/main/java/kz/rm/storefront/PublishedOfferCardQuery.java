@@ -71,7 +71,7 @@ public class PublishedOfferCardQuery {
                 COALESCE(trans.description,src.description),p.source_locale,trans.locale,src.locale,
                 p.unit_price,p.currency,p.row_version,p.kind,
                 m.public_ref,m.width_pixels,m.height_pixels,m.sort_order,
-            """+band+"""
+            """+band+" "+"""
             AS availability_band
             FROM (
             """+PublicPublicationSql.offers(strict)+"""
