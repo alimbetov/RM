@@ -1559,7 +1559,7 @@ class IamNativeHttpQualificationTest {
         assertThat(w3Receipts(t,item,afterKey)).isEqualTo(1);
         assertThat(w3VariantDigests(t,item)).isEqualTo(afterVariants);
         assertThat(w3StorageDigests(t)).isEqualTo(pointers);
-        var storage=context.getBean(kz.rm.files.FileStoragePort.class);
+        var storage=kz.rm.files.NativeUploadQualificationFixture.storageProbe(context);
         for(var row:jdbc.queryForList("""
             SELECT s.storage_key,f.size_bytes,f.sha256
             FROM crm.file_storage s JOIN crm.file_object f ON f.tenant_id=s.tenant_id AND f.id=s.file_id
@@ -1573,7 +1573,7 @@ class IamNativeHttpQualificationTest {
         w3Postgres17();
         var t=w3RaceTenant("192.0.2.145");
         UUID before=w3Upload(t,w3Picture(),false),after=w3Upload(t,w3Picture(),false);
-        var storage=context.getBean(kz.rm.files.FileStoragePort.class);
+        var storage=kz.rm.files.NativeUploadQualificationFixture.storageProbe(context);
         String beforeKey=jdbc.queryForObject("SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),before);
         String afterKey=jdbc.queryForObject("SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),after);
         long beforeVersion=w3FileVersion(t,before),afterVersion=w3FileVersion(t,after);

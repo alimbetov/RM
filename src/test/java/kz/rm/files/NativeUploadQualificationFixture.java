@@ -54,4 +54,21 @@ public final class NativeUploadQualificationFixture {
             context.getBean(NativeSessionService.class),boundary,
             context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
     }
+    /** Read-only test probe; keeps the internal storage port inside its package. */
+    public static StorageProbe storageProbe(ApplicationContext context){
+        return new StorageProbe(context.getBean(FileStoragePort.class));
+    }
+    public static final class StorageProbe {
+        private final FileStoragePort storage;
+        private StorageProbe(FileStoragePort storage){this.storage=storage;}
+        public boolean matches(String key,long size,String sha256)throws java.io.IOException{
+            return storage.matches(key,size,sha256);
+        }
+        public boolean exists(String key)throws java.io.IOException{
+            return storage.exists(key);
+        }
+        public java.util.List<String> listKeys(java.util.UUID tenant,java.util.UUID file)throws java.io.IOException{
+            return storage.listKeys(tenant,file);
+        }
+    }
 }
