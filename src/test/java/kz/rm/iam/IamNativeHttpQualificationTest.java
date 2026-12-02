@@ -1100,6 +1100,13 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+    @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,
+            java.nio.file.Path.of("target/qr07-full-pg/native-openapi"));
+    }
+
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
                 org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);

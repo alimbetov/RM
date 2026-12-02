@@ -1,0 +1,314 @@
+package kz.rm.http;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.*;
+import org.springframework.core.ResolvableType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.ObjectMapper;
+
+import java.lang.reflect.AnnotatedElement;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.*;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/**
+ * Test-only structural export. Never registers an endpoint or serializes live DTO
+ * instances. Reviewed contracts take precedence over inferred schemas.
+ */
+public final class NativeOpenApiQualificationExport {
+    private NativeOpenApiQualificationExport() {}
+    private static final String REF="#/components/schemas/";
+    private static final Set<String> VERBS=Set.of("GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS","TRACE");
+    private static final Map<String,String> AUTH_STATUSES=Map.of(
+        "POST /api/v1/iam/auth/registrations","202",
+        "POST /api/v1/iam/auth/password-reset-requests","202",
+        "POST /api/v1/iam/auth/registrations/verify","204",
+        "POST /api/v1/iam/auth/password-reset-confirmations","204",
+        "POST /api/v1/iam/auth/login","204",
+        "POST /api/v1/iam/auth/logout","204");
+    private static Map<String,Object> obj(Object... pairs){
+        Map<String,Object> result=new LinkedHashMap<>();
+        for(int i=0;i<pairs.length;i+=2)result.put((String)pairs[i],pairs[i+1]);
+        return result;
+    }
+    @SuppressWarnings("unchecked")
+    private static Map<String,Object> map(Object value){
+        if(!(value instanceof Map<?,?>))throw new IllegalStateException("Expected JSON object");
+        return (Map<String,Object>)value;
+    }
+    private static void require(boolean condition,String message){
+        if(!condition)throw new IllegalStateException(message);
+    }
+
+    public static void export(RequestMappingHandlerMapping mapping,Path output) throws Exception {
+        var mapper=new ObjectMapper();
+        var frozen=new TreeMap<String,String>();
+        try(var input=NativeOpenApiQualificationExport.class.getResourceAsStream("/contracts/native-v1.routes")){
+            require(input!=null,"Missing Native route baseline");
+            for(String line:new String(input.readAllBytes(),StandardCharsets.UTF_8).lines().toList()){
+                int last=line.lastIndexOf(' ');
+                String key=line.substring(0,last),mode=line.substring(last+1);
+                require(Set.of("SESSION","CSRF_ONLY").contains(mode),"Unknown security mode "+line);
+                require(frozen.put(key,mode)==null,"Duplicate frozen route "+key);
+            }
+        }
+        var handlers=new TreeMap<String,HandlerMethod>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            require(!entry.getKey().getMethodsCondition().getMethods().isEmpty(),"Unbounded method");
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    require(handlers.put(method.name()+" "+path,entry.getValue())==null,"Duplicate MVC route "+path);
+        }
+        require(handlers.keySet().equals(frozen.keySet()),"Native MVC/frozen route mismatch");
+
+        var reviewed=new TreeMap<String,Map<String,Object>>();
+        var schemas=new TreeMap<String,Object>();
+        for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json")){
+            var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
+            for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
+                Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
+                require(old==null||old.equals(e.getValue()),"Reviewed schema collision "+e.getKey());
+            }
+            for(var path:map(doc.get("paths")).entrySet())
+                for(var operation:map(path.getValue()).entrySet()){
+                    String key=operation.getKey().toUpperCase(Locale.ROOT)+" "+path.getKey();
+                    require(frozen.containsKey(key),"Reviewed route absent from baseline "+key);
+                    require(reviewed.put(key,map(operation.getValue()))==null,"Duplicate reviewed route "+key);
+                }
+        }
+        var paths=new TreeMap<String,Object>();
+        var ids=new HashSet<String>();
+        var review=new TreeMap<String,Object>();
+        for(var e:handlers.entrySet()){
+            String key=e.getKey(),verb=key.substring(0,key.indexOf(' ')),path=key.substring(key.indexOf(' ')+1);
+            require(VERBS.contains(verb),"Unsupported HTTP method "+verb);
+            var gaps=new TreeSet<String>();
+            var inferred=operation(key,verb,path,e.getValue(),frozen.get(key),gaps);
+            var manual=reviewed.get(key);
+            Map<String,Object> op=manual==null?inferred:new LinkedHashMap<>(manual);
+            if(manual!=null){
+                require(frozen.get(key).equals("SESSION"),"Reviewed security needs explicit reconciliation "+key);
+                require(!manual.containsKey("security")||manual.get("security").equals(List.of(obj("nativeSession",List.of()))),
+                    "Reviewed session override mismatch "+key);
+            }
+            require(ids.add((String)op.get("operationId")),"Duplicate operationId "+key);
+            op.put("x-rm-contract-status",manual==null?"STRUCTURAL_DRAFT":"REVIEWED_DOCUMENT");
+            op.put("x-rm-admission",frozen.get(key));
+            if(manual==null){
+                gaps.add("Service invariants, nullability, errors and JSON serialization require semantic review");
+                op.put("x-rm-review-gaps",List.copyOf(gaps));
+                review.put(key,List.copyOf(gaps));
+            }
+            map(paths.computeIfAbsent(path,p->new TreeMap<String,Object>())).put(verb.toLowerCase(Locale.ROOT),op);
+        }
+        var spec=obj("openapi","3.1.0","info",obj("title","RM Native REST qualification contract",
+            "version","1.0.0-qualification","description","All frozen Native routes. Structural drafts are not frontend-ready guarantees. No OIDC, binary or production admission implied."),
+            "security",List.of(obj("nativeSession",List.of())),"paths",paths,
+            "components",obj("securitySchemes",obj("nativeSession",obj("type","apiKey","in","cookie","name","__Host-rm-session")),
+                "schemas",schemas));
+        validateRefs(spec,schemas.keySet());
+        var report=obj("routes",handlers.size(),"reviewedDocuments",reviewed.size(),
+            "structuralDrafts",review.size(),"productionAdmission","HOLD","reviewGaps",review);
+        Files.createDirectories(output);
+        Files.writeString(output.resolve("rm-native-v1.openapi.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(spec)+"\n");
+        Files.writeString(output.resolve("rm-native-v1-review.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report)+"\n");
+    }
+
+    private static Map<String,Object> operation(String key,String verb,String path,HandlerMethod handler,
+                                                 String admission,Set<String> gaps){
+        String controller=handler.getBeanType().getSimpleName();
+        String id=controller+"_"+handler.getMethod().getName()+"_"+verb.toLowerCase(Locale.ROOT)
+            +"_"+path.replaceAll("[^A-Za-z0-9]+","_");
+        var params=new ArrayList<Map<String,Object>>();
+        var pathNames=new TreeSet<String>();
+        var placeholders=Pattern.compile("\\{([^}]+)\\}").matcher(path);
+        while(placeholders.find())pathNames.add(placeholders.group(1));
+        var documentedPathNames=new TreeSet<String>();
+        Map<String,Object> requestBody=null;
+        for(var p:handler.getMethod().getParameters()){
+            var pv=p.getAnnotation(PathVariable.class);
+            var qp=p.getAnnotation(RequestParam.class);
+            var hp=p.getAnnotation(RequestHeader.class);
+            var rb=p.getAnnotation(RequestBody.class);
+            var schemaType=ResolvableType.forType(p.getParameterizedType());
+            if(pv!=null||qp!=null||hp!=null){
+                String where=pv!=null?"path":qp!=null?"query":"header";
+                String name=pv!=null?name(pv.name(),pv.value(),p.getName()):
+                    qp!=null?name(qp.name(),qp.value(),p.getName()):name(hp.name(),hp.value(),p.getName());
+                boolean required=pv!=null|| (qp!=null?qp.required()&&qp.defaultValue().equals(ValueConstants.DEFAULT_NONE):
+                    hp.required()&&hp.defaultValue().equals(ValueConstants.DEFAULT_NONE));
+                var s=schema(schemaType,true,gaps,new HashSet<>());
+                constraints(s,p,gaps);
+                String defaultValue=qp!=null?qp.defaultValue():hp!=null?hp.defaultValue():ValueConstants.DEFAULT_NONE;
+                if(!ValueConstants.DEFAULT_NONE.equals(defaultValue))s.put("x-rm-spring-default",defaultValue);
+                params.add(obj("name",name,"in",where,"required",required,"schema",s));
+                if(pv!=null)documentedPathNames.add(name);
+            }else if(rb!=null){
+                require(requestBody==null,"Multiple request bodies "+key);
+                requestBody=obj("required",rb.required(),"content",obj("application/json",
+                    obj("schema",schema(schemaType,true,gaps,new HashSet<>()))));
+            }else if(p.isAnnotationPresent(RequestPart.class)||p.isAnnotationPresent(ModelAttribute.class)){
+                gaps.add("Non-JSON request binding: "+p.getName());
+            }
+        }
+        require(documentedPathNames.equals(pathNames),"Path parameter mismatch "+key+" "+documentedPathNames);
+        if(!Set.of("GET","HEAD","OPTIONS","TRACE").contains(verb)){
+            addHeader(params,"X-RM-CSRF",obj("type","string"));
+            addHeader(params,"Origin",obj("type","string","format","uri"));
+            params.add(obj("name","__Host-rm-csrf","in","cookie","required",true,"schema",obj("type","string")));
+        }
+        var op=obj("operationId",id,"tags",List.of(controller.replace("Controller","")),
+            "parameters",params);
+        if(admission.equals("CSRF_ONLY"))op.put("security",List.of());
+        if(requestBody!=null)op.put("requestBody",requestBody);
+        var type=ResolvableType.forMethodReturnType(handler.getMethod());
+        boolean entity=ResponseEntity.class.isAssignableFrom(type.resolve(Object.class));
+        if(entity)type=type.getGeneric(0);
+        var status=handler.getMethodAnnotation(ResponseStatus.class);
+        String success=status!=null?Integer.toString(status.code().value()):AUTH_STATUSES.get(key);
+        if(success==null){
+            success=entity?"2XX":"200";
+            if(entity)gaps.add("ResponseEntity status selected at runtime; explicit success status review required");
+        }
+        var response=obj("description","Declared handler success; structural draft");
+        if(type.resolve(Object.class)!=Void.class&&type.resolve(Object.class)!=void.class){
+            if(!success.equals("204"))response.put("content",obj("application/json",obj("schema",schema(type,false,gaps,new HashSet<>()))));
+        }
+        if(key.equals("POST /api/v1/iam/auth/login")||key.equals("POST /api/v1/iam/auth/logout")||
+                key.equals("GET /api/v1/iam/auth/csrf")){
+            response.put("headers",obj("Set-Cookie",obj("description","Server-managed security cookie; inspect HTTP flow","schema",obj("type","string"))));
+        }
+        op.put("responses",obj(success,response,"default",obj("description","Typed error; status/code review required",
+            "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem"))))));
+        return op;
+    }
+
+    private static String name(String first,String second,String fallback){
+        return !first.isEmpty()?first:!second.isEmpty()?second:fallback;
+    }
+    private static void addHeader(List<Map<String,Object>> params,String name,Map<String,Object> schema){
+        if(params.stream().noneMatch(p->"header".equals(p.get("in"))&&name.equalsIgnoreCase((String)p.get("name"))))
+            params.add(obj("name",name,"in","header","required",true,"schema",schema));
+    }
+
+    private static Map<String,Object> schema(ResolvableType t,boolean request,Set<String> gaps,Set<String> active){
+        Class<?> c=t.resolve(Object.class);
+        if(c==String.class||c==Character.class||c==char.class)return obj("type","string");
+        if(c==UUID.class)return obj("type","string","format","uuid");
+        if(c==Instant.class||c==OffsetDateTime.class||c==ZonedDateTime.class)return obj("type","string","format","date-time");
+        if(c==LocalDate.class)return obj("type","string","format","date");
+        if(c==LocalDateTime.class||c==LocalTime.class||c==Duration.class)return obj("type","string","x-rm-java-type",c.getSimpleName());
+        if(c==boolean.class||c==Boolean.class)return obj("type","boolean");
+        if(c==long.class||c==Long.class)return obj("type","integer","format","int64");
+        if(c==int.class||c==Integer.class||c==short.class||c==Short.class||c==byte.class||c==Byte.class)return obj("type","integer","format","int32");
+        if(c==BigInteger.class)return obj("type","integer");
+        if(c==BigDecimal.class||c==Double.class||c==double.class||c==Float.class||c==float.class)return obj("type","number");
+        if(c.isEnum())return obj("type","string","enum",Arrays.stream(c.getEnumConstants()).map(x->((Enum<?>)x).name()).toList());
+        if(c==byte[].class)return obj("type","string","contentEncoding","base64");
+        if(c.isArray())return obj("type","array","items",schema(t.getComponentType(),request,gaps,active));
+        if(Collection.class.isAssignableFrom(c)){
+            var result=obj("type","array","items",schema(t.as(Collection.class).getGeneric(0),request,gaps,active));
+            if(Set.class.isAssignableFrom(c))result.put("uniqueItems",true);
+            return result;
+        }
+        if(Optional.class.isAssignableFrom(c)){
+            return obj("anyOf",List.of(schema(t.getGeneric(0),request,gaps,active),obj("type","null")));
+        }
+        if(Map.class.isAssignableFrom(c)){
+            gaps.add("Map wire shape/key semantics: "+t);
+            return obj("type","object","additionalProperties",schema(t.as(Map.class).getGeneric(1),request,gaps,active));
+        }
+        if(!c.isRecord()){
+            gaps.add("Unsupported non-record wire type: "+t);
+            return obj("x-rm-unresolved-java-type",t.toString());
+        }
+        String marker=t.toString();
+        if(active.size()>=12||!active.add(marker)){
+            gaps.add("Recursive or deeply nested type: "+marker);
+            return obj("x-rm-unresolved-java-type",marker);
+        }
+        try{
+            var props=new TreeMap<String,Object>();
+            var required=new TreeSet<String>();
+            for(var component:c.getRecordComponents()){
+                var accessor=component.getAccessor();
+                var ignore=accessor.getAnnotation(JsonIgnore.class);
+                if(ignore!=null&&ignore.value())continue;
+                var json=accessor.getAnnotation(JsonProperty.class);
+                if(json!=null&&(request&&json.access()==JsonProperty.Access.READ_ONLY||
+                        !request&&json.access()==JsonProperty.Access.WRITE_ONLY))continue;
+                String name=json!=null&&!json.value().isEmpty()?json.value():component.getName();
+                var value=schema(ResolvableType.forType(component.getGenericType(),t),request,gaps,active);
+                if(request){
+                    constraints(value,accessor,gaps);
+                    if(accessor.isAnnotationPresent(NotNull.class)||accessor.isAnnotationPresent(NotBlank.class)||
+                        accessor.isAnnotationPresent(NotEmpty.class)||json!=null&&json.required())required.add(name);
+                }
+                require(props.put(name,value)==null,"Duplicate JSON property "+c.getName()+" "+name);
+            }
+            var result=obj("type","object","properties",props);
+            if(!required.isEmpty())result.put("required",List.copyOf(required));
+            return result;
+        }finally{active.remove(marker);}
+    }
+
+    private static void constraints(Map<String,Object> schema,AnnotatedElement element,Set<String> gaps){
+        var size=element.getAnnotation(Size.class);
+        String type=Objects.toString(schema.get("type"),"");
+        if(size!=null){
+            String suffix=switch(type){case "string"->"Length";case "array"->"Items";case "object"->"Properties";default->"";};
+            if(!suffix.isEmpty()){
+                schema.put("min"+suffix,size.min());
+                if(size.max()!=Integer.MAX_VALUE)schema.put("max"+suffix,size.max());
+            }
+        }
+        if(element.isAnnotationPresent(NotBlank.class)&&type.equals("string")){
+            schema.merge("minLength",1,(a,b)->Math.max(((Number)a).intValue(),1));
+            schema.put("pattern","\\S");
+        }
+        if(element.isAnnotationPresent(NotEmpty.class)){
+            String k=switch(type){case "string"->"minLength";case "array"->"minItems";case "object"->"minProperties";default->"";};
+            if(!k.isEmpty())schema.merge(k,1,(a,b)->Math.max(((Number)a).intValue(),1));
+        }
+        if(element.isAnnotationPresent(Email.class))schema.put("format","email");
+        var pattern=element.getAnnotation(jakarta.validation.constraints.Pattern.class);
+        if(pattern!=null){
+            schema.put("x-rm-java-pattern",pattern.regexp());
+            if(pattern.flags().length>0)schema.put("x-rm-java-pattern-flags",Arrays.stream(pattern.flags()).map(Enum::name).toList());
+            gaps.add("Java regex requires ECMA-262 compatibility review");
+        }
+        var min=element.getAnnotation(Min.class);if(min!=null)schema.put("minimum",min.value());
+        var max=element.getAnnotation(Max.class);if(max!=null)schema.put("maximum",max.value());
+        var dmin=element.getAnnotation(DecimalMin.class);if(dmin!=null)schema.put(dmin.inclusive()?"minimum":"exclusiveMinimum",new BigDecimal(dmin.value()));
+        var dmax=element.getAnnotation(DecimalMax.class);if(dmax!=null)schema.put(dmax.inclusive()?"maximum":"exclusiveMaximum",new BigDecimal(dmax.value()));
+        if(element.isAnnotationPresent(Positive.class))schema.put("exclusiveMinimum",0);
+        if(element.isAnnotationPresent(PositiveOrZero.class))schema.put("minimum",0);
+        if(element.isAnnotationPresent(Negative.class))schema.put("exclusiveMaximum",0);
+        if(element.isAnnotationPresent(NegativeOrZero.class))schema.put("maximum",0);
+        var digits=element.getAnnotation(Digits.class);
+        if(digits!=null){
+            schema.put("x-rm-digits",obj("integer",digits.integer(),"fraction",digits.fraction()));
+            gaps.add("Decimal precision/scale and numeric coercion require review");
+        }
+    }
+
+    private static void validateRefs(Object node,Set<String> schemas){
+        if(node instanceof Map<?,?> m){
+            if(m.containsKey("$ref")){
+                String ref=(String)m.get("$ref");
+                require(ref.startsWith(REF)&&schemas.contains(ref.substring(REF.length())),"Unresolved schema "+ref);
+            }
+            for(Object child:m.values())validateRefs(child,schemas);
+        }else if(node instanceof Collection<?> c)for(Object child:c)validateRefs(child,schemas);
+    }
+}
