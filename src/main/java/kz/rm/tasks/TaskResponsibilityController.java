@@ -39,12 +39,19 @@ public class TaskResponsibilityController {
     }
     @PostMapping("/{taskId}/requeue")
     public TaskService.Task requeue(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Version body){
-        return sessions.withActor(NativeSessionCookie.require(request),
-                a->tasks.ownerRequeueForRecovery(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
+        String token=NativeSessionCookie.require(request);
+        UUID observed=tasks.recoveryAssigneeHint(tenantId,taskId);
+        return sessions.withActorAndAccounts(token,observed==null?Set.of():Set.of(observed),
+                a->tasks.ownerRequeueForRecovery(a,tenantId,taskId,body.expectedVersion(),body.requestKey(),observed));
     }
     @PutMapping("/{taskId}/assignee")
     public TaskService.Task assign(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Assign body){
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(body.assigneeUserId()),
-                a->tasks.ownerAssignForRecovery(a,tenantId,taskId,body.assigneeUserId(),body.expectedVersion(),body.requestKey()));
+        String token=NativeSessionCookie.require(request);
+        UUID observed=tasks.recoveryAssigneeHint(tenantId,taskId);
+        var participants=new java.util.HashSet<UUID>();
+        participants.add(body.assigneeUserId());
+        if(observed!=null)participants.add(observed);
+        return sessions.withActorAndAccounts(token,participants,
+                a->tasks.ownerAssignForRecovery(a,tenantId,taskId,body.assigneeUserId(),body.expectedVersion(),body.requestKey(),observed));
     }
 }

@@ -156,6 +156,43 @@ public class TaskService {
         return load(tenant,id);
     }
 
+    // Internal lock hint only. Never return this value to an HTTP client or
+    // authorize from it. The locked task must agree before any mutation.
+    UUID recoveryAssigneeHint(UUID tenant,UUID id){
+        return jdbc.query("SELECT assignee_user_id FROM crm.task_item WHERE tenant_id=? AND id=?",
+            rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,id);
+    }
+
+    private void precheckRecoveryOwner(VerifiedActor actor,UUID tenant){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        UUID user=actor.userId();
+        authorization.require(user,tenant,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.require(user,tenant,DomainPermission.TASK_MANAGE);
+        authorization.require(user,tenant,DomainPermission.TASK_READ);
+    }
+
+    private void fenceRecoveryParticipants(VerifiedActor actor,UUID previous,UUID recipient){
+        var accounts=new java.util.TreeSet<UUID>();
+        accounts.add(actor.userId());
+        if(previous!=null)accounts.add(previous);
+        if(recipient!=null)accounts.add(recipient);
+        for(UUID account:accounts){
+            String status=jdbc.query(assigneeAccountLockSql,rs->rs.next()?rs.getString(1):null,account);
+            if(status==null)throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
+            if((account.equals(actor.userId())||account.equals(recipient))&&!"ACTIVE".equals(status))
+                throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
+        }
+    }
+
+    private void requireRecoverableAssignee(UUID tenant,Task before,UUID observed){
+        if(!java.util.Objects.equals(before.assigneeUserId(),observed))
+            throw new TaskConflictException("TASK_STALE_VERSION");
+        if(before.assigneeUserId()!=null && Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND EXISTS ("+EXECUTABLE_ASSIGNEE+"))",
+                Boolean.class,tenant,before.id())))
+            throw new TaskConflictException("TASK_ASSIGNEE_AVAILABLE");
+    }
+
     @Transactional
     public Task assign(VerifiedActor actor, UUID tenant, UUID id, UUID assignee,
                        long expectedVersion) {
@@ -165,20 +202,23 @@ public class TaskService {
     @Transactional
     public Task assign(VerifiedActor actor, UUID tenant, UUID id, UUID assignee,
                        long expectedVersion,String requestKey) {
-        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false);
+        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false,null);
     }
 
     private Task assignInternal(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
-                       long expectedVersion,String requestKey,boolean recovery) {
+                       long expectedVersion,String requestKey,boolean recovery,UUID observedAssignee) {
         if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
-        authorization.fenceTaskAccounts(actor,assignee);
+        if(recovery){
+            precheckRecoveryOwner(actor,tenant);
+            fenceRecoveryParticipants(actor,observedAssignee,assignee);
+        }else authorization.fenceTaskAccounts(actor,assignee);
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         hierarchy.requireManagementScope(actor,tenant);
         requireMember(tenant,assignee);
         requireRecipient(actor,tenant,assignee,recovery);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
-            sha(tenant+"|"+id+"|ASSIGNED|"+assignee+"|"+expectedVersion);
+            sha(tenant+"|"+id+"|"+(recovery?"OWNER_RECOVERY_ASSIGNED":"ASSIGNED")+"|"+assignee+"|"+expectedVersion);
         if(requestKey!=null)lockRequestStripe(requestKey);
         // Both transports must authorize the same locked object before a
         // version conflict or receipt can expose its state. The recipient
@@ -193,6 +233,7 @@ public class TaskService {
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED
                 && before.state()!=TaskState.QUEUED)
             throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");
+        if(recovery)requireRecoverableAssignee(tenant,before,observedAssignee);
         if(before.state()!=TaskState.QUEUED
                 && java.util.Objects.equals(before.assigneeUserId(),assignee))return before;
         if(before.state()==TaskState.QUEUED) {
@@ -216,12 +257,19 @@ public class TaskService {
     @Transactional
     public Task assignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
                                   long expectedVersion,String requestKey) {
-        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false);
+        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false,null);
     }
 
     @Transactional
     public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key){
-        return assignInternal(actor,tenant,id,assignee,version,key,true);
+        precheckRecoveryOwner(actor,tenant);
+        return assignInternal(actor,tenant,id,assignee,version,key,true,recoveryAssigneeHint(tenant,id));
+    }
+
+    /** Native adapter supplies the same hint it used for sorted account locks. */
+    @Transactional
+    public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key,UUID observedAssignee){
+        return assignInternal(actor,tenant,id,assignee,version,key,true,observedAssignee);
     }
 
     /**
@@ -360,24 +408,33 @@ public class TaskService {
     @Transactional
     public Task requeue(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
-        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,false);
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,false,null);
     }
 
     /** Explicit owner responsibility recovery; not an ordinary manager queue command. */
     @Transactional
     public Task ownerRequeueForRecovery(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,String requestKey){
-        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,true);
+        precheckRecoveryOwner(actor,tenant);
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,true,recoveryAssigneeHint(tenant,id));
+    }
+
+    @Transactional
+    public Task ownerRequeueForRecovery(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,String requestKey,UUID observedAssignee){
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,true,observedAssignee);
     }
 
     private Task requeueInternal(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
-                                 String requestKey,boolean recovery){
-        if(recovery)hierarchy.requireRecoveryOwner(actor,tenant);
-        else hierarchy.requireManagementScope(actor,tenant);
+                                 String requestKey,boolean recovery,UUID observedAssignee){
+        if(recovery){
+            precheckRecoveryOwner(actor,tenant);
+            fenceRecoveryParticipants(actor,observedAssignee,null);
+            hierarchy.requireRecoveryOwner(actor,tenant);
+        }else hierarchy.requireManagementScope(actor,tenant);
         UUID manager=actor.userId();
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
-            sha(tenant+"|"+id+"|RETURNED_TO_QUEUE|"+expectedVersion);
+            sha(tenant+"|"+id+"|"+(recovery?"OWNER_RECOVERY_REQUEUE":"RETURNED_TO_QUEUE")+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
         requireTaskScope(actor,tenant,id,recovery);
         if(requestKey!=null) {
@@ -387,6 +444,7 @@ public class TaskService {
         if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED)
             throw new TaskConflictException("TASK_REQUEUE_STATE_INVALID");
+        if(recovery)requireRecoverableAssignee(tenant,before,observedAssignee);
         int updated=jdbc.update("""
             UPDATE crm.task_item SET assignee_user_id=NULL,status='QUEUED',
                 row_version=row_version+1,updated_at=?

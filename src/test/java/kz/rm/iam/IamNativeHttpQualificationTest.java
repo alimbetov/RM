@@ -415,6 +415,13 @@ class IamNativeHttpQualificationTest {
         // Service fixtures: general task creation and execution HTTP are outside this package.
         var task=nativeSessions.withActorAndAccounts(owner.getValue(),java.util.Set.of(employeeId),
             a->taskService.create(a,tenant,"General operations",employeeId,java.time.Instant.now().plusSeconds(3600),"create_"+UUID.randomUUID()));
+        String recoveryItem=queue+"/"+task.id();
+        mvc.perform(write(post(recoveryItem+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"available_requeue\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_ASSIGNEE_AVAILABLE"));
+        mvc.perform(write(put(recoveryItem+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":0,\"requestKey\":\"available_assign\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_ASSIGNEE_AVAILABLE"));
         nativeSessions.withActor(employee.getValue(),a->taskService.start(a,tenant,task.id(),task.version()));
         String calendar="/api/v1/tenants/"+tenant+"/tasks/manager/calendar";
         mvc.perform(get(calendar).secure(true).cookie(owner))
