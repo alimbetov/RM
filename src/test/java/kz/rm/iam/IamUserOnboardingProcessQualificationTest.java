@@ -756,6 +756,15 @@ class IamUserOnboardingProcessQualificationTest {
         assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).pending().get(EmployeeResponsibilityProbe.Domain.TASKS)).isEqualTo(1L);
         assertThatThrownBy(()->enrollment.rehire(actor(owner),tenant,staff,leftVersion,request))
             .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        // A management-only grant must not authorize a scoped cancellation.
+        assertThatThrownBy(()->lifecycleTasks.cancel(actor(owner),tenant,task.id(),task.version(),"rehire-task-cancel-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,task.id())).isEqualTo(task.version());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+            Long.class,tenant,task.id())).isEqualTo(1L);
+        assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).pending().get(EmployeeResponsibilityProbe.Domain.TASKS)).isEqualTo(1L);
+        roleCommands.grant(actor(owner),tenant,manager.id(),DomainPermission.TASK_READ);
         lifecycleTasks.cancel(actor(owner),tenant,task.id(),task.version(),"rehire-task-cancel-001");
         assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).clear()).isTrue();
         // Two independent service transactions race the same durable command.

@@ -1,0 +1,3 @@
+# FINAL.2 — Rehire scoped cancellation regression
+
+Baseline e9e0c6f6c93634f1a82526e32be22ca5b6229a10, H2 run 46794629277 job 143165674078: 1426 records, zero assertion failures, one error, 496 skips. Rehire fixture owner working role had TASK_MANAGE without TASK_READ, now required by transport-neutral cancellation. Keep the production authorization contract intact. Assert denied cancellation, unchanged task version/event count and outstanding recovery, grant TASK_READ explicitly, retry the same key and preserve existing concurrent rehire and no-role-resurrection assertions. Test identity unchanged; no skipped tests added. New SHA qualification pending.
