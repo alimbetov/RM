@@ -21,8 +21,12 @@ public class PickupHandoverController {
         this.sessions=sessions;
         this.pickup=pickup;
     }
-    public record Proof(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String rawProof) {}
-    public record Complete(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String rawProof,@NotNull @AssertTrue Boolean explicitConfirm,@NotNull @PositiveOrZero Long expectedVersion,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
+    public record Proof(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String rawProof) {
+        @Override public String toString(){return "Proof[rawProof=REDACTED]";}
+    }
+    public record Complete(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String rawProof,@NotNull @AssertTrue Boolean explicitConfirm,@NotNull @PositiveOrZero Long expectedVersion,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {
+        @Override public String toString(){return "Complete[rawProof=REDACTED]";}
+    }
 
     @PostMapping("/preview")
     public ResponseEntity<SalesPickupHandoverService.Preview> preview(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,@Valid @RequestBody Proof body) {

@@ -38,7 +38,9 @@ import java.util.UUID;
  */
 @Service
 public class SalesPickupHandoverService {
-    public record Issued(String rawProof,Instant expiresAt,int generation) {}
+    public record Issued(String rawProof,Instant expiresAt,int generation) {
+        @Override public String toString(){return "Issued[rawProof=REDACTED]";}
+    }
     public record Preview(UUID orderId,UUID warehouseId,String status,int lines,
                           Instant expiresAt,long rowVersion) {
         public Preview(UUID orderId,UUID warehouseId,String status,int lines,Instant expiresAt) {

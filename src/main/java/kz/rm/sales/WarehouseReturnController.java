@@ -25,7 +25,9 @@ public class WarehouseReturnController {
         this.quarantine=quarantine;
         this.queries=queries;
     }
-    public record Receive(@NotNull @PositiveOrZero Long expectedVersion,@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String rawProof,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,89}") String requestKey) {}
+    public record Receive(@NotNull @PositiveOrZero Long expectedVersion,@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String rawProof,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,89}") String requestKey) {
+        @Override public String toString(){return "Receive[rawProof=REDACTED]";}
+    }
     public record Inspect(@NotNull @PositiveOrZero Long expectedVersion,@NotNull SalesReturnPhysicalService.Disposition disposition,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}") String evidence,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,89}") String requestKey) {}
     public record Post(@NotNull @PositiveOrZero Long expectedVersion,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,89}") String requestKey) {}
     public record Resolve(@NotNull @PositiveOrZero Long expectedVersion,@NotNull SalesReturnQuarantineResolutionService.Action action,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}") String evidence,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}") String requestKey) {}

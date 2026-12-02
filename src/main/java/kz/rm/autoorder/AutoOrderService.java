@@ -5,6 +5,7 @@ import kz.rm.intelligence.CanonicalFactAppender;
 import kz.rm.intelligence.CanonicalFactKey;
 import kz.rm.organization.CommerceCurrencyAdmission;
 import kz.rm.sales.SalesOrderQrReferenceService;
+import kz.rm.sales.CommercialConflictException;
 import kz.rm.iam.VerifiedActor;
 import org.springframework.jdbc.core.ConnectionCallback;
 import jakarta.annotation.PostConstruct;
@@ -105,7 +106,7 @@ public class AutoOrderService {
         if(buyer==null)throw new SecurityException("QR_VERIFIED_BUYER_REQUIRED");
         validateQrAcknowledgement(line,acknowledged);
         if(!"KZT".equals(acknowledged.currency()))
-            throw new IllegalStateException("PUBLIC_MARKET_CURRENCY_NOT_ALLOWED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
         return checkoutInternal(slug,null,idempotencyKey,List.of(line),acknowledged,buyer);
     }
 
@@ -220,7 +221,7 @@ public class AutoOrderService {
             throw new IllegalArgumentException("Mixed currencies not supported");
         requireCurrency(currency);
         if(buyerProof!=null && !"KZT".equals(currency))
-            throw new IllegalStateException("PUBLIC_MARKET_CURRENCY_NOT_ALLOWED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
         if(acknowledged!=null) {
             // The storefront/offer rows are already locked. A QR revoke or a
             // seller price update MUST wait for this checkout, or commit before
@@ -235,14 +236,14 @@ public class AutoOrderService {
                     ||offers.getFirst().unitPrice().compareTo(
                             acknowledged.acceptedUnitPrice())!=0
                     ||!offers.getFirst().currency().equals(acknowledged.currency()))
-                throw new IllegalStateException("PRICE_RECONFIRM_REQUIRED");
+                throw new CommercialConflictException(CommercialConflictException.Code.PRICE_RECONFIRM_REQUIRED);
             Integer active=jdbc.queryForObject("""
                     SELECT count(*) FROM crm.store_offer_qr_ref
                     WHERE tenant_id=? AND offer_id=? AND public_ref=?
                       AND state='ACTIVE' AND active_offer_id=offer_id
                     """,Integer.class,tenant,acknowledged.offerId(),acknowledged.publicRef());
             if(active==null||active!=1)
-                throw new IllegalStateException("QR_UNAVAILABLE");
+                throw new CommercialConflictException(CommercialConflictException.Code.QR_UNAVAILABLE);
         }
         BigDecimal total=offers.stream().map(o->o.unitPrice().multiply(BigDecimal.valueOf(o.quantity())))
                 .reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -405,13 +406,13 @@ public class AutoOrderService {
                 WHERE id=? AND kind='ORGANIZATION' FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant);
         if(!"ACTIVE".equals(workspace))
-            throw new IllegalStateException("SELLER_INACTIVE");
+            throw new CommercialConflictException(CommercialConflictException.Code.SELLER_INACTIVE);
         lockCurrencyMarket(tenant);
         String storefront=jdbc.query("""
                 SELECT state FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant);
         if(!"PUBLISHED".equals(storefront))
-            throw new IllegalStateException("SELLER_STOREFRONT_PAUSED");
+            throw new CommercialConflictException(CommercialConflictException.Code.SELLER_STOREFRONT_PAUSED);
 
         // Preliminary lookup supplies lock target only, never sale terms.
         UUID offerId=jdbc.query("""
@@ -429,13 +430,13 @@ public class AutoOrderService {
                 tenant,offerId);
         if(offer==null||!"PUBLISHED".equals(offer.state())
                 ||offer.catalogItemId()==null)
-            throw new IllegalStateException("QUOTE_OFFER_UNAVAILABLE");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_OFFER_UNAVAILABLE);
         String product=jdbc.query("""
                 SELECT kind || ':' || state FROM crm.cat_item
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant,offer.catalogItemId());
         if(!"PRODUCT:PUBLISHED".equals(product))
-            throw new IllegalStateException("QUOTE_PRODUCT_UNAVAILABLE");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_PRODUCT_UNAVAILABLE);
         Quote quote=jdbc.query("""
                 SELECT id,proposal_id,offer_id,buyer_user_id,agreed_revision,
                        quantity,agreed_unit_price,currency,state,expires_at
@@ -449,23 +450,23 @@ public class AutoOrderService {
         if(quote==null||!quote.buyerId().equals(user)||!quote.offerId().equals(offerId))
             throw new SecurityException("QUOTE_NOT_ACCESSIBLE");
         if(!"AVAILABLE".equals(quote.state()))
-            throw new IllegalStateException("QUOTE_ALREADY_CONSUMED_OR_INVALID");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_ALREADY_CONSUMED_OR_INVALID);
         if(!Instant.now().isBefore(quote.expiresAt()))
-            throw new IllegalStateException("QUOTE_EXPIRED");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_EXPIRED);
         if(quote.agreedRevision()!=accepted.agreedRevision()
                 ||quote.quantity()!=accepted.quantity()
                 ||quote.price().compareTo(acceptedPrice)!=0
                 ||!quote.currency().equals(accepted.currency()))
-            throw new IllegalStateException("QUOTE_RECONFIRM_REQUIRED");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_RECONFIRM_REQUIRED);
         // The public STOREFRONT list price may change AFTER acceptance.
         // A negotiated price is immutable in this quote, never a client override.
         if(!quote.currency().equals(offer.currency()))
-            throw new IllegalStateException("QUOTE_CURRENCY_CHANGED");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_CURRENCY_CHANGED);
         requireCurrency(quote.currency());
         // W2 first invariant: NEW negotiated QR orders may never be foreign-currency,
         // even under a disabled staged market-policy flag. Existing receipts replay above.
         if(!"KZT".equals(quote.currency()))
-            throw new IllegalStateException("PUBLIC_MARKET_CURRENCY_NOT_ALLOWED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
         Integer agreed=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_price_proposal
                 WHERE tenant_id=? AND id=? AND state='AGREED' AND offer_id=?
@@ -512,7 +513,7 @@ public class AutoOrderService {
                 WHERE tenant_id=? AND id=? AND state='AVAILABLE'
                   AND consumed_order_id IS NULL
                 """,orderId,now,tenant,quoteId);
-        if(consumed!=1)throw new IllegalStateException("QUOTE_CONSUME_RACE");
+        if(consumed!=1)throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_CONSUME_RACE);
         orderQrReferences.issueAtPlaced(tenant,orderId);
         return new CheckoutResult(new OrderReceipt(orderId,"PLACED",tenant));
     }

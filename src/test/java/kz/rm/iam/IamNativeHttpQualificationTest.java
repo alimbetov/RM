@@ -682,6 +682,10 @@ class IamNativeHttpQualificationTest {
             ",\"acceptedUnitPrice\":100.0000,\"currency\":\"KZT\",\"requestKey\":\"qr_http_checkout_001\"}";
         mvc.perform(post(checkout).secure(true).header("Origin",ORIGIN).cookie(buyer)
             .contentType("application/json").content(checkoutBody)).andExpect(status().isForbidden());
+        mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody.replace("100.0000","99.0000")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_RECONFIRM_REQUIRED"))
+            .andExpect(header().string("Cache-Control","no-store"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isZero();
         UUID order=UUID.fromString(mapper.readTree(mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
         mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody)).andExpect(status().isOk())
@@ -701,8 +705,26 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(put(picking+"/assignee"),owner,oc)
             .content("{\"recipientId\":\""+employeeId+"\",\"expectedVersion\":"+version+",\"requestKey\":\"qr_http_assign_001\"}"))
             .andExpect(status().isOk());
-        mvc.perform(write(post(picking+"/start"),employee,ec)
-            .content("{\"expectedVersion\":"+(version+1)+",\"requestKey\":\"qr_http_start_001\"}")).andExpect(status().isOk());
+        boolean postgres;
+        try(var connection=context.getBean(javax.sql.DataSource.class).getConnection()){
+            postgres=connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+        }
+        String startBody="{\"expectedVersion\":"+(version+1)+",\"requestKey\":\"qr_http_start_001\"}";
+        if(postgres){
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> revoke=()->mvc.perform(
+                write(delete(scope+employeeId),owner,oc)).andReturn();
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> startPicking=()->mvc.perform(
+                write(post(picking+"/start"),employee,ec).content(startBody)).andReturn();
+            var denied=orderedNativeHttpRace(revoke,startPicking,false);
+            assertThat(denied.getResponse().getStatus()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order)).isEqualTo(version+1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",Integer.class,tenant,"qr_http_start_001")).isZero();
+            mvc.perform(write(put(scope+employeeId),owner,oc)).andExpect(status().isNoContent());
+            var allowed=orderedNativeHttpRace(revoke,startPicking,true);
+            assertThat(allowed.getResponse().getStatus()).isEqualTo(200);
+        }
+        mvc.perform(write(post(picking+"/start"),employee,ec).content(startBody)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(version+2));
         UUID line=jdbc.queryForObject("SELECT id FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",UUID.class,tenant,order);
         mvc.perform(write(post(picking+"/lines/"+line+"/confirm"),employee,ec)
             .content("{\"quantity\":2,\"expectedVersion\":"+(version+2)+",\"requestKey\":\"qr_http_pick_001\"}")).andExpect(status().isOk());
@@ -763,10 +785,6 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_VERSION_CONFLICT"));
         // Actual PostgreSQL account/workspace fences across different HTTP commands.
         // On H2 retain the existing same-key concurrent HTTP test.
-        boolean postgres;
-        try(var connection=context.getBean(javax.sql.DataSource.class).getConnection()){
-            postgres=connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql");
-        }
         java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> transfer=()->mvc.perform(
             write(put(picking+"/assignee"),owner,oc).content(recovery)).andReturn();
         java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> enroll=()->mvc.perform(
@@ -1078,7 +1096,7 @@ class IamNativeHttpQualificationTest {
                 var first=pool.submit(()->tx.execute(status->{
                     holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
                     var response=performRaceRequest(winner);
-                    assertThat(response.getResponse().getStatus()).isEqualTo(200);
+                    assertThat(response.getResponse().getStatus()).isBetween(200,299);
                     held.countDown();
                     try{if(!release.await(15,seconds))throw new AssertionError("HTTP transaction release timeout");}
                     catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}

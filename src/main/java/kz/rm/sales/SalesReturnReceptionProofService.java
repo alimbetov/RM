@@ -23,7 +23,9 @@ import java.util.UUID;
  */
 @Service
 public class SalesReturnReceptionProofService {
-    public record Issued(String rawProof,Instant expiresAt,int generation) {}
+    public record Issued(String rawProof,Instant expiresAt,int generation) {
+        @Override public String toString(){return "Issued[rawProof=REDACTED]";}
+    }
     private record Source(UUID buyer,UUID warehouse,String state) {}
     private static final SecureRandom RANDOM=new SecureRandom();
     private static final Duration TTL=Duration.ofMinutes(10); // UAT, not signed-off policy
