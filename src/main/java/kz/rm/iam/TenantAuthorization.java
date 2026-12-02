@@ -66,15 +66,27 @@ public class TenantAuthorization {
     @Transactional(propagation=Propagation.MANDATORY)
     public void fenceTaskAccounts(VerifiedActor actor,UUID recipient) {
         if(actor==null||recipient==null)throw new SecurityException("TASK_VERIFIED_PARTICIPANTS_REQUIRED");
+        fenceActiveParticipants(actor,recipient,"TASK_ASSIGNEE_MUST_BE_ACTIVE_MEMBER");
+    }
+
+    /** CRM responsible account must be fenced before workspace admission.
+     * A null responsible account is legal for an unassigned interaction. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void fenceCrmResponsibilityAccounts(VerifiedActor actor,UUID responsible){
+        if(actor==null)throw new SecurityException("Verified actor and tenant required");
+        fenceActiveParticipants(actor,responsible,"Responsible must be active member of selected tenant");
+    }
+
+    private void fenceActiveParticipants(VerifiedActor actor,UUID recipient,String recipientDenial){
         UUID operator=actor.userId();
         var accounts=new java.util.TreeSet<UUID>();
         accounts.add(operator);
-        accounts.add(recipient);
+        if(recipient!=null)accounts.add(recipient);
         for(UUID id:accounts) {
             String status=jdbc.query(commandActorLockSql,rs->rs.next()?rs.getString(1):null,id);
             if(!"ACTIVE".equals(status)) {
                 if(id.equals(operator))throw new SecurityException("Actor inactive or unknown");
-                throw new SecurityException("TASK_ASSIGNEE_MUST_BE_ACTIVE_MEMBER");
+                throw new SecurityException(recipientDenial);
             }
         }
         actor.userId();
