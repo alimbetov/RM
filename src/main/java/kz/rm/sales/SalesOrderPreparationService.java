@@ -543,12 +543,18 @@ public class SalesOrderPreparationService {
                 WHERE tenant_id=? AND id=? AND status=? AND row_version=?
                 """,tenant,order,current.state(),version)!=1)
             throw new PickingConflictException(PickingConflictException.Code.ORDER_VERSION_CONFLICT);
-        jdbc.update("""
-                INSERT INTO crm.sales_preparation_receipt
-                  (tenant_id,request_key,actor_user_id,action_code,order_id,warehouse_id,line_id,
-                   request_sha256,result_status,result_row_version,created_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,tenant,key,actor,action,order,warehouse,line,fingerprint,current.state(),version+1,now);
+        try {
+            jdbc.update("""
+                    INSERT INTO crm.sales_preparation_receipt
+                      (tenant_id,request_key,actor_user_id,action_code,order_id,warehouse_id,line_id,
+                       request_sha256,result_status,result_row_version,created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    """,tenant,key,actor,action,order,warehouse,line,fingerprint,current.state(),version+1,now);
+        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            // The sole unique key of this immutable receipt is (tenant_id,request_key).
+            // Do not continue after a failed SQL statement; the entire command rolls back.
+            throw new PickingConflictException(PickingConflictException.Code.PREPARATION_IDEMPOTENCY_CONFLICT);
+        }
         return new Receipt(order,warehouse,current.state(),version+1);
     }
 
@@ -646,14 +652,20 @@ public class SalesOrderPreparationService {
             appendPreparationStatus(tenant,orderId,next,Timestamp.from(Instant.now()));
         }
         Receipt result=new Receipt(orderId,warehouseId,next,expectedVersion+1);
-        jdbc.update("""
-                INSERT INTO crm.sales_preparation_receipt
-                  (tenant_id,request_key,actor_user_id,action_code,order_id,
-                   warehouse_id,line_id,request_sha256,result_status,
-                   result_row_version,created_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,tenant,requestKey,actor,action,orderId,warehouseId,line,
-                hash,next,result.rowVersion(),Timestamp.from(Instant.now()));
+        try {
+            jdbc.update("""
+                    INSERT INTO crm.sales_preparation_receipt
+                      (tenant_id,request_key,actor_user_id,action_code,order_id,
+                       warehouse_id,line_id,request_sha256,result_status,
+                       result_row_version,created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    """,tenant,requestKey,actor,action,orderId,warehouseId,line,
+                    hash,next,result.rowVersion(),Timestamp.from(Instant.now()));
+        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            // The sole unique key of this immutable receipt is (tenant_id,request_key).
+            // Do not continue after a failed SQL statement; the entire command rolls back.
+            throw new PickingConflictException(PickingConflictException.Code.PREPARATION_IDEMPOTENCY_CONFLICT);
+        }
         return result;
     }
 

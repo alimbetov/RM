@@ -469,12 +469,18 @@ public class SalesPickupHandoverService {
                     !=CanonicalFactAppender.Outcome.INSERTED)
                 throw new IllegalStateException("CANONICAL_NEW_SOURCE_ALREADY_PRESENT");
         }
-        jdbc.update("""
-                INSERT INTO crm.sales_preparation_receipt
-                  (tenant_id,request_key,actor_user_id,action_code,order_id,warehouse_id,line_id,
-                   request_sha256,result_status,result_row_version,created_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,tenant,requestKey,actor,action,orderId,warehouse,line,hash,next,expectedVersion+1,now);
+        try {
+            jdbc.update("""
+                    INSERT INTO crm.sales_preparation_receipt
+                      (tenant_id,request_key,actor_user_id,action_code,order_id,warehouse_id,line_id,
+                       request_sha256,result_status,result_row_version,created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    """,tenant,requestKey,actor,action,orderId,warehouse,line,hash,next,expectedVersion+1,now);
+        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            // The sole unique key of this immutable receipt is (tenant_id,request_key).
+            // Do not continue after a failed SQL statement; the entire command rolls back.
+            throw new PickingConflictException(PickingConflictException.Code.REVERSE_PICK_IDEMPOTENCY_CONFLICT);
+        }
         return new SalesOrderPreparationService.Receipt(orderId,warehouse,next,expectedVersion+1);
     }
 

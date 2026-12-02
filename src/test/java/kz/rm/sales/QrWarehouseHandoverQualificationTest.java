@@ -1247,6 +1247,38 @@ class QrWarehouseHandoverQualificationTest {
         }
     }
 
+    @Test void final2PostgresCrossOrderPreparationReceiptCollisionRollsBackLoser() throws Exception {
+        requirePostgres();
+        for(boolean rollbackWinner:List.of(false,true)){
+            var c=context();grantNoShow(c);
+            var first=order(c,false);sales.confirm(c.staff().userId(),c.tenant(),first.id(),c.warehouse());
+            var second=ready(c,false);
+            long v1=version(c,first),v2=version(c,second);
+            String request=key();
+            var beforeStock=stock(c,c.itemOne(),"reserved");
+            Runnable start=()->prep.startPreparing(c.staff(),c.tenant(),first.id(),c.warehouse(),v1,request);
+            Runnable reverse=()->pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),second.id(),c.warehouse(),v2,request);
+            xdNoShowOrderedRace(start,reverse,rollbackWinner?null:"REVERSE_PICK_IDEMPOTENCY_CONFLICT",rollbackWinner);
+            assertThat(status(c,first)).isEqualTo(rollbackWinner?"CONFIRMED":"PREPARING");
+            assertThat(version(c,first)).isEqualTo(v1+(rollbackWinner?0:1));
+            assertThat(status(c,second)).isEqualTo(rollbackWinner?"REVERSE_PICK_PENDING":"READY_FOR_PICKUP");
+            assertThat(version(c,second)).isEqualTo(v2+(rollbackWinner?1:0));
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo(beforeStock);
+            assertThat(jdbc.queryForObject("SELECT order_id FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",UUID.class,c.tenant(),request))
+                .isEqualTo(rollbackWinner?second.id():first.id());
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_status_event
+                WHERE tenant_id=? AND order_id=? AND event_type='REVERSE_PICK_PENDING'
+                """,Integer.class,c.tenant(),second.id())).isEqualTo(rollbackWinner?1:0);
+            if(!rollbackWinner){
+                // Winner owns the receipt forever; a new key is required for the other order.
+                assertThatThrownBy(reverse::run).isInstanceOf(PickingConflictException.class)
+                    .hasMessage("REVERSE_PICK_IDEMPOTENCY_CONFLICT");
+                pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),second.id(),c.warehouse(),v2,key());
+            }
+        }
+    }
+
     @Test void xdNoShowPostgresqlIssueAndRecoverySerializeBothCommitOrders() throws Exception {
         requirePostgres();
         for(boolean issueFirst:new boolean[]{true,false}){
