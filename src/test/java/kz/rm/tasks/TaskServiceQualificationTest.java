@@ -2282,8 +2282,22 @@ class TaskServiceQualificationTest {
         roles.assign(t.owner(),t.id(),other,role.id());
         var outsider=verified(other);
         UUID source=crmInteraction(t,"OPEN");
+        assertThatThrownBy(()->tasks.create(outsider,t.id(),"Review order",t.staff().userId(),DUE,"scope-create-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->followups.create(outsider,t.id(),source,"Review order",t.staff().userId(),DUE,"scope-followup-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_item WHERE tenant_id=?",Integer.class,t.id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_crm_followup WHERE tenant_id=?",Integer.class,t.id())).isZero();
         var task=followups.create(t.manager(),t.id(),source,"Review order",
             t.staff().userId(),DUE,"scope-crm-hidden-001");
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),null,1);
+        assertThatThrownBy(()->followups.create(t.manager(),t.id(),source,"Review order",t.staff().userId(),DUE,"scope-crm-hidden-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-create-revoked-001"))
+            .isInstanceOf(SecurityException.class);
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),t.manager().userId(),2);
+        assertThat(followups.create(t.manager(),t.id(),source,"Review order",t.staff().userId(),DUE,"scope-crm-hidden-001"))
+            .isEqualTo(task);
         jdbc.update("UPDATE crm.customer_interaction SET status='CANCELLED',row_version=row_version+1 WHERE tenant_id=? AND id=?",
             t.id(),source);
         assertThat(reconciliation.pending(outsider,t.id(),source,10)).isEmpty();
@@ -2305,6 +2319,13 @@ class TaskServiceQualificationTest {
         assertThat(tasks.getMine(t.manager(),t.id(),task.id())).isEqualTo(task);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
             Integer.class,t.id(),task.id())).isEqualTo(1);
+        UUID executionRole=staffExecuteRole(t);
+        roles.revoke(t.owner(),t.id(),executionRole,DomainPermission.TASK_EXECUTE);
+        assertThatThrownBy(()->tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-execute-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->followups.create(t.manager(),t.id(),source,"Review order",t.staff().userId(),DUE,"scope-crm-hidden-001"))
+            .isInstanceOf(SecurityException.class);
+        roles.grant(t.owner(),t.id(),executionRole,DomainPermission.TASK_EXECUTE);
         var queued=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-queue-create-001");
         tasks.requeue(t.manager(),t.id(),queued.id(),queued.version(),"scope-queue-requeue-001");
         assertThat(tasks.managerQueue(outsider,t.id(),10,null).items()).isEmpty();
