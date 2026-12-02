@@ -95,8 +95,20 @@ public class TenantAuthorization {
     /** Supervised handoff: fence accounts before the workspace; never grant permissions. */
     @Transactional(propagation=Propagation.MANDATORY)
     public void requirePickingAssignment(VerifiedActor supervisor,UUID tenant,UUID recipient) {
+        requirePickingAssignment(supervisor,tenant,recipient,null);
+    }
+
+    /** Fence the previous picker too: assignment history writes its account FK.
+     * The caller must revalidate the unfenced hint under the order lock. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void requirePickingAssignment(VerifiedActor supervisor,UUID tenant,UUID recipient,UUID previousHint) {
+        if(supervisor==null||recipient==null)throw new SecurityException("Actor and target account required");
         UUID actor=supervisor.userId();
-        lockAccountsForWrite(actor,recipient);
+        var accounts=new java.util.TreeSet<UUID>();
+        accounts.add(actor);
+        accounts.add(recipient);
+        if(previousHint!=null)accounts.add(previousHint);
+        accounts.forEach(this::lockAccountRow);
         requireForCommand(actor,tenant,DomainPermission.SALES_ORDER_CANCEL);
         requireForCommand(actor,tenant,DomainPermission.INVENTORY_RELEASE);
         requireForCommand(recipient,tenant,DomainPermission.SALES_ORDER_CONFIRM);

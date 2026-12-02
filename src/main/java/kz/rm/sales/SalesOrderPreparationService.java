@@ -187,7 +187,9 @@ public class SalesOrderPreparationService {
                                 UUID recipient,long version,String key) {
         requireExceptionKey(key,version);
         if(recipient==null)throw new IllegalArgumentException("PICKER_REQUIRED");
-        authorization.requirePickingAssignment(supervisor,tenant,recipient);
+        // Hint is for lock ordering only, never an authorization decision.
+        UUID previousHint=currentPicker(tenant,order);
+        authorization.requirePickingAssignment(supervisor,tenant,recipient,previousHint);
         UUID actor=supervisor.userId();
         Order current=lockOrder(tenant,order);
         warehouseScopes.requireAssigned(actor,tenant,warehouse);
@@ -197,10 +199,16 @@ public class SalesOrderPreparationService {
         Receipt replay=exceptionReplay(tenant,order,warehouse,actor,action,key,fingerprint);
         if(replay!=null)return replay;
         if(current.version()!=version)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
-        if(!"CONFIRMED".equals(current.state())&&!"PREPARING".equals(current.state()))
-            throw new IllegalStateException("PICK_ASSIGN_STATE_INVALID");
-        validateFullReserves(tenant,order,warehouse);
         UUID previous=currentPicker(tenant,order);
+        if(!java.util.Objects.equals(previousHint,previous))
+            throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        boolean ordinary="CONFIRMED".equals(current.state())||"PREPARING".equals(current.state());
+        boolean late="READY_FOR_PICKUP".equals(current.state())||"REVERSE_PICK_PENDING".equals(current.state());
+        if(!ordinary){
+            if(!late||previous==null||!leftPickerRecovery(actor,tenant,previous))
+                throw new IllegalStateException("PICK_ASSIGN_STATE_INVALID");
+        }
+        validateFullReserves(tenant,order,warehouse);
         if(recipient.equals(previous))throw new IllegalStateException("PICKER_ALREADY_ASSIGNED");
         Timestamp now=Timestamp.from(Instant.now());
         jdbc.update("""
@@ -209,6 +217,22 @@ public class SalesOrderPreparationService {
                 VALUES (?,?,?,?,?,?,?,?)
                 """,tenant,order,version+1,warehouse,actor,previous,recipient,now);
         return exceptionReceipt(tenant,order,warehouse,actor,current,version,key,action,null,fingerprint,now);
+    }
+
+    /** Late-state assignment is a responsibility-only owner recovery for a
+     * definitively separated member. Membership is stable under the existing
+     * workspace fence; do not restart picking, change proofs or release stock. */
+    private boolean leftPickerRecovery(UUID actor,UUID tenant,UUID previous){
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(
+                SELECT 1 FROM public.iam_workspace w
+                JOIN public.iam_org_membership owner
+                  ON owner.organization_id=w.organization_id AND owner.user_id=?
+                JOIN public.iam_org_membership former
+                  ON former.organization_id=w.organization_id AND former.user_id=?
+                WHERE w.id=? AND owner.role='OWNER' AND owner.status='ACTIVE'
+                  AND former.status='LEFT')
+            """,Boolean.class,actor,previous,tenant));
     }
 
     private void requireInterrupted(UUID tenant,UUID order,UUID warehouse,UUID incidentId) {

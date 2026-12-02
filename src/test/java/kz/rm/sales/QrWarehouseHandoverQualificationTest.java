@@ -74,6 +74,8 @@ class QrWarehouseHandoverQualificationTest {
     @Autowired GlobalAccountStatusService globalAccountStatus;
     @Autowired GlobalRoleAssignmentRepository globalRoles;
     @Autowired TenantAccessStatusService tenantAccessStatus;
+    @Autowired TenantEmployeeSeparationService employeeSeparation;
+    @Autowired EmployeeResponsibilityRecoveryService employeeRecovery;
 
     private record Context(UUID tenant,UUID warehouse,UUID otherWarehouse,
                            UUID itemOne,UUID itemTwo,UUID offerOne,UUID offerTwo,
@@ -720,6 +722,78 @@ class QrWarehouseHandoverQualificationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?
                 """,Integer.class,c.tenant(),o.id())).isEqualTo(2);
+        assertLatePickerRecovery(false);
+        assertLatePickerRecovery(true);
+    }
+
+    private void assertLatePickerRecovery(boolean reverse){
+        var c=context();
+        UUID staff=c.staff().userId(), owner=c.owner().userId();
+        UUID role=assignedRole(c);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.SALES_ORDER_CANCEL);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.INVENTORY_RELEASE);
+        roles.assignOwnWorkingRole(c.owner(),c.tenant(),role);
+        scopes.assign(c.owner(),c.tenant(),c.warehouse(),owner);
+        var o=order(c,true);
+        sales.confirm(staff,c.tenant(),o.id(),c.warehouse());
+        prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),staff,version(c,o),key());
+        prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        for(UUID line:o.lines()){
+            int quantity=jdbc.queryForObject("SELECT quantity FROM crm.sales_order_line WHERE tenant_id=? AND id=?",
+                    Integer.class,c.tenant(),line);
+            prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,quantity,version(c,o),key());
+        }
+        prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        pickup.issue(c.buyer(),o.publicRef(),key());
+        if(reverse){
+            pickup.startPickupNoShowRecovery(c.owner(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            reverseLine(c,o,o.lines().getFirst(),key());
+        }
+        String state=reverse?"REVERSE_PICK_PENDING":"READY_FOR_PICKUP";
+        long beforeVersion=version(c,o);
+        assertThat(status(c,o)).isEqualTo(state);
+        assertThatThrownBy(()->prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),
+                owner,beforeVersion,key())).hasMessage("PICK_ASSIGN_STATE_INVALID");
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,c.tenant());
+        long memberVersion=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",
+                Long.class,org,staff);
+        employeeSeparation.offboard(c.owner(),c.tenant(),staff,memberVersion);
+        assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).pending().get(EmployeeResponsibilityProbe.Domain.QR))
+                .isEqualTo(1L);
+        var before=prep.progress(c.owner(),c.tenant(),o.id(),c.warehouse());
+        var physical=latePhysicalEvidence(c,o);
+        assertThatThrownBy(()->prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                owner,beforeVersion,key())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),
+                owner,beforeVersion-1,key())).hasMessage("ORDER_VERSION_CONFLICT");
+        assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+        String request=key();
+        var transferred=prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),owner,beforeVersion,request);
+        assertThat(transferred.status()).isEqualTo(state);
+        assertThat(transferred.rowVersion()).isEqualTo(beforeVersion+1);
+        assertThat(prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),owner,beforeVersion,request))
+                .isEqualTo(transferred);
+        var after=prep.progress(c.owner(),c.tenant(),o.id(),c.warehouse());
+        assertThat(after.work().assignee()).isEqualTo(owner);
+        assertThat(after.work().generation()).isEqualTo(before.work().generation());
+        assertThat(after.lines()).isEqualTo(before.lines());
+        assertThat(after.incident()).isEqualTo(before.incident());
+        assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+        assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).clear()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?",
+                Integer.class,c.tenant(),o.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",
+                Integer.class,c.tenant(),request)).isEqualTo(1);
+    }
+
+    private List<Object> latePhysicalEvidence(Context c,Order o){
+        return List.of(
+                jdbc.queryForList("SELECT * FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT * FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=? ORDER BY order_line_id,picking_generation",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT id,state,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? ORDER BY item_id",c.tenant(),c.warehouse()),
+                jdbc.queryForList("SELECT * FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()));
     }
 
     @Test void xdPickingRepackRequiresAllPhysicalReturnsAndFreshGeneration(){
