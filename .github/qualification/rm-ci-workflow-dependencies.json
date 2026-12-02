@@ -1,6 +1,6 @@
 {
   "schema": "RM-CI-R3.6A/v1",
-  "reviewedSha": "7c458a144740015ba688384fe8a20a3c1d9d5537",
+  "reviewedSha": "d946a993a775845758e3c6c5e3d480e5e88f0cb6",
   "admission": "ADVISORY_ONLY",
   "executionPolicy": "UNCHANGED",
   "reuse": "FORBIDDEN",
@@ -531,7 +531,7 @@
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",
-      "reviewedBlob": "75b9449e202a373417994ba32b9b0ebbae19e437",
+      "reviewedBlob": "57f9c15a4a2870259c9450129088c64b42ccc7ef",
       "domainHint": "FILES",
       "mandatoryRelease": false,
       "workflowName": "RM W3-Q1 PostgreSQL Concurrent and Populated Qualification",

@@ -61,7 +61,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/w3-q1
           printf '%s\n' "$GITHUB_SHA" > target/w3-q1/exact-sha.txt
-          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=CatalogPublicProductMediaQualificationTest,PublishedOfferQrQualificationTest,RegionalPublicAvailabilityQualificationTest,CommerceCurrencyAdmissionQualificationTest,PublishedQrCheckoutQualificationTest,IamNativeHttpQualificationTest#nativeUploadFencesSessionAcrossScanAndRequiresExactReplay+w3q12NativeAddAndReplaceRejectStaleConcurrentWriter+w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission+w3q13CrmAttachAndDeleteAreMutuallyExclusive' test 2>&1 | tee target/w3-q1/console.log
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=CatalogPublicProductMediaQualificationTest,PublishedOfferQrQualificationTest,RegionalPublicAvailabilityQualificationTest,CommerceCurrencyAdmissionQualificationTest,PublishedQrCheckoutQualificationTest,IamNativeHttpQualificationTest#nativeUploadFencesSessionAcrossScanAndRequiresExactReplay+w3q12NativeAddAndReplaceRejectStaleConcurrentWriter+w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission+w3q13CrmAttachAndDeleteAreMutuallyExclusive+w3q14IndependentJvmHaltBeforeAndAfterGalleryCommit+w3q14IndependentJvmRecoversDeletionBeforeAndAfterBlobRemoval' test 2>&1 | tee target/w3-q1/console.log
       - name: Verify retained historical records and required race evidence
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}
@@ -87,13 +87,18 @@ jobs:
           for name in ("nativeUploadFencesSessionAcrossScanAndRequiresExactReplay",
                        "w3q12NativeAddAndReplaceRejectStaleConcurrentWriter",
                        "w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission",
-                       "w3q13CrmAttachAndDeleteAreMutuallyExclusive"):
+                       "w3q13CrmAttachAndDeleteAreMutuallyExclusive",
+                       "w3q14IndependentJvmHaltBeforeAndAfterGalleryCommit",
+                       "w3q14IndependentJvmRecoversDeletionBeforeAndAfterBlobRemoval"):
               assert name in native_cases, name
               assert not any(native_cases[name].find(x) is not None for x in ("failure","error","skipped")), name
           log = Path("target/w3-q1/console.log").read_text()
           assert log.count("W3-Q1 blocking holder=") >= 2
           assert "W3-Q1 native scan overlap replace=false" in log
           assert "W3-Q1 native scan overlap replace=true" in log
+          for mode, code in (("GALLERY_PRE",71),("GALLERY_POST",72),("DELETE_PRE_IO",73),("DELETE_POST_IO",74)):
+              assert f"W3-Q1.4 process mode={mode} exit={code}" in log, mode
+          assert log.count("W3-Q1.4 process mode=RECOVER exit=0") >= 2
           PY
       - name: Preserve exact-SHA W3-Q1 evidence
         if: always()

@@ -1472,6 +1472,134 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+    private int w3Crash(W3RaceTenant t,String mode,UUID id,String... arguments)throws Exception{
+        String cp=System.getProperty("surefire.test.class.path");
+        assertThat(cp).as("Surefire child classpath").isNotBlank();
+        var dir=java.nio.file.Files.createTempDirectory("w3-crash-");
+        var credential=dir.resolve("session");
+        var log=dir.resolve("child.log");
+        Process child=null;
+        try{
+            if(!"RECOVER".equals(mode)){
+                java.nio.file.Files.writeString(credential,t.session().getValue());
+                try{java.nio.file.Files.setPosixFilePermissions(credential,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));}
+                catch(UnsupportedOperationException ignored){}
+            }
+            var command=new java.util.ArrayList<>(java.util.List.of(
+                java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                "-cp",cp,"kz.rm.files.W3CrashWorker",mode,t.id().toString(),id.toString(),credential.toString()));
+            command.addAll(java.util.List.of(arguments));
+            var builder=new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
+            for(String key:java.util.List.of("RM_KMS_ROOT_KEY_BASE64","RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64",
+                "RM_IAM_EMAIL_LOOKUP_KEY_BASE64","RM_IAM_NATIVE_SESSION_KEY_BASE64","RM_IAM_NATIVE_RATE_KEY_BASE64",
+                "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64","RM_IAM_PHONE_LOOKUP_KEY_BASE64")){
+                builder.environment().put(key,context.getEnvironment().getRequiredProperty(key));
+            }
+            // Child shares exact DB and local object root; never log credentials.
+            for(String key:java.util.List.of("spring.datasource.url","spring.datasource.username","spring.datasource.password",
+                "rm.files.local-root","rm.files.rustfs.enabled")){
+                String value=context.getEnvironment().getProperty(key);
+                if(value!=null)builder.environment().put(key.toUpperCase(java.util.Locale.ROOT).replace('.','_').replace('-','_'),value);
+            }
+            child=builder.start();
+            if(!child.waitFor(90,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("W3 child timeout: "+mode);
+            int exit=child.exitValue();
+            System.out.printf("W3-Q1.4 process mode=%s exit=%d%n",mode,exit);
+            return exit;
+        }finally{
+            if(child!=null&&child.isAlive()){child.destroyForcibly();child.waitFor(10,java.util.concurrent.TimeUnit.SECONDS);}
+            java.nio.file.Files.deleteIfExists(credential);
+            java.nio.file.Files.deleteIfExists(log);
+            java.nio.file.Files.deleteIfExists(dir);
+        }
+    }
+    private java.util.List<String> w3StorageDigests(W3RaceTenant t){
+        return jdbc.queryForList("SELECT md5(to_jsonb(s)::text) FROM crm.file_storage s WHERE tenant_id=? ORDER BY 1",String.class,t.id());
+    }
+    private java.util.List<String> w3VariantDigests(W3RaceTenant t,UUID item){
+        return jdbc.queryForList("SELECT md5(to_jsonb(v)::text) FROM crm.file_catalog_public_variant v WHERE tenant_id=? AND item_id=? ORDER BY 1",String.class,t.id(),item);
+    }
+
+    @Test void w3q14IndependentJvmHaltBeforeAndAfterGalleryCommit()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.144");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);
+        String token=t.session().getValue();
+        var media=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        var empty=media.gallery(token,t.id(),item);
+        var first=media.addNative(token,t.id(),item,source,0,"W3_FIRST_"+UUID.randomUUID(),empty.revision(),null,true);
+        var before=media.addNative(token,t.id(),item,source,1,"W3_SECOND_"+UUID.randomUUID(),first.revision(),null,true);
+        UUID a=before.images().get(0).id(),b=before.images().get(1).id();
+        long version=w3GalleryVersion(t,item);
+        var pointers=w3StorageDigests(t);
+        var variants=w3VariantDigests(t,item);
+        assertThat(pointers).hasSize(3);
+        String key="W3_PRE_"+UUID.randomUUID();
+        assertThat(w3Crash(t,"GALLERY_PRE",item,before.revision(),key,b.toString(),a.toString())).isEqualTo(71);
+        // A fresh service read takes the item lock, so PG has observed child disconnect.
+        assertThat(media.gallery(token,t.id(),item)).isEqualTo(before);
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version);
+        assertThat(w3Receipts(t,item,key)).isZero();
+        assertThat(w3VariantDigests(t,item)).isEqualTo(variants);
+        assertThat(w3StorageDigests(t)).isEqualTo(pointers);
+        var committed=media.reorder(token,t.id(),item,java.util.List.of(b,a),before.revision(),key);
+        assertThat(committed.mainImageId()).isEqualTo(b);
+        assertThat(w3Receipts(t,item,key)).isEqualTo(1);
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+1);
+
+        String afterKey="W3_POST_"+UUID.randomUUID();
+        assertThat(w3Crash(t,"GALLERY_POST",item,committed.revision(),afterKey,a.toString(),b.toString())).isEqualTo(72);
+        var after=media.gallery(token,t.id(),item);
+        assertThat(after.mainImageId()).isEqualTo(a);
+        assertThat(after.revision()).isNotEqualTo(before.revision());
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+2);
+        assertThat(w3Receipts(t,item,afterKey)).isEqualTo(1);
+        var afterVariants=w3VariantDigests(t,item);
+        assertThat(media.reorder(token,t.id(),item,java.util.List.of(a,b),committed.revision(),afterKey)).isEqualTo(after);
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+2);
+        assertThat(w3Receipts(t,item,afterKey)).isEqualTo(1);
+        assertThat(w3VariantDigests(t,item)).isEqualTo(afterVariants);
+        assertThat(w3StorageDigests(t)).isEqualTo(pointers);
+        var storage=context.getBean(kz.rm.files.FileStoragePort.class);
+        for(var row:jdbc.queryForList("""
+            SELECT s.storage_key,f.size_bytes,f.sha256
+            FROM crm.file_storage s JOIN crm.file_object f ON f.tenant_id=s.tenant_id AND f.id=s.file_id
+            WHERE s.tenant_id=?
+            """,t.id())){
+            assertThat(storage.matches((String)row.get("storage_key"),((Number)row.get("size_bytes")).longValue(),(String)row.get("sha256"))).isTrue();
+        }
+    }
+
+    @Test void w3q14IndependentJvmRecoversDeletionBeforeAndAfterBlobRemoval()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.145");
+        UUID before=w3Upload(t,w3Picture(),false),after=w3Upload(t,w3Picture(),false);
+        var storage=context.getBean(kz.rm.files.FileStoragePort.class);
+        String beforeKey=jdbc.queryForObject("SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),before);
+        String afterKey=jdbc.queryForObject("SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),after);
+        long beforeVersion=w3FileVersion(t,before),afterVersion=w3FileVersion(t,after);
+        assertThat(w3Crash(t,"DELETE_PRE_IO",before,Long.toString(beforeVersion))).isEqualTo(73);
+        assertThat(w3Crash(t,"DELETE_POST_IO",after,Long.toString(afterVersion))).isEqualTo(74);
+        for(UUID file:java.util.List.of(before,after)){
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),file)).isEqualTo("DELETING");
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),file)).isEqualTo("DELETING");
+        }
+        assertThat(storage.exists(beforeKey)).isTrue();
+        assertThat(storage.exists(afterKey)).isFalse();
+        assertThat(w3FileVersion(t,before)).isEqualTo(beforeVersion+1);
+        assertThat(w3FileVersion(t,after)).isEqualTo(afterVersion+1);
+        nativeSessions.logout(t.session().getValue());
+        // Trusted recovery starts in a new process, with no session file.
+        assertThat(w3Crash(t,"RECOVER",before)).isZero();
+        assertThat(w3Crash(t,"RECOVER",after)).isZero();
+        w3Deleted(t,before);w3Deleted(t,after);
+        assertThat(w3FileVersion(t,before)).isEqualTo(beforeVersion+2);
+        assertThat(w3FileVersion(t,after)).isEqualTo(afterVersion+2);
+        assertThat(storage.exists(beforeKey)).isFalse();
+        assertThat(storage.exists(afterKey)).isFalse();
+        assertThat(storage.listKeys(t.id(),before)).isEmpty();
+        assertThat(storage.listKeys(t.id(),after)).isEmpty();
+    }
+
     @Test void nativeUploadFencesSessionAcrossScanAndRequiresExactReplay() throws Exception {
         Cookie session=registeredSession("192.0.2.131"),csrf=csrfCookie();
         UUID tenant=UUID.randomUUID();
