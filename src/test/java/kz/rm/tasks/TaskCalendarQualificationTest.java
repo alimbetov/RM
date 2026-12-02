@@ -40,7 +40,8 @@ class TaskCalendarQualificationTest {
         String subject=jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,user);
         return new OidcActorResolver(authority.decoder(),users).resolve(authority.access(subject));
     }
-    private Tenant tenant() throws Exception {
+    private Tenant tenant() throws Exception {return tenant(true);}
+    private Tenant tenant(boolean reporting) throws Exception {
         UUID owner=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
             "task-owner-"+UUID.randomUUID(),"Task owner")).getId();
         UUID manager=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
@@ -73,6 +74,7 @@ class TaskCalendarQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        if(reporting)hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 
@@ -423,7 +425,7 @@ class TaskCalendarQualificationTest {
     }
 
     @Test void managerScopeBeforeLimitAndLiveTransfer()throws Exception{
-        var t=tenant();var other=tenant();
+        var t=tenant(false);var other=tenant();
         UUID manager=t.manager().userId(),staff=t.staff().userId(),owner=t.owner().userId();
         UUID hidden=raw(t,UUID.randomUUID(),owner,owner,"OPEN",BASE.plusSeconds(1),"Review order");
         UUID first=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(2),"Review order");
@@ -481,7 +483,7 @@ class TaskCalendarQualificationTest {
         assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null))).isEmpty();
     }
     @Test void managedCalendarRequiresFunctionalPermissionAndKeepsTiming()throws Exception{
-        var t=tenant();
+        var t=tenant(false);
         hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),t.manager().userId(),0);
         UUID id=raw(t,UUID.randomUUID(),t.staff().userId(),t.owner().userId(),"OPEN",BASE.plusSeconds(1),"Review order");
         clock.at(BASE.plusSeconds(20));
@@ -501,7 +503,7 @@ class TaskCalendarQualificationTest {
     }
 
     @Test void managementListDetailAndHistoryUseCalendarScope()throws Exception{
-        var t=tenant();UUID staff=t.staff().userId(),owner=t.owner().userId();
+        var t=tenant(false);UUID staff=t.staff().userId(),owner=t.owner().userId();
         UUID id=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(2),"Review order");
         UUID hidden=raw(t,UUID.randomUUID(),owner,owner,"OPEN",BASE.plusSeconds(1),"Review order");
         assertThat(tasks.managerList(t.manager(),t.id(),null,null,null,null,1,0)).isEmpty();

@@ -76,6 +76,7 @@ class TaskTimingProjectionPgQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 
@@ -229,12 +230,12 @@ class TaskTimingProjectionPgQualificationTest {
         var filter=new TaskCalendarQueryService.Filter(null,null,null,TaskCalendarQueryService.DateBasis.DUE,
             day,day.plusDays(1),"UTC",false);
         assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
-        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),supervisor,0);
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),supervisor,1);
         var page=calendar.listManaged(actor,t.id(),filter,1,null);
         assertThat(page.items()).extracting(i->i.timing().taskId()).containsExactly(x.id());
         var shadow=TaskCalendarQueryService.prepareShadow(page.appliedFilter(),page.evaluatedAt(),t.id(),supervisor,1,null,true);
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
-        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),null,1);
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),null,2);
         assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
         jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
