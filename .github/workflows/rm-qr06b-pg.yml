@@ -64,7 +64,22 @@ jobs:
           RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
         run: |
-          mvn -B -ntp dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
+          # Retry only read-only dependency resolution on transient transport failures.
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if mvn -B -ntp -U org.apache.maven.plugins:maven-dependency-plugin:3.10.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt 2>&1 | tee "$log"; then
+              rm -f "$log"
+              break
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            sleep "$((attempt * 20))"
+          done
+          test -s target/qr06b-classpath.txt
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/qr06b-classpath.txt)"
           mvn -B -ntp -Dtest=QrWarehouseHandoverQualificationTest,TenantRbacRevocationQualificationTest test
       - name: Upload qualified evidence tied to commit SHA
@@ -113,7 +128,7 @@ jobs:
         run: |
           mkdir -p target/qr06b-evidence
           set -o pipefail
-          mvn -B -ntp dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
+          mvn -B -ntp -U org.apache.maven.plugins:maven-dependency-plugin:3.10.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/qr06b-classpath.txt)"
           mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr06bPgB31*' test 2>&1 | tee target/qr06b-evidence/load.log
           grep 'QR06B_B31_' target/qr06b-evidence/load.log > target/qr06b-evidence/measurements.txt
@@ -217,7 +232,7 @@ jobs:
         run: |
           mkdir -p target/qr06b-b33-evidence
           set -o pipefail
-          mvn -B -ntp dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
+          mvn -B -ntp -U org.apache.maven.plugins:maven-dependency-plugin:3.10.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/qr06b-classpath.txt)"
           mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr06bPgB33*' test 2>&1 | tee target/qr06b-b33-evidence/console.log
           grep '^QR06B_B33_' target/qr06b-b33-evidence/console.log > target/qr06b-b33-evidence/metrics.txt
@@ -270,7 +285,7 @@ jobs:
         run: |
           mkdir -p target/qr06b-b34-evidence
           set -o pipefail
-          mvn -B -ntp dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
+          mvn -B -ntp -U org.apache.maven.plugins:maven-dependency-plugin:3.10.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/qr06b-classpath.txt)"
           mvn -B -ntp -Drm.qr06b.b34.durationSeconds=60 '-Dtest=QrWarehouseHandoverQualificationTest#qr06bPgB34*' test 2>&1 | tee target/qr06b-b34-evidence/console.log
           mvn -B -ntp -Drm.qr06b.b34.durationSeconds=60 '-Dtest=QrWarehouseHandoverQualificationTest#qr06bPgB34*' test 2>&1 | tee -a target/qr06b-b34-evidence/console.log
@@ -325,7 +340,7 @@ jobs:
         run: |
           mkdir -p target/qr06b-b35-evidence
           set -o pipefail
-          mvn -B -ntp dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
+          mvn -B -ntp -U org.apache.maven.plugins:maven-dependency-plugin:3.10.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/qr06b-classpath.txt
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/qr06b-classpath.txt)"
           mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr06bPgB35*' test 2>&1 | tee target/qr06b-b35-evidence/console.log
       - name: Optional 4 x 120-second sustained JIT QR rate stages

@@ -82,7 +82,7 @@
     },
     {
       "path": ".github/workflows/inventory-0081-populated-upgrade.yml",
-      "reviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c",
+      "reviewedBlob": "de27353553101638ad791f0a9c7c8bbdaaadaf5a",
       "domainHint": "INVENTORY",
       "mandatoryRelease": true,
       "workflowName": "INVENTORY 0081 Populated PostgreSQL Upgrade Qualification",
@@ -92,7 +92,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preFinal2MavenRecoveryReviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c"
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
@@ -333,7 +334,7 @@
     },
     {
       "path": ".github/workflows/rm-qr06b-pg.yml",
-      "reviewedBlob": "2707a20e3131e615d742b5be0f7bc58496b286e2",
+      "reviewedBlob": "fc8a678b4e5f6c586fd6154f82a2633960b561f4",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": false,
       "directReview": [
@@ -342,7 +343,8 @@
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
       "preXdR10C3Q2ReviewedBlob": "45a43f1b4b9bb2c99f7db0d2eb5fb7a20ff09b67",
-      "preXdR10D2ReviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6"
+      "preXdR10D2ReviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6",
+      "preFinal2MavenRecoveryReviewedBlob": "2707a20e3131e615d742b5be0f7bc58496b286e2"
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
