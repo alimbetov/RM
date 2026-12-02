@@ -61,6 +61,7 @@ GET /api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content
 GET /api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments SESSION
 GET /api/v1/tenants/{tenantId}/files/media SESSION
 GET /api/v1/tenants/{tenantId}/files/media/{fileId}/content SESSION
+GET /api/v1/tenants/{tenantId}/files/media/{fileId}/references SESSION
 GET /api/v1/tenants/{tenantId}/files/upload-intents/{fileId} SESSION
 GET /api/v1/tenants/{tenantId}/iam/audit-events SESSION
 GET /api/v1/tenants/{tenantId}/iam/management-audit SESSION
@@ -182,6 +183,7 @@ POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks SESSION
 POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/{taskId}/reconcile-cancelled SESSION
 POST /api/v1/tenants/{tenantId}/files/customer-attachments SESSION
 POST /api/v1/tenants/{tenantId}/files/media/upload-intents SESSION
+POST /api/v1/tenants/{tenantId}/files/media/{fileId}/delete SESSION
 POST /api/v1/tenants/{tenantId}/files/upload-intents SESSION
 POST /api/v1/tenants/{tenantId}/fx/auto/approvals SESSION
 POST /api/v1/tenants/{tenantId}/fx/auto/policy-revisions SESSION

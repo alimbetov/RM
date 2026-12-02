@@ -19,8 +19,9 @@ public class EnterpriseMediaController {
     private final NativeSessionService sessions;
     private final EnterpriseMediaLibrary library;
     private final NativeBinaryReads reads;
-    public EnterpriseMediaController(NativeSessionService sessions,EnterpriseMediaLibrary library,NativeBinaryReads reads){
-        this.sessions=sessions;this.library=library;this.reads=reads;
+    private final MediaFileLifecycle lifecycle;
+    public EnterpriseMediaController(NativeSessionService sessions,EnterpriseMediaLibrary library,NativeBinaryReads reads,MediaFileLifecycle lifecycle){
+        this.sessions=sessions;this.library=library;this.reads=reads;this.lifecycle=lifecycle;
     }
     @PostMapping("/media/upload-intents")
     public FileUploadIntent begin(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody FileMetadataController.Begin body){
@@ -43,6 +44,15 @@ public class EnterpriseMediaController {
     @GetMapping(value="/customer-attachments/{attachmentId}/content",produces=MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public ResponseEntity<byte[]> customer(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID attachmentId) throws IOException{
         return binary(reads.customer(NativeSessionCookie.require(request),tenantId,attachmentId));
+    }
+    public record DeleteMedia(@NotNull @PositiveOrZero Long expectedVersion){}
+    @GetMapping("/media/{fileId}/references")
+    public MediaFileLifecycle.References references(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId){
+        return lifecycle.inspect(NativeSessionCookie.require(request),tenantId,fileId);
+    }
+    @PostMapping("/media/{fileId}/delete")
+    public MediaFileLifecycle.Deletion delete(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId,@Valid @RequestBody DeleteMedia body)throws IOException{
+        return lifecycle.delete(NativeSessionCookie.require(request),tenantId,fileId,body.expectedVersion());
     }
     private static ResponseEntity<byte[]> binary(byte[] bytes){
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)

@@ -22,8 +22,10 @@ public class CatalogGalleryController {
         @NotBlank @Pattern(regexp="[0-9a-f]{64}") String expectedRevision,
         @NotNull @AssertTrue Boolean sellerApproved,UUID replaceImageId){}
     public record Reorder(@NotNull @Size(max=20) List<@NotNull UUID> imageIds,
-        @NotBlank @Pattern(regexp="[0-9a-f]{64}") String expectedRevision){}
-    public record Remove(@NotBlank @Pattern(regexp="[0-9a-f]{64}") String expectedRevision){}
+        @NotBlank @Pattern(regexp="[0-9a-f]{64}") String expectedRevision,
+        @NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey){}
+    public record Remove(@NotBlank @Pattern(regexp="[0-9a-f]{64}") String expectedRevision,
+        @NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey){}
     @GetMapping
     public CatalogPublicProductMedia.Gallery get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId){
         return media.gallery(NativeSessionCookie.require(request),tenantId,itemId);
@@ -35,11 +37,11 @@ public class CatalogGalleryController {
     }
     @PutMapping("/order")
     public CatalogPublicProductMedia.Gallery reorder(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId,@Valid @RequestBody Reorder body){
-        return media.reorder(NativeSessionCookie.require(request),tenantId,itemId,body.imageIds(),body.expectedRevision());
+        return media.reorder(NativeSessionCookie.require(request),tenantId,itemId,body.imageIds(),body.expectedRevision(),body.requestKey());
     }
     @PostMapping("/images/{imageId}/remove")
     public CatalogPublicProductMedia.Gallery remove(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId,
         @PathVariable UUID imageId,@Valid @RequestBody Remove body){
-        return media.remove(NativeSessionCookie.require(request),tenantId,itemId,imageId,body.expectedRevision());
+        return media.remove(NativeSessionCookie.require(request),tenantId,itemId,imageId,body.expectedRevision(),body.requestKey());
     }
 }

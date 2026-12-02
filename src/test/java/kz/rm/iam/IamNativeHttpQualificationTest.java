@@ -1243,7 +1243,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(38).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(40).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
@@ -1286,7 +1286,7 @@ class IamNativeHttpQualificationTest {
         String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
             .content("{\"code\":\"NATIVE_FILES\",\"displayName\":\"Native files\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","CATALOG_WRITE","CATALOG_READ"))
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","FILES_DELETE","CATALOG_WRITE","CATALOG_READ"))
             mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
 
@@ -1381,14 +1381,20 @@ class IamNativeHttpQualificationTest {
         var g2=galleryService.addNative(session.getValue(),tenant,product,mediaId,1,"gallery_add_two",g1.revision(),null,true);
         assertThat(g2.images()).hasSize(2);
         UUID one=g2.images().get(0).id(),two=g2.images().get(1).id();
-        String ordering=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(two,one),"expectedRevision",g2.revision()));
+        String ordering=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(two,one),"expectedRevision",g2.revision(),"requestKey","gallery_reorder_1"));
         mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering))
             .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(two.toString()))
             .andExpect(jsonPath("$.images[0].sortOrder").value(0));
         mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(two.toString()));
+        mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering.replace("gallery_reorder_1","gallery_reorder_2")))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GALLERY_STALE_REVISION"));
         var reordered=galleryService.gallery(session.getValue(),tenant,product);
+        var restored=galleryService.reorder(session.getValue(),tenant,product,java.util.List.of(one,two),reordered.revision(),"gallery_restore_1");
+        assertThat(restored.revision()).isNotEqualTo(g2.revision());
+        reordered=galleryService.reorder(session.getValue(),tenant,product,java.util.List.of(two,one),restored.revision(),"gallery_restore_2");
         var replaced=galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_replace_one",reordered.revision(),two,true);
+        assertThat(galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_replace_one",reordered.revision(),two,true)).isEqualTo(replaced);
         assertThat(replaced.images()).hasSize(2);
         assertThat(replaced.mainImageId()).isNotEqualTo(two);
         assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",String.class,tenant,two)).isEqualTo("REVOKED");
@@ -1396,10 +1402,26 @@ class IamNativeHttpQualificationTest {
         var shared=galleryService.addNative(session.getValue(),tenant,service,mediaId,0,"gallery_service_one",serviceGallery.revision(),null,true);
         assertThat(shared.images().getFirst().sourceFileId()).isEqualTo(mediaId);
         mvc.perform(write(post(gallery+"/images/"+one+"/remove"),session,csrf)
-            .content(mapper.writeValueAsString(java.util.Map.of("expectedRevision",replaced.revision()))))
+            .content(mapper.writeValueAsString(java.util.Map.of("expectedRevision",replaced.revision(),"requestKey","gallery_remove_one"))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1));
         assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,mediaId)).isEqualTo("AVAILABLE");
         mvc.perform(get(gallery).secure(true).cookie(colleague)).andExpect(status().isForbidden());
+
+        mvc.perform(get(media+"/"+mediaId+"/references").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.gallerySources").value(4));
+        long mediaVersion=jdbc.queryForObject("SELECT row_version FROM crm.file_object WHERE tenant_id=? AND id=?",Long.class,tenant,mediaId);
+        mvc.perform(write(post(media+"/"+mediaId+"/delete"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",mediaVersion))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FILE_REFERENCED"));
+        long privateVersion=jdbc.queryForObject("SELECT row_version FROM crm.file_object WHERE tenant_id=? AND id=?",Long.class,tenant,first);
+        String deleteBody=mapper.writeValueAsString(java.util.Map.of("expectedVersion",privateVersion));
+        mvc.perform(write(post(media+"/"+first+"/delete"),session,csrf).content(deleteBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("DELETED"));
+        mvc.perform(write(post(media+"/"+first+"/delete"),session,csrf).content(deleteBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("DELETED"));
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,first)).isZero();
 
         UUID second=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf)
             .content(begin.replace("native_upload_first","native_upload_second")))

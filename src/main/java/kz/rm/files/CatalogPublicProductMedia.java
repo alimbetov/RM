@@ -93,7 +93,9 @@ public class CatalogPublicProductMedia {
         if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Gallery media IO requires independent transactions");
         if(!approved)throw new SecurityException("Seller image approval required");
-        var source=sessions.withActor(token,a->policy.authorizeGallerySource(a,tenant,item,sourceFile,slot,requestKey,expected,replaceId));
+        var admission=sessions.withActor(token,a->policy.authorizeGallerySource(a,tenant,item,sourceFile,slot,requestKey,expected,replaceId));
+        if(admission.replay()!=null)return admission.replay();
+        var source=admission.source();
         var incoming=new BoundedBuffer(MAX_BYTES);
         storage.streamVerified(tenant,source.fileId(),source.storageKey(),incoming);
         byte[] bytes=incoming.toByteArray();
@@ -108,11 +110,11 @@ public class CatalogPublicProductMedia {
         return sessions.withActor(token,a->policy.approveGallery(a,tenant,item,source,ready.fileId(),slot,
             requestKey,expected,replaceId,safe.width(),safe.height(),digestBytes(safe.png())));
     }
-    public Gallery reorder(String token,UUID tenant,UUID item,List<UUID> order,String expected){
-        return sessions.withActor(token,a->policy.reorderGallery(a,tenant,item,order,expected));
+    public Gallery reorder(String token,UUID tenant,UUID item,List<UUID> order,String expected,String key){
+        return sessions.withActor(token,a->policy.reorderGallery(a,tenant,item,order,expected,key));
     }
-    public Gallery remove(String token,UUID tenant,UUID item,UUID image,String expected){
-        return sessions.withActor(token,a->policy.removeGallery(a,tenant,item,image,expected));
+    public Gallery remove(String token,UUID tenant,UUID item,UUID image,String expected,String key){
+        return sessions.withActor(token,a->policy.removeGallery(a,tenant,item,image,expected,key));
     }
     static String digest(String text){return digestBytes(text.getBytes(StandardCharsets.UTF_8));}
     private static String digestBytes(byte[] bytes){

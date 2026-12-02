@@ -9669,3 +9669,24 @@ WHERE w.status='ACTIVE' AND w.kind='ORGANIZATION'
  AND e.row_version=r.employee_membership_version AND m.row_version=r.manager_membership_version
  AND eu.row_version=r.employee_account_version AND mu.row_version=r.manager_account_version;
 --rollback DROP VIEW public.iam_effective_reporting_line;
+
+
+--changeset rm:0283-catalog-gallery-version
+ALTER TABLE crm.cat_item ADD COLUMN gallery_version BIGINT NOT NULL DEFAULT 0 CHECK(gallery_version>=0);
+--rollback ALTER TABLE crm.cat_item DROP COLUMN gallery_version;
+
+--changeset rm:0284-catalog-gallery-command-receipts
+CREATE TABLE crm.file_gallery_command_receipt (
+ tenant_id UUID NOT NULL,item_id UUID NOT NULL,actor_id UUID NOT NULL,
+ request_key VARCHAR(100) NOT NULL,command_digest VARCHAR(64) NOT NULL,
+ result_snapshot TEXT NOT NULL,created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,item_id,actor_id,request_key),
+ FOREIGN KEY(tenant_id,item_id) REFERENCES crm.cat_item(tenant_id,id),
+ FOREIGN KEY(actor_id) REFERENCES public.iam_user_account(id)
+);
+--rollback DROP TABLE crm.file_gallery_command_receipt;
+
+--changeset rm:0285-catalog-gallery-command-receipt-immutable dbms:postgresql
+CREATE TRIGGER trg_file_gallery_receipt_immutable BEFORE UPDATE OR DELETE ON crm.file_gallery_command_receipt
+FOR EACH ROW EXECUTE FUNCTION crm.reject_r13_history_mutation();
+--rollback DROP TRIGGER trg_file_gallery_receipt_immutable ON crm.file_gallery_command_receipt;
