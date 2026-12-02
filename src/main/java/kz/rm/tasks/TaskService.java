@@ -173,21 +173,23 @@ public class TaskService {
         if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
         authorization.fenceTaskAccounts(actor,assignee);
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        nativeManagement(actor,tenant);
+        hierarchy.requireManagementScope(actor,tenant);
         nativeRecipient(actor,tenant,assignee,recovery);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|ASSIGNED|"+assignee+"|"+expectedVersion);
+        if(requestKey!=null)lockRequestStripe(requestKey);
+        // Both transports must authorize the same locked object before a
+        // version conflict or receipt can expose its state. The recipient
+        // account was already fenced before workspace admission above.
+        requireMember(tenant,assignee);
+        Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,recovery);
         if(requestKey!=null) {
-            lockRequestStripe(requestKey);
-            if(actor.isNativeSession()){lockTaskCurrent(tenant,id);nativeTaskScope(actor,tenant,id,recovery);}
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        // Lock target IAM actor before task row, retaining the established lock order.
-        requireMember(tenant,assignee);
-        Task before=lockTask(tenant,id,expectedVersion);
-        nativeTaskScope(actor,tenant,id,recovery);
+        if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED
                 && before.state()!=TaskState.QUEUED)
             throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");

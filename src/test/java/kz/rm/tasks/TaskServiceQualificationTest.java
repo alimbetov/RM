@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest
 class TaskServiceQualificationTest {
     @Autowired TaskService tasks;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired TaskCrmFollowupService followups;
     @Autowired TaskCrmReconciliationService reconciliation;
     @Autowired TaskReconciliationSnapshotService snapshots;
@@ -305,7 +306,13 @@ class TaskServiceQualificationTest {
             VALUES (?,?,NULL,'OPEN',?,?,0,?)
             """,t.id(),legacy,java.sql.Timestamp.from(DUE),
             java.sql.Timestamp.from(Instant.now()),"Migrated task");
-        var assigned=tasks.assign(t.manager(),t.id(),legacy,t.staff().userId(),0);
+        assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),legacy,t.staff().userId(),0))
+            .isInstanceOf(SecurityException.class);
+        var recoveryRole=roles.createRole(t.owner(),t.id(),"LEGACY_TASK_RECOVERY","Legacy task recovery");
+        roles.grant(t.owner(),t.id(),recoveryRole.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(t.owner(),t.id(),recoveryRole.id(),DomainPermission.TASK_READ);
+        roles.assignOwnWorkingRole(t.owner(),t.id(),recoveryRole.id());
+        var assigned=tasks.ownerAssignForRecovery(t.owner(),t.id(),legacy,t.staff().userId(),0,"legacy-owner-recovery-001");
         assertThat(assigned.assigneeUserId()).isEqualTo(t.staff().userId());
         assertThat(assigned.version()).isEqualTo(1);
         assertThat(jdbc.queryForObject("""
@@ -792,6 +799,7 @@ class TaskServiceQualificationTest {
             "TASK_SECOND_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
             "Second manager");
         roles.grant(t.owner(),t.id(),role.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(t.owner(),t.id(),role.id(),DomainPermission.TASK_READ);
         roles.assign(t.owner(),t.id(),manager2,role.id());
         VerifiedActor actor2=verified(manager2);
         UUID target1=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
@@ -804,6 +812,11 @@ class TaskServiceQualificationTest {
             UUID.randomUUID(),t.orgId(),target2,OrganizationMembershipEntity.Role.MEMBER));
         var task=tasks.create(t.manager(),t.id(),"General operations",
             t.staff().userId(),DUE,"task-double-manager-001");
+        // Both managers legitimately see the object: creator and direct
+        // supervisor. If the creator wins, the supervisor retains scope on
+        // target1, so the losing request must still report a CAS conflict.
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),manager2,0);
+        hierarchy.setManager(t.owner(),t.id(),target1,manager2,0);
         var gate=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var first=pool.submit(()->{
@@ -2253,6 +2266,10 @@ class TaskServiceQualificationTest {
         assertThatThrownBy(()->tasks.cancel(outsider,t.id(),task.id(),task.version(),"scope-cancel-denied-001"))
             .isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->tasks.archive(outsider,t.id(),task.id(),999,"scope-archive-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.assign(outsider,t.id(),task.id(),t.staff().userId(),task.version()))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.assign(outsider,t.id(),task.id(),t.staff().userId(),999,"scope-assign-denied-001"))
             .isInstanceOf(SecurityException.class);
         assertThat(tasks.getMine(t.manager(),t.id(),task.id())).isEqualTo(task);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
