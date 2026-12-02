@@ -609,8 +609,17 @@ class IamNativeHttpQualificationTest {
     }
 
     @Test void readyPickerOffboardingAndRehireUseNativeHttp() throws Exception {
-        Cookie owner=registeredSession("192.0.2.71"),employee=registeredSession("192.0.2.72"),
-            buyer=registeredSession("192.0.2.73");
+        assertPickerOffboardingAndRehire(false);
+    }
+
+    @Test void reversePickerOffboardingAndRehireUseNativeHttp() throws Exception {
+        assertPickerOffboardingAndRehire(true);
+    }
+
+    private void assertPickerOffboardingAndRehire(boolean reverse) throws Exception {
+        Cookie owner=registeredSession(reverse?"192.0.2.74":"192.0.2.71"),
+            employee=registeredSession(reverse?"192.0.2.75":"192.0.2.72"),
+            buyer=registeredSession(reverse?"192.0.2.76":"192.0.2.73");
         Cookie oc=csrfCookie(),ec=csrfCookie(),bc=csrfCookie();
         var mapper=new tools.jackson.databind.ObjectMapper();
         UUID tenant=UUID.randomUUID();
@@ -706,7 +715,30 @@ class IamNativeHttpQualificationTest {
         String proof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof"),buyer,bc)
             .content("{\"requestKey\":\"qr_http_proof_001\"}")).andExpect(status().isOk())
             .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
-        String recovery="{\"recipientId\":\""+ownerId+"\",\"expectedVersion\":"+readyVersion+",\"requestKey\":\"qr_http_recovery_001\"}";
+        // Cross-tenant, cross-warehouse and wrong buyer are denied before any recovery.
+        mvc.perform(get(picking.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(picking.replace(warehouse.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/buyer/orders/by-qr/"+ref).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String reverseRoot=warehouseRoot+"/orders/"+order+"/pickup-recovery";
+        long recoveryVersion=readyVersion;
+        if(reverse){
+            String start="{\"expectedVersion\":"+readyVersion+",\"requestKey\":\"qr_http_reverse_start\"}";
+            mvc.perform(write(post(reverseRoot+"/no-show"),owner,oc).content(start)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REVERSE_PICK_PENDING")).andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
+            mvc.perform(write(post(reverseRoot+"/no-show"),owner,oc).content(start)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
+            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc)
+                .content("{\"expectedVersion\":"+(readyVersion+1)+",\"requestKey\":\"qr_http_incomplete\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REVERSE_PICK_INCOMPLETE"));
+            mvc.perform(write(post(warehouseRoot+"/handover/preview"),owner,oc)
+                .content("{\"rawProof\":\""+proof+"\"}")).andExpect(status().isForbidden());
+            recoveryVersion=readyVersion+1;
+        }
+        final long beforeRecovery=recoveryVersion;
+        String recoveryState=reverse?"REVERSE_PICK_PENDING":"READY_FOR_PICKUP";
+        String recovery="{\"recipientId\":\""+ownerId+"\",\"expectedVersion\":"+beforeRecovery+",\"requestKey\":\"qr_http_recovery_001\"}";
         mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PICK_ASSIGN_STATE_INVALID"));
         String member=root+"/members/"+employeeId;
@@ -727,12 +759,17 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
         var stockBefore=jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,item.id());
         var proofBefore=jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order);
-        mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery.replace("\"expectedVersion\":"+readyVersion,"\"expectedVersion\":"+(readyVersion-1))))
+        mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery.replace("\"expectedVersion\":"+beforeRecovery,"\"expectedVersion\":"+(beforeRecovery-1))))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_VERSION_CONFLICT"));
+        // Two actual concurrent native requests with the same idempotency key.
+        assertThat(raceRequests(()->mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery))
+            .andReturn().getResponse().getStatus())).containsExactly(200,200);
         mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("READY_FOR_PICKUP")).andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
-        mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
+            .andExpect(jsonPath("$.status").value(recoveryState)).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+1));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?",
+            Integer.class,tenant,order)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",
+            Integer.class,tenant,"qr_http_recovery_001")).isEqualTo(1);
         mvc.perform(get(picking).secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.work.assignee").value(ownerId.toString())).andExpect(jsonPath("$.lines[0].picked").value(true));
         assertThat(jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,item.id())).isEqualTo(stockBefore);
@@ -748,13 +785,33 @@ class IamNativeHttpQualificationTest {
             .content("{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'",Integer.class,tenant,employeeId)).isZero();
-        String handover="{\"rawProof\":\""+proof+"\",\"explicitConfirm\":true,\"expectedVersion\":"+(readyVersion+1)+",\"requestKey\":\"qr_http_handover_001\"}";
+        String handover="{\"rawProof\":\""+proof+"\",\"explicitConfirm\":true,\"expectedVersion\":"+(beforeRecovery+1)+",\"requestKey\":\"qr_http_handover_001\"}";
         mvc.perform(write(post(warehouseRoot+"/handover/complete"),employee,ec).content(handover)).andExpect(status().isForbidden());
-        mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("COMPLETED"));
-        mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,item.id())).isEqualByComparingTo("8");
+        if(reverse){
+            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_READY_OR_VERSION_CHANGED"));
+            String reverseLine="{\"itemId\":\""+item.id()+"\",\"quantity\":2,\"expectedVersion\":"+(beforeRecovery+1)+
+                ",\"requestKey\":\"qr_http_reverse_line\"}";
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),employee,ec).content(reverseLine)).andExpect(status().isForbidden());
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
+            String finish="{\"expectedVersion\":"+(beforeRecovery+2)+",\"requestKey\":\"qr_http_reverse_finish\"}";
+            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+        }else{
+            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,item.id())).isEqualByComparingTo(reverse?"10":"8");
+        assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,item.id())).isEqualByComparingTo("0");
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {

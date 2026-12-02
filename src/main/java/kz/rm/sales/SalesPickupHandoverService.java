@@ -142,7 +142,7 @@ public class SalesPickupHandoverService {
         Order order=lockOrder(tenant,orderId);
         SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,orderId);
         if(!"READY_FOR_PICKUP".equals(order.state()))
-            throw new IllegalStateException("ORDER_NOT_READY");
+            throw new PickingConflictException(PickingConflictException.Code.ORDER_NOT_READY);
         List<UUID> warehouses=jdbc.query("""
                 SELECT DISTINCT location_id FROM crm.inv_stock_reservation
                 WHERE tenant_id=? AND order_id=? AND state='ACTIVE'
@@ -156,7 +156,7 @@ public class SalesPickupHandoverService {
                 WHERE tenant_id=? AND request_key=?
                 """,Integer.class,tenant,requestKey);
         if(reused!=null&&reused!=0)
-            throw new IllegalStateException("PICKUP_PROOF_RECOVERY_REQUIRED");
+            throw new PickingConflictException(PickingConflictException.Code.PICKUP_PROOF_RECOVERY_REQUIRED);
         Integer max=jdbc.queryForObject("""
                 SELECT COALESCE(MAX(generation),0)
                 FROM crm.sales_pickup_credential
@@ -208,7 +208,7 @@ public class SalesPickupHandoverService {
         validateProof(proof,target.orderId(),warehouse);
         SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,target.orderId());
         if(!"READY_FOR_PICKUP".equals(order.state()))
-            throw new IllegalStateException("ORDER_NOT_READY");
+            throw new PickingConflictException(PickingConflictException.Code.ORDER_NOT_READY);
         int count=preparation.assertReadyPickedAndReserved(tenant,target.orderId(),
                 warehouse).size();
         return new Preview(target.orderId(),warehouse,order.state(),count,
@@ -249,7 +249,7 @@ public class SalesPickupHandoverService {
                     ||!prior.warehouseId().equals(warehouse)
                     ||!prior.staffId().equals(actor)
                     ||!prior.fingerprint().equals(fingerprint))
-                throw new IllegalStateException("HANDOVER_IDEMPOTENCY_CONFLICT");
+                throw new PickingConflictException(PickingConflictException.Code.HANDOVER_IDEMPOTENCY_CONFLICT);
             Integer lineCount=jdbc.queryForObject("""
                     SELECT count(*) FROM crm.sales_pickup_handover_line
                     WHERE tenant_id=? AND handover_id=?
@@ -263,7 +263,7 @@ public class SalesPickupHandoverService {
         SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,target.orderId());
         if(!"READY_FOR_PICKUP".equals(order.state())
                 ||order.version()!=expectedOrderVersion)
-            throw new IllegalStateException("ORDER_NOT_READY_OR_VERSION_CHANGED");
+            throw new PickingConflictException(PickingConflictException.Code.ORDER_NOT_READY_OR_VERSION_CHANGED);
         Credential proof=lockCredential(tenant,target.credentialId());
         validateProof(proof,target.orderId(),warehouse);
         List<SalesOrderPreparationService.PickLine> lines=
@@ -293,7 +293,7 @@ public class SalesPickupHandoverService {
                 WHERE tenant_id=? AND id=? AND status='READY_FOR_PICKUP'
                   AND row_version=?
                 """,tenant,target.orderId(),expectedOrderVersion);
-        if(updated!=1)throw new IllegalStateException("ORDER_HANDOVER_VERSION_CONFLICT");
+        if(updated!=1)throw new PickingConflictException(PickingConflictException.Code.ORDER_HANDOVER_VERSION_CONFLICT);
         UUID event=UUID.randomUUID(),handover=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.sales_order_status_event
@@ -330,7 +330,7 @@ public class SalesPickupHandoverService {
                 WHERE tenant_id=? AND id=? AND state='ISSUED'
                   AND active_order_id=?
                 """,now,tenant,target.credentialId(),target.orderId());
-        if(updated!=1)throw new IllegalStateException("PICKUP_CREDENTIAL_RACE");
+        if(updated!=1)throw new PickingConflictException(PickingConflictException.Code.PICKUP_CREDENTIAL_RACE);
         audit(tenant,actor,target.orderId(),"PICKUP_HANDOVER_COMPLETED");
         return new Handover(handover,target.orderId(),warehouse,"COMPLETED",
                 reservations.size(),now.toInstant());
@@ -388,17 +388,17 @@ public class SalesPickupHandoverService {
                     if(!hash.equals(rs.getString(1))||!actor.equals(rs.getObject(2,UUID.class))
                        ||!action.equals(rs.getString(3))||!orderId.equals(rs.getObject(4,UUID.class))
                        ||!warehouse.equals(rs.getObject(5,UUID.class)))
-                        throw new IllegalStateException("REVERSE_PICK_IDEMPOTENCY_CONFLICT");
+                        throw new PickingConflictException(PickingConflictException.Code.REVERSE_PICK_IDEMPOTENCY_CONFLICT);
                     return new SalesOrderPreparationService.Receipt(orderId,warehouse,
                             rs.getString(6),rs.getLong(7));
                 },tenant,requestKey);
         if(receipt!=null)return receipt;
-        if(order.version()!=expectedVersion)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        if(order.version()!=expectedVersion)throw new PickingConflictException(PickingConflictException.Code.ORDER_VERSION_CONFLICT);
         boolean buyerChange="CHANGE_START".equals(action);
         boolean start="NO_SHOW_START".equals(action)||buyerChange;
         if(!buyerChange)SalesOrderPreparationService.assertNoOpenException(jdbc,tenant,orderId);
         if(!(start?"READY_FOR_PICKUP":REVERSE_PENDING).equals(order.state()))
-            throw new IllegalStateException("REVERSE_PICK_STATE_INVALID");
+            throw new PickingConflictException(PickingConflictException.Code.REVERSE_PICK_STATE_INVALID);
         // No fulfillment or historical terminal reserve may exist.
         var picked=preparation.assertReadyPickedAndReserved(tenant,orderId,warehouse);
         int pickingGeneration=SalesOrderPreparationService.pickingGeneration(jdbc,tenant,orderId);
@@ -434,7 +434,7 @@ public class SalesPickupHandoverService {
                     SELECT count(*) FROM crm.sales_reverse_pick_line
                     WHERE tenant_id=? AND order_line_id=? AND picking_generation=?
                     """,Integer.class,tenant,line,pickingGeneration);
-            if(already!=0)throw new IllegalStateException("REVERSE_PICK_LINE_ALREADY_CONFIRMED");
+            if(already!=0)throw new PickingConflictException(PickingConflictException.Code.REVERSE_PICK_LINE_ALREADY_CONFIRMED);
             jdbc.update("""
                     INSERT INTO crm.sales_reverse_pick_line
                       (tenant_id,order_id,order_line_id,warehouse_id,item_id,quantity,
@@ -446,7 +446,7 @@ public class SalesPickupHandoverService {
                     SELECT count(*) FROM crm.sales_reverse_pick_line
                     WHERE tenant_id=? AND order_id=? AND warehouse_id=? AND picking_generation=?
                     """,Integer.class,tenant,orderId,warehouse,pickingGeneration);
-            if(reversed!=picked.size())throw new IllegalStateException("REVERSE_PICK_INCOMPLETE");
+            if(reversed!=picked.size())throw new PickingConflictException(PickingConflictException.Code.REVERSE_PICK_INCOMPLETE);
             // Existing inventory owner is the sole stock writer. No receipt,
             // adjustment, return or fulfillment movement is synthesized.
             for(UUID reservation:reserves)inventory.release(sales,stock,reservation);
@@ -456,7 +456,7 @@ public class SalesPickupHandoverService {
                 UPDATE crm.sales_order SET status=?,row_version=row_version+1
                 WHERE tenant_id=? AND id=? AND status=? AND row_version=?
                 """,next,tenant,orderId,order.state(),expectedVersion);
-        if(changed!=1)throw new IllegalStateException("ORDER_VERSION_CONFLICT");
+        if(changed!=1)throw new PickingConflictException(PickingConflictException.Code.ORDER_VERSION_CONFLICT);
         if(!next.equals(order.state())){
             UUID event=UUID.randomUUID();
             jdbc.update("""
