@@ -793,8 +793,18 @@ class QrWarehouseHandoverQualificationTest {
         var rehire=new java.util.concurrent.atomic.AtomicReference<TenantMemberEnrollmentService.Invitation>();
         Runnable recover=()->transfer.set(prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),owner,beforeVersion,request));
         Runnable invite=()->rehire.set(employeeEnrollment.rehire(c.owner(),c.tenant(),staff,leftVersion,rehireKey));
-        if(postgres)xdNoShowOrderedRace(recover,invite,null);
-        else {recover.run();invite.run();}
+        if(postgres){
+            // An uncommitted recovery must not admit rehire if the recovery rolls back.
+            xdNoShowOrderedRace(recover,invite,"IAM_RESPONSIBILITY_RECOVERY_REQUIRED",true);
+            assertThat(rehire.get()).isNull();
+            assertThat(version(c,o)).isEqualTo(beforeVersion);
+            assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).pending().get(EmployeeResponsibilityProbe.Domain.QR))
+                    .isEqualTo(1L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND request_id=?",
+                    Integer.class,c.tenant(),rehireKey)).isZero();
+            assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+            xdNoShowOrderedRace(recover,invite,null);
+        }else {recover.run();invite.run();}
         var transferred=transfer.get();
         var invitation=rehire.get();
         assertThat(invitation.generation()).isGreaterThan(1);
@@ -1195,6 +1205,10 @@ class QrWarehouseHandoverQualificationTest {
     // Both operations execute on separate real PostgreSQL connections.
     // Assert that the loser actually waits on the winner's transaction.
     private void xdNoShowOrderedRace(Runnable winner,Runnable loser,String denial) throws Exception {
+        xdNoShowOrderedRace(winner,loser,denial,false);
+    }
+
+    private void xdNoShowOrderedRace(Runnable winner,Runnable loser,String denial,boolean rollbackWinner) throws Exception {
         var tx=new TransactionTemplate(transactionManager);
         var held=new CountDownLatch(1);var release=new CountDownLatch(1);
         var holderPid=new java.util.concurrent.CompletableFuture<Integer>();
@@ -1205,6 +1219,7 @@ class QrWarehouseHandoverQualificationTest {
                     holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
                     winner.run();held.countDown();
                     awaitQr06b(release);
+                    if(rollbackWinner)s.setRollbackOnly();
                     return true;
                 }));
                 assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
