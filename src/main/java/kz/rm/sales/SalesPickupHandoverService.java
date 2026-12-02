@@ -174,15 +174,21 @@ public class SalesPickupHandoverService {
         RANDOM.nextBytes(bytes);
         String raw=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         byte[] digest=digest(tenant,warehouse,raw);
-        jdbc.update("""
-                INSERT INTO crm.sales_pickup_credential
-                  (tenant_id,id,order_id,warehouse_id,active_order_id,
-                   credential_digest,generation,state,issued_at,expires_at,
-                   issued_by,request_key)
-                VALUES (?,?,?,?,?,?,?,'ISSUED',?,?,?,?)
-                """,tenant,UUID.randomUUID(),orderId,warehouse,orderId,
-                digest,generation,Timestamp.from(now),
-                Timestamp.from(now.plus(TTL)),buyer.userId(),requestKey);
+        try {
+            jdbc.update("""
+                    INSERT INTO crm.sales_pickup_credential
+                      (tenant_id,id,order_id,warehouse_id,active_order_id,
+                       credential_digest,generation,state,issued_at,expires_at,
+                       issued_by,request_key)
+                    VALUES (?,?,?,?,?,?,?,'ISSUED',?,?,?,?)
+                    """,tenant,UUID.randomUUID(),orderId,warehouse,orderId,
+                    digest,generation,Timestamp.from(now),
+                    Timestamp.from(now.plus(TTL)),buyer.userId(),requestKey);
+        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            // Per-order uniqueness is fenced above. A competing order can still
+            // win the tenant-wide request key; fail the entire transaction.
+            throw new PickingConflictException(PickingConflictException.Code.PICKUP_PROOF_RECOVERY_REQUIRED);
+        }
         audit(tenant,buyer.userId(),orderId,"PICKUP_CREDENTIAL_ISSUED");
         return new Issued(raw,now.plus(TTL),generation);
     }
@@ -303,13 +309,19 @@ public class SalesPickupHandoverService {
         if(canonicalFacts.append(new CanonicalFactKey(tenant,CanonicalFactKey.Owner.SALES,CanonicalFactKey.Kind.ORDER_COMPLETED,event))
                 !=CanonicalFactAppender.Outcome.INSERTED)
             throw new IllegalStateException("CANONICAL_NEW_SOURCE_ALREADY_PRESENT");
-        jdbc.update("""
-                INSERT INTO crm.sales_pickup_handover
-                 (tenant_id,id,order_id,warehouse_id,credential_id,staff_actor_id,
-                  request_key,request_sha256,status_event_id,happened_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
-                """,tenant,handover,target.orderId(),warehouse,target.credentialId(),
-                actor,requestKey,fingerprint,event,now);
+        try {
+            jdbc.update("""
+                    INSERT INTO crm.sales_pickup_handover
+                     (tenant_id,id,order_id,warehouse_id,credential_id,staff_actor_id,
+                      request_key,request_sha256,status_event_id,happened_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    """,tenant,handover,target.orderId(),warehouse,target.credentialId(),
+                    actor,requestKey,fingerprint,event,now);
+        } catch (org.springframework.dao.DuplicateKeyException conflict) {
+            // Per-order uniqueness is fenced above. A competing order can still
+            // win the tenant-wide request key; fail the entire transaction.
+            throw new PickingConflictException(PickingConflictException.Code.HANDOVER_IDEMPOTENCY_CONFLICT);
+        }
         for(Reservation reservation:reservations){
             UUID movement=jdbc.queryForObject("""
                     SELECT id FROM crm.inv_stock_movement

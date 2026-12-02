@@ -761,7 +761,31 @@ class IamNativeHttpQualificationTest {
         var proofBefore=jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order);
         mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery.replace("\"expectedVersion\":"+beforeRecovery,"\"expectedVersion\":"+(beforeRecovery-1))))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_VERSION_CONFLICT"));
-        // Two actual concurrent native requests with the same idempotency key.
+        // Actual PostgreSQL account/workspace fences across different HTTP commands.
+        // On H2 retain the existing same-key concurrent HTTP test.
+        boolean postgres;
+        try(var connection=context.getBean(javax.sql.DataSource.class).getConnection()){
+            postgres=connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+        }
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> transfer=()->mvc.perform(
+            write(put(picking+"/assignee"),owner,oc).content(recovery)).andReturn();
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> enroll=()->mvc.perform(
+            write(post(member+"/rehire"),owner,oc).content(rehire)).andReturn();
+        org.springframework.test.web.servlet.MvcResult concurrentInvitation=null;
+        if(postgres){
+            var denied=orderedNativeHttpRace(transfer,enroll,true);
+            assertThat(denied.getResponse().getStatus()).isEqualTo(409);
+            assertThat(mapper.readTree(denied.getResponse().getContentAsString()).get("code").asText())
+                .isEqualTo("IAM_RESPONSIBILITY_RECOVERY_REQUIRED");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order))
+                .isEqualTo(beforeRecovery);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
+                Integer.class,tenant,employeeId)).isZero();
+            assertThat(jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order)).isEqualTo(proofBefore);
+            assertThat(jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,item.id())).isEqualTo(stockBefore);
+            concurrentInvitation=orderedNativeHttpRace(transfer,enroll,false);
+            assertThat(concurrentInvitation.getResponse().getStatus()).isEqualTo(200);
+        }
         assertThat(raceRequests(()->mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery))
             .andReturn().getResponse().getStatus())).containsExactly(200,200);
         mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery)).andExpect(status().isOk())
@@ -781,6 +805,13 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.clear").value(true));
         var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,oc).content(rehire))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        if(concurrentInvitation!=null){
+            var committed=mapper.readTree(concurrentInvitation.getResponse().getContentAsString());
+            assertThat(invitation.get("invitationId")).isEqualTo(committed.get("invitationId"));
+            assertThat(invitation.get("generation")).isEqualTo(committed.get("generation"));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
+            Integer.class,tenant,employeeId)).isEqualTo(1);
         mvc.perform(write(post(root+"/invitations/"+invitation.get("invitationId").asText()+"/accept"),employee,ec)
             .content("{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
@@ -1029,6 +1060,60 @@ class IamNativeHttpQualificationTest {
 
     /** Separate HTTP request threads and transaction boundaries, bounded deadlines.
      * Simultaneous arrival is tested; exhaustive forced interleavings remain separate. */
+    /** Real HTTP filter/controller/service requests inside explicitly held PG
+     * transactions. The outer transaction exists only to observe commit order. */
+    private org.springframework.test.web.servlet.MvcResult orderedNativeHttpRace(
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> winner,
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> waiter,
+            boolean rollbackWinner) throws Exception {
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+            context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        var held=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var holderPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var waiterPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var seconds=java.util.concurrent.TimeUnit.SECONDS;
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            try{
+                var first=pool.submit(()->tx.execute(status->{
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    var response=performRaceRequest(winner);
+                    assertThat(response.getResponse().getStatus()).isEqualTo(200);
+                    held.countDown();
+                    try{if(!release.await(15,seconds))throw new AssertionError("HTTP transaction release timeout");}
+                    catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+                    if(rollbackWinner)status.setRollbackOnly();
+                    return response;
+                }));
+                assertThat(held.await(10,seconds)).isTrue();
+                var second=pool.submit(()->tx.execute(status->{
+                    waiterPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    var response=performRaceRequest(waiter);
+                    if(response.getResponse().getStatus()>=400)status.setRollbackOnly();
+                    return response;
+                }));
+                int holder=holderPid.get(5,seconds),waiting=waiterPid.get(5,seconds);
+                long deadline=System.nanoTime()+seconds.toNanos(5);boolean blocked=false;
+                while(System.nanoTime()<deadline){
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",Boolean.class,holder,waiting));
+                    if(blocked)break;
+                    Thread.sleep(20);
+                }
+                assertThat(blocked).as("Native HTTP waiter blocked by actual PostgreSQL holder").isTrue();
+                release.countDown();
+                first.get(15,seconds);
+                return second.get(15,seconds);
+            }finally{release.countDown();}
+        }
+    }
+
+    private static org.springframework.test.web.servlet.MvcResult performRaceRequest(
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> request){
+        try{return request.call();}
+        catch(Exception failure){throw new AssertionError("HTTP race request failed",failure);}
+    }
+
     private static java.util.List<Integer> raceRequests(java.util.concurrent.Callable<Integer> request) throws Exception {
         var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
         var ready=new java.util.concurrent.CountDownLatch(2);

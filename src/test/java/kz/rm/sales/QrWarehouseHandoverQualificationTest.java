@@ -1279,6 +1279,76 @@ class QrWarehouseHandoverQualificationTest {
         }
     }
 
+    @Test void final2PostgresCrossOrderPickupCredentialCollisionPreservesPreviousProof() throws Exception {
+        requirePostgres();
+        for(boolean rollbackWinner:List.of(false,true)){
+            var c=context();var one=ready(c,false);var two=ready(c,false);
+            var previous=pickup.issue(c.buyer(),two.publicRef(),key());
+            String request=key();
+            var first=new java.util.concurrent.atomic.AtomicReference<SalesPickupHandoverService.Issued>();
+            var second=new java.util.concurrent.atomic.AtomicReference<SalesPickupHandoverService.Issued>();
+            var before=jdbc.queryForList("""
+                SELECT id,state,generation,row_version,credential_digest FROM crm.sales_pickup_credential
+                WHERE tenant_id=? AND order_id=? ORDER BY generation
+                """,c.tenant(),two.id());
+            xdNoShowOrderedRace(()->first.set(pickup.issue(c.buyer(),one.publicRef(),request)),
+                ()->second.set(pickup.issue(c.buyer(),two.publicRef(),request)),
+                rollbackWinner?null:"PICKUP_PROOF_RECOVERY_REQUIRED",rollbackWinner);
+            assertThat(jdbc.queryForObject("SELECT order_id FROM crm.sales_pickup_credential WHERE tenant_id=? AND request_key=?",
+                UUID.class,c.tenant(),request)).isEqualTo(rollbackWinner?two.id():one.id());
+            if(rollbackWinner){
+                assertThat(second.get().generation()).isEqualTo(previous.generation()+1);
+                assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),second.get().rawProof()).orderId()).isEqualTo(two.id());
+                assertThatThrownBy(()->pickup.preview(c.staff(),c.tenant(),c.warehouse(),previous.rawProof())).isInstanceOf(SecurityException.class);
+                assertThatThrownBy(()->pickup.preview(c.staff(),c.tenant(),c.warehouse(),first.get().rawProof())).isInstanceOf(SecurityException.class);
+            }else{
+                assertThat(second.get()).isNull();
+                var after=jdbc.queryForList("""
+                    SELECT id,state,generation,row_version,credential_digest FROM crm.sales_pickup_credential
+                    WHERE tenant_id=? AND order_id=? ORDER BY generation
+                    """,c.tenant(),two.id());
+                assertThat(after).usingRecursiveComparison().isEqualTo(before);
+                assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),previous.rawProof()).orderId()).isEqualTo(two.id());
+                assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),first.get().rawProof()).orderId()).isEqualTo(one.id());
+            }
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("10");
+        }
+    }
+
+    @Test void final2PostgresCrossOrderHandoverCollisionRollsBackInventoryAndProof() throws Exception {
+        requirePostgres();
+        for(boolean rollbackWinner:List.of(false,true)){
+            var c=context();var one=ready(c,false);var two=ready(c,false);
+            var proof1=pickup.issue(c.buyer(),one.publicRef(),key());
+            var proof2=pickup.issue(c.buyer(),two.publicRef(),key());
+            long v1=version(c,one),v2=version(c,two);String request=key();
+            Runnable first=()->pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof1.rawProof(),true,v1,request);
+            Runnable second=()->pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof2.rawProof(),true,v2,request);
+            xdNoShowOrderedRace(first,second,rollbackWinner?null:"HANDOVER_IDEMPOTENCY_CONFLICT",rollbackWinner);
+            var winner=rollbackWinner?two:one;var loser=rollbackWinner?one:two;
+            assertThat(status(c,winner)).isEqualTo("COMPLETED");
+            assertThat(status(c,loser)).isEqualTo("READY_FOR_PICKUP");
+            assertThat(version(c,one)).isEqualTo(v1+(rollbackWinner?0:1));
+            assertThat(version(c,two)).isEqualTo(v2+(rollbackWinner?1:0));
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("15");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+            assertThat(jdbc.queryForObject("SELECT order_id FROM crm.sales_pickup_handover WHERE tenant_id=? AND request_key=?",
+                UUID.class,c.tenant(),request)).isEqualTo(winner.id());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=?",
+                Integer.class,c.tenant())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? AND event_type='COMPLETED'",
+                Integer.class,c.tenant(),loser.id())).isZero();
+            String remaining=rollbackWinner?proof1.rawProof():proof2.rawProof();
+            assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),remaining).orderId()).isEqualTo(loser.id());
+            assertThatThrownBy(rollbackWinner?first::run:second::run).isInstanceOf(PickingConflictException.class)
+                .hasMessage("HANDOVER_IDEMPOTENCY_CONFLICT");
+            pickup.complete(c.staff(),c.tenant(),c.warehouse(),remaining,true,version(c,loser),key());
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("10");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
+        }
+    }
+
     @Test void xdNoShowPostgresqlIssueAndRecoverySerializeBothCommitOrders() throws Exception {
         requirePostgres();
         for(boolean issueFirst:new boolean[]{true,false}){
