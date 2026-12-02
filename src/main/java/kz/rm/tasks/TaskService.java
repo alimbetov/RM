@@ -117,12 +117,13 @@ public class TaskService {
     @Transactional
     public Task create(VerifiedActor actor, UUID tenant, String title, UUID assignee,
                        Instant dueAt, String requestKey) {
-        UUID creator=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         if(title==null || title.isBlank() || title.length()>180
                 || title.chars().anyMatch(c->Character.isISOControl((char)c))
                 || assignee==null || dueAt==null
                 || requestKey==null || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("TASK_CREATE_INVALID");
+        authorization.fenceTaskAccounts(actor,assignee);
+        UUID creator=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         nativeManagement(actor,tenant);
         nativeRecipient(actor,tenant,assignee,false);
         String cleanTitle=TaskTitlePolicy.requireApproved(title);
@@ -169,8 +170,9 @@ public class TaskService {
 
     private Task assignInternal(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
                        long expectedVersion,String requestKey,boolean recovery) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
+        authorization.fenceTaskAccounts(actor,assignee);
+        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         nativeManagement(actor,tenant);
         nativeRecipient(actor,tenant,assignee,recovery);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
@@ -213,7 +215,7 @@ public class TaskService {
     public Task assignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
                                   long expectedVersion,String requestKey) {
         if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
-        // Native caller holds both account fences already.
+        authorization.fenceTaskAccounts(actor,assignee);
         admit(actor,tenant,DomainPermission.TASK_MANAGE);
         authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
         return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false);
@@ -221,6 +223,7 @@ public class TaskService {
 
     @Transactional
     public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key){
+        authorization.fenceTaskAccounts(actor,assignee);
         hierarchy.requireRecoveryOwner(actor,tenant);
         authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
         return assignInternal(actor,tenant,id,assignee,version,key,true);
@@ -235,14 +238,14 @@ public class TaskService {
     public Task reschedule(VerifiedActor actor,UUID tenant,UUID id,Instant newDue,
                            long expectedVersion,String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        nativeManagement(actor,tenant);
+        hierarchy.requireManagementScope(actor,tenant);
         if(id==null||newDue==null||expectedVersion<0)
             throw new IllegalArgumentException("TASK_DUE_DATE_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|DUE_DATE_CHANGED|"+newDue+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
-        nativeTaskScope(actor,tenant,id,false);
+        requireTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -395,7 +398,7 @@ public class TaskService {
     public Task cancel(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                        String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        nativeManagement(actor,tenant);
+        hierarchy.requireManagementScope(actor,tenant);
         return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"MANAGER_CANCELLED");
     }
 
@@ -431,8 +434,7 @@ public class TaskService {
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|CANCELLED|"+reason+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
-        if("SOURCE_CANCELLED".equals(reason))requireTaskScope(actor,tenant,id,false);
-        else nativeTaskScope(actor,tenant,id,false);
+        requireTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -513,18 +515,19 @@ public class TaskService {
     public Task archive(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        nativeManagement(actor,tenant);
+        hierarchy.requireManagementScope(actor,tenant);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|ARCHIVED|"+expectedVersion);
         if(requestKey!=null) {
             lockRequestStripe(requestKey);
-            if(actor.isNativeSession()){lockTaskCurrent(tenant,id);nativeTaskScope(actor,tenant,id,false);}
+            lockTaskCurrent(tenant,id);requireTaskScope(actor,tenant,id,false);
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        Task before=lockTask(tenant,id,expectedVersion);
-        nativeTaskScope(actor,tenant,id,false);
+        Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,false);
+        if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.COMPLETED)
             throw new IllegalStateException("TASK_ARCHIVE_REQUIRES_COMPLETED");
         update(tenant,id,expectedVersion,"status",TaskState.ARCHIVED.name());

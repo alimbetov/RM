@@ -57,6 +57,29 @@ public class TenantAuthorization {
         if(!first.equals(second))lockAccountRow(second);
     }
 
+    /**
+     * Account participants of a task command must be fenced in the same UUID
+     * order before the workspace. Shared PostgreSQL locks fence suspension
+     * without upgrading an already admitted account to an exclusive lock.
+     * This primitive neither grants a permission nor admits a tenant.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void fenceTaskAccounts(VerifiedActor actor,UUID recipient) {
+        if(actor==null||recipient==null)throw new SecurityException("TASK_VERIFIED_PARTICIPANTS_REQUIRED");
+        UUID operator=actor.userId();
+        var accounts=new java.util.TreeSet<UUID>();
+        accounts.add(operator);
+        accounts.add(recipient);
+        for(UUID id:accounts) {
+            String status=jdbc.query(commandActorLockSql,rs->rs.next()?rs.getString(1):null,id);
+            if(!"ACTIVE".equals(status)) {
+                if(id.equals(operator))throw new SecurityException("Actor inactive or unknown");
+                throw new SecurityException("TASK_ASSIGNEE_MUST_BE_ACTIVE_MEMBER");
+            }
+        }
+        actor.userId();
+    }
+
     /** Supervised handoff: fence accounts before the workspace; never grant permissions. */
     @Transactional(propagation=Propagation.MANDATORY)
     public void requirePickingAssignment(VerifiedActor supervisor,UUID tenant,UUID recipient) {

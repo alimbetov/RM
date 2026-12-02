@@ -45,6 +45,7 @@ public class TaskCrmFollowupService {
                                    String requestKey) {
         if(actor==null||tenant==null||interactionId==null)
             throw new IllegalArgumentException("TASK_CRM_LINK_INVALID");
+        authorization.fenceTaskAccounts(actor,assignee);
         authorization.requireForCommand(actor.userId(),tenant,DomainPermission.TASK_MANAGE);
         authorization.requireForCommand(actor.userId(),tenant,DomainPermission.CRM_READ);
         // A committed linked task must remain recoverable with its original

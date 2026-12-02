@@ -2248,6 +2248,15 @@ class TaskServiceQualificationTest {
             .isInstanceOf(SecurityException.class);
         assertThat(reconciliation.pending(t.manager(),t.id(),source,10)).extracting(TaskCrmReconciliationService.Pending::taskId)
             .containsExactly(task.id());
+        assertThatThrownBy(()->tasks.reschedule(outsider,t.id(),task.id(),DUE.plusSeconds(60),task.version(),"scope-due-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.cancel(outsider,t.id(),task.id(),task.version(),"scope-cancel-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.archive(outsider,t.id(),task.id(),999,"scope-archive-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(tasks.getMine(t.manager(),t.id(),task.id())).isEqualTo(task);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+            Integer.class,t.id(),task.id())).isEqualTo(1);
         var queued=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-queue-create-001");
         tasks.requeue(t.manager(),t.id(),queued.id(),queued.version(),"scope-queue-requeue-001");
         assertThat(tasks.managerQueue(outsider,t.id(),10,null).items()).isEmpty();
