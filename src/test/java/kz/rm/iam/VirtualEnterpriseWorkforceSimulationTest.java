@@ -297,7 +297,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
         // order itself remains tenant-owned; authorized replacement fulfills it.
         var blocked=tasks.stopUnavailableAssigneeWork(a.owner(),a.tenant(),task.id(),started.version(),key("stop"));
         assertThat(blocked.state().name()).isEqualTo("BLOCKED");
-        var queued=tasks.requeue(a.owner(),a.tenant(),task.id(),blocked.version(),key("queue"));
+        var queued=tasks.ownerRequeueForRecovery(a.owner(),a.tenant(),task.id(),blocked.version(),key("queue"));
         assertThat(queued.state().name()).isEqualTo("QUEUED");
         assertThat(queued.assigneeUserId()).isNull();
         var assigned=tasks.ownerAssignForRecovery(a.owner(),a.tenant(),task.id(),replacementId,queued.version(),key("assign"));

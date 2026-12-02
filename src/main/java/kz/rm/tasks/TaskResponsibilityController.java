@@ -40,7 +40,7 @@ public class TaskResponsibilityController {
     @PostMapping("/{taskId}/requeue")
     public TaskService.Task requeue(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Version body){
         return sessions.withActor(NativeSessionCookie.require(request),
-                a->tasks.requeue(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
+                a->tasks.ownerRequeueForRecovery(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
     }
     @PutMapping("/{taskId}/assignee")
     public TaskService.Task assign(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Assign body){

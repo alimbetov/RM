@@ -73,6 +73,10 @@ class TaskServiceQualificationTest {
         roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_READ);
         roles.grant(a,tenant,managerRole.id(),DomainPermission.CRM_READ);
         roles.assign(a,tenant,manager,managerRole.id());
+        var recovery=roles.createRole(a,tenant,"TASK_OWNER_RECOVERY","Explicit owner recovery");
+        roles.grant(a,tenant,recovery.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(a,tenant,recovery.id(),DomainPermission.TASK_READ);
+        roles.assignOwnWorkingRole(a,tenant,recovery.id());
         var employee=roles.createRole(a,tenant,
             "TASK_E_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
             "Task employee");
@@ -1303,21 +1307,21 @@ class TaskServiceQualificationTest {
                 """,Integer.class,a.id(),running.id())).isEqualTo(2);
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(b.manager(),a.id(),running.id(),
                 running.version()+1,"xd-stop-foreign-001")).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(a.manager(),a.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(a.owner(),a.id(),running.id(),
                 running.version(),"xd-stop-stale-001")).hasMessage("TASK_STALE_VERSION");
-        var recovered=tasks.stopUnavailableAssigneeWork(a.manager(),a.id(),running.id(),
+        var recovered=tasks.stopUnavailableAssigneeWork(a.owner(),a.id(),running.id(),
                 running.version()+1,"xd-stop-running-001");
         assertThat(recovered.state()).isEqualTo(TaskState.BLOCKED);
         assertThat(recovered.version()).isEqualTo(running.version()+2);
         assertThat(recovered.assigneeUserId()).isEqualTo(a.staff().userId());
         assertThat(recovered.dueAt()).isEqualTo(running.dueAt());
         assertThat(recovered.createdBy()).isEqualTo(running.createdBy());
-        assertThat(tasks.stopUnavailableAssigneeWork(a.manager(),a.id(),running.id(),
+        assertThat(tasks.stopUnavailableAssigneeWork(a.owner(),a.id(),running.id(),
                 running.version()+1,"xd-stop-running-001")).isEqualTo(recovered);
         var recoveryEvent=tasks.historyMine(a.manager(),a.id(),running.id(),10).getFirst();
         assertThat(recoveryEvent.action()).isEqualTo("BLOCKED");
         assertThat(recoveryEvent.reasonCode()).isEqualTo("ASSIGNEE_UNAVAILABLE");
-        assertThat(recoveryEvent.actorUserId()).isEqualTo(a.manager().userId());
+        assertThat(recoveryEvent.actorUserId()).isEqualTo(a.owner().userId());
         assertThat(recoveryEvent.from()).isEqualTo(TaskState.IN_PROGRESS);
         assertThat(recoveryEvent.to()).isEqualTo(TaskState.BLOCKED);
         assertThat(recoveryEvent.previousAssigneeUserId()).isEqualTo(a.staff().userId());
@@ -1333,7 +1337,7 @@ class TaskServiceQualificationTest {
         assertThat(tasks.historyMine(a.manager(),a.id(),running.id(),10))
                 .extracting(TaskService.Event::action)
                 .containsExactly("COMPLETED","RESUMED","ASSIGNED","BLOCKED","STARTED","CREATED");
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(a.manager(),a.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(a.owner(),a.id(),running.id(),
                 running.version()+1,"xd-stop-running-001")).hasMessage("TASK_RECEIPT_SUPERSEDED");
         tenantAccessStatus.restoreMember(a.owner(),a.id(),a.staff().userId());
         assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items()).isEmpty();
@@ -1354,9 +1358,9 @@ class TaskServiceQualificationTest {
         var running=tasks.start(t.staff(),t.id(),open.id(),open.version());
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.staff(),t.id(),running.id(),
                 running.version(),"xd-stop-staff-001")).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),null)).hasMessage("TASK_REQUEST_KEY_INVALID");
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-stop-active-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
         UUID role=staffExecuteRole(t);
         var alternative=roles.createRole(t.owner(),t.id(),"XD_ALT_EXECUTE","Alternative executor");
@@ -1364,7 +1368,7 @@ class TaskServiceQualificationTest {
         roles.assign(t.owner(),t.id(),t.staff().userId(),alternative.id());
         roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_EXECUTE);
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).isEmpty();
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-stop-role-only-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
         roles.activateRole(t.owner(),t.id(),alternative.id(),false);
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).containsExactly(running);
@@ -1372,7 +1376,7 @@ class TaskServiceQualificationTest {
                 .isInstanceOf(SecurityException.class);
         var permissionTx=new org.springframework.transaction.support.TransactionTemplate(transactions);
         permissionTx.executeWithoutResult(status->{
-            assertThat(tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),running.version(),
+            assertThat(tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),running.version(),
                     "xd-stop-permission-001").state()).isEqualTo(TaskState.BLOCKED);
             status.setRollbackOnly();
         });
@@ -1383,7 +1387,7 @@ class TaskServiceQualificationTest {
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).containsExactly(running);
         roles.grant(t.owner(),t.id(),role,DomainPermission.TASK_EXECUTE);
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).isEmpty();
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-stop-regranted-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
         tenantAccessStatus.suspendMember(t.owner(),t.id(),t.staff().userId());
         UUID managerRole=jdbc.queryForObject("""
@@ -1393,11 +1397,11 @@ class TaskServiceQualificationTest {
             """,UUID.class,t.id(),t.manager().userId());
         roles.grant(t.owner(),t.id(),managerRole,DomainPermission.TASK_EXECUTE);
         var other=tasks.create(t.manager(),t.id(),"Review document",t.manager().userId(),DUE,"xd-recovery-other-001");
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),other.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),other.id(),
                 other.version(),"xd-stop-open-001")).hasMessage("TASK_RECOVERY_STATE_INVALID");
         var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
         tx.executeWithoutResult(status->{
-            var stopped=tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+            var stopped=tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                     running.version(),"xd-stop-rollback-001");
             assertThat(stopped.state()).isEqualTo(TaskState.BLOCKED);
             status.setRollbackOnly();
@@ -1405,18 +1409,22 @@ class TaskServiceQualificationTest {
         assertThat(tasks.getMine(t.manager(),t.id(),running.id())).isEqualTo(running);
         assertThat(tasks.historyMine(t.manager(),t.id(),running.id(),10))
                 .extracting(TaskService.Event::action).containsExactly("STARTED","CREATED");
-        var stopped=tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        var stopped=tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-stop-rollback-001");
         assertThat(stopped.state()).isEqualTo(TaskState.BLOCKED);
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),other.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),other.id(),
                 other.version(),"xd-stop-rollback-001")).hasMessage("TASK_REQUEST_REPLAY_CONFLICT");
-        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 stopped.version(),"xd-stop-again-001")).hasMessage("TASK_RECOVERY_STATE_INVALID");
         tenantAccessStatus.restoreMember(t.owner(),t.id(),t.staff().userId());
         // A committed receipt remains valid after restoration until superseded.
-        assertThat(tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        assertThat(tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-stop-rollback-001")).isEqualTo(stopped);
-        tenantAccessStatus.suspendMember(t.owner(),t.id(),t.manager().userId());
+        UUID recoveryRole=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='TASK_OWNER_RECOVERY'",
+            UUID.class,t.id());
+        roles.revoke(t.owner(),t.id(),recoveryRole,DomainPermission.TASK_READ);
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
+                running.version(),"xd-stop-rollback-001")).isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
                 running.version(),"xd-stop-rollback-001")).isInstanceOf(SecurityException.class);
         assertThat(jdbc.queryForObject("""
@@ -1442,7 +1450,7 @@ class TaskServiceQualificationTest {
         globalAccountStatus.suspendAccount(admin,t.staff().userId());
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items())
                 .containsExactly(running);
-        var stopped=tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        var stopped=tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-global-stop-001");
         assertThat(stopped.state()).isEqualTo(TaskState.BLOCKED);
         assertThat(jdbc.queryForObject("""
@@ -1544,7 +1552,7 @@ class TaskServiceQualificationTest {
             default -> throw new AssertionError(variant);
         }
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).containsExactly(running);
-        Runnable stop=()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),running.version(),"xd-perm-race-stop-001");
+        Runnable stop=()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),running.version(),"xd-perm-race-stop-001");
         xdOrderedPermissionRace(recoveryFirst?stop:restore,recoveryFirst?restore:stop,
                 recoveryFirst?null:"TASK_ASSIGNEE_AVAILABLE",false);
         var current=tasks.getMine(t.manager(),t.id(),running.id());
@@ -1560,7 +1568,7 @@ class TaskServiceQualificationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?
               AND reason_code='ASSIGNEE_UNAVAILABLE' AND actor_user_id=?
-            """,Integer.class,t.id(),running.id(),t.manager().userId())).isEqualTo(recoveryFirst?1:0);
+            """,Integer.class,t.id(),running.id(),t.owner().userId())).isEqualTo(recoveryFirst?1:0);
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items()).isEmpty();
         var resumed=recoveryFirst?tasks.resume(t.staff(),t.id(),current.id(),current.version()):current;
         assertThat(tasks.complete(t.staff(),t.id(),resumed.id(),resumed.version()).state()).isEqualTo(TaskState.COMPLETED);
@@ -1583,7 +1591,7 @@ class TaskServiceQualificationTest {
                 java.util.List.of("CREATED","STARTED","COMPLETED"):java.util.List.of("CREATED","STARTED"));
         assertThat(tasks.managerUnavailableAssigneeTasks(t.manager(),t.id(),10,null).items())
             .containsExactlyElementsOf(completionFirst?java.util.List.of():java.util.List.of(running));
-        if(!completionFirst)assertThat(tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        if(!completionFirst)assertThat(tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-revoke-race-recover-001").state()).isEqualTo(TaskState.BLOCKED);
     }
 
@@ -1602,15 +1610,20 @@ class TaskServiceQualificationTest {
         var open=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"xd-manager-race-task-001");
         var running=tasks.start(t.staff(),t.id(),open.id(),open.version());
         roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_EXECUTE);
-        Runnable firstStop=()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),running.version(),"xd-manager-race-first-001");
-        Runnable secondStop=()->tasks.stopUnavailableAssigneeWork(second,t.id(),running.id(),running.version(),"xd-manager-race-second-001");
+        Runnable firstStop=()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),running.version(),"xd-manager-race-first-001");
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(second,t.id(),running.id(),running.version(),"xd-manager-race-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),running.version(),"xd-manager-race-denied-002"))
+            .isInstanceOf(SecurityException.class);
+        // Two independent requests by the sole authorized owner must still serialize.
+        Runnable secondStop=()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),running.version(),"xd-manager-race-second-001");
         xdOrderedPermissionRace(firstStop,secondStop,"TASK_STALE_VERSION",false);
         var current=tasks.getMine(t.manager(),t.id(),running.id());
         assertThat(current.state()).isEqualTo(TaskState.BLOCKED);
         assertThat(current.version()).isEqualTo(running.version()+1);
         assertThat(jdbc.queryForList("""
             SELECT actor_user_id FROM crm.task_event WHERE tenant_id=? AND task_id=? AND reason_code='ASSIGNEE_UNAVAILABLE'
-            """,UUID.class,t.id(),running.id())).containsExactly(t.manager().userId());
+            """,UUID.class,t.id(),running.id())).containsExactly(t.owner().userId());
     }
 
     private void xdRecoveryRestoreRace(boolean global,boolean recoveryFirst) throws Exception {
@@ -1624,7 +1637,7 @@ class TaskServiceQualificationTest {
             if(global)globalAccountStatus.restoreAccount(admin,t.staff().userId());
             else tenantAccessStatus.restoreMember(t.owner(),t.id(),t.staff().userId());
         };
-        Runnable stop=()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
+        Runnable stop=()->tasks.stopUnavailableAssigneeWork(t.owner(),t.id(),running.id(),
                 running.version(),"xd-race-stop-001");
         var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
         var held=new CountDownLatch(1);
@@ -2337,6 +2350,12 @@ class TaskServiceQualificationTest {
             .isInstanceOf(SecurityException.class);
         roles.grant(t.owner(),t.id(),executionRole,DomainPermission.TASK_EXECUTE);
         var queued=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"scope-queue-create-001");
+        assertThatThrownBy(()->tasks.requeue(outsider,t.id(),queued.id(),queued.version(),"scope-requeue-denied-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.ownerRequeueForRecovery(t.manager(),t.id(),queued.id(),queued.version(),"scope-requeue-denied-002"))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.requeue(t.owner(),t.id(),queued.id(),queued.version(),"scope-requeue-denied-003"))
+            .isInstanceOf(SecurityException.class);
         tasks.requeue(t.manager(),t.id(),queued.id(),queued.version(),"scope-queue-requeue-001");
         assertThat(tasks.managerQueue(outsider,t.id(),10,null).items()).isEmpty();
         assertThat(tasks.managerQueue(t.manager(),t.id(),10,null).items()).extracting(TaskService.Task::id)

@@ -309,7 +309,9 @@ public class TaskService {
         UUID manager=actor.userId();
         // Non-locking permission precheck and tenant-scoped candidate read only.
         // No mutation or admission is based on this possibly stale snapshot.
+        authorization.require(manager,tenant,DomainPermission.TENANT_RBAC_MANAGE);
         authorization.require(manager,tenant,DomainPermission.TASK_MANAGE);
+        authorization.require(manager,tenant,DomainPermission.TASK_READ);
         Task candidate=load(tenant,id);
         if(expectedAssignee!=null&&!expectedAssignee.equals(candidate.assigneeUserId()))
             throw new TaskConflictException("TASK_STALE_VERSION");
@@ -324,8 +326,7 @@ public class TaskService {
                 rs.next()?rs.getString(1):null,account);
             if(status==null)throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
         }
-        admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        if(actor.isNativeSession())hierarchy.requireRecoveryOwner(actor,tenant);
+        hierarchy.requireRecoveryOwner(actor,tenant);
         lockRequestStripe(requestKey);
         String fingerprint=sha(tenant+"|"+id+"|RECOVERY_BLOCKED|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
@@ -359,13 +360,26 @@ public class TaskService {
     @Transactional
     public Task requeue(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        if(actor.isNativeSession())hierarchy.requireRecoveryOwner(actor,tenant);
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,false);
+    }
+
+    /** Explicit owner responsibility recovery; not an ordinary manager queue command. */
+    @Transactional
+    public Task ownerRequeueForRecovery(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,String requestKey){
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,true);
+    }
+
+    private Task requeueInternal(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
+                                 String requestKey,boolean recovery){
+        if(recovery)hierarchy.requireRecoveryOwner(actor,tenant);
+        else hierarchy.requireManagementScope(actor,tenant);
+        UUID manager=actor.userId();
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|RETURNED_TO_QUEUE|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,recovery);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
