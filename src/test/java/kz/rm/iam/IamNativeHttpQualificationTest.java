@@ -1202,7 +1202,15 @@ class IamNativeHttpQualificationTest {
             assertThat(ids.add(operation.get("operationId"))).as(key+" unique operationId").isTrue();
             var body=java.util.Arrays.stream(handler.getMethod().getParameters())
                 .filter(x->x.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)).findFirst();
-            assertThat(operation.containsKey("requestBody")).as(key+" request body").isEqualTo(body.isPresent());
+            boolean binary=key.equals("PUT /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content");
+            assertThat(operation.containsKey("requestBody")).as(key+" request body").isEqualTo(body.isPresent()||binary);
+            if(binary){
+                var request=(java.util.Map<?,?>)operation.get("requestBody");
+                assertThat(request.get("required")).isEqualTo(true);
+                assertThat(((java.util.Map<?,?>)request.get("content")).containsKey("application/octet-stream")).isTrue();
+                assertThat(handler.getMethodAnnotation(org.springframework.web.bind.annotation.PutMapping.class).consumes())
+                    .containsExactly("application/octet-stream");
+            }
             if(body.isPresent()){
                 var request=(java.util.Map<?,?>)operation.get("requestBody");
                 assertThat(request.get("required")).isEqualTo(true);
@@ -1232,7 +1240,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(29).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(30).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
@@ -1262,6 +1270,59 @@ class IamNativeHttpQualificationTest {
             assertThat(items.get("type")).isEqualTo("array");
             assertNativeFoundationRecord((java.util.Map<?,?>)items.get("items"),schemas,generic.getActualTypeArguments()[0]);
         }
+    }
+
+    @Test void nativeUploadFencesSessionAcrossScanAndRequiresExactReplay() throws Exception {
+        Cookie session=registeredSession("192.0.2.131"),csrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,csrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"Native Files LLP\",\"displayName\":\"Native Files\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        String root="/api/v1/tenants/"+tenant;
+        String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
+            .content("{\"code\":\"NATIVE_FILES\",\"displayName\":\"Native files\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ"))
+            mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
+
+        byte[] pdf="%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        String intent=root+"/files/upload-intents";
+        String begin="{\"mimeType\":\"application/pdf\",\"declaredSizeBytes\":"+pdf.length+",\"requestKey\":\"native_upload_first\"}";
+        UUID first=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf).content(begin))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        String upload=intent+"/"+first+"/content";
+        mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(new byte[]{1}))
+            .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT scan_status FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,first))
+            .isEqualTo("NOT_SCANNED");
+
+        // Real session and metadata/storage beans; only the scan verdict is synthetic.
+        var clean=kz.rm.files.NativeUploadQualificationFixture.withCleanScanner(context,()->{});
+        assertThat(clean.acceptNative(session.getValue(),tenant,first,pdf.length,new java.io.ByteArrayInputStream(pdf)).state())
+            .isEqualTo("AVAILABLE");
+        mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(pdf))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
+            .andExpect(jsonPath("$.state").value("AVAILABLE")).andExpect(header().string("Cache-Control","no-store"));
+        byte[] changed=pdf.clone();changed[10]^=1;
+        mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(changed))
+            .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,first))
+            .isEqualTo(1);
+
+        UUID second=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf)
+            .content(begin.replace("native_upload_first","native_upload_second")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        var revoked=kz.rm.files.NativeUploadQualificationFixture.withCleanScanner(context,()->nativeSessions.logout(session.getValue()));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->revoked.acceptNative(session.getValue(),tenant,second,pdf.length,new java.io.ByteArrayInputStream(pdf)))
+            .isInstanceOf(IamAccessException.class);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,second))
+            .isEqualTo("STAGED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,second))
+            .isZero();
+        mvc.perform(write(put(intent+"/"+second+"/content"),session,csrf).contentType("application/octet-stream").content(pdf))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test void everyNativeRouteRejectsInvalidAdmissionWithStableProblems() throws Exception {

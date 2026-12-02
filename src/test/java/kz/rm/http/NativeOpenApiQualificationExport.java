@@ -191,7 +191,7 @@ public final class NativeOpenApiQualificationExport {
                     parameters.add(obj("name","__Host-rm-csrf","in","cookie","required",true,"schema",obj("type","string")));
                 op.put("parameters",parameters);
             }
-            if(op.containsKey("requestBody")){
+            if(op.containsKey("requestBody") && map(map(op.get("requestBody")).get("content")).containsKey("application/json")){
                 var body=map(op.get("requestBody"));
                 body.put("x-rm-max-body-bytes",NativeStrictJsonAdvice.MAX_BODY_BYTES);
                 body.put("x-rm-json-duplicate-keys","REJECT");
@@ -229,7 +229,7 @@ public final class NativeOpenApiQualificationExport {
             map(paths.computeIfAbsent(path,p->new TreeMap<String,Object>())).put(verb.toLowerCase(Locale.ROOT),op);
         }
         var spec=obj("openapi","3.1.0","info",obj("title","RM Native REST qualification contract",
-            "version","1.0.0-qualification","description","All frozen Native routes. Structural drafts are not frontend-ready guarantees. No OIDC, binary or production admission implied."),
+            "version","1.0.0-qualification","description","All frozen Native routes. Structural drafts are not frontend-ready guarantees. Explicit reviewed binary routes are qualification-only. No OIDC or production admission implied."),
             "security",List.of(obj("nativeSession",List.of())),"paths",paths,
             "components",obj("securitySchemes",obj("nativeSession",obj("type","apiKey","in","cookie","name","__Host-rm-session")),
                 "schemas",schemas));

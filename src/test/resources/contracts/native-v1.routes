@@ -276,6 +276,7 @@ PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category SESSION
 PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action SESSION
 PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible SESSION
 PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager SESSION
+PUT /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content SESSION
 PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails SESSION
 PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy SESSION
 PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel SESSION

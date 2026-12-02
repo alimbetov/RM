@@ -217,6 +217,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/files/upload-intents",
                         "/api/v1/tenants/{tenantId}/files/customer-attachments").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation",
                         "/api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",

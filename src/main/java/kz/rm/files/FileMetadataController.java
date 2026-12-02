@@ -23,11 +23,13 @@ public class FileMetadataController {
     private final AuthenticatedFilesCommands commands;
     private final AuthenticatedFilesQueries queries;
     private final AuthenticatedFilesAttachments attachments;
-    public FileMetadataController(NativeSessionService sessions,AuthenticatedFilesCommands commands,AuthenticatedFilesQueries queries,AuthenticatedFilesAttachments attachments) {
+    private final FileUploadCompletionService completion;
+    public FileMetadataController(NativeSessionService sessions,AuthenticatedFilesCommands commands,AuthenticatedFilesQueries queries,AuthenticatedFilesAttachments attachments,FileUploadCompletionService completion) {
         this.sessions=sessions;
         this.commands=commands;
         this.queries=queries;
         this.attachments=attachments;
+        this.completion=completion;
     }
 
     public record Begin(@NotBlank @Pattern(regexp="image/jpeg|image/png|image/webp|application/pdf") String mimeType,@NotNull @Positive @Max(26214400) Long declaredSizeBytes,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
@@ -42,6 +44,16 @@ public class FileMetadataController {
     @GetMapping("/upload-intents/{fileId}")
     public FileUploadIntent staged(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.ownStaged(a,tenantId,fileId));
+    }
+
+    @PutMapping(value="/upload-intents/{fileId}/content",consumes="application/octet-stream")
+    public FileUploadIntent upload(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId) throws java.io.IOException {
+        long length=request.getContentLengthLong();
+        if(length<1 || length>FileUploadCompletionService.MAX_TRANSPORT_BYTES)
+            throw new IllegalArgumentException("Invalid binary length");
+        try(var stream=request.getInputStream()){
+            return completion.acceptNative(NativeSessionCookie.require(request),tenantId,fileId,length,stream);
+        }
     }
 
     @PostMapping("/customer-attachments")

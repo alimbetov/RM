@@ -3,7 +3,7 @@
   "info": {
     "title": "RM Native Catalog, Organization and Files Metadata",
     "version": "1.0.0-qualification",
-    "description": "Qualification-only Native session contract. Unsafe methods require CSRF and trusted Origin. No binary upload/download capability is implied by file metadata or upload intent. Business validation, ownership and authorization remain in services. Response field inventory is explicit; requiredness is not asserted for response records. Not production admission."
+    "description": "Qualification-only Native session contract. Unsafe methods require CSRF and trusted Origin. Native binary completion is explicitly documented; no binary download capability is implied. Business validation, ownership and authorization remain in services. Response field inventory is explicit; requiredness is not asserted for response records. Not production admission."
   },
   "security": [
     {
@@ -2903,6 +2903,119 @@
           },
           "403": {
             "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content": {
+      "put": {
+        "operationId": "completeNativeUpload",
+        "tags": [
+          "files"
+        ],
+        "description": "Native session, original uploader and FILES_UPLOAD required at claim and final commit. No transaction spans IO. Known Content-Length must equal upload intent; exact retries compare incoming bytes to persisted SHA-256. Only CLEAN content becomes AVAILABLE. Qualification-only.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Content-Length",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 26214400
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "x-rm-max-body-bytes": 26214400,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadIntent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage, scan or authentication unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
