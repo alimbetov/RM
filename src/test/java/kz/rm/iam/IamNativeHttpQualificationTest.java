@@ -666,10 +666,23 @@ class IamNativeHttpQualificationTest {
         var offerQr=context.getBean(kz.rm.storefront.PublishedOfferQrService.class);
         var offerRef=nativeSessions.withActor(owner.getValue(),a->offerQr.issueOrGet(a,tenant,offer.id(),offer.rowVersion(),"qr_offer_"+UUID.randomUUID()));
         var card=context.getBean(kz.rm.storefront.PublishedOfferCardQuery.class).findPublished(offerRef.publicRef(),"ru");
-        UUID order=UUID.fromString(mapper.readTree(mvc.perform(write(post("/api/v1/buyer/checkout/qr"),buyer,bc)
-            .content("{\"publicRef\":\""+card.publicRef()+"\",\"quantity\":2,\"acceptedOfferVersion\":"+card.offerRowVersion()+
-                ",\"acceptedUnitPrice\":100.0000,\"currency\":\"KZT\",\"requestKey\":\"qr_http_checkout_001\"}"))
+        UUID buyerId=nativeSessions.withActor(buyer.getValue(),VerifiedActor::userId);
+        assertThat(jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,buyerId)).isNull();
+        String checkout="/api/v1/buyer/checkout/qr";
+        String checkoutBody="{\"publicRef\":\""+card.publicRef()+"\",\"quantity\":2,\"acceptedOfferVersion\":"+card.offerRowVersion()+
+            ",\"acceptedUnitPrice\":100.0000,\"currency\":\"KZT\",\"requestKey\":\"qr_http_checkout_001\"}";
+        mvc.perform(post(checkout).secure(true).header("Origin",ORIGIN).cookie(buyer)
+            .contentType("application/json").content(checkoutBody)).andExpect(status().isForbidden());
+        UUID order=UUID.fromString(mapper.readTree(mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+        mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.order.orderId").value(order.toString()));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.sales_order o JOIN public.iam_email_identity e
+              ON e.id=o.pending_email_identity_id AND e.current_owner_id=o.buyer_user_id
+            WHERE o.tenant_id=? AND o.id=? AND o.buyer_user_id=?
+              AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+            """,Integer.class,tenant,order,buyerId)).isEqualTo(1);
         mvc.perform(write(post(prefix+"/sales/orders/"+order+"/confirm"),employee,ec)
             .content("{\"warehouseId\":\""+warehouse+"\"}")).andExpect(status().isOk());
         String warehouseRoot=prefix+"/sales/warehouses/"+warehouse;

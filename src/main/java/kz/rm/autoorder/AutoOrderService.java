@@ -327,9 +327,13 @@ public class AutoOrderService {
         UUID user=buyer.userId();
         List<BuyerAccount> accounts=jdbc.query(verifiedBuyerIdentityLockSql,
                 (rs,n)->new BuyerAccount(rs.getString(1),rs.getString(2)),user);
-        if(accounts.size()!=1 || !"ACTIVE".equals(accounts.getFirst().status())
-                ||accounts.getFirst().externalSubject()==null
-                ||accounts.getFirst().externalSubject().isBlank())
+        if(accounts.size()!=1 || !"ACTIVE".equals(accounts.getFirst().status()))
+            throw new SecurityException("VERIFIED_BUYER_REQUIRED");
+        // A native actor is valid only inside its session-admitted transaction.
+        // NativeSessionService already holds the account fence and validates
+        // the active credential, session version and verified current email.
+        String subject=accounts.getFirst().externalSubject();
+        if(buyer.isNativeSession()?subject!=null:subject==null||subject.isBlank())
             throw new SecurityException("VERIFIED_BUYER_REQUIRED");
         List<UUID> identities=jdbc.query("""
                 SELECT id FROM public.iam_email_identity
