@@ -31,6 +31,9 @@ class TaskServiceQualificationTest {
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired TenantAccessStatusService tenantAccessStatus;
     @Autowired GlobalAccountStatusService globalAccountStatus;
+    @Autowired TenantEmployeeSeparationService separation;
+    @Autowired TenantMemberEnrollmentService enrollment;
+    @Autowired EmployeeResponsibilityRecoveryService recovery;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
@@ -1479,6 +1482,65 @@ class TaskServiceQualificationTest {
         for(boolean completionFirst:new boolean[]{false,true})
             xdEffectivePermissionRevokeRace(completionFirst);
         xdConcurrentManagersRecovery();
+        for(boolean creationFirst:new boolean[]{true,false})
+            xdOffboardCreationRace(creationFirst);
+        xdRehireWaitsForCommittedRecovery();
+    }
+
+    private long membershipVersion(Tenant t){
+        return jdbc.queryForObject("""
+            SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
+            """,Long.class,t.orgId(),t.staff().userId());
+    }
+
+    private void xdOffboardCreationRace(boolean creationFirst) throws Exception {
+        var t=tenant();
+        long version=membershipVersion(t);
+        String key="xd-offboard-create-001";
+        Runnable create=()->tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,key);
+        Runnable offboard=()->separation.offboard(t.owner(),t.id(),t.staff().userId(),version);
+        xdOrderedPermissionRace(creationFirst?create:offboard,creationFirst?offboard:create,null,!creationFirst);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_item WHERE tenant_id=?",
+            Integer.class,t.id())).isEqualTo(creationFirst?1:0);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=?",
+            Integer.class,t.id())).isEqualTo(creationFirst?1:0);
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",
+            String.class,t.orgId(),t.staff().userId())).isEqualTo("LEFT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            Integer.class,t.id(),t.staff().userId())).isZero();
+        assertThat(recovery.review(t.owner(),t.id(),t.staff().userId()).pending().get(EmployeeResponsibilityProbe.Domain.TASKS))
+            .isEqualTo(creationFirst?1L:0L);
+    }
+
+    private void xdRehireWaitsForCommittedRecovery() throws Exception {
+        var t=tenant();
+        var task=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"xd-rehire-task-001");
+        long leftVersion=separation.offboard(t.owner(),t.id(),t.staff().userId(),membershipVersion(t)).rowVersion();
+        UUID key=UUID.randomUUID();
+        assertThatThrownBy(()->enrollment.rehire(t.owner(),t.id(),t.staff().userId(),leftVersion,key))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->
+                assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        var receipt=new java.util.concurrent.atomic.AtomicReference<TenantMemberEnrollmentService.Invitation>();
+        Runnable requeue=()->tasks.ownerRequeueForRecovery(t.owner(),t.id(),task.id(),task.version(),"xd-rehire-requeue-001");
+        Runnable rehire=()->receipt.set(enrollment.rehire(t.owner(),t.id(),t.staff().userId(),leftVersion,key));
+        xdOrderedPermissionRace(requeue,rehire,null,false);
+        var issued=receipt.get();
+        assertThat(issued).isNotNull();
+        assertThat(issued.generation()).isGreaterThan(1L);
+        assertThat(enrollment.rehire(t.owner(),t.id(),t.staff().userId(),leftVersion,key)).isEqualTo(issued);
+        assertThat(recovery.review(t.owner(),t.id(),t.staff().userId()).clear()).isTrue();
+        assertThat(enrollment.acceptVersioned(t.staff(),t.id(),issued.invitationId(),issued.generation(),issued.rowVersion()).status()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            Integer.class,t.id(),t.staff().userId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
+            Integer.class,t.id(),t.staff().userId())).isZero();
+        var queued=tasks.getMine(t.manager(),t.id(),task.id());
+        assertThat(queued.state()).isEqualTo(TaskState.QUEUED);
+        assertThat(queued.assigneeUserId()).isNull();
+        assertThat(queued.version()).isEqualTo(task.version()+1);
+        assertThat(tasks.historyMine(t.manager(),t.id(),task.id(),10)).extracting(TaskService.Event::action)
+            .containsExactly("REQUEUED","CREATED");
+        assertThatThrownBy(()->tasks.start(t.staff(),t.id(),task.id(),queued.version())).isInstanceOf(SecurityException.class);
     }
 
     private void xdOrderedPermissionRace(Runnable winner,Runnable waiter,
