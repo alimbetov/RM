@@ -11,7 +11,7 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -67,6 +67,7 @@ jobs:
           if-no-files-found: error
       - name: Aggregate mandatory results for the current base_dev SHA
         id: qualify
+        continue-on-error: ${{ github.event_name == 'push' }}
         uses: actions/github-script@v7
         with:
           # All requests in this aggregation step are read-only GETs.
@@ -199,12 +200,14 @@ jobs:
         if: steps.qualify.outcome == 'success'
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - name: Verify Surefire XML, artifact provenance and Liquibase fingerprint
+        id: evidence
+        continue-on-error: ${{ github.event_name == 'push' }}
         if: steps.qualify.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/verify_rm_qa_01b.py
       - name: Generate UR-R3.5 exact-SHA unified maturity report
-        if: steps.qualify.outcome == 'success'
+        if: steps.qualify.outcome == 'success' && steps.evidence.outcome == 'success'
         run: |
           python3 .github/scripts/rm_r35_maturity_report.py
           cat rm-r3-maturity-report.md >> "$GITHUB_STEP_SUMMARY"
@@ -223,11 +226,26 @@ jobs:
                   and m.get("admission") == "PASS"):
               raise SystemExit("Production release denied: exact-SHA admission not granted")
           PY
+      - name: Report exact-SHA qualification mode
+        if: always()
+        env:
+          AGGREGATION_OUTCOME: ${{ steps.qualify.outcome }}
+          EVIDENCE_OUTCOME: ${{ steps.evidence.outcome }}
+          ADMISSION_EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$ADMISSION_EVENT" = push ]; then
+            echo "DEVELOPMENT diagnostic: aggregation=$AGGREGATION_OUTCOME evidence=$EVIDENCE_OUTCOME; package qualification NOT granted." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$AGGREGATION_OUTCOME" != success ] || [ "$EVIDENCE_OUTCOME" != success ]; then
+              echo "::warning::Exact-SHA diagnostic did not pass; strict dispatch required before package closure."
+            fi
+          else
+            echo "QUALIFICATION strict: aggregation=$AGGREGATION_OUTCOME evidence=$EVIDENCE_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Publish immutable manifest and per-domain coverage evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rm-exact-sha-qualification-manifest
+          name: rm-exact-sha-qualification-manifest-attempt-${{ github.run_attempt }}
           path: |
             rm-exact-sha-manifest.json
             rm-r3-functional-coverage.json

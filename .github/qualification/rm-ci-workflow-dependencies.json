@@ -171,17 +171,19 @@
     },
     {
       "path": ".github/workflows/rm-development-admission.yml",
-      "reviewedBlob": "514968d7123e8924b92ae74e83ffcfeea443a48e",
+      "reviewedBlob": "d9449f5b8e244c0febcc1cf7ed35acddb8bd95a7",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
         "DEVELOPMENT_ONLY",
         "LIVE_API_METADATA",
         "NO_SELECTIVE_EXECUTION",
-        "INDEPENDENT_ALLOWLIST_AUDIT"
+        "INDEPENDENT_ALLOWLIST_AUDIT",
+        "PUSH_DIAGNOSTIC_DISPATCH_STRICT_AGGREGATION_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "514968d7123e8924b92ae74e83ffcfeea443a48e"
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
@@ -198,14 +200,16 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
+      "reviewedBlob": "fa23f461222a81d4a2004b7b9fb5b77a383c2290",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
-        "TREE_INVENTORY_ONLY"
+        "TREE_INVENTORY_ONLY",
+        "PUSH_DIAGNOSTIC_DISPATCH_STRICT_AGGREGATION_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f"
     },
     {
       "path": ".github/workflows/rm-fc40-order-execution-pg.yml",
