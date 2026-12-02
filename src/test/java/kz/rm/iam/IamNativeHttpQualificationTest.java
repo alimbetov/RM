@@ -899,7 +899,14 @@ class IamNativeHttpQualificationTest {
         var agreed=mapper.readTree(mvc.perform(write(post(sellerRoot+submitted.get("proposalId").asText()+"/respond"),owner,oc).content(accept))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AGREED")).andReturn().getResponse().getContentAsString());
         String quotePath="/api/v1/buyer/tenants/"+tenant+"/quotes/"+agreed.get("quoteId").asText()+"/checkout";
-        String body="{\"agreedRevision\":"+agreed.get("revision").asLong()+",\"quantity\":1,\"agreedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_quote\"}";
+        long agreedRevision=agreed.get("agreedRevision").asLong();
+        assertThat(agreedRevision).isEqualTo(submitted.get("revision").asLong());
+        assertThat(agreed.get("revision").asLong()).isEqualTo(agreedRevision+1);
+        mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/price-proposals/"+submitted.get("proposalId").asText()).secure(true).cookie(buyer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.current.agreedRevision").value(agreedRevision));
+        String body="{\"agreedRevision\":"+agreedRevision+",\"quantity\":1,\"agreedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_quote\"}";
+        mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("\"agreedRevision\":"+agreedRevision,"\"agreedRevision\":"+(agreedRevision+1))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_RECONFIRM_REQUIRED"));
         mvc.perform(write(post(quotePath),owner,oc).content(body)).andExpect(status().isForbidden());
         mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("90","89")))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_RECONFIRM_REQUIRED"));
@@ -926,12 +933,13 @@ class IamNativeHttpQualificationTest {
             var quote=nativeSessions.withActor(owner.getValue(),actor->proposals.sellerRespond(actor,tenant,proposal.proposalId(),
                 proposal.revision(),kz.rm.sales.SalesPriceProposalService.Action.ACCEPT,null,"paired_oidc_accept"));
             assertThat(quote.state()).isEqualTo("AGREED");
-            var ack=new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.revision(),1,price,"KZT");
+            assertThat(quote.getAgreedRevision()).isEqualTo(proposal.revision());
+            var ack=new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.getAgreedRevision(),1,price,"KZT");
             org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActor(buyer.getValue(),
                 actor->orders.checkoutAcceptedQuote(actor,tenant,quote.quoteId(),ack,"paired_oidc_quote")))
                 .isInstanceOf(SecurityException.class);
             org.assertj.core.api.Assertions.assertThatThrownBy(()->orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),
-                new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.revision(),1,new java.math.BigDecimal("89"),"KZT"),"paired_oidc_quote"))
+                new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.getAgreedRevision(),1,new java.math.BigDecimal("89"),"KZT"),"paired_oidc_quote"))
                 .isInstanceOf(kz.rm.sales.CommercialConflictException.class).hasMessage("QUOTE_RECONFIRM_REQUIRED");
             var order=orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote");
             assertThat(orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote")).isEqualTo(order);
@@ -947,6 +955,59 @@ class IamNativeHttpQualificationTest {
             }
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(3);
+    }
+
+    @Test void allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var actual=new java.util.TreeSet<String>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            assertThat(entry.getKey().getMethodsCondition().getMethods()).isNotEmpty();
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    assertThat(actual.add(method.name()+" "+path)).as("Unique native route "+path).isTrue();
+        }
+        java.util.List<String> expected;
+        try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
+            assertThat(input).isNotNull();
+            expected=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        }
+        assertThat(expected).doesNotHaveDuplicates();
+        assertThat(actual).containsExactlyElementsOf(expected.stream().map(s->s.substring(0,s.lastIndexOf(' '))).toList());
+        // Compare the pinned routes with the explicit security allowlist without
+        // rewriting the filter chain or adding any new admission mechanism.
+        String source=java.nio.file.Files.readString(java.nio.file.Path.of(
+            "src/main/java/kz/rm/iam/RmNativeHttpSecurity.java"));
+        var groups=java.util.regex.Pattern.compile(
+            "a\\.requestMatchers\\(org\\.springframework\\.http\\.HttpMethod\\.(\\w+),([\\s\\S]*?)\\)\\.(authenticated|permitAll)\\(\\)").matcher(source);
+        var allowed=new java.util.TreeSet<String>();
+        while(groups.find()){
+            var paths=java.util.regex.Pattern.compile("\"([^\"]+)\"").matcher(groups.group(2));
+            while(paths.find())assertThat(allowed.add(groups.group(1)+" "+paths.group(1)+" "+
+                (groups.group(3).equals("authenticated")?"SESSION":"CSRF_ONLY"))).isTrue();
+        }
+        assertThat(allowed).containsExactlyElementsOf(expected);
+
+        // OpenAPI is intentionally scoped to the seven implemented commerce operations.
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var openapi=mapper.readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-native-commerce-v1.openapi.json")),java.util.Map.class);
+        var paths=(java.util.Map<?,?>)openapi.get("paths");
+        var documented=new java.util.TreeSet<String>();
+        for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
+            documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
+        assertThat(documented).hasSize(7).isSubsetOf(actual);
+        var components=(java.util.Map<?,?>)openapi.get("components");
+        var schemas=(java.util.Map<?,?>)components.get("schemas");
+        for(Class<?> dto:java.util.List.of(kz.rm.autoorder.BuyerCheckoutController.Checkout.class,
+            kz.rm.autoorder.BuyerCheckoutController.Proposal.class,kz.rm.autoorder.BuyerCheckoutController.Respond.class,
+            kz.rm.autoorder.BuyerCheckoutController.Quote.class,kz.rm.sales.SellerPriceProposalController.Respond.class)){
+            var schema=(java.util.Map<?,?>)schemas.get(dto.getSimpleName());
+            var properties=(java.util.Map<?,?>)schema.get("properties");
+            assertThat(properties.keySet().stream().map(Object::toString).sorted().toList()).containsExactlyElementsOf(
+                java.util.Arrays.stream(dto.getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).sorted().toList());
+        }
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {

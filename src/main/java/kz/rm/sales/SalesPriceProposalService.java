@@ -37,7 +37,12 @@ public class SalesPriceProposalService {
     public record Result(UUID tenantId,UUID proposalId,UUID quoteId,
                          String state,long revision,int roundCount,
                          BigDecimal unitPrice,int quantity,String currency,
-                         String nextActor,Instant expiresAt) {}
+                         String nextActor,Instant expiresAt) {
+        /** Revision of the accepted price, not the subsequent AGREED event.
+         * The proposal is terminal after acceptance, so the immutable quote
+         * always references the immediately preceding revision. */
+        public Long getAgreedRevision(){return quoteId==null?null:revision-1;}
+    }
     public record Event(long revision,String eventType,String actorRole,
                         BigDecimal unitPrice,Instant occurredAt) {}
     public record Detail(Result current,List<Event> history) {}
