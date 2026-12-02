@@ -219,16 +219,16 @@ final class TaskTimingEngine {
                                  OR e.from_state IN ('ARCHIVED','CANCELLED') THEN 1 ELSE 0 END) AS terminal_conflicts
             """;
     }
-    private static String terminalSummary() {
+    private static String terminalSummary(boolean scoped) {
         return """
             SELECT e.tenant_id,e.task_id,%s
-            FROM crm.task_event e
+            FROM crm.task_event e %s
             WHERE e.tenant_id=? AND (
                 e.action_code IN ('COMPLETED','ARCHIVED','CANCELLED')
                 OR e.to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
                 OR e.from_state IN ('COMPLETED','ARCHIVED','CANCELLED'))
             GROUP BY e.tenant_id,e.task_id
-            """.formatted(terminalAggregates());
+            """.formatted(terminalAggregates(),scoped?"JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id":"");
     }
 
     private static String transition() {
@@ -395,6 +395,9 @@ final class TaskTimingEngine {
     // validation and timing classification fragments are shared.
     static String calendarMembershipRelation() {return calendarMembershipRelation(false);}
     static String calendarMembershipRelation(boolean managed) {
+        return calendarMembershipRelation(managed,false);
+    }
+    static String calendarMembershipRelation(boolean managed,boolean scopedTerminal) {
         String scoped="""
             SELECT t.id,t.status,t.due_at,t.created_at,t.row_version,
                    t.assignee_user_id,t.created_by,c.evaluated_at,
@@ -403,7 +406,7 @@ final class TaskTimingEngine {
             CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             LEFT JOIN (%s) ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
             WHERE t.tenant_id=? AND %s
-            """.formatted(completionEvidence(),terminalSummary(),calendarVisibility(managed));
+            """.formatted(completionEvidence(),terminalSummary(scopedTerminal),calendarVisibility(managed));
         String dates="""
             SELECT s.*,CASE WHEN completion_evidence='VALID'
                        THEN completion_time ELSE NULL END AS completed_at

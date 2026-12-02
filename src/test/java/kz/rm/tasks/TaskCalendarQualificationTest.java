@@ -207,6 +207,11 @@ class TaskCalendarQualificationTest {
         var checked=page(t,f,100,null);
         assertThat(pageIds(checked)).containsExactly(done).doesNotContain(conflict,outside);
         assertSameAsFullPg(t,checked,100,null);
+        // The optimized PostgreSQL path scopes terminal aggregation without
+        // restricting terminal evidence by calendar date (conflict above).
+        var scopedPlan=TaskCalendarQueryService.prepareQuery(true,checked.appliedFilter(),
+            checked.evaluatedAt(),t.id(),t.staff().userId(),100,null);
+        assertThat(scopedPlan.sql()).contains("calendar_candidates AS", "JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id");
         // Candidate prefilter must remain equivalent across all perspectives,
         // terminal status combinations and keyset boundaries.
         for(var perspective:Perspective.values())for(var states:List.of(

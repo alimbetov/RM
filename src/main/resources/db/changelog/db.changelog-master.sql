@@ -9690,3 +9690,12 @@ CREATE TABLE crm.file_gallery_command_receipt (
 CREATE TRIGGER trg_file_gallery_receipt_immutable BEFORE UPDATE OR DELETE ON crm.file_gallery_command_receipt
 FOR EACH ROW EXECUTE FUNCTION crm.reject_r13_history_mutation();
 --rollback DROP TRIGGER trg_file_gallery_receipt_immutable ON crm.file_gallery_command_receipt;
+
+--changeset rm:0286-task-calendar-terminal-event-index dbms:postgresql
+-- Index all evidence that can validate OR invalidate a terminal outcome.
+-- Active deadline changes are excluded; historical evidence remains intact.
+CREATE INDEX idx_task_event_terminal_calendar ON crm.task_event(tenant_id,task_id)
+ WHERE action_code IN ('COMPLETED','ARCHIVED','CANCELLED')
+    OR to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
+    OR from_state IN ('COMPLETED','ARCHIVED','CANCELLED');
+--rollback DROP INDEX crm.idx_task_event_terminal_calendar;

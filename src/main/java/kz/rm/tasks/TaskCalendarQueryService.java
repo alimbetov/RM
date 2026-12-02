@@ -227,9 +227,15 @@ public class TaskCalendarQueryService {
         var timing=f.timeliness()==null?List.<TaskTimingSnapshot.Timeliness>of():f.timeliness().stream().sorted().toList();
         // DUE without a timing predicate needs no history for membership.
         boolean simple=optimize&&f.dateBasis()==DateBasis.DUE&&timing.isEmpty();
+        // COMPLETED requires a valid terminal history. Limit aggregation to
+        // visible terminal task IDs, never to individual events or dates.
+        boolean scopedTerminal=optimize&&!projected&&f.dateBasis()==DateBasis.COMPLETED;
+        String candidates=scopedTerminal?"calendar_candidates AS (SELECT t.tenant_id,t.id FROM crm.task_item t WHERE t.tenant_id=? AND "+
+            TaskTimingEngine.calendarVisibility(managed)+" AND t.status IN ('COMPLETED','ARCHIVED') AND t.status IN ("+marks(states.size())+")"+
+            (f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")+"), ":"";
         String relation=projected?TaskTimingEngine.projectedRelation(managed):optimize?(simple?
             "SELECT t.id,t.status,t.due_at,t.created_by,t.assignee_user_id FROM crm.task_item t WHERE tenant_id=? AND "+TaskTimingEngine.calendarVisibility(managed):
-            TaskTimingEngine.calendarMembershipRelation(managed)):TaskTimingEngine.fullRelation(pg,false,false,managed);
+            TaskTimingEngine.calendarMembershipRelation(managed,scopedTerminal)):TaskTimingEngine.fullRelation(pg,false,false,managed);
         StringBuilder sql=new StringBuilder("SELECT "+(optimize?"cal.id":"cal.*")+", "+date+
             " AS selected_date FROM ("+relation+") cal WHERE status IN ("+marks(states.size())+")");
         if(f.perspective()==Perspective.MINE_CREATED)sql.append(" AND created_by=?");
@@ -250,7 +256,7 @@ public class TaskCalendarQueryService {
         // parameterized nested loop from re-executing the aggregate for each
         // task. All CTEs share the same PostgreSQL statement/MVCC snapshot.
         String statement=optimize?
-            "SELECT result.* FROM (WITH page_keys AS MATERIALIZED ("+sql+"), page_history AS MATERIALIZED ("+
+            "SELECT result.* FROM (WITH "+candidates+"page_keys AS MATERIALIZED ("+sql+"), page_history AS MATERIALIZED ("+
                 TaskTimingEngine.pageEventSummary()+"), enriched AS MATERIALIZED ("+
                 TaskTimingEngine.fullRelation(true,false,true,managed)+") "+
                 "SELECT enriched.*,k.selected_date FROM page_keys k JOIN enriched ON enriched.id=k.id) result "+
@@ -258,6 +264,12 @@ public class TaskCalendarQueryService {
             sql.toString();
         return new QueryPlan(statement,(ps,offset)->{
             int i=offset+1;
+            if(scopedTerminal){
+                ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
+                if(managed)ps.setObject(i++,user);
+                for(var state:states)ps.setString(i++,state.name());
+                if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
+            }
             if(!simple){timestamp(ps,i++,cutoff);if(!projected)ps.setObject(i++,tenant);}
             ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
             if(managed)ps.setObject(i++,user);
