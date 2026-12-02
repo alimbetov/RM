@@ -65,6 +65,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
     @Autowired kz.rm.crm.CrmInteractionService interactions;
     @Autowired kz.rm.sales.SalesOrderPreparationService picking;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private UUID account(String prefix) {
         return users.saveAndFlush(new UserAccountEntity(
@@ -333,17 +334,44 @@ class VirtualEnterpriseWorkforceSimulationTest {
         assertThatThrownBy(()->picking.startPreparing(staff,a.tenant(),pending,a.warehouse(),picker.rowVersion(),key("denied-pick")))
             .isInstanceOf(SecurityException.class);
         assertThat(snapshot(a,pending)).isEqualTo(pendingBefore);
+        // A rolled-back CRM reassignment cannot clear an obligation or admit rehire.
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status->{
+            interactions.assignResponsible(a.owner(),a.tenant(),interaction.id(),replacementId,interaction.rowVersion());
+            status.setRollbackOnly();
+        });
+        assertThat(interactions.get(a.owner(),a.tenant(),interaction.id())).isEqualTo(interaction);
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,1L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,1L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        picking.assignPicker(a.owner(),a.tenant(),pending,a.warehouse(),replacementId,picker.rowVersion(),key("picker-recovery"));
+        assertThat(picking.getPickingWork(replacement,a.tenant(),pending,a.warehouse()).assignee()).isEqualTo(replacementId);
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,1L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,0L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
         var reassignedInteraction=interactions.assignResponsible(a.owner(),a.tenant(),interaction.id(),replacementId,interaction.rowVersion());
         assertThat(reassignedInteraction.responsibleUserId()).isEqualTo(replacementId);
         assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
             java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,0L,
-                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,1L));
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,0L));
         assertRehireBlocked(a,staffId,leftVersion,rehireKey);
 
         // Explicit task recovery, queue, reassignment and completion.
         var blocked=tasks.stopUnavailableAssigneeWork(a.owner(),a.tenant(),task.id(),started.version(),key("stop"));
         assertThat(blocked.state().name()).isEqualTo("BLOCKED");
-        var queued=tasks.ownerRequeueForRecovery(a.owner(),a.tenant(),task.id(),blocked.version(),key("queue"));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        String queueKey=key("queue");
+        tx.executeWithoutResult(status->{
+            tasks.ownerRequeueForRecovery(a.owner(),a.tenant(),task.id(),blocked.version(),queueKey);
+            status.setRollbackOnly();
+        });
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,0L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,0L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        var queued=tasks.ownerRequeueForRecovery(a.owner(),a.tenant(),task.id(),blocked.version(),queueKey);
         assertThat(queued.state().name()).isEqualTo("QUEUED");
         assertThat(queued.assigneeUserId()).isNull();
         var assigned=tasks.ownerAssignForRecovery(a.owner(),a.tenant(),task.id(),replacementId,queued.version(),key("assign"));
@@ -361,12 +389,6 @@ class VirtualEnterpriseWorkforceSimulationTest {
                 SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=? AND reason_code='ASSIGNEE_UNAVAILABLE'
                 """,Long.class,a.tenant(),task.id())).isEqualTo(1L);
         assertThat(tasks.managerUnavailableAssigneeTasks(a.owner(),a.tenant(),20,null).items()).isEmpty();
-        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
-            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,0L,
-                EmployeeResponsibilityProbe.Domain.TASKS,0L,EmployeeResponsibilityProbe.Domain.QR,1L));
-        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
-        picking.assignPicker(a.owner(),a.tenant(),pending,a.warehouse(),replacementId,picker.rowVersion(),key("picker-recovery"));
-        assertThat(picking.getPickingWork(replacement,a.tenant(),pending,a.warehouse()).assignee()).isEqualTo(replacementId);
         assertThat(recovery.review(a.owner(),a.tenant(),staffId).clear()).isTrue();
         var invitation=enrollment.rehire(a.owner(),a.tenant(),staffId,leftVersion,rehireKey);
         assertThat(invitation.generation()).isGreaterThan(1);
