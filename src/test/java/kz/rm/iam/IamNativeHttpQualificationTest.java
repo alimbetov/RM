@@ -524,6 +524,42 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.assigneeUserId").value(employeeId.toString()));
         mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
             .content("{\"expectedVersion\":2,\"requestKey\":\"rehired_old_task_denied\"}")).andExpect(status().isForbidden());
+
+        // Paired policy evidence: actual Native HTTP owner and a separate
+        // cryptographically verified OIDC manager with identical working grants.
+        // This is not an assertion that a Task OIDC HTTP route exists.
+        var users=context.getBean(UserAccountRepository.class);
+        var memberships=context.getBean(OrganizationMembershipRepository.class);
+        String subject="paired-oidc-manager-"+UUID.randomUUID();
+        UUID manager=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),subject,"Paired manager")).getId();
+        UUID organization=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,tenant);
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),organization,manager,OrganizationMembershipEntity.Role.MANAGER));
+        mvc.perform(write(put(root+"/roles/"+managerRole+"/members/"+manager),owner,ownerCsrf)).andExpect(status().isNoContent());
+        try(var issuer=SignedJwtTestAuthority.start()){
+            var oidc=new OidcActorResolver(issuer.decoder(),users).resolve(issuer.access(subject));
+            assertThat(oidc.userId()).isEqualTo(manager);
+            java.time.Instant deadline=java.time.Instant.parse(due);
+            String oidcKey="paired_oidc_task_001";
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey))
+                .isInstanceOf(SecurityException.class);
+            mvc.perform(write(put(line),owner,ownerCsrf)
+                .content("{\"managerUserId\":\""+manager+"\",\"expectedVersion\":5}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(6));
+            // A previously successful native request may not replay after scope transfer.
+            mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
+            var oidcTask=taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey);
+            assertThat(taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey)).isEqualTo(oidcTask);
+            mvc.perform(write(put(line),owner,ownerCsrf)
+                .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":6}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(7));
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey))
+                .isInstanceOf(SecurityException.class);
+            mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isOk());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+                Integer.class,tenant,oidcTask.id())).isEqualTo(1);
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.ownerRequeueForRecovery(oidc,tenant,oidcTask.id(),oidcTask.version(),"paired_recovery_denied"))
+                .isInstanceOf(SecurityException.class);
+        }
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
