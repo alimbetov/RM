@@ -1275,6 +1275,203 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+    private record W3RaceTenant(UUID id,Cookie session,Cookie csrf,String root){}
+    private W3RaceTenant w3RaceTenant(String address)throws Exception{
+        Cookie session=registeredSession(address),csrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("tenantId",tenant,"legalName","W3 Race LLP",
+                "displayName","W3 Race","countryCode","KZ","additional",false))))
+            .andExpect(status().isOk());
+        String root="/api/v1/tenants/"+tenant;
+        String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
+            .content("{\"code\":\"W3_RACE\",\"displayName\":\"W3 race\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","FILES_DELETE",
+            "CATALOG_WRITE","CATALOG_READ","CRM_READ","CRM_WRITE","CRM_PII_READ"))
+            mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
+        return new W3RaceTenant(tenant,session,csrf,root);
+    }
+    private void w3Postgres17()throws Exception{
+        try(var c=context.getBean(javax.sql.DataSource.class).getConnection()){
+            boolean pg="PostgreSQL".equals(c.getMetaData().getDatabaseProductName());
+            if(Boolean.getBoolean("rm.w3.q1.required")){
+                assertThat(pg).isTrue();assertThat(c.getMetaData().getDatabaseMajorVersion()).isEqualTo(17);
+            }else org.junit.jupiter.api.Assumptions.assumeTrue(pg,"W3 PostgreSQL qualification");
+        }
+    }
+    private static void w3Await(java.util.concurrent.CountDownLatch latch){
+        try{assertThat(latch.await(25,java.util.concurrent.TimeUnit.SECONDS)).isTrue();}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+    }
+    private byte[] w3Picture()throws Exception{
+        var image=new java.awt.image.BufferedImage(4,4,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var out=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",out);return out.toByteArray();
+    }
+    private UUID w3Upload(W3RaceTenant t,byte[] bytes,boolean shared)throws Exception{
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String path=t.root()+"/files/"+(shared?"media/":"")+"upload-intents";
+        UUID file=UUID.fromString(mapper.readTree(mvc.perform(write(post(path),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("mimeType","image/png","declaredSizeBytes",bytes.length,
+                "requestKey","W3_UPLOAD_"+UUID.randomUUID())))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        var completion=kz.rm.files.NativeUploadQualificationFixture.withCleanScanner(context,()->{});
+        assertThat(completion.acceptNative(t.session().getValue(),t.id(),file,bytes.length,
+            new java.io.ByteArrayInputStream(bytes)).state()).isEqualTo("AVAILABLE");
+        return file;
+    }
+    private UUID w3Item(W3RaceTenant t)throws Exception{
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        return UUID.fromString(mapper.readTree(mvc.perform(write(post(t.root()+"/catalog/items"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),
+                "kind","PRODUCT","locale","ru","sourceName","W3 Race product"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+    }
+    private long w3GalleryVersion(W3RaceTenant t,UUID item){
+        return jdbc.queryForObject("SELECT gallery_version FROM crm.cat_item WHERE tenant_id=? AND id=?",Long.class,t.id(),item);
+    }
+    private long w3FileVersion(W3RaceTenant t,UUID file){
+        return jdbc.queryForObject("SELECT row_version FROM crm.file_object WHERE tenant_id=? AND id=?",Long.class,t.id(),file);
+    }
+    private int w3Receipts(W3RaceTenant t,UUID item,String key){
+        return jdbc.queryForObject("SELECT count(*) FROM crm.file_gallery_command_receipt WHERE tenant_id=? AND item_id=? AND request_key=?",
+            Integer.class,t.id(),item,key);
+    }
+    private void w3Deleted(W3RaceTenant t,UUID file){
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),file)).isEqualTo("DELETED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),file)).isZero();
+    }
+
+    @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.141");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);
+        var media=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        String token=t.session().getValue();
+        for(boolean replace:new boolean[]{false,true}){
+            var before=media.gallery(token,t.id(),item);
+            long version=w3GalleryVersion(t,item);
+            UUID old=replace?before.mainImageId():null;
+            String loserKey="W3_LOSER_"+UUID.randomUUID(),winnerKey="W3_WINNER_"+UUID.randomUUID();
+            var scan=new java.util.concurrent.CountDownLatch(1);
+            var release=new java.util.concurrent.CountDownLatch(1);
+            var paused=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context,()->{
+                scan.countDown();w3Await(release);
+            });
+            try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+                try{
+                    var loser=pool.submit(()->paused.addNative(token,t.id(),item,source,0,loserKey,before.revision(),old,true));
+                    w3Await(scan);
+                    // First command already admitted and reached scan, no DB lock spans this IO.
+                    var winner=media.addNative(token,t.id(),item,source,0,winnerKey,before.revision(),old,true);
+                    release.countDown();
+                    org.assertj.core.api.Assertions.assertThatThrownBy(()->loser.get(20,java.util.concurrent.TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasRootCauseMessage("GALLERY_STALE_REVISION");
+                    assertThat(media.gallery(token,t.id(),item)).isEqualTo(winner);
+                    assertThat(winner.images()).hasSize(1);
+                    assertThat(w3GalleryVersion(t,item)).isEqualTo(version+(replace?2:1));
+                    assertThat(w3Receipts(t,item,loserKey)).isZero();
+                    assertThat(w3Receipts(t,item,winnerKey)).isEqualTo(1);
+                    assertThat(media.addNative(token,t.id(),item,source,0,winnerKey,before.revision(),old,true)).isEqualTo(winner);
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND item_id=? AND state='ACTIVE'",
+                        Integer.class,t.id(),item)).isEqualTo(1);
+                    if(replace)assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",
+                        String.class,t.id(),old)).isEqualTo("REVOKED");
+                    System.out.printf("W3-Q1 native scan overlap replace=%s winner=%s%n",replace,winner.mainImageId());
+                }finally{release.countDown();}
+            }
+        }
+    }
+
+    @Test void w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.142");var item=w3Item(t);
+        var source=w3Upload(t,w3Picture(),true);String token=t.session().getValue();
+        var lifecycle=context.getBean(kz.rm.files.MediaFileLifecycle.class);
+        var media=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        var before=media.gallery(token,t.id(),item);long version=w3GalleryVersion(t,item);
+        long fileVersion=w3FileVersion(t,source);
+        var scan=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        String key="W3_DELETE_RACE_"+UUID.randomUUID();
+        var paused=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context,()->{
+            scan.countDown();w3Await(release);
+        });
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var publish=pool.submit(()->paused.addNative(token,t.id(),item,source,0,key,before.revision(),null,true));
+                w3Await(scan);
+                assertThat(lifecycle.delete(token,t.id(),source,fileVersion).state()).isEqualTo("DELETED");
+                release.countDown();
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->publish.get(20,java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class).hasRootCauseInstanceOf(SecurityException.class);
+                assertThat(media.gallery(token,t.id(),item)).isEqualTo(before);
+                assertThat(w3GalleryVersion(t,item)).isEqualTo(version);
+                assertThat(w3Receipts(t,item,key)).isZero();
+                w3Deleted(t,source);
+            }finally{release.countDown();}
+        }
+        var privateFile=w3Upload(t,w3Picture(),false);
+        long privateVersion=w3FileVersion(t,privateFile);
+        var read=new java.util.concurrent.CountDownLatch(1);
+        var readRelease=new java.util.concurrent.CountDownLatch(1);
+        var reader=kz.rm.files.NativeUploadQualificationFixture.readsAfterStorage(context,()->{
+            read.countDown();w3Await(readRelease);
+        });
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var pending=pool.submit(()->reader.media(token,t.id(),kz.rm.files.EnterpriseMediaLibrary.Scope.OWN_UPLOADS,privateFile));
+                w3Await(read);
+                assertThat(lifecycle.delete(token,t.id(),privateFile,privateVersion).state()).isEqualTo("DELETED");
+                readRelease.countDown();
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->pending.get(20,java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class).hasRootCauseInstanceOf(SecurityException.class);
+                w3Deleted(t,privateFile);
+            }finally{readRelease.countDown();}
+        }
+    }
+
+    @Test void w3q13CrmAttachAndDeleteAreMutuallyExclusive()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.143");String token=t.session().getValue();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customer=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("name","W3 Race company","katoCode",kato))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        var first=w3Upload(t,w3Picture(),false);var second=w3Upload(t,w3Picture(),false);
+        String attachPath=t.root()+"/files/customer-attachments";
+        String firstBody=mapper.writeValueAsString(java.util.Map.of("fileId",first,"customerId",customer,"purpose","ACCOUNTING"));
+        String secondBody=mapper.writeValueAsString(java.util.Map.of("fileId",second,"customerId",customer,"purpose","ACCOUNTING"));
+        var lifecycle=context.getBean(kz.rm.files.MediaFileLifecycle.class);
+        long firstVersion=w3FileVersion(t,first),secondVersion=w3FileVersion(t,second);
+        mvc.perform(write(post(attachPath),t.session(),t.csrf()).content(firstBody)).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->lifecycle.delete(token,t.id(),first,firstVersion))
+            .hasMessage("FILE_REFERENCED");
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),first)).isEqualTo("AVAILABLE");
+        var deleting=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var paused=kz.rm.files.NativeUploadQualificationFixture.deletionBeforeStorage(context,()->{
+            deleting.countDown();w3Await(release);
+        });
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var pending=pool.submit(()->paused.delete(token,t.id(),second,secondVersion));
+                w3Await(deleting);
+                assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),second)).isEqualTo("DELETING");
+                mvc.perform(write(post(attachPath),t.session(),t.csrf()).content(secondBody)).andExpect(status().isForbidden());
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),second)).isZero();
+                release.countDown();
+                assertThat(pending.get(20,java.util.concurrent.TimeUnit.SECONDS).state()).isEqualTo("DELETED");
+                w3Deleted(t,second);
+            }finally{release.countDown();}
+        }
+    }
+
     @Test void nativeUploadFencesSessionAcrossScanAndRequiresExactReplay() throws Exception {
         Cookie session=registeredSession("192.0.2.131"),csrf=csrfCookie();
         UUID tenant=UUID.randomUUID();

@@ -61,7 +61,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/w3-q1
           printf '%s\n' "$GITHUB_SHA" > target/w3-q1/exact-sha.txt
-          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=CatalogPublicProductMediaQualificationTest,PublishedOfferQrQualificationTest,RegionalPublicAvailabilityQualificationTest,CommerceCurrencyAdmissionQualificationTest,PublishedQrCheckoutQualificationTest,IamNativeHttpQualificationTest#nativeUploadFencesSessionAcrossScanAndRequiresExactReplay' test 2>&1 | tee target/w3-q1/console.log
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=CatalogPublicProductMediaQualificationTest,PublishedOfferQrQualificationTest,RegionalPublicAvailabilityQualificationTest,CommerceCurrencyAdmissionQualificationTest,PublishedQrCheckoutQualificationTest,IamNativeHttpQualificationTest#nativeUploadFencesSessionAcrossScanAndRequiresExactReplay+w3q12NativeAddAndReplaceRejectStaleConcurrentWriter+w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission+w3q13CrmAttachAndDeleteAreMutuallyExclusive' test 2>&1 | tee target/w3-q1/console.log
       - name: Verify retained historical records and required race evidence
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}
@@ -82,7 +82,18 @@ jobs:
                        "corruptBinaryQuarantinesAdmittedDerivativeAndEmitsNothing"):
               assert name in cases, name
               assert not any(cases[name].find(x) is not None for x in ("failure","error","skipped")), name
-          assert Path("target/w3-q1/console.log").read_text().count("W3-Q1 blocking holder=") >= 2
+          native = ET.parse("target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml").getroot()
+          native_cases = {x.attrib["name"]: x for x in native.findall("testcase")}
+          for name in ("nativeUploadFencesSessionAcrossScanAndRequiresExactReplay",
+                       "w3q12NativeAddAndReplaceRejectStaleConcurrentWriter",
+                       "w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission",
+                       "w3q13CrmAttachAndDeleteAreMutuallyExclusive"):
+              assert name in native_cases, name
+              assert not any(native_cases[name].find(x) is not None for x in ("failure","error","skipped")), name
+          log = Path("target/w3-q1/console.log").read_text()
+          assert log.count("W3-Q1 blocking holder=") >= 2
+          assert "W3-Q1 native scan overlap replace=false" in log
+          assert "W3-Q1 native scan overlap replace=true" in log
           PY
       - name: Preserve exact-SHA W3-Q1 evidence
         if: always()
