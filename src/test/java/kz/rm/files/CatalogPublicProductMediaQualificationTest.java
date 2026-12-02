@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest
 @Import(CatalogPublicProductMediaQualificationTest.MockScannerConfiguration.class)
 @TestPropertySource(properties={
+    "rm.security.public-storefront.qualification-enabled=true",
     "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
@@ -56,6 +57,8 @@ class CatalogPublicProductMediaQualificationTest {
     @Autowired FileMetadataService metadata;
     @Autowired PublishedOfferQrService qr;
     @Autowired PublishedOfferCardQuery cards;
+    @Autowired org.springframework.web.context.WebApplicationContext web;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("springSecurityFilterChain") jakarta.servlet.Filter security;
 
     private record Fixture(UUID tenant,VerifiedActor staff,UUID item,UUID offer,
                            String offerRef,UUID ownerId) {}
@@ -136,6 +139,51 @@ class CatalogPublicProductMediaQualificationTest {
                 new ByteArrayInputStream(bytes));
         assertThat(result.state()).isEqualTo("AVAILABLE");
         return intent.fileId();
+    }
+
+    @Test void publicHttpContractHidesRevokedAndUnprovenImages() throws Exception {
+        var f=setup("SERVICE");UUID source=upload(f,jpeg(),"image/jpeg");
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),source,0,
+            "HTTP_PUBLIC_"+UUID.randomUUID().toString().replace("-",""),true);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(web).addFilters(security).build();
+        String offerPath="/api/v1/public/storefront/offers/"+f.offerRef();
+        String imagePath="/api/v1/public/storefront/images/"+image.publicRef();
+        var card=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(offerPath).secure(true))
+            .andReturn().getResponse();
+        assertThat(card.getStatus()).isEqualTo(200);
+        assertThat(card.getHeader("Cache-Control")).isEqualTo("no-store");
+        var json=new tools.jackson.databind.ObjectMapper().readTree(card.getContentAsString());
+        assertThat(json.path("itemKind").asText()).isEqualTo("SERVICE");
+        assertThat(json.path("checkoutAllowed").asBoolean()).isFalse();
+        assertThat(json.path("images").size()).isEqualTo(1);
+        assertThat(json.path("images").get(0).path("publicRef").asText()).isEqualTo(image.publicRef());
+        assertThat(card.getContentAsString()).doesNotContain(f.tenant().toString(),source.toString(),"storageKey","sha256");
+        var binary=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true))
+            .andReturn().getResponse();
+        assertThat(binary.getStatus()).isEqualTo(200);
+        assertThat(binary.getContentType()).isEqualTo("image/png");
+        assertThat(binary.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(binary.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(ImageIO.read(new ByteArrayInputStream(binary.getContentAsByteArray())).getWidth()).isEqualTo(4);
+
+        // Simulate historical provenance, without deleting the retained variant.
+        UUID derived=jdbc.queryForObject("SELECT derivative_file_id FROM crm.file_catalog_public_variant WHERE tenant_id=? AND public_ref=?",UUID.class,f.tenant(),image.publicRef());
+        jdbc.update("UPDATE crm.file_object SET request_key=? WHERE tenant_id=? AND id=?",
+            "QRIMG_"+UUID.randomUUID().toString().replace("-",""),f.tenant(),derived);
+        assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+        var denied=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true))
+            .andReturn().getResponse();
+        assertThat(denied.getStatus()).isEqualTo(404);
+        assertThat(denied.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(denied.getContentAsString()).path("code").asText())
+            .isEqualTo("PUBLIC_PUBLICATION_UNAVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND public_ref=?",Integer.class,f.tenant(),image.publicRef())).isEqualTo(1);
+        jdbc.update("UPDATE crm.store_front SET state='PAUSED' WHERE tenant_id=?",f.tenant());
+        var hidden=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(offerPath).secure(true))
+            .andReturn().getResponse();
+        assertThat(hidden.getStatus()).isEqualTo(404);
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(hidden.getContentAsString()).path("code").asText())
+            .isEqualTo("PUBLIC_PUBLICATION_UNAVAILABLE");
     }
 
     @Test void qr02aApprovedDerivativeIsPublicPNGButOriginalStaysPrivate() throws Exception {

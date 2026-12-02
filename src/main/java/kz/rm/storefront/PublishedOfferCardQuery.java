@@ -70,7 +70,7 @@ public class PublishedOfferCardQuery {
             LEFT JOIN (
             """+PublicPublicationSql.IMAGES+"""
             ) m ON m.tenant_id=p.tenant_id AND m.item_id=p.item_id
-            WHERE p.public_ref=? ORDER BY m.sort_order,m.id
+            WHERE p.public_ref=? ORDER BY m.sort_order,m.id LIMIT 20
             """,(rs,n)->{
                 String kind=rs.getString(12);
                 boolean product="PRODUCT".equals(kind);
@@ -90,9 +90,12 @@ public class PublishedOfferCardQuery {
                 var target=jdbc.query("SELECT p.tenant_id,p.currency FROM ("+
                     PublicPublicationSql.offers(false)+") p WHERE p.public_ref=?",
                     rs->rs.next()?new CurrencyTarget(rs.getObject(1,java.util.UUID.class),rs.getString(2)):null,publicRef);
-                if(target!=null)currencyAdmission.assertPublicRead(target.tenant(),target.currency());
+                if(target!=null){
+                    try{currencyAdmission.assertPublicRead(target.tenant(),target.currency());}
+                    catch(IllegalStateException denied){throw new PublicCurrencyUnavailable(denied);}
+                }
             }
-            throw new IllegalArgumentException("QR_UNAVAILABLE");
+            throw PublicPublicationUnavailable.offer();
         }
         PublicCard card=rows.getFirst().card();
         var images=rows.stream().map(Row::image).filter(java.util.Objects::nonNull).limit(20).toList();
@@ -110,7 +113,7 @@ public class PublishedOfferCardQuery {
         if(!card.checkoutAllowed())throw new IllegalArgumentException("SERVICE_STOCK_NOT_APPLICABLE");
         var snapshot=regional.summary(publicRef,exactKato,requestedQuantity);
         // Regional band is advisory. Revalidate card and gallery after stock read.
-        if(!card.equals(findPublished(publicRef,locale)))throw new IllegalArgumentException("QR_UNAVAILABLE");
+        if(!card.equals(findPublished(publicRef,locale)))throw PublicPublicationUnavailable.offer();
         return new PublicCard(card.publicRef(),card.storeSlug(),card.sku(),
                 card.title(),card.description(),card.locale(),card.sourceLocale(),
                 card.unitPrice(),card.currency(),card.offerRowVersion(),

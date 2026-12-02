@@ -132,13 +132,14 @@ public class CatalogPublicProductMedia {
         var blob=policy.authorizePublishedBinary(publicMediaRef);
         if(blob.size()<1||blob.size()>MAX_BYTES)throw new IOException("Invalid public image size");
         var buffer=new BoundedBuffer((int)blob.size());
-        storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),buffer);
+        try{storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),buffer);}
+        catch(IllegalArgumentException overflow){throw new IOException("Public image length exceeds admitted size",overflow);}
         byte[] bytes=buffer.toByteArray();
         if(bytes.length!=blob.size()||!digestBytes(bytes).equals(blob.sha256()))
             throw new IOException("Public image integrity verification failed");
         // No bytes escape before fresh publication admission.
         if(!blob.equals(policy.authorizePublishedBinary(publicMediaRef)))
-            throw new IOException("Public image admission changed");
+            throw kz.rm.storefront.PublicPublicationUnavailable.image();
         sink.write(bytes);
         return bytes.length;
     }

@@ -47,11 +47,16 @@ public final class PublicPublicationSql {
           AND a.file_id=v.derivative_file_id AND a.purpose='PUBLIC_PRODUCT_IMAGE' AND a.detached_at IS NULL
           AND f.state='AVAILABLE' AND f.scan_status='CLEAN'
           AND f.content_class='INTERNAL' AND f.mime_type='image/png'
+          AND regexp_like(f.request_key,'^QRIMG_V2_[0-9a-f]{48}$')
           AND f.size_bytes BETWEEN 1 AND 20971520 AND f.sha256 IS NOT NULL AND length(f.sha256)=64
           AND src.state='AVAILABLE' AND src.scan_status='CLEAN'
           AND src.content_class IN ('INTERNAL','BUSINESS_PUBLIC_CANDIDATE')
           AND src.mime_type IN ('image/png','image/jpeg')
+          AND (src.request_key IS NULL OR substring(src.request_key,1,6)<>'QRIMG_')
           AND src.sha256 IS NOT NULL AND length(src.sha256)=64
+          AND regexp_like(f.sha256,'^[0-9a-f]{64}$') AND regexp_like(src.sha256,'^[0-9a-f]{64}$')
+          AND v.width_pixels BETWEEN 1 AND 4096 AND v.height_pixels BETWEEN 1 AND 4096
+          AND CAST(v.width_pixels AS bigint)*v.height_pixels<=4000000
           AND s.state='ACTIVE' AND s.encrypted_format_version=0
           AND ss.state='ACTIVE' AND ss.encrypted_format_version=0
           AND NOT EXISTS (SELECT 1 FROM crm.file_attachment h

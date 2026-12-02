@@ -37,6 +37,6 @@ public class PublicStorefrontController {
         if(size!=sink.size())throw new IOException("Image length mismatch");
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
                 .header(HttpHeaders.CACHE_CONTROL,"no-store")
-                .header("X-Content-Type-Options","nosniff").body(sink.toByteArray());
+                .header("X-Content-Type-Options","nosniff").contentLength(size).body(sink.toByteArray());
     }
 }

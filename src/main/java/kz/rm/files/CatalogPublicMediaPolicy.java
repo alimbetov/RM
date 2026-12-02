@@ -216,7 +216,7 @@ class CatalogPublicMediaPolicy {
                 )
                 """,rs->rs.next()?new Blob(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
                     rs.getString(3),rs.getLong(4),rs.getString(5)):null,publicMediaRef);
-        if(blob==null)throw new IllegalArgumentException("PUBLIC_MEDIA_UNAVAILABLE");
+        if(blob==null)throw kz.rm.storefront.PublicPublicationUnavailable.image();
         if(!blob.sha256().matches("[0-9a-f]{64}"))throw new SecurityException("PUBLIC_MEDIA_UNAVAILABLE");
         return blob;
     }
