@@ -640,7 +640,7 @@ class IamNativeHttpQualificationTest {
         for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
                 "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
                 "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ",
-                "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL"))
+                "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND"))
             mvc.perform(write(put(root+"/roles/"+role+"/permissions/"+permission),owner,oc)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+role+"/own-working-role"),owner,oc)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+role+"/members/"+employeeId),owner,oc)).andExpect(status().isNoContent());
@@ -768,9 +768,33 @@ class IamNativeHttpQualificationTest {
             SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
                 ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
             """,Long.class,tenant,employeeId);
-        long left=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,oc)
-            .content("{\"expectedVersion\":"+membershipVersion+"}")).andExpect(status().isOk())
-            .andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        String offboardBody="{\"expectedVersion\":"+membershipVersion+"}";
+        long left;
+        if(postgres){
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> separate=()->mvc.perform(
+                write(post(member+"/offboard"),owner,oc).content(offboardBody)).andReturn();
+            var afterRollback=orderedNativeHttpRace(separate,()->mvc.perform(
+                write(put(picking+"/assignee"),owner,oc).content(recovery)).andReturn(),true);
+            assertThat(afterRollback.getResponse().getStatus()).isEqualTo(409);
+            assertThat(mapper.readTree(afterRollback.getResponse().getContentAsString()).get("code").asText())
+                .isEqualTo("PICK_ASSIGN_STATE_INVALID");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order)).isEqualTo(beforeRecovery);
+            // The departed employee must not be restored by a concurrent assignment.
+            String assignDeparted=recovery.replace(ownerId.toString(),employeeId.toString());
+            var afterCommit=orderedNativeHttpRace(separate,()->mvc.perform(
+                write(put(picking+"/assignee"),owner,oc).content(assignDeparted)).andReturn(),false);
+            assertThat(afterCommit.getResponse().getStatus()).isEqualTo(403);
+            left=jdbc.queryForObject("""
+                SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                    ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='LEFT'
+                """,Long.class,tenant,employeeId);
+            assertThat(left).isEqualTo(membershipVersion+1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",Integer.class,tenant,"qr_http_recovery_001")).isZero();
+        }else{
+            left=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,oc).content(offboardBody))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        }
         String rehire="{\"expectedVersion\":"+left+",\"requestId\":\""+UUID.randomUUID()+"\"}";
         mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.pending.QR").value(1)).andExpect(jsonPath("$.clear").value(false));
@@ -861,6 +885,68 @@ class IamNativeHttpQualificationTest {
         }
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,item.id())).isEqualByComparingTo(reverse?"10":"8");
         assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,item.id())).isEqualByComparingTo("0");
+        if(!reverse)assertPairedQuoteAdmission(tenant,card.publicRef(),owner,oc,buyer,bc,buyerId);
+    }
+
+    /** Native HTTP and signed OIDC service paths share the same negotiated-price ledger. */
+    private void assertPairedQuoteAdmission(UUID tenant,String publicRef,Cookie owner,Cookie oc,Cookie buyer,Cookie bc,UUID buyerId) throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String proposalBody="{\"publicRef\":\""+publicRef+"\",\"quantity\":1,\"proposedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_proposal\"}";
+        var submitted=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/price-proposals"),buyer,bc).content(proposalBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AWAITING_SELLER")).andReturn().getResponse().getContentAsString());
+        String sellerRoot="/api/v1/tenants/"+tenant+"/sales/price-proposals/";
+        String accept="{\"expectedRevision\":"+submitted.get("revision").asLong()+",\"action\":\"ACCEPT\",\"requestKey\":\"paired_native_accept\"}";
+        var agreed=mapper.readTree(mvc.perform(write(post(sellerRoot+submitted.get("proposalId").asText()+"/respond"),owner,oc).content(accept))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AGREED")).andReturn().getResponse().getContentAsString());
+        String quotePath="/api/v1/buyer/tenants/"+tenant+"/quotes/"+agreed.get("quoteId").asText()+"/checkout";
+        String body="{\"agreedRevision\":"+agreed.get("revision").asLong()+",\"quantity\":1,\"agreedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_quote\"}";
+        mvc.perform(write(post(quotePath),owner,oc).content(body)).andExpect(status().isForbidden());
+        mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("90","89")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_RECONFIRM_REQUIRED"));
+        String nativeOrder=mapper.readTree(mvc.perform(write(post(quotePath),buyer,bc).content(body))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText();
+        mvc.perform(write(post(quotePath),buyer,bc).content(body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.order.orderId").value(nativeOrder));
+        mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("paired_native_quote","paired_native_quote_new")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_ALREADY_CONSUMED_OR_INVALID"));
+
+        var users=context.getBean(UserAccountRepository.class);
+        String subject="paired-oidc-buyer-"+UUID.randomUUID();
+        UUID oidcId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),subject,"Paired buyer")).getId();
+        var proposals=context.getBean(kz.rm.sales.SalesPriceProposalService.class);
+        var orders=context.getBean(kz.rm.autoorder.AutoOrderService.class);
+        try(var issuer=SignedJwtTestAuthority.start()){
+            var oidc=new OidcActorResolver(issuer.decoder(),users).resolve(issuer.access(subject));
+            var price=new java.math.BigDecimal("90");
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->proposals.submit(oidc,publicRef,1,price,"KZT","paired_oidc_proposal"))
+                .isInstanceOf(SecurityException.class);
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,oidc,"paired-"+UUID.randomUUID()+"@example.kz");
+            var proposal=proposals.submit(oidc,publicRef,1,price,"KZT","paired_oidc_proposal");
+            assertThat(proposal.state()).isEqualTo("AWAITING_SELLER");
+            var quote=nativeSessions.withActor(owner.getValue(),actor->proposals.sellerRespond(actor,tenant,proposal.proposalId(),
+                proposal.revision(),kz.rm.sales.SalesPriceProposalService.Action.ACCEPT,null,"paired_oidc_accept"));
+            assertThat(quote.state()).isEqualTo("AGREED");
+            var ack=new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.revision(),1,price,"KZT");
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActor(buyer.getValue(),
+                actor->orders.checkoutAcceptedQuote(actor,tenant,quote.quoteId(),ack,"paired_oidc_quote")))
+                .isInstanceOf(SecurityException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),
+                new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.revision(),1,new java.math.BigDecimal("89"),"KZT"),"paired_oidc_quote"))
+                .isInstanceOf(kz.rm.sales.CommercialConflictException.class).hasMessage("QUOTE_RECONFIRM_REQUIRED");
+            var order=orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote");
+            assertThat(orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote")).isEqualTo(order);
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote_new"))
+                .isInstanceOf(kz.rm.sales.CommercialConflictException.class).hasMessage("QUOTE_ALREADY_CONSUMED_OR_INVALID");
+            for(UUID id:java.util.List.of(UUID.fromString(nativeOrder),order.order().orderId())){
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_order o JOIN public.iam_email_identity e
+                      ON e.id=o.pending_email_identity_id AND e.current_owner_id=o.buyer_user_id
+                    WHERE o.tenant_id=? AND o.id=? AND o.buyer_user_id=? AND o.total_amount=90
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+                    """,Integer.class,tenant,id,id.equals(UUID.fromString(nativeOrder))?buyerId:oidcId)).isEqualTo(1);
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(3);
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {

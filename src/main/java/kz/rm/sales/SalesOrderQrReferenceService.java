@@ -289,8 +289,9 @@ public class SalesOrderQrReferenceService {
                 WHERE user_id=? AND lifecycle_state='CURRENT'
                   AND verified_at IS NOT NULL
                 """, Integer.class, user);
-        if (verified == null || verified == 0)
+        if (verified == null || verified != 1)
             throw new SecurityException("VERIFIED_BUYER_REQUIRED");
+        buyer.userId(); // Recheck expiry after the account fence, for both admission paths.
         return user;
     }
 

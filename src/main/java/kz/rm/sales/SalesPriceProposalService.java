@@ -381,6 +381,7 @@ public class SalesPriceProposalService {
                 """,Integer.class,user);
         if(verified==null||verified!=1)
             throw new SecurityException("Verified email required");
+        actor.userId(); // Recheck expiry after the account fence, for both admission paths.
         return user;
     }
     private static BigDecimal price(BigDecimal value) {
