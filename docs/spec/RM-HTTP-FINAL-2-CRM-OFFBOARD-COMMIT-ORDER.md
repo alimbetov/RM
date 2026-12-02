@@ -1,0 +1,3 @@
+# FINAL.2 — CRM offboarding commit order and replay
+
+Baseline fd415f04def376784c65dfc7175bd64c69014491. CRM record now validates the requested responsible user's current membership under existing participant/workspace fences before receipt lookup. Existing customer archival replay semantics preserved. Extend the existing mandatory PostgreSQL CRM assignment-first test with both actual CRM create/offboard commit orders, pg_blocking_pids proof, exact record/event counts, responsibility probe count and denial of a receipt replay after offboarding. Existing test identities and skip inventory unchanged. The test uses an isolated legacy owner fixture, not a production RBAC admission proof. Runtime pending.

@@ -61,6 +61,8 @@ public class CrmInteractionService {
         if(customer==null || kind==null || occurredAt==null || requestKey==null
                 || !requestKey.matches(RmValidationRules.REQUEST_KEY))
             throw new IllegalArgumentException("Invalid interaction intent");
+        // Reauthorize the requested responsible user even for an existing receipt.
+        requireActiveMember(tenant,responsible);
         byte[] fingerprint=digest(tenant+"|"+customer+"|"+contact+"|"+kind.name()+"|"
                 +responsible+"|"+occurredAt+"|"+nextActionAt);
         int bucket=Math.floorMod(Arrays.hashCode(digest(requestKey)),32);
@@ -82,7 +84,6 @@ public class CrmInteractionService {
         }
         requireActiveCustomer(tenant,customer);
         requireContact(tenant,customer,contact);
-        requireActiveMember(tenant,responsible);
         UUID id=UUID.randomUUID();
         Timestamp now=Timestamp.from(Instant.now());
         jdbc.update("""
