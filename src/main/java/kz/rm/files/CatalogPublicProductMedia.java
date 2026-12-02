@@ -40,13 +40,15 @@ public class CatalogPublicProductMedia {
     private final FileStoragePort storage;
     private final FileMetadataService metadata;
     private final FileUploadCompletionService completion;
+    private final kz.rm.iam.NativeSessionService sessions;
 
     CatalogPublicProductMedia(CatalogPublicMediaPolicy policy,FileStoragePort storage,
-                              FileMetadataService metadata,FileUploadCompletionService completion){
+                              FileMetadataService metadata,FileUploadCompletionService completion,kz.rm.iam.NativeSessionService sessions){
         this.policy=policy;
         this.storage=storage;
         this.metadata=metadata;
         this.completion=completion;
+        this.sessions=sessions;
     }
 
     /**
@@ -79,6 +81,44 @@ public class CatalogPublicProductMedia {
         // Fresh IAM, PRODUCT and FILES checks after IO, all bindings atomically.
         return policy.approve(actor,tenant,itemId,sourceFileId,ready.fileId(),sortOrder,
                               requestKey,safe.width(),safe.height());
+    }
+
+    public record GalleryImage(UUID id,UUID sourceFileId,String publicRef,int width,int height,int sortOrder){}
+    public record Gallery(UUID itemId,String revision,UUID mainImageId,List<GalleryImage> images){}
+
+    public Gallery gallery(String token,UUID tenant,UUID item){
+        return sessions.withActor(token,a->policy.gallery(a,tenant,item));
+    }
+    public Gallery addNative(String token,UUID tenant,UUID item,UUID sourceFile,int slot,
+                             String requestKey,String expected,UUID replaceId,boolean approved) throws IOException{
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Gallery media IO requires independent transactions");
+        if(!approved)throw new SecurityException("Seller image approval required");
+        var source=sessions.withActor(token,a->policy.authorizeGallerySource(a,tenant,item,sourceFile,slot,requestKey,expected,replaceId));
+        var incoming=new BoundedBuffer(MAX_BYTES);
+        storage.streamVerified(tenant,source.fileId(),source.storageKey(),incoming);
+        byte[] bytes=incoming.toByteArray();
+        if(bytes.length!=source.size()||!digestBytes(bytes).equals(source.sha256()))
+            throw new IOException("Source content integrity failed");
+        Raster safe=sanitize(bytes,source.mime());
+        var intent=sessions.withActor(token,a->metadata.begin(a.userId(),tenant,"image/png",safe.png().length,
+            derivativeKey(tenant,a.userId(),item,sourceFile,slot,requestKey)));
+        var ready=completion.acceptNative(token,tenant,intent.fileId(),safe.png().length,new ByteArrayInputStream(safe.png()));
+        if(!"AVAILABLE".equals(ready.state())||!"CLEAN".equals(ready.scanStatus()))
+            throw new IOException("Derived public image not clean");
+        return sessions.withActor(token,a->policy.approveGallery(a,tenant,item,source,ready.fileId(),slot,
+            requestKey,expected,replaceId,safe.width(),safe.height()));
+    }
+    public Gallery reorder(String token,UUID tenant,UUID item,List<UUID> order,String expected){
+        return sessions.withActor(token,a->policy.reorderGallery(a,tenant,item,order,expected));
+    }
+    public Gallery remove(String token,UUID tenant,UUID item,UUID image,String expected){
+        return sessions.withActor(token,a->policy.removeGallery(a,tenant,item,image,expected));
+    }
+    static String digest(String text){return digestBytes(text.getBytes(StandardCharsets.UTF_8));}
+    private static String digestBytes(byte[] bytes){
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
+        catch(NoSuchAlgorithmException impossible){throw new IllegalStateException("SHA-256 unavailable",impossible);}
     }
 
     public List<Image> listPublished(String publishedOfferRef,int limit) {

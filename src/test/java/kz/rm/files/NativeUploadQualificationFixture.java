@@ -19,4 +19,9 @@ public final class NativeUploadQualificationFixture {
             context.getBean(FileStoragePort.class),scanner,context.getBean(JdbcTemplate.class),
             context.getBean(NativeSessionService.class));
     }
+    public static CatalogPublicProductMedia galleryWithCleanScanner(ApplicationContext context){
+        return new CatalogPublicProductMedia(context.getBean(CatalogPublicMediaPolicy.class),
+            context.getBean(FileStoragePort.class),context.getBean(FileMetadataService.class),
+            withCleanScanner(context,()->{}),context.getBean(NativeSessionService.class));
+    }
 }

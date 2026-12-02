@@ -71,6 +71,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> commercialConflict(kz.rm.sales.CommercialConflictException error) {
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.files.GalleryConflict.class)
+    ResponseEntity<ProblemDetail> galleryConflict(kz.rm.files.GalleryConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code());
+    }
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
         return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");

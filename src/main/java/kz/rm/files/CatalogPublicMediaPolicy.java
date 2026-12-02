@@ -48,6 +48,7 @@ class CatalogPublicMediaPolicy {
         UUID user=admit(actor,tenant,DomainPermission.FILES_ATTACH);
         authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
         validateInput(itemId,sourceId,sortOrder,requestKey);
+        requireCatalogProduct(tenant,itemId,true);
         Entry prior=existing(tenant,requestKey);
         if(prior!=null) {
             verifyReplay(prior,itemId,sourceId,sortOrder,user);
@@ -58,7 +59,12 @@ class CatalogPublicMediaPolicy {
         requireCatalogProduct(tenant,itemId,false);
         Stored file=stored(tenant,sourceId);
         requireSafeOriginal(user,file);
+        if("BUSINESS_PUBLIC_CANDIDATE".equals(file.classification())){
+            authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
+            authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        }
         requireUnattached(tenant,sourceId);
+        requireNotDerivative(tenant,sourceId);
         return new Source(sourceId,file.storageKey(),file.mime(),file.size(),
                 file.sha256(),null);
     }
@@ -93,7 +99,12 @@ class CatalogPublicMediaPolicy {
         lockFile(tenant,originalId);
         Stored original=stored(tenant,originalId);
         requireSafeOriginal(user,original);
+        if("BUSINESS_PUBLIC_CANDIDATE".equals(original.classification())){
+            authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
+            authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        }
         requireUnattached(tenant,originalId);
+        requireNotDerivative(tenant,originalId);
         lockFile(tenant,derivativeId);
         Stored derivative=stored(tenant,derivativeId);
         if(!"AVAILABLE".equals(derivative.state())
@@ -285,8 +296,8 @@ class CatalogPublicMediaPolicy {
                 SELECT kind || ':' || state FROM crm.cat_item
                 WHERE tenant_id=? AND id=?
                 """+(lock?" FOR UPDATE":""),rs->rs.next()?rs.getString(1):null,tenant,item);
-        if(!"PRODUCT:DRAFT".equals(status)&&!"PRODUCT:PUBLISHED".equals(status))
-            throw new IllegalArgumentException("Active tenant PRODUCT required");
+        if(!java.util.Set.of("PRODUCT:DRAFT","PRODUCT:PUBLISHED","SERVICE:DRAFT","SERVICE:PUBLISHED").contains(status==null?"":status))
+            throw new IllegalArgumentException("Active tenant catalog item required");
     }
     private void lockFile(UUID tenant,UUID file) {
         UUID found=jdbc.query("""
@@ -314,7 +325,7 @@ class CatalogPublicMediaPolicy {
                 ||!(file.mime().equals("image/png")||file.mime().equals("image/jpeg"))
                 ||file.cryptoVersion()!=0 || file.size()<1 || file.size()>20L*1024*1024
                 ||file.sha256()==null || file.sha256().length()!=64
-                ||!user.equals(file.uploadedBy()))
+                ||(!"BUSINESS_PUBLIC_CANDIDATE".equals(file.classification())&&!user.equals(file.uploadedBy())))
             throw new SecurityException("Public source candidate not eligible");
     }
     private void requireUnattached(UUID tenant,UUID file) {
@@ -325,6 +336,159 @@ class CatalogPublicMediaPolicy {
         if(count!=null&&count>0)
             throw new SecurityException("Private/foreign FILES attachment cannot become public");
     }
+    private void requireNotDerivative(UUID tenant,UUID file){
+        Integer count=jdbc.queryForObject("""
+            SELECT count(*) FROM crm.file_catalog_public_variant
+            WHERE tenant_id=? AND derivative_file_id=?
+            """,Integer.class,tenant,file);
+        if(count!=null&&count>0)throw new SecurityException("Derived image cannot be reused as original");
+    }
+
+    // All gallery writes, including legacy approve/revoke, serialize on the
+    // catalog item. Revision is a snapshot fingerprint, not an IAM grant.
+    @Transactional
+    CatalogPublicProductMedia.Gallery gallery(VerifiedActor actor,UUID tenant,UUID item){
+        UUID user=admit(actor,tenant,DomainPermission.FILES_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        requireCatalogProduct(tenant,item,true);
+        return snapshot(tenant,item);
+    }
+
+    private CatalogPublicProductMedia.Gallery snapshot(UUID tenant,UUID item){
+        var entries=jdbc.query("""
+            SELECT id,original_file_id,public_ref,width_pixels,height_pixels,sort_order
+            FROM crm.file_catalog_public_variant
+            WHERE tenant_id=? AND item_id=? AND state='ACTIVE'
+            ORDER BY sort_order,id
+            """,(rs,n)->new CatalogPublicProductMedia.GalleryImage(rs.getObject(1,UUID.class),
+                rs.getObject(2,UUID.class),rs.getString(3),rs.getInt(4),rs.getInt(5),rs.getInt(6)),
+            tenant,item);
+        StringBuilder canonical=new StringBuilder(tenant.toString()).append('|').append(item);
+        for(var image:entries)canonical.append('|').append(image.id()).append(':').append(image.sortOrder());
+        // Include the count of retained revoked history: a
+        // delete/re-add never makes a stale revision current again.
+        Long history=jdbc.queryForObject("""
+            SELECT count(*) FROM crm.file_catalog_public_variant
+            WHERE tenant_id=? AND item_id=? AND state='REVOKED'
+            """,Long.class,tenant,item);
+        canonical.append("|R:").append(history);
+        return new CatalogPublicProductMedia.Gallery(item,CatalogPublicProductMedia.digest(canonical.toString()),
+            entries.isEmpty()?null:entries.getFirst().id(),List.copyOf(entries));
+    }
+
+    private CatalogPublicProductMedia.Gallery requireRevision(UUID tenant,UUID item,String expected){
+        var current=snapshot(tenant,item);
+        if(!current.revision().equals(expected))throw new GalleryConflict("GALLERY_STALE_REVISION");
+        return current;
+    }
+
+    @Transactional
+    Source authorizeGallerySource(VerifiedActor actor,UUID tenant,UUID item,UUID original,
+                                  int slot,String key,String expected,UUID replaceId){
+        UUID user=admit(actor,tenant,DomainPermission.FILES_ATTACH);
+        authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
+        authorization.requireForCommand(user,tenant,DomainPermission.FILES_UPLOAD);
+        if(replaceId!=null)authorization.requireForCommand(user,tenant,DomainPermission.FILES_DETACH);
+        requireCatalogProduct(tenant,item,true);
+        var current=requireRevision(tenant,item,expected);
+        validateSlot(current,slot,replaceId);
+        var source=authorizeSource(actor,tenant,item,original,slot,key);
+        if(source.existing()!=null)throw new GalleryConflict("GALLERY_REQUEST_KEY_USED");
+        if(!"BUSINESS_PUBLIC_CANDIDATE".equals(stored(tenant,original).classification()))
+            throw new SecurityException("Explicit catalog media required");
+        return source;
+    }
+
+    private static void validateSlot(CatalogPublicProductMedia.Gallery gallery,int slot,UUID replaceId){
+        var existing=gallery.images().stream().filter(x->x.sortOrder()==slot).findFirst().orElse(null);
+        if(replaceId==null && existing!=null)throw new GalleryConflict("GALLERY_SLOT_OCCUPIED");
+        if(replaceId!=null && (existing==null||!existing.id().equals(replaceId)))
+            throw new GalleryConflict("GALLERY_REPLACEMENT_CHANGED");
+    }
+
+    @Transactional
+    CatalogPublicProductMedia.Gallery approveGallery(VerifiedActor actor,UUID tenant,UUID item,
+            Source source,UUID derivative,int slot,String key,String expected,UUID replaceId,int width,int height){
+        UUID user=admit(actor,tenant,DomainPermission.FILES_ATTACH);
+        authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
+        authorization.requireForCommand(user,tenant,DomainPermission.FILES_UPLOAD);
+        if(replaceId!=null)authorization.requireForCommand(user,tenant,DomainPermission.FILES_DETACH);
+        requireCatalogProduct(tenant,item,true);
+        var current=requireRevision(tenant,item,expected);
+        validateSlot(current,slot,replaceId);
+        lockFile(tenant,source.fileId());
+        var original=stored(tenant,source.fileId());
+        if(!"BUSINESS_PUBLIC_CANDIDATE".equals(original.classification())||
+            !source.storageKey().equals(original.storageKey())||!source.sha256().equals(original.sha256())||
+            source.size()!=original.size()||!source.mime().equals(original.mime()))
+            throw new GalleryConflict("GALLERY_SOURCE_CHANGED");
+        if(existing(tenant,key)!=null)throw new GalleryConflict("GALLERY_REQUEST_KEY_USED");
+        if(replaceId!=null){
+            var old=current.images().stream().filter(x->x.id().equals(replaceId)).findFirst().orElseThrow();
+            revoke(actor,tenant,old.publicRef());
+        }
+        approve(actor,tenant,item,source.fileId(),derivative,slot,key,width,height);
+        return snapshot(tenant,item);
+    }
+
+    @Transactional
+    CatalogPublicProductMedia.Gallery removeGallery(VerifiedActor actor,UUID tenant,UUID item,UUID imageId,String expected){
+        UUID user=admit(actor,tenant,DomainPermission.FILES_DETACH);
+        authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
+        requireCatalogProduct(tenant,item,true);
+        var current=requireRevision(tenant,item,expected);
+        var image=current.images().stream().filter(x->x.id().equals(imageId)).findFirst()
+            .orElseThrow(()->new GalleryConflict("GALLERY_IMAGE_CHANGED"));
+        revoke(actor,tenant,image.publicRef());
+        return snapshot(tenant,item);
+    }
+
+    @Transactional
+    CatalogPublicProductMedia.Gallery reorderGallery(VerifiedActor actor,UUID tenant,UUID item,
+                                                        List<UUID> ordered,String expected){
+        UUID user=admit(actor,tenant,DomainPermission.FILES_ATTACH);
+        authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
+        requireCatalogProduct(tenant,item,true);
+        var current=requireRevision(tenant,item,expected);
+        if(ordered==null||ordered.size()!=current.images().size()||
+            !new java.util.HashSet<>(ordered).equals(current.images().stream().map(CatalogPublicProductMedia.GalleryImage::id)
+                .collect(java.util.stream.Collectors.toSet())))
+            throw new IllegalArgumentException("Full gallery permutation required");
+        boolean unchanged=true;
+        for(int i=0;i<ordered.size();i++){
+            if(!current.images().get(i).id().equals(ordered.get(i))||current.images().get(i).sortOrder()!=i)unchanged=false;
+        }
+        if(unchanged)return current;
+        // Portable unique slot swap. Only rows active at entry participate.
+        // Temporary revoked-shaped values exist solely inside this transaction;
+        // attachments and public refs remain unchanged. No committed revoked
+        // row is ever reactivated. Every mutation is fenced by the item lock.
+        var now=Timestamp.from(Instant.now());
+        int cleared=jdbc.update("""
+            UPDATE crm.file_catalog_public_variant SET state='REVOKED',active_slot=NULL,revoked_by=?,revoked_at=?
+            WHERE tenant_id=? AND item_id=? AND state='ACTIVE'
+            """,user,now,tenant,item);
+        if(cleared!=ordered.size())throw new GalleryConflict("GALLERY_CHANGED");
+        for(int i=0;i<ordered.size();i++){
+            int updated=jdbc.update("""
+                UPDATE crm.file_catalog_public_variant
+                SET state='ACTIVE',sort_order=?,active_slot=?,revoked_by=NULL,revoked_at=NULL
+                WHERE tenant_id=? AND item_id=? AND id=? AND state='REVOKED'
+                """,i,i,tenant,item,ordered.get(i));
+            if(updated!=1)throw new GalleryConflict("GALLERY_CHANGED");
+        }
+        audit(tenant,user,item,"GALLERY_REORDERED");
+        return snapshot(tenant,item);
+    }
+
     private void audit(UUID tenant,UUID actor,UUID id,String action) {
         jdbc.update("""
                 INSERT INTO crm.audit_event

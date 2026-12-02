@@ -32,6 +32,7 @@ GET /api/v1/reference/kato/territories/{code} SESSION
 GET /api/v1/reference/kato/territories/{code}/ancestors SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items/{itemId} SESSION
+GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/history SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices SESSION
 GET /api/v1/tenants/{tenantId}/crm/categories SESSION
@@ -155,6 +156,8 @@ POST /api/v1/iam/me/tenants/{tenantId}/select SESSION
 POST /api/v1/tenants/{tenantId}/catalog/groups SESSION
 POST /api/v1/tenants/{tenantId}/catalog/items SESSION
 POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive SESSION
+POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images SESSION
+POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images/{imageId}/remove SESSION
 POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices SESSION
 POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish SESSION
 POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate SESSION
@@ -268,6 +271,7 @@ POST /api/v1/tenants/{tenantId}/tasks/{taskId}/resume SESSION
 POST /api/v1/tenants/{tenantId}/tasks/{taskId}/start SESSION
 PUT /api/v1/iam/me/profile SESSION
 PUT /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment SESSION
+PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/order SESSION
 PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/model SESSION
 PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation SESSION
 PUT /api/v1/tenants/{tenantId}/crm/categories/{id} SESSION

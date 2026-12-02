@@ -1243,7 +1243,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(34).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(38).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
@@ -1286,7 +1286,7 @@ class IamNativeHttpQualificationTest {
         String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
             .content("{\"code\":\"NATIVE_FILES\",\"displayName\":\"Native files\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","CATALOG_WRITE","CATALOG_READ"))
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","CATALOG_WRITE","CATALOG_READ"))
             mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
 
@@ -1365,6 +1365,41 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isForbidden());
         mvc.perform(write(delete(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
         mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague)).andExpect(status().isForbidden());
+
+        var galleryService=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        UUID product=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/catalog/items"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),"kind","PRODUCT","locale","ru","sourceName","Gallery product"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        UUID service=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/catalog/items"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),"kind","SERVICE","locale","ru","sourceName","Gallery service"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        String gallery=root+"/catalog/items/"+product+"/gallery";
+        String emptyRevision=mapper.readTree(mvc.perform(get(gallery).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(0))
+            .andReturn().getResponse().getContentAsString()).get("revision").asText();
+        var g1=galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_add_one",emptyRevision,null,true);
+        var g2=galleryService.addNative(session.getValue(),tenant,product,mediaId,1,"gallery_add_two",g1.revision(),null,true);
+        assertThat(g2.images()).hasSize(2);
+        UUID one=g2.images().get(0).id(),two=g2.images().get(1).id();
+        String ordering=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(two,one),"expectedRevision",g2.revision()));
+        mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(two.toString()))
+            .andExpect(jsonPath("$.images[0].sortOrder").value(0));
+        mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GALLERY_STALE_REVISION"));
+        var reordered=galleryService.gallery(session.getValue(),tenant,product);
+        var replaced=galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_replace_one",reordered.revision(),two,true);
+        assertThat(replaced.images()).hasSize(2);
+        assertThat(replaced.mainImageId()).isNotEqualTo(two);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",String.class,tenant,two)).isEqualTo("REVOKED");
+        var serviceGallery=galleryService.gallery(session.getValue(),tenant,service);
+        var shared=galleryService.addNative(session.getValue(),tenant,service,mediaId,0,"gallery_service_one",serviceGallery.revision(),null,true);
+        assertThat(shared.images().getFirst().sourceFileId()).isEqualTo(mediaId);
+        mvc.perform(write(post(gallery+"/images/"+one+"/remove"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("expectedRevision",replaced.revision()))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1));
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,mediaId)).isEqualTo("AVAILABLE");
+        mvc.perform(get(gallery).secure(true).cookie(colleague)).andExpect(status().isForbidden());
 
         UUID second=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf)
             .content(begin.replace("native_upload_first","native_upload_second")))
