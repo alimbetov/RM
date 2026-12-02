@@ -735,6 +735,7 @@ class IamUserOnboardingProcessQualificationTest {
     }
 
     @Autowired kz.rm.tasks.TaskService lifecycleTasks;
+    @Autowired ReportingHierarchyService lifecycleHierarchy;
     @Autowired EmployeeResponsibilityRecoveryService lifecycleRecovery;
 
     @Test void rehireRequiresRecoveryAndNeverRestoresPreviousRole() throws Exception {
@@ -747,8 +748,13 @@ class IamUserOnboardingProcessQualificationTest {
         roleCommands.assignOwnWorkingRole(actor(owner),tenant,manager.id());
         var staffRole=roleCommands.createRole(actor(owner),tenant,"OLD_STAFF_READ","Old staff read");
         roleCommands.grant(actor(owner),tenant,staffRole.id(),DomainPermission.CRM_READ);
+        roleCommands.grant(actor(owner),tenant,staffRole.id(),DomainPermission.TASK_EXECUTE);
         roleCommands.assign(actor(owner),tenant,staff,staffRole.id());
+        roleCommands.grant(actor(owner),tenant,manager.id(),DomainPermission.TASK_READ);
+        lifecycleHierarchy.setManager(actor(owner),tenant,staff,owner,0);
         var task=lifecycleTasks.create(actor(owner),tenant,"Review order",staff,Instant.now().plusSeconds(3600),"rehire-task-001");
+        // Revoke read after valid creation; cancellation must fail until restored.
+        roleCommands.revoke(actor(owner),tenant,manager.id(),DomainPermission.TASK_READ);
         UUID membership=jdbc.queryForObject("SELECT id FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",UUID.class,org.organizationId(),staff);
         long activeVersion=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE id=?",Long.class,membership);
         long leftVersion=separation.offboard(actor(owner),tenant,staff,activeVersion).rowVersion();

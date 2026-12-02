@@ -57,6 +57,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
     @Autowired TenantAccessStatusService access;
     @Autowired TenantOwnershipTransferService transfers;
     @Autowired TaskService tasks;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired JdbcTemplate jdbc;
 
     private UUID account(String prefix) {
@@ -168,6 +169,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
         assertThat(enrollment.invite(b.owner(),b.tenant(),id).status()).isEqualTo("INVITED");
         assertThat(enrollment.accept(staff,b.tenant()).status()).isEqualTo("ACTIVE");
         assertThat(member(b,id)).isEqualTo("MEMBER:ACTIVE");
+        hierarchy.setManager(b.owner(),b.tenant(),id,b.ownerId(),0);
     }
 
     private void delegate(Business b,UUID id){

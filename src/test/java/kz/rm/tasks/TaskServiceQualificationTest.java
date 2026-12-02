@@ -1228,6 +1228,7 @@ class TaskServiceQualificationTest {
         memberships.saveAndFlush(new OrganizationMembershipEntity(
                 UUID.randomUUID(),b.orgId(),a.staff().userId(),OrganizationMembershipEntity.Role.MEMBER));
         roles.assign(b.owner(),b.id(),a.staff().userId(),staffExecuteRole(b));
+        hierarchy.setManager(b.owner(),b.id(),a.staff().userId(),b.manager().userId(),0);
         var other=tasks.create(b.manager(),b.id(),"Review document",a.staff().userId(),
                 DUE,"xd-other-tenant-work-001");
         assertThat(tasks.managerUnavailableAssigneeTasks(a.manager(),a.id(),10,null).items()).isEmpty();
@@ -1385,6 +1386,12 @@ class TaskServiceQualificationTest {
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),running.id(),
                 running.version(),"xd-stop-regranted-001")).hasMessage("TASK_ASSIGNEE_AVAILABLE");
         tenantAccessStatus.suspendMember(t.owner(),t.id(),t.staff().userId());
+        UUID managerRole=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a
+            JOIN public.iam_tenant_role_permission p ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_MANAGE'
+            """,UUID.class,t.id(),t.manager().userId());
+        roles.grant(t.owner(),t.id(),managerRole,DomainPermission.TASK_EXECUTE);
         var other=tasks.create(t.manager(),t.id(),"Review document",t.manager().userId(),DUE,"xd-recovery-other-001");
         assertThatThrownBy(()->tasks.stopUnavailableAssigneeWork(t.manager(),t.id(),other.id(),
                 other.version(),"xd-stop-open-001")).hasMessage("TASK_RECOVERY_STATE_INVALID");
