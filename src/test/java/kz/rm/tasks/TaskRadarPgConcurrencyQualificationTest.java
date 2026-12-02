@@ -77,6 +77,7 @@ class TaskRadarPgConcurrencyQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 

@@ -91,21 +91,11 @@ public class TaskService {
         return actor.userId();
     }
 
-    private void nativeManagement(VerifiedActor actor,UUID tenant){
-        if(actor.isNativeSession())hierarchy.requireManagementScope(actor,tenant);
-    }
-    private void nativeRecipient(VerifiedActor actor,UUID tenant,UUID recipient,boolean recovery){
-        if(actor.isNativeSession())requireRecipient(actor,tenant,recipient,recovery);
-    }
     private void requireRecipient(VerifiedActor actor,UUID tenant,UUID recipient,boolean recovery){
         if(recovery)hierarchy.requireRecoveryOwner(actor,tenant);
         else if(!actor.userId().equals(recipient)&&!hierarchy.isDirectReport(actor,tenant,recipient))
             throw new SecurityException("TASK_REPORTING_SCOPE_DENIED");
         authorization.requireForCommand(recipient,tenant,DomainPermission.TASK_EXECUTE);
-    }
-    private void nativeTaskScope(VerifiedActor actor,UUID tenant,UUID task,boolean recovery){
-        if(!actor.isNativeSession())return;
-        requireTaskScope(actor,tenant,task,recovery);
     }
 
     private void requireTaskScope(VerifiedActor actor,UUID tenant,UUID task,boolean recovery){
@@ -116,6 +106,17 @@ public class TaskService {
             throw new SecurityException("TASK_NOT_ACCESSIBLE");
     }
 
+    /** Shared creation admission; never grants a role or returns reusable authority.
+     * CRM callers must use this before their source-row or replay queries. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void requireCreationScope(VerifiedActor actor,UUID tenant,UUID assignee){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        authorization.fenceTaskAccounts(actor,assignee);
+        hierarchy.requireManagementScope(actor,tenant);
+        requireMember(tenant,assignee);
+        requireRecipient(actor,tenant,assignee,false);
+    }
+
     @Transactional
     public Task create(VerifiedActor actor, UUID tenant, String title, UUID assignee,
                        Instant dueAt, String requestKey) {
@@ -124,10 +125,8 @@ public class TaskService {
                 || assignee==null || dueAt==null
                 || requestKey==null || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("TASK_CREATE_INVALID");
-        authorization.fenceTaskAccounts(actor,assignee);
-        UUID creator=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        nativeManagement(actor,tenant);
-        nativeRecipient(actor,tenant,assignee,false);
+        requireCreationScope(actor,tenant,assignee);
+        UUID creator=actor.userId();
         String cleanTitle=TaskTitlePolicy.requireApproved(title);
         String fingerprint=sha(tenant+"|"+cleanTitle+"|"+assignee+"|"+dueAt);
         lockRequestStripe(requestKey);
@@ -141,10 +140,9 @@ public class TaskService {
             if(!old.fingerprint().equals(fingerprint)||!creator.equals(old.creator()))
                 throw new TaskConflictException("TASK_REQUEST_REPLAY_CONFLICT");
             lockTaskCurrent(tenant,old.id());
-            nativeTaskScope(actor,tenant,old.id(),false);
+            requireTaskScope(actor,tenant,old.id(),false);
             return load(tenant,old.id());
         }
-        requireMember(tenant,assignee);
         Instant now=clock.instant();
         UUID id=UUID.randomUUID();
         jdbc.update("""
