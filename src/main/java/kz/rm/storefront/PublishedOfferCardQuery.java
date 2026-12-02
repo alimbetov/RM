@@ -50,18 +50,29 @@ public class PublishedOfferCardQuery {
 
     @Transactional(readOnly = true)
     public PublicCard findPublished(String publicRef, String locale) {
+        return readCard(publicRef,locale,null,0);
+    }
+
+    private PublicCard readCard(String publicRef,String locale,String kato,int quantity){
         if (publicRef == null || !publicRef.matches("[A-Za-z0-9_-]{32}"))
             throw new IllegalArgumentException("QR_UNAVAILABLE");
         if (locale == null || !List.of("kk","ru","en","zh-Hans").contains(locale))
             throw new IllegalArgumentException("Unsupported locale");
         boolean strict=currencyAdmission!=null&&currencyAdmission.enabled();
-        // Card and gallery are one statement snapshot. No card-first/media-later race.
+        // Card, gallery and optional stock band share one statement snapshot.
+        boolean withRegion=kato!=null;
+        String band=withRegion?PublicPublicationSql.REGION_BAND:
+            "CASE WHEN p.kind='PRODUCT' THEN 'UNKNOWN' ELSE 'NOT_APPLICABLE' END";
+        Object[] arguments=withRegion?new Object[]{kato,kato,BigDecimal.valueOf(quantity),locale,publicRef}:
+            new Object[]{locale,publicRef};
         record Row(PublicCard card,CatalogPublicProductMedia.Image image){}
         var rows=jdbc.query("""
             SELECT p.public_ref,p.slug,p.sku,COALESCE(trans.name,src.name,p.title),
                 COALESCE(trans.description,src.description),p.source_locale,trans.locale,src.locale,
                 p.unit_price,p.currency,p.row_version,p.kind,
-                m.public_ref,m.width_pixels,m.height_pixels,m.sort_order
+                m.public_ref,m.width_pixels,m.height_pixels,m.sort_order,
+            """+band+"""
+            AS availability_band
             FROM (
             """+PublicPublicationSql.offers(strict)+"""
             ) p
@@ -77,11 +88,11 @@ public class PublishedOfferCardQuery {
                 var card=new PublicCard(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),
                     rs.getString(7)!=null?rs.getString(7):rs.getString(8)!=null?rs.getString(8):rs.getString(6),
                     rs.getString(6),rs.getBigDecimal(9),rs.getString(10),rs.getLong(11),
-                    product?"UNKNOWN":"NOT_APPLICABLE",List.of(),kind,product);
+                    rs.getString(17),List.of(),kind,product);
                 String mediaRef=rs.getString(13);
                 return new Row(card,mediaRef==null?null:new CatalogPublicProductMedia.Image(mediaRef,"image/png",
                     rs.getInt(14),rs.getInt(15),rs.getInt(16)));
-            },locale,publicRef);
+            },arguments);
         if(rows.isEmpty()){
             // Keep existing currency-specific service errors for a visible
             // reference denied by currency policy; never return partial media.
@@ -98,6 +109,7 @@ public class PublishedOfferCardQuery {
             throw PublicPublicationUnavailable.offer();
         }
         PublicCard card=rows.getFirst().card();
+        if(withRegion&&!card.checkoutAllowed())throw new IllegalArgumentException("SERVICE_STOCK_NOT_APPLICABLE");
         var images=rows.stream().map(Row::image).filter(java.util.Objects::nonNull).limit(20).toList();
         return new PublicCard(card.publicRef(),card.storeSlug(),card.sku(),card.title(),card.description(),
             card.locale(),card.sourceLocale(),card.unitPrice(),card.currency(),card.offerRowVersion(),
@@ -109,15 +121,11 @@ public class PublishedOfferCardQuery {
     @Transactional(readOnly=true)
     public PublicCard findPublished(String publicRef,String locale,
                                     String exactKato,int requestedQuantity) {
-        PublicCard card=findPublished(publicRef,locale);
-        if(!card.checkoutAllowed())throw new IllegalArgumentException("SERVICE_STOCK_NOT_APPLICABLE");
-        var snapshot=regional.summary(publicRef,exactKato,requestedQuantity);
-        // Regional band is advisory. Revalidate card and gallery after stock read.
-        if(!card.equals(findPublished(publicRef,locale)))throw PublicPublicationUnavailable.offer();
-        return new PublicCard(card.publicRef(),card.storeSlug(),card.sku(),
-                card.title(),card.description(),card.locale(),card.sourceLocale(),
-                card.unitPrice(),card.currency(),card.offerRowVersion(),
-                snapshot.band().name(),card.images(),card.itemKind(),card.checkoutAllowed());
+        if(exactKato==null||!exactKato.matches("[0-9]{9}")||requestedQuantity<1||requestedQuantity>1000)
+            throw new IllegalArgumentException("Invalid region parameters");
+        var result=readCard(publicRef,locale,exactKato,requestedQuantity);
+        regional.validateRegion(exactKato,requestedQuantity);
+        return result;
     }
 
 }

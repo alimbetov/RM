@@ -126,22 +126,61 @@ public class CatalogPublicProductMedia {
         return policy.listPublished(publishedOfferRef,limit);
     }
 
-    /** Called only by a future vetted transport; no URLs, keys or PII returned. */
-    public long copyPublished(String publicMediaRef,OutputStream sink) throws IOException {
-        if(sink==null)throw new IllegalArgumentException("Public binary sink required");
+    /**
+     * Read exactly the admitted length into one fixed buffer. A caller cannot
+     * hold an outer transaction across the two independent publication reads.
+     * No bytes are exposed until the exact buffer is verified and re-admitted.
+     */
+    public byte[] readPublished(String publicMediaRef)throws IOException{
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Public binary IO requires independent admissions");
         var blob=policy.authorizePublishedBinary(publicMediaRef);
         if(blob.size()<1||blob.size()>MAX_BYTES)throw new IOException("Invalid public image size");
-        var buffer=new BoundedBuffer((int)blob.size());
+        var buffer=new ExactImageBuffer((int)blob.size());
         try{storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),buffer);}
-        catch(IllegalArgumentException overflow){throw new IOException("Public image length exceeds admitted size",overflow);}
-        byte[] bytes=buffer.toByteArray();
-        if(bytes.length!=blob.size()||!digestBytes(bytes).equals(blob.sha256()))
+        catch(ImageLengthMismatch bad){
+            quarantine(blob);
+            throw new IOException("Public image exceeds admitted size",bad);
+        }
+        if(buffer.position!=blob.size()||!digestBytes(buffer.bytes).equals(blob.sha256())){
+            quarantine(blob);
             throw new IOException("Public image integrity verification failed");
-        // No bytes escape before fresh publication admission.
+        }
+        // Fresh statement after IO; do not expose bytes revoked during the read.
         if(!blob.equals(policy.authorizePublishedBinary(publicMediaRef)))
             throw kz.rm.storefront.PublicPublicationUnavailable.image();
+        return buffer.bytes;
+    }
+
+    private void quarantine(CatalogPublicMediaPolicy.Blob blob){
+        // Quarantine only the exact admitted pointer; never a new replacement.
+        metadata.quarantineIntegrityFailure(blob.tenant(),blob.fileId(),blob.storageKey());
+    }
+
+    public long copyPublished(String publicMediaRef,OutputStream sink) throws IOException {
+        if(sink==null)throw new IllegalArgumentException("Public binary sink required");
+        byte[] bytes=readPublished(publicMediaRef);
         sink.write(bytes);
         return bytes.length;
+    }
+
+    private static final class ImageLengthMismatch extends IOException {
+        ImageLengthMismatch(){super("Image length mismatch");}
+    }
+    private static final class ExactImageBuffer extends OutputStream {
+        private final byte[] bytes;
+        private int position;
+        ExactImageBuffer(int size){bytes=new byte[size];}
+        @Override public void write(int value)throws IOException{
+            if(position==bytes.length)throw new ImageLengthMismatch();
+            bytes[position++]=(byte)value;
+        }
+        @Override public void write(byte[] source,int offset,int length)throws IOException{
+            java.util.Objects.checkFromIndexSize(offset,length,source.length);
+            if(length>bytes.length-position)throw new ImageLengthMismatch();
+            System.arraycopy(source,offset,bytes,position,length);
+            position+=length;
+        }
     }
 
     public void revoke(VerifiedActor actor,UUID tenant,String publicMediaRef) {

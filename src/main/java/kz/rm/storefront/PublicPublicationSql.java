@@ -32,6 +32,24 @@ public final class PublicPublicationSql {
           """:"");
     }
 
+    /** Correlated on the admitted offer alias p. Each condition has its own
+     * KATO argument; stock may fit a single warehouse, never a sum. */
+    public static final String REGION_LISTED="""
+        EXISTS (SELECT 1 FROM public.org_location l
+          WHERE l.workspace_id=p.tenant_id AND l.location_type='WAREHOUSE'
+            AND l.status='ACTIVE' AND l.kato_code=?)
+        """;
+    public static final String REGION_FITS="""
+        EXISTS (SELECT 1 FROM public.org_location l
+          JOIN crm.inv_stock_balance b ON b.tenant_id=l.workspace_id
+            AND b.location_id=l.id AND b.item_id=p.item_id
+          WHERE l.workspace_id=p.tenant_id AND l.location_type='WAREHOUSE'
+            AND l.status='ACTIVE' AND l.kato_code=? AND b.on_hand-b.reserved>=?)
+        """;
+    public static final String REGION_BAND="CASE WHEN NOT "+REGION_LISTED+
+        " THEN 'NOT_LISTED_IN_REGION' WHEN "+REGION_FITS+
+        " THEN 'INDICATIVE_AVAILABLE' ELSE 'INSUFFICIENT_STOCK' END";
+
     /** Gallery metadata and actual derivative read use the same exact join. */
     public static final String IMAGES="""
         SELECT v.tenant_id,v.item_id,v.id,v.public_ref,v.width_pixels,v.height_pixels,v.sort_order,

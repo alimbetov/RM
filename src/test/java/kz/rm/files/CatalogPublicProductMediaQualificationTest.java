@@ -55,6 +55,9 @@ class CatalogPublicProductMediaQualificationTest {
     @Autowired FileUploadCompletionService complete;
     @Autowired CatalogPublicProductMedia media;
     @Autowired FileMetadataService metadata;
+    @Autowired FileStoragePort storage;
+    @Autowired CatalogPublicMediaPolicy policy;
+    @Autowired NativeSessionService sessions;
     @Autowired PublishedOfferQrService qr;
     @Autowired PublishedOfferCardQuery cards;
     @Autowired org.springframework.web.context.WebApplicationContext web;
@@ -139,6 +142,50 @@ class CatalogPublicProductMediaQualificationTest {
                 new ByteArrayInputStream(bytes));
         assertThat(result.state()).isEqualTo("AVAILABLE");
         return intent.fileId();
+    }
+
+    @Test void revokeDuringBinaryIoNeverEmitsPreviouslyAdmittedBytes() throws Exception {
+        var f=setup();
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),upload(f,jpeg(),"image/jpeg"),0,
+            "REVOKE_IO_"+UUID.randomUUID().toString().replace("-",""),true);
+        var boundary=org.mockito.Mockito.mock(FileStoragePort.class);
+        org.mockito.Mockito.doAnswer(call->{
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            storage.streamVerified(call.getArgument(0),call.getArgument(1),call.getArgument(2),call.getArgument(3));
+            media.revoke(f.staff(),f.tenant(),image.publicRef());
+            return null;
+        }).when(boundary).streamVerified(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+        var reader=new CatalogPublicProductMedia(policy,boundary,metadata,complete,sessions);
+        var sink=new ByteArrayOutputStream();
+        assertThatThrownBy(()->reader.copyPublished(image.publicRef(),sink)).hasMessage("PUBLIC_MEDIA_UNAVAILABLE");
+        assertThat(sink.size()).isZero();
+        assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+    }
+
+    @Test void corruptBinaryQuarantinesAdmittedDerivativeAndEmitsNothing() throws Exception {
+        var f=setup();
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),upload(f,jpeg(),"image/jpeg"),0,
+            "CORRUPT_IO_"+UUID.randomUUID().toString().replace("-",""),true);
+        var boundary=org.mockito.Mockito.mock(FileStoragePort.class);
+        org.mockito.Mockito.doAnswer(call->{
+            var buffer=new ByteArrayOutputStream();
+            storage.streamVerified(call.getArgument(0),call.getArgument(1),call.getArgument(2),buffer);
+            byte[] bytes=buffer.toByteArray();bytes[0]^=1;
+            ((java.io.OutputStream)call.getArgument(3)).write(bytes);
+            return null;
+        }).when(boundary).streamVerified(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+        var reader=new CatalogPublicProductMedia(policy,boundary,metadata,complete,sessions);
+        var sink=new ByteArrayOutputStream();
+        assertThatThrownBy(()->reader.copyPublished(image.publicRef(),sink)).isInstanceOf(IOException.class);
+        assertThat(sink.size()).isZero();
+        assertThat(jdbc.queryForObject("""
+            SELECT f.state FROM crm.file_object f JOIN crm.file_catalog_public_variant v
+            ON v.tenant_id=f.tenant_id AND v.derivative_file_id=f.id
+            WHERE v.public_ref=?
+            """,String.class,image.publicRef())).isEqualTo("REJECTED");
+        assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
     }
 
     @Test void publicHttpContractHidesRevokedAndUnprovenImages() throws Exception {

@@ -33,8 +33,6 @@ public class RegionalPublicAvailabilityPort {
                                 BigDecimal unitPrice,String currency,
                                 String katoCode) {}
 
-    private record Position(long warehouses,BigDecimal maximumAvailable) {}
-
     private final JdbcTemplate jdbc;
     private final KatoLocationPolicy kato;
 
@@ -54,28 +52,12 @@ public class RegionalPublicAvailabilityPort {
     @Transactional(readOnly=true)
     public Summary summary(String offerPublicRef,String katoCode,int requestedQuantity) {
         requirePublicRef(offerPublicRef);
-        validate(katoCode,requestedQuantity);
-        var rows=jdbc.query("""
-                SELECT COUNT(DISTINCT l.id), MAX(b.on_hand - b.reserved)
-                FROM (
-                """+visibleOffers()+"""
-                ) p
-                LEFT JOIN public.org_location l
-                  ON l.workspace_id=p.tenant_id AND l.location_type='WAREHOUSE'
-                 AND l.status='ACTIVE' AND l.kato_code=?
-                LEFT JOIN crm.inv_stock_balance b
-                  ON b.tenant_id=p.tenant_id AND b.location_id=l.id AND b.item_id=p.item_id
-                WHERE p.public_ref=? AND p.kind='PRODUCT'
-                GROUP BY p.tenant_id,p.offer_id
-                """,(rs,n)->new Position(rs.getLong(1),rs.getBigDecimal(2)),
-                katoCode,offerPublicRef);
+        validateRegion(katoCode,requestedQuantity);
+        var rows=jdbc.query("SELECT "+PublicPublicationSql.REGION_BAND+
+                " FROM ("+visibleOffers()+") p WHERE p.public_ref=? AND p.kind='PRODUCT'",
+                (rs,n)->Band.valueOf(rs.getString(1)),katoCode,katoCode,BigDecimal.valueOf(requestedQuantity),offerPublicRef);
         if(rows.isEmpty())throw PublicPublicationUnavailable.offer();
-        Position position=rows.getFirst();
-        Band band=position.warehouses()==0?Band.NOT_LISTED_IN_REGION:
-                position.maximumAvailable()!=null &&
-                        position.maximumAvailable().compareTo(
-                                BigDecimal.valueOf(requestedQuantity))>=0
-                ?Band.INDICATIVE_AVAILABLE:Band.INSUFFICIENT_STOCK;
+        Band band=rows.getFirst();
         return new Summary(katoCode,requestedQuantity,band,
                 Instant.now().truncatedTo(ChronoUnit.MICROS));
     }
@@ -89,7 +71,7 @@ public class RegionalPublicAvailabilityPort {
     @Transactional(readOnly=true)
     public List<RegionalOffer> search(String katoCode,String locale,int requestedQuantity,
                                       String afterPublicRef,int limit) {
-        validate(katoCode,requestedQuantity);
+        validateRegion(katoCode,requestedQuantity);
         if(locale==null||!List.of("kk","ru","en","zh-Hans").contains(locale)
                 ||limit<1||limit>50)
             throw new IllegalArgumentException("Invalid region search parameters");
@@ -102,12 +84,8 @@ public class RegionalPublicAvailabilityPort {
                 LEFT JOIN crm.cat_item_i18n trans ON trans.tenant_id=p.tenant_id AND trans.item_id=p.item_id AND trans.locale=?
                 LEFT JOIN crm.cat_item_i18n src ON src.tenant_id=p.tenant_id AND src.item_id=p.item_id AND src.locale=p.source_locale
                 WHERE p.kind='PRODUCT' AND p.public_ref>?
-                  AND EXISTS (
-                    SELECT 1 FROM public.org_location l
-                    JOIN crm.inv_stock_balance b ON b.tenant_id=l.workspace_id AND b.location_id=l.id AND b.item_id=p.item_id
-                    WHERE l.workspace_id=p.tenant_id AND l.location_type='WAREHOUSE' AND l.status='ACTIVE'
-                      AND l.kato_code=? AND (b.on_hand-b.reserved)>=?
-                  )
+                  AND
+                """+PublicPublicationSql.REGION_FITS+"""
                 ORDER BY p.public_ref ASC LIMIT ?
                 """,(rs,n)->new RegionalOffer(rs.getString(1),rs.getString(2),
                 rs.getBigDecimal(3),rs.getString(4),katoCode),
@@ -115,7 +93,7 @@ public class RegionalPublicAvailabilityPort {
                 katoCode,BigDecimal.valueOf(requestedQuantity),limit);
     }
 
-    private void validate(String katoCode,int qty) {
+    public void validateRegion(String katoCode,int qty) {
         if(qty<1||qty>1000)throw new IllegalArgumentException("QTY_INVALID");
         try {
             kato.requireOrganizationLocationEligible(katoCode);
