@@ -1010,6 +1010,96 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+
+    @Test void catalogOrganizationAndFileMetadataOpenApiMatchesNativeHandlers() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var handlers=new java.util.TreeMap<String,org.springframework.web.method.HandlerMethod>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files)(/.*)?"))
+                        assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
+        }
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var doc=mapper.readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-native-foundation-v1.openapi.json")),java.util.Map.class);
+        var schemas=(java.util.Map<?,?>)((java.util.Map<?,?>)doc.get("components")).get("schemas");
+        var paths=(java.util.Map<?,?>)doc.get("paths");
+        var documented=new java.util.TreeSet<String>();
+        var ids=new java.util.HashSet<Object>();
+        for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet()){
+            String key=method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey();
+            assertThat(documented.add(key)).isTrue();
+            var handler=handlers.get(key);
+            assertThat(handler).as(key).isNotNull();
+            var operation=(java.util.Map<?,?>)method.getValue();
+            assertThat(ids.add(operation.get("operationId"))).as(key+" unique operationId").isTrue();
+            var body=java.util.Arrays.stream(handler.getMethod().getParameters())
+                .filter(x->x.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)).findFirst();
+            assertThat(operation.containsKey("requestBody")).as(key+" request body").isEqualTo(body.isPresent());
+            if(body.isPresent()){
+                var request=(java.util.Map<?,?>)operation.get("requestBody");
+                assertThat(request.get("required")).isEqualTo(true);
+                var schema=nativeFoundationJsonSchema(request);
+                assertNativeFoundationRecord(schema,schemas,body.get().getParameterizedType());
+            }
+            var status=handler.getMethodAnnotation(org.springframework.web.bind.annotation.ResponseStatus.class);
+            String success=Integer.toString(status==null?200:status.value().value());
+            var responses=(java.util.Map<?,?>)operation.get("responses");
+            var response=(java.util.Map<?,?>)responses.get(success);
+            assertThat(response).as(key+" HTTP "+success).isNotNull();
+            if(handler.getMethod().getReturnType()==void.class)assertThat(response.containsKey("content")).isFalse();
+            else assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,handler.getMethod().getGenericReturnType());
+            var parameters=(java.util.List<?>)operation.get("parameters");
+            var documentedParams=new java.util.TreeSet<String>();
+            for(var p:parameters){
+                var parameter=(java.util.Map<?,?>)p;
+                if(!"header".equals(parameter.get("in")))
+                    assertThat(documentedParams.add(parameter.get("in")+":"+parameter.get("name"))).isTrue();
+            }
+            var handlerParams=new java.util.TreeSet<String>();
+            for(var p:handler.getMethod().getParameters()){
+                var pv=p.getAnnotation(org.springframework.web.bind.annotation.PathVariable.class);
+                var qp=p.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                if(pv!=null)handlerParams.add("path:"+(pv.value().isEmpty()?(pv.name().isEmpty()?p.getName():pv.name()):pv.value()));
+                if(qp!=null)handlerParams.add("query:"+(qp.value().isEmpty()?(qp.name().isEmpty()?p.getName():qp.name()):qp.value()));
+            }
+            assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
+        }
+        assertThat(documented).hasSize(29).containsExactlyElementsOf(handlers.keySet());
+    }
+
+    private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
+        var media=(java.util.Map<?,?>)((java.util.Map<?,?>)holder.get("content")).get("application/json");
+        return (java.util.Map<?,?>)media.get("schema");
+    }
+
+    private static void assertNativeFoundationRecord(java.util.Map<?,?> schema,java.util.Map<?,?> schemas,
+                                                      java.lang.reflect.Type type){
+        if(type instanceof java.lang.reflect.ParameterizedType generic && generic.getRawType()==java.util.List.class){
+            assertThat(schema.get("type")).isEqualTo("array");
+            assertNativeFoundationRecord((java.util.Map<?,?>)schema.get("items"),schemas,generic.getActualTypeArguments()[0]);
+            return;
+        }
+        var raw=type instanceof java.lang.reflect.ParameterizedType generic
+            ? (Class<?>)generic.getRawType() : (Class<?>)type;
+        assertThat(raw.isRecord()).as(raw.getName()).isTrue();
+        String reference=(String)schema.get("$ref");
+        assertThat(reference).startsWith("#/components/schemas/");
+        var definition=(java.util.Map<?,?>)schemas.get(reference.substring("#/components/schemas/".length()));
+        var properties=(java.util.Map<?,?>)definition.get("properties");
+        assertThat(properties.keySet().stream().map(Object::toString).sorted().toList()).as(raw.getName())
+            .containsExactlyElementsOf(java.util.Arrays.stream(raw.getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName).sorted().toList());
+        if(type instanceof java.lang.reflect.ParameterizedType generic && raw==kz.rm.http.BusinessHttpPage.class){
+            var items=(java.util.Map<?,?>)properties.get("items");
+            assertThat(items.get("type")).isEqualTo("array");
+            assertNativeFoundationRecord((java.util.Map<?,?>)items.get("items"),schemas,generic.getActualTypeArguments()[0]);
+        }
+    }
+
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
                 org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
