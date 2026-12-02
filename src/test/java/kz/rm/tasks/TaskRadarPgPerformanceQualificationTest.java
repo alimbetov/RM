@@ -26,6 +26,7 @@ class TaskRadarPgPerformanceQualificationTest {
     @Autowired WorkspaceRepository workspaces;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     private static final Path REPORT=Path.of("target/radar-performance");
@@ -74,6 +75,7 @@ class TaskRadarPgPerformanceQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 

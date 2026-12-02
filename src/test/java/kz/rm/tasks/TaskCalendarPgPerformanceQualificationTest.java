@@ -31,6 +31,7 @@ class TaskCalendarPgPerformanceQualificationTest {
     @Autowired WorkspaceRepository workspaces;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     private SignedJwtTestAuthority authority;
@@ -107,6 +108,7 @@ class TaskCalendarPgPerformanceQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,manager,staff);
     }
 
