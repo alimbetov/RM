@@ -398,9 +398,9 @@ class IamNativeHttpQualificationTest {
         String staffRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
             .content("{\"code\":\"RECOVERY_STAFF\",\"displayName\":\"Recovery staff\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE"))
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE","CRM_READ","CRM_WRITE"))
             mvc.perform(write(put(root+"/roles/"+managerRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
-        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE"))
+        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE","CRM_READ","CRM_WRITE"))
             mvc.perform(write(put(root+"/roles/"+staffRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+managerRole+"/own-working-role"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
@@ -478,6 +478,24 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(4));
         UUID pending=UUID.fromString(mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(creation))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        // Real CRM HTTP creation shares the employee lifecycle with Tasks.
+        String crmRoot="/api/v1/tenants/"+tenant+"/crm";
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customerId=mapper.readTree(mvc.perform(write(post(crmRoot+"/customers/companies"),owner,ownerCsrf)
+            .content("{\"name\":\"Recovery company\",\"katoCode\":\""+kato+"\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String interactions=crmRoot+"/interactions";
+        String occurred=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString();
+        String interactionBody="{\"customerId\":\""+customerId+"\",\"kind\":\"CALL\",\"responsibleUserId\":\""+employeeId+
+            "\",\"occurredAt\":\""+occurred+"\",\"nextActionAt\":\""+due+"\",\"requestKey\":\"offboard_crm_001\"}";
+        String interactionId=mapper.readTree(mvc.perform(write(post(interactions),owner,ownerCsrf).content(interactionBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0))
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        String interaction=interactions+"/"+interactionId;
+        mvc.perform(write(post(interactions),owner,ownerCsrf).content(interactionBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(interactionId));
+        mvc.perform(get(interaction).secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.responsibleUserId").value(employeeId.toString()));
         String member=root+"/members/"+employeeId;
         long membershipVersion=jdbc.queryForObject("""
             SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
@@ -489,7 +507,13 @@ class IamNativeHttpQualificationTest {
         String rehire="{\"expectedVersion\":"+leftVersion+",\"requestId\":\""+UUID.randomUUID()+"\"}";
         mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.clear").value(false)).andExpect(jsonPath("$.pending.TASKS").value(1))
-            .andExpect(jsonPath("$.pending.CRM").value(0)).andExpect(jsonPath("$.pending.QR").value(0));
+            .andExpect(jsonPath("$.pending.CRM").value(1)).andExpect(jsonPath("$.pending.QR").value(0));
+        mvc.perform(write(post(interactions),owner,ownerCsrf).content(interactionBody)).andExpect(status().isForbidden());
+        mvc.perform(write(post(interaction+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0}")).andExpect(status().isForbidden());
+        mvc.perform(get(interaction).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN")).andExpect(jsonPath("$.rowVersion").value(0))
+            .andExpect(jsonPath("$.responsibleUserId").value(employeeId.toString()));
         mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
         mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
@@ -501,18 +525,40 @@ class IamNativeHttpQualificationTest {
             .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":1,\"requestKey\":\"left_assign_001\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"));
         mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(false)).andExpect(jsonPath("$.pending.TASKS").value(0))
+            .andExpect(jsonPath("$.pending.CRM").value(1)).andExpect(jsonPath("$.pending.QR").value(0));
+        mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
+            .content("{\"userId\":\""+ownerId+"\",\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_INTERACTION_VERSION"));
+        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
+            .content("{\"userId\":\""+employeeId+"\",\"expectedVersion\":0}")).andExpect(status().isForbidden());
+        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
+            .content("{\"userId\":\""+ownerId+"\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString()));
+        mvc.perform(get(interaction+"/history").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.clear").value(true));
         var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         String invitationId=invitation.get("invitationId").asText();
         long generation=invitation.get("generation").asLong();
         assertThat(generation).isGreaterThan(1L);
+        mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.invitationId").value(invitationId))
+            .andExpect(jsonPath("$.generation").value(generation));
         mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
             .content("{\"generation\":"+generation+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk())
             .andExpect(jsonPath("$.permissions.length()").value(0));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
             Integer.class,tenant,employeeId)).isZero();
+        mvc.perform(get(interaction).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(interaction).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString())).andExpect(jsonPath("$.rowVersion").value(1));
         String newTask=creation.replace("offboard_task_001","rehired_task_001");
         mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
         mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
