@@ -1223,7 +1223,10 @@ class IamNativeHttpQualificationTest {
             var response=(java.util.Map<?,?>)responses.get(success);
             assertThat(response).as(key+" HTTP "+success).isNotNull();
             if(handler.getMethod().getReturnType()==void.class)assertThat(response.containsKey("content")).isFalse();
-            else assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,handler.getMethod().getGenericReturnType());
+            else if(handler.getMethod().getReturnType()==org.springframework.http.ResponseEntity.class){
+                assertThat(handler.getMethod().getGenericReturnType().getTypeName()).isEqualTo("org.springframework.http.ResponseEntity<byte[]>");
+                assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("application/octet-stream")).isTrue();
+            }else assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,handler.getMethod().getGenericReturnType());
             var parameters=(java.util.List<?>)operation.get("parameters");
             var documentedParams=new java.util.TreeSet<String>();
             for(var p:parameters){
@@ -1240,7 +1243,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(30).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(34).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
@@ -1283,7 +1286,7 @@ class IamNativeHttpQualificationTest {
         String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
             .content("{\"code\":\"NATIVE_FILES\",\"displayName\":\"Native files\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ"))
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","CATALOG_WRITE","CATALOG_READ"))
             mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
 
@@ -1310,6 +1313,58 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,first))
             .isEqualTo(1);
+
+        String media=root+"/files/media";
+        mvc.perform(get(media).secure(true).cookie(session).param("scope","OWN_UPLOADS").param("fileId",first.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].fileId").value(first.toString()));
+        mvc.perform(get(media).secure(true).cookie(session).param("fileId",first.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isOk()).andExpect(content().bytes(pdf)).andExpect(header().string("X-Content-Type-Options","nosniff"));
+        mvc.perform(write(post(media+"/upload-intents"),session,csrf).content(begin))
+            .andExpect(status().isBadRequest());
+        var image=new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",png);
+        byte[] picture=png.toByteArray();
+        String mediaBody="{\"mimeType\":\"image/png\",\"declaredSizeBytes\":"+picture.length+",\"requestKey\":\"native_media_first\"}";
+        UUID mediaId=UUID.fromString(mapper.readTree(mvc.perform(write(post(media+"/upload-intents"),session,csrf).content(mediaBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        mvc.perform(write(post(intent),session,csrf).content(mediaBody)).andExpect(status().isBadRequest());
+        clean.acceptNative(session.getValue(),tenant,mediaId,picture.length,new java.io.ByteArrayInputStream(picture));
+        mvc.perform(get(media).secure(true).cookie(session).param("fileId",mediaId.toString()).param("mimeType","image/png"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].downloadable").value(true));
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(content().bytes(picture));
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+
+        Cookie colleague=registeredSession("192.0.2.132"),cc=csrfCookie();
+        String iam=root+"/iam";
+        String share=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),colleague,cc)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        String member=mapper.readTree(mvc.perform(write(post(iam+"/invitations/redeem-code"),session,csrf)
+            .content("{\"token\":\""+share+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("userId").asText();
+        mvc.perform(write(post(iam+"/invitations/accept"),colleague,cc)).andExpect(status().isOk());
+        String reader=mapper.readTree(mvc.perform(write(post(iam+"/roles"),session,csrf)
+            .content("{\"code\":\"MEDIA_READER\",\"displayName\":\"Media reader\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/FILES_READ"),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(iam+"/roles/"+reader+"/members/"+member),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(media).secure(true).cookie(colleague)).andExpect(status().isForbidden());
+        mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague))
+            .andExpect(status().isOk()).andExpect(content().bytes(picture));
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(colleague).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(delete(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague)).andExpect(status().isForbidden());
 
         UUID second=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf)
             .content(begin.replace("native_upload_first","native_upload_second")))

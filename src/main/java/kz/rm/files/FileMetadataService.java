@@ -21,6 +21,18 @@ class FileMetadataService {
 
     @Transactional
     FileUploadIntent begin(UUID actor,UUID tenant,String mime,long declaredSize,String requestKey) {
+        return beginClassified(actor,tenant,mime,declaredSize,requestKey,"INTERNAL");
+    }
+
+    @Transactional
+    FileUploadIntent beginMedia(UUID actor,UUID tenant,String mime,long declaredSize,String requestKey) {
+        authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
+        if(!List.of("image/png","image/jpeg").contains(mime==null?"":mime))
+            throw new IllegalArgumentException("Catalog media MIME is not allowed");
+        return beginClassified(actor,tenant,mime,declaredSize,requestKey,"BUSINESS_PUBLIC_CANDIDATE");
+    }
+
+    private FileUploadIntent beginClassified(UUID actor,UUID tenant,String mime,long declaredSize,String requestKey,String classification) {
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_UPLOAD);
         if(mime==null || !List.of("image/jpeg","image/png","image/webp","application/pdf").contains(mime))
             throw new IllegalArgumentException("File MIME is not allowed");
@@ -32,14 +44,14 @@ class FileMetadataService {
         // Replays are only metadata-idempotent in R1.0A; concurrent races are
         // enforced by UNIQUE and are qualified for deterministic replay in R1.0B.
         var found=jdbc.query("""
-            SELECT id,mime_type,size_bytes,state,scan_status,uploaded_by
+            SELECT id,mime_type,size_bytes,state,scan_status,uploaded_by,content_class
             FROM crm.file_object WHERE tenant_id=? AND request_key=?
             """,(rs,n)->new Existing(rs.getObject(1,UUID.class),rs.getString(2),
                     rs.getLong(3),rs.getString(4),rs.getString(5),
-                    rs.getObject(6,UUID.class)),tenant,requestKey);
+                    rs.getObject(6,UUID.class),rs.getString(7)),tenant,requestKey);
         if(!found.isEmpty()){
             Existing e=found.getFirst();
-            if(requestKey.matches("report-[0-9a-f-]{36}-XLSX") || !e.mime().equals(mime) || e.size()!=declaredSize || !actor.equals(e.uploadedBy()))
+            if(requestKey.matches("report-[0-9a-f-]{36}-XLSX") || !e.mime().equals(mime) || e.size()!=declaredSize || !actor.equals(e.uploadedBy()) || !classification.equals(e.classification()))
                 throw new IllegalArgumentException("Upload request key reused with different identity or payload");
             return new FileUploadIntent(e.id(),e.state(),e.scanStatus(),e.mime(),e.size());
         }
@@ -48,8 +60,8 @@ class FileMetadataService {
         jdbc.update("""
             INSERT INTO crm.file_object
               (tenant_id,id,mime_type,size_bytes,state,created_at,uploaded_by,request_key,scan_status,content_class)
-            VALUES (?,?,?,?,'STAGED',?,?,?,'NOT_SCANNED','INTERNAL')
-            """,tenant,id,mime,declaredSize,Timestamp.from(Instant.now()),actor,requestKey);
+            VALUES (?,?,?,?,'STAGED',?,?,?,'NOT_SCANNED',?)
+            """,tenant,id,mime,declaredSize,Timestamp.from(Instant.now()),actor,requestKey,classification);
         return new FileUploadIntent(id,"STAGED","NOT_SCANNED",mime,declaredSize);
     }
 
@@ -113,6 +125,8 @@ class FileMetadataService {
             },tenant,fileId);
         if(!actor.equals(r.uploader()))throw new SecurityException("Only original uploader may finalize");
         if("CONFIDENTIAL".equals(r.classification()))throw new SecurityException("REPORT_TRUSTED_UPLOAD_REQUIRED");
+        if("BUSINESS_PUBLIC_CANDIDATE".equals(r.classification()))
+            authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
         FileUploadIntent intent=new FileUploadIntent(fileId,r.state(),r.scanStatus(),r.mime(),r.size());
         if("AVAILABLE".equals(r.state()) && "CLEAN".equals(r.scanStatus()))
             return new UploadClaim(intent,null);
@@ -179,6 +193,8 @@ class FileMetadataService {
                             rs.getLong(4),rs.getObject(5,UUID.class),rs.getString(6),
                             rs.getObject(7,UUID.class),rs.getString(8));
                 },tenant,fileId);
+        if("BUSINESS_PUBLIC_CANDIDATE".equals(locked.classification()))
+            authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
         if(staged.cryptoVersion()!=0 || "CONFIDENTIAL".equals(locked.classification()))
             throw new SecurityException("REPORT_TRUSTED_UPLOAD_REQUIRED");
         if(!actor.equals(locked.uploader()) || !"STAGED".equals(locked.state())
@@ -222,5 +238,5 @@ class FileMetadataService {
             """,tenant,fileId,activeKey,tenant,fileId,activeKey);
     }
     private record Existing(UUID id,String mime,long size,String state,
-                            String scanStatus,UUID uploadedBy) {}
+                            String scanStatus,UUID uploadedBy,String classification) {}
 }

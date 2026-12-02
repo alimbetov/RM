@@ -195,6 +195,9 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+                        "/api/v1/tenants/{tenantId}/files/media",
+                        "/api/v1/tenants/{tenantId}/files/media/{fileId}/content",
+                        "/api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content",
                         "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}",
                         "/api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
@@ -214,6 +217,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+                        "/api/v1/tenants/{tenantId}/files/media/upload-intents",
                         "/api/v1/tenants/{tenantId}/files/upload-intents",
                         "/api/v1/tenants/{tenantId}/files/customer-attachments").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.PUT,

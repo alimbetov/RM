@@ -310,7 +310,7 @@ class CatalogPublicMediaPolicy {
     }
     private static void requireSafeOriginal(UUID user,Stored file) {
         if(!"AVAILABLE".equals(file.state())||!"CLEAN".equals(file.scan())
-                ||!"INTERNAL".equals(file.classification())
+                ||!java.util.Set.of("INTERNAL","BUSINESS_PUBLIC_CANDIDATE").contains(file.classification())
                 ||!(file.mime().equals("image/png")||file.mime().equals("image/jpeg"))
                 ||file.cryptoVersion()!=0 || file.size()<1 || file.size()>20L*1024*1024
                 ||file.sha256()==null || file.sha256().length()!=64
@@ -320,7 +320,7 @@ class CatalogPublicMediaPolicy {
     private void requireUnattached(UUID tenant,UUID file) {
         Integer count=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.file_attachment
-                WHERE tenant_id=? AND file_id=? AND detached_at IS NULL
+                WHERE tenant_id=? AND file_id=?
                 """,Integer.class,tenant,file);
         if(count!=null&&count>0)
             throw new SecurityException("Private/foreign FILES attachment cannot become public");
