@@ -1,0 +1,3 @@
+# FINAL.2 — Native HTTP employee lifecycle evidence
+
+Extend the existing suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions scenario without changing its identity. Exercise actual MVC/native cookie/CSRF task creation and employee offboard, recovery summary across CRM/TASKS/QR (nonzero TASKS only), rehire conflict, owner requeue and assignment, generation-specific acceptance, no role resurrection, stale reporting edge after rehire, explicit independent role and hierarchy reinstatement, and rejection of execution of a recovered task by its former assignee. No new HTTP routes. This is a task lifecycle scenario with zero CRM/QR responsibilities, not proof of nonzero CRM or QR recovery. Execution pending.

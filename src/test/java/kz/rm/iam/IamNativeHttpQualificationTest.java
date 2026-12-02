@@ -467,6 +467,63 @@ class IamNativeHttpQualificationTest {
         var completed=nativeSessions.withActor(owner.getValue(),a->taskService.complete(a,tenant,task.id(),5));
         assertThat(completed.state()).isEqualTo(kz.rm.tasks.TaskState.COMPLETED);
         assertThat(completed.assigneeUserId()).isEqualTo(ownerId);
+
+        // Restoration does not revive a previous reporting generation.
+        String tasksRoot="/api/v1/tenants/"+tenant+"/tasks";
+        String due=java.time.Instant.now().plusSeconds(7200).toString();
+        String creation="{\"title\":\"Review order\",\"assigneeUserId\":\""+employeeId+"\",\"dueAt\":\""+due+"\",\"requestKey\":\"offboard_task_001\"}";
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(creation)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf)
+            .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":3}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(4));
+        UUID pending=UUID.fromString(mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(creation))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        String member=root+"/members/"+employeeId;
+        long membershipVersion=jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
+            """,Long.class,tenant,employeeId);
+        long leftVersion=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":"+membershipVersion+"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        String rehire="{\"expectedVersion\":"+leftVersion+",\"requestId\":\""+UUID.randomUUID()+"\"}";
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(false)).andExpect(jsonPath("$.pending.TASKS").value(1))
+            .andExpect(jsonPath("$.pending.CRM").value(0)).andExpect(jsonPath("$.pending.QR").value(0));
+        mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+        mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"left_start_denied\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(post(queue+"/"+pending+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"left_requeue_001\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("QUEUED"));
+        mvc.perform(write(put(queue+"/"+pending+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":1,\"requestKey\":\"left_assign_001\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"));
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(true));
+        var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String invitationId=invitation.get("invitationId").asText();
+        long generation=invitation.get("generation").asLong();
+        assertThat(generation).isGreaterThan(1L);
+        mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
+            .content("{\"generation\":"+generation+",\"expectedVersion\":0}")).andExpect(status().isOk());
+        mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.permissions.length()").value(0));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
+            Integer.class,tenant,employeeId)).isZero();
+        String newTask=creation.replace("offboard_task_001","rehired_task_001");
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
+        mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf)
+            .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":4}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(5));
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.assigneeUserId").value(employeeId.toString()));
+        mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"rehired_old_task_denied\"}")).andExpect(status().isForbidden());
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
