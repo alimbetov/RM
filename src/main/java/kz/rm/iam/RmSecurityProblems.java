@@ -15,6 +15,7 @@ final class RmSecurityProblems {
         response.setContentType("application/problem+json");
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control","no-store");
+        if(status==503)response.setHeader("Retry-After","60");
         response.getWriter().write("{\"type\":\"urn:rm:problem:"+code.toLowerCase(java.util.Locale.ROOT).replace('_','-')
                 +"\",\"title\":\""+title+"\",\"status\":"+status+",\"detail\":\""+title+"\",\"code\":\""+code+"\"}");
     }

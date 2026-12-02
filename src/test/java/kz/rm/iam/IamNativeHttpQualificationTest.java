@@ -1100,6 +1100,26 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+    @Test void everyNativeRouteRejectsInvalidAdmissionWithStableProblems() throws Exception {
+        NativeRuntimeContractQualification.negativeAdmission(mvc,csrfCookie());
+    }
+
+    @Test void everyNativeRequestBodyRejectsMalformedJsonBeforeBusinessExecution() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        NativeRuntimeContractQualification.malformedRequests(mvc,mapping,registeredSession("192.0.2.121"),csrfCookie());
+    }
+
+    @Test void sensitiveNativeDtoWireShapesUseApplicationJackson() throws Exception {
+        NativeRuntimeContractQualification.sensitiveSerialization(context);
+    }
+
+    @Test void typedNativeErrorsResolveThroughMvcWithoutLeakingDiagnostics() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        NativeRuntimeContractQualification.typedErrorMatrix(context,mapping);
+    }
+
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);

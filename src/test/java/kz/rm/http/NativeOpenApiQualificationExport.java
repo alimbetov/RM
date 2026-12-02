@@ -203,6 +203,24 @@ public final class NativeOpenApiQualificationExport {
                     definition.put("additionalProperties",false);
                 }
             }
+            var responses=map(op.get("responses"));
+            // Common filter outcomes apply independently of service-level errors.
+            for(String status:List.of("401","403")){
+                responses.putIfAbsent(status,obj("description","Native security admission rejected",
+                    "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
+            }
+            if(frozen.get(key).equals("SESSION")){
+                responses.putIfAbsent("503",obj("description","Native authentication unavailable",
+                    "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
+                var unavailable=map(responses.get("503"));
+                var headers=map(unavailable.computeIfAbsent("headers",h->obj()));
+                headers.put("Retry-After",obj("schema",obj("type","string","const","60")));
+            }
+            for(Object response:responses.values()){
+                var responseObject=map(response);
+                var headers=map(responseObject.computeIfAbsent("headers",h->obj()));
+                headers.put("Cache-Control",obj("schema",obj("type","string","const","no-store")));
+            }
             if(manual==null){
                 gaps.add("Service invariants, nullability, errors and JSON serialization require semantic review");
                 op.put("x-rm-review-gaps",List.copyOf(gaps));
