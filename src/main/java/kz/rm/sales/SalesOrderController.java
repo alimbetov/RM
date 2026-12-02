@@ -30,7 +30,7 @@ public class SalesOrderController {
     public record Confirm(@NotNull UUID warehouseId) {}
 
     @GetMapping
-    public BusinessHttpPage<SalesOrderDto> search(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) @Pattern(regexp="PLACED|CONFIRMED|PREPARING|READY_FOR_PICKUP|OUT_FOR_DELIVERY|COMPLETED|CANCELLED|REJECTED") String status,@RequestParam(required=false) Instant from,@RequestParam(required=false) Instant before,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+    public BusinessHttpPage<SalesOrderDto> search(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) @Pattern(regexp="PLACED|CONFIRMED|PREPARING|READY_FOR_PICKUP|REVERSE_PICK_PENDING|OUT_FOR_DELIVERY|COMPLETED|CANCELLED|REJECTED") String status,@RequestParam(required=false) Instant from,@RequestParam(required=false) Instant before,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.search(a,tenantId,new SalesOrderSearch(status,from,before),page,size)));
     }
 

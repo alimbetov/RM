@@ -32,7 +32,13 @@ public class PickingController {
 
     @PutMapping("/assignee")
     public SalesOrderPreparationService.Receipt assign(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,@PathVariable UUID orderId,@Valid @RequestBody Assign body) {
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(body.recipientId()),a->picking.assignPicker(a,tenantId,orderId,warehouseId,body.recipientId(),body.expectedVersion(),body.requestKey()));
+        String token=NativeSessionCookie.require(request);
+        UUID previous=picking.assignmentParticipantHint(tenantId,orderId);
+        var participants=new HashSet<UUID>();
+        participants.add(body.recipientId());
+        if(previous!=null)participants.add(previous);
+        return sessions.withActorAndAccounts(token,participants,a->picking.assignPicker(a,tenantId,orderId,warehouseId,
+                body.recipientId(),body.expectedVersion(),body.requestKey(),previous));
     }
 
     @PostMapping("/start")

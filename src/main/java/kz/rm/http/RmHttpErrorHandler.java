@@ -63,6 +63,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> binaryIo(java.io.IOException ignored) {
         return RmProblems.response(HttpStatus.SERVICE_UNAVAILABLE,"BINARY_IO_UNAVAILABLE");
     }
+    @ExceptionHandler(kz.rm.sales.PickingConflictException.class)
+    ResponseEntity<ProblemDetail> pickingConflict(kz.rm.sales.PickingConflictException error) {
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
         return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");
