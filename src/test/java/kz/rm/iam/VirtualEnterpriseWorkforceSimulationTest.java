@@ -298,7 +298,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
         var queued=tasks.requeue(a.owner(),a.tenant(),task.id(),blocked.version(),key("queue"));
         assertThat(queued.state().name()).isEqualTo("QUEUED");
         assertThat(queued.assigneeUserId()).isNull();
-        var assigned=tasks.assign(a.owner(),a.tenant(),task.id(),replacementId,queued.version(),key("assign"));
+        var assigned=tasks.ownerAssignForRecovery(a.owner(),a.tenant(),task.id(),replacementId,queued.version(),key("assign"));
         assertThat(assigned.state().name()).isEqualTo("OPEN");
         assertThat(assigned.assigneeUserId()).isEqualTo(replacementId);
         var running=tasks.start(replacement,a.tenant(),task.id(),assigned.version());
@@ -404,7 +404,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
                     .containsExactly(runningA);
             assertThat(tasks.managerUnavailableAssigneeTasks(actor(b.ownerId()),b.tenant(),20,null).items()).isEmpty();
             var blocked=tasks.stopUnavailableAssigneeWork(actor(a.ownerId()),a.tenant(),ta.id(),runningA.version(),key("stop"));
-            var assigned=tasks.assign(actor(a.ownerId()),a.tenant(),ta.id(),successorId,blocked.version(),key("assign"));
+            var assigned=tasks.ownerAssignForRecovery(actor(a.ownerId()),a.tenant(),ta.id(),successorId,blocked.version(),key("assign"));
             var resumed=tasks.resume(actor(successorId),a.tenant(),ta.id(),assigned.version());
             assertThat(tasks.complete(actor(successorId),a.tenant(),ta.id(),resumed.version()).state().name())
                     .isEqualTo("COMPLETED");

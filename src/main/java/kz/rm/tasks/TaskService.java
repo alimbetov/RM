@@ -95,7 +95,9 @@ public class TaskService {
         if(actor.isNativeSession())hierarchy.requireManagementScope(actor,tenant);
     }
     private void nativeRecipient(VerifiedActor actor,UUID tenant,UUID recipient,boolean recovery){
-        if(!actor.isNativeSession())return;
+        if(actor.isNativeSession())requireRecipient(actor,tenant,recipient,recovery);
+    }
+    private void requireRecipient(VerifiedActor actor,UUID tenant,UUID recipient,boolean recovery){
         if(recovery)hierarchy.requireRecoveryOwner(actor,tenant);
         else if(!actor.userId().equals(recipient)&&!hierarchy.isDirectReport(actor,tenant,recipient))
             throw new SecurityException("TASK_REPORTING_SCOPE_DENIED");
@@ -174,15 +176,15 @@ public class TaskService {
         authorization.fenceTaskAccounts(actor,assignee);
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         hierarchy.requireManagementScope(actor,tenant);
-        nativeRecipient(actor,tenant,assignee,recovery);
+        requireMember(tenant,assignee);
+        requireRecipient(actor,tenant,assignee,recovery);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|ASSIGNED|"+assignee+"|"+expectedVersion);
         if(requestKey!=null)lockRequestStripe(requestKey);
         // Both transports must authorize the same locked object before a
         // version conflict or receipt can expose its state. The recipient
-        // account was already fenced before workspace admission above.
-        requireMember(tenant,assignee);
+        // account and eligibility were already fenced above.
         Task before=lockTaskCurrent(tenant,id);
         requireTaskScope(actor,tenant,id,recovery);
         if(requestKey!=null) {
@@ -212,22 +214,15 @@ public class TaskService {
         return load(tenant,id);
     }
 
-    /** Native recovery assignment: require effective recipient execution permission. */
+    /** Ordinary assignment adapter, with identical admission for both transports. */
     @Transactional
     public Task assignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
                                   long expectedVersion,String requestKey) {
-        if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
-        authorization.fenceTaskAccounts(actor,assignee);
-        admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
         return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false);
     }
 
     @Transactional
     public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key){
-        authorization.fenceTaskAccounts(actor,assignee);
-        hierarchy.requireRecoveryOwner(actor,tenant);
-        authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
         return assignInternal(actor,tenant,id,assignee,version,key,true);
     }
 

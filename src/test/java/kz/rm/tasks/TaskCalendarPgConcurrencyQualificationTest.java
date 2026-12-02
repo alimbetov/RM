@@ -64,6 +64,7 @@ class TaskCalendarPgConcurrencyQualificationTest {
             "TASK_M_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
             "Task manager");
         roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_EXECUTE);
         roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_READ);
         roles.grant(a,tenant,managerRole.id(),DomainPermission.CRM_READ);
         roles.assign(a,tenant,manager,managerRole.id());

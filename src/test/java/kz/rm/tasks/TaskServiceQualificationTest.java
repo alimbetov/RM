@@ -80,7 +80,13 @@ class TaskServiceQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
+    }
+
+    private void admitRecipient(Tenant t,UUID recipient){
+        roles.assign(t.owner(),t.id(),recipient,staffExecuteRole(t));
+        hierarchy.setManager(t.owner(),t.id(),recipient,t.manager().userId(),0);
     }
 
     private static final Instant DUE=Instant.parse("2027-02-01T08:00:00Z");
@@ -208,6 +214,7 @@ class TaskServiceQualificationTest {
             "task-replacement-"+UUID.randomUUID(),"Replacement")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
             UUID.randomUUID(),t.orgId(),replacement,OrganizationMembershipEntity.Role.MEMBER));
+        admitRecipient(t,replacement);
         var reassigned=tasks.assign(t.manager(),t.id(),created.id(),replacement,0);
         assertThat(reassigned.assigneeUserId()).isEqualTo(replacement);
         assertThat(reassigned.version()).isEqualTo(1);
@@ -491,6 +498,12 @@ class TaskServiceQualificationTest {
             "task-retry-target-"+UUID.randomUUID(),"Replacement")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
             UUID.randomUUID(),t.orgId(),replacement,OrganizationMembershipEntity.Role.MEMBER));
+        assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),replacement,0,"task-assignment-key-001"))
+            .isInstanceOf(SecurityException.class);
+        hierarchy.setManager(t.owner(),t.id(),replacement,t.manager().userId(),0);
+        assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),replacement,0,"task-assignment-key-001"))
+            .isInstanceOf(SecurityException.class);
+        roles.assign(t.owner(),t.id(),replacement,staffExecuteRole(t));
         var first=tasks.assign(t.manager(),t.id(),task.id(),replacement,0,
             "task-assignment-key-001");
         var retry=tasks.assign(t.manager(),t.id(),task.id(),replacement,0,
@@ -499,6 +512,9 @@ class TaskServiceQualificationTest {
         assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
             t.staff().userId(),0,"task-assignment-key-001"))
             .hasMessage("TASK_REQUEST_REPLAY_CONFLICT");
+        hierarchy.setManager(t.owner(),t.id(),replacement,null,1);
+        assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),replacement,0,"task-assignment-key-001"))
+            .isInstanceOf(SecurityException.class);
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?
             """,Integer.class,t.id(),task.id())).isEqualTo(2);
@@ -755,6 +771,7 @@ class TaskServiceQualificationTest {
             "task-race-target-"+UUID.randomUUID(),"Other assignee")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
             UUID.randomUUID(),t.orgId(),replacement,OrganizationMembershipEntity.Role.MEMBER));
+        admitRecipient(t,replacement);
         var task=tasks.create(t.manager(),t.id(),"General operations",
             t.staff().userId(),DUE,"task-r2-race-create-001");
         var gate=new CountDownLatch(1);
@@ -812,29 +829,33 @@ class TaskServiceQualificationTest {
             UUID.randomUUID(),t.orgId(),target2,OrganizationMembershipEntity.Role.MEMBER));
         var task=tasks.create(t.manager(),t.id(),"General operations",
             t.staff().userId(),DUE,"task-double-manager-001");
-        // Both managers legitimately see the object: creator and direct
-        // supervisor. If the creator wins, the supervisor retains scope on
-        // target1, so the losing request must still report a CAS conflict.
-        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),manager2,0);
-        hierarchy.setManager(t.owner(),t.id(),target1,manager2,0);
+        // Creator and current supervisor may both assign to their own
+        // direct reports. A losing supervisor may lose live object scope.
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),manager2,1);
+        admitRecipient(t,target1);
+        roles.assign(t.owner(),t.id(),target2,staffExecuteRole(t));
+        hierarchy.setManager(t.owner(),t.id(),target2,manager2,0);
         var gate=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var first=pool.submit(()->{
                 gate.await(5,TimeUnit.SECONDS);
                 try {tasks.assign(t.manager(),t.id(),task.id(),target1,0,
                     "task-double-manager-key1");return "OK";}
-                catch(IllegalStateException e){return e.getMessage();}
+                catch(IllegalStateException | SecurityException e){return e.getMessage();}
             });
             var second=pool.submit(()->{
                 gate.await(5,TimeUnit.SECONDS);
                 try {tasks.assign(actor2,t.id(),task.id(),target2,0,
                     "task-double-manager-key2");return "OK";}
-                catch(IllegalStateException e){return e.getMessage();}
+                catch(IllegalStateException | SecurityException e){return e.getMessage();}
             });
             gate.countDown();
-            assertThat(java.util.List.of(first.get(20,TimeUnit.SECONDS),
-                second.get(20,TimeUnit.SECONDS))).containsExactlyInAnyOrder(
-                    "OK","TASK_STALE_VERSION");
+            String firstResult=first.get(20,TimeUnit.SECONDS),secondResult=second.get(20,TimeUnit.SECONDS);
+            if("OK".equals(firstResult))assertThat(secondResult).isEqualTo("TASK_NOT_ACCESSIBLE");
+            else {
+                assertThat(secondResult).isEqualTo("OK");
+                assertThat(firstResult).isEqualTo("TASK_STALE_VERSION");
+            }
         }
         assertThat(jdbc.queryForObject("""
             SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?
@@ -896,6 +917,7 @@ class TaskServiceQualificationTest {
             "r3-replacement-"+UUID.randomUUID(),"Replacement")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
             UUID.randomUUID(),t.orgId(),replacement,OrganizationMembershipEntity.Role.MEMBER));
+        admitRecipient(t,replacement);
         var assigned=tasks.assign(t.manager(),t.id(),task.id(),replacement,1,
             "task-r3-queue-assign-001");
         assertThat(assigned.state()).isEqualTo(TaskState.OPEN);
@@ -1021,6 +1043,7 @@ class TaskServiceQualificationTest {
             "r3-race-target-"+UUID.randomUUID(),"Replacement")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
             UUID.randomUUID(),t.orgId(),target,OrganizationMembershipEntity.Role.MEMBER));
+        admitRecipient(t,target);
         var task=tasks.create(t.manager(),t.id(),"General operations",t.staff().userId(),
             DUE,"task-r3-queue-race-create");
         var gate=new CountDownLatch(1);
@@ -1244,7 +1267,7 @@ class TaskServiceQualificationTest {
                 "xd-successor-"+UUID.randomUUID(),"Successor")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
                 UUID.randomUUID(),a.orgId(),successor,OrganizationMembershipEntity.Role.MEMBER));
-        roles.assign(a.owner(),a.id(),successor,staffExecuteRole(a));
+        admitRecipient(a,successor);
         var assigned=tasks.assign(a.manager(),a.id(),open.id(),successor,open.version(),
                 "xd-transfer-work-001");
         assertThat(tasks.getMine(verified(successor),a.id(),open.id()).assigneeUserId())
@@ -1698,6 +1721,7 @@ class TaskServiceQualificationTest {
             "task-r31-claim-"+UUID.randomUUID(),"Queue claim")).getId();
         memberships.saveAndFlush(new OrganizationMembershipEntity(
             UUID.randomUUID(),t.orgId(),replacement,OrganizationMembershipEntity.Role.MEMBER));
+        admitRecipient(t,replacement);
         var task=tasks.create(t.manager(),t.id(),"Review order",
             t.staff().userId(),DUE,"task-r31-claim-create-001");
         tasks.requeue(t.manager(),t.id(),task.id(),0,"task-r31-claim-requeue-001");
