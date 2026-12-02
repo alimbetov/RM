@@ -35,6 +35,79 @@ public final class NativeOpenApiQualificationExport {
         "POST /api/v1/iam/auth/password-reset-confirmations","204",
         "POST /api/v1/iam/auth/login","204",
         "POST /api/v1/iam/auth/logout","204");
+    private static final Set<String> EMPTY_204=Set.of(
+        "DELETE /api/v1/iam/me/email-change-requests",
+        "DELETE /api/v1/iam/me/invitation-code",
+        "DELETE /api/v1/iam/me/sessions",
+        "DELETE /api/v1/iam/me/sessions/{sessionId}",
+        "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+        "POST /api/v1/iam/me/email-change-confirmations",
+        "POST /api/v1/iam/me/password/change",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+        "POST /api/v1/tenants/{tenantId}/iam/restore",
+        "POST /api/v1/tenants/{tenantId}/iam/suspend",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+        "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}");
+    private static final Set<String> NO_STORE_200=Set.of(
+        "GET /api/v1/buyer/orders/by-qr/{publicRef}",
+        "GET /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+        "GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
+        "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
+        "POST /api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",
+        "POST /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr/rotate",
+        "POST /api/v1/buyer/tenants/{tenantId}/returns/{returnId}/reception-proof",
+        "POST /api/v1/iam/me/invitation-code",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+        "POST /api/v1/tenants/{tenantId}/iam/members/search",
+        "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",
+        "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel");
+    private static final Set<String> EMPTY_404=Set.of(
+        "GET /api/v1/reference/fx/nbrk/{currency}",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+        "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/current");
+    private static final Set<String> CLEARS_SESSION=Set.of(
+        "DELETE /api/v1/iam/me/sessions","POST /api/v1/iam/me/password/change",
+        "POST /api/v1/iam/me/email-change-confirmations");
+    // Audited portable subset observed in the previous exact-SHA export.
+    // Fail closed to a Java extension for any future pattern not in this inventory.
+    private static final Set<String> PORTABLE_PATTERNS=Set.of(
+        "[A-Za-z0-9_-]{32}",
+        "[A-Za-z0-9_-]{8,100}",
+        "[A-Za-z0-9][A-Za-z0-9_.:-]{0,39}",
+        "[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}",
+        "[A-Z]{2}",
+        "[A-Z]{3}",
+        "[0-9]{9}",
+        "[A-Z0-9][A-Z0-9_-]{0,39}",
+        "ACTIVE|ARCHIVED",
+        "[A-Za-z0-9][A-Za-z0-9_./-]{0,79}",
+        "PERSON|COMPANY",
+        "[0-9]{2}",
+        "[0-9a-f]{64}",
+        "[A-Za-z0-9_.:-]{1,100}",
+        "[A-Z0-9_]{1,64}",
+        "USD|EUR|CNY",
+        "[A-Z][A-Z0-9_]{0,39}",
+        "[A-Za-z0-9_-]{43}",
+        "[A-Z][A-Z0-9_]{0,79}",
+        "[A-Za-z0-9][A-Za-z0-9_-]{0,39}",
+        "[A-Z][A-Z0-9_]{2,63}",
+        "[A-Z_]{1,64}",
+        "PLACED|CONFIRMED|PREPARING|READY_FOR_PICKUP|REVERSE_PICK_PENDING|OUT_FOR_DELIVERY|COMPLETED|CANCELLED|REJECTED",
+        "[A-Z][A-Z0-9_]{1,39}",
+        "[A-Za-z0-9_.:-]{1,40}",
+        "[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}",
+        "[A-Za-z0-9][A-Za-z0-9_.:-]{0,89}",
+        "[a-z0-9][a-z0-9-]{2,99}");
     private static Map<String,Object> obj(Object... pairs){
         Map<String,Object> result=new LinkedHashMap<>();
         for(int i=0;i<pairs.length;i+=2)result.put((String)pairs[i],pairs[i+1]);
@@ -86,6 +159,10 @@ public final class NativeOpenApiQualificationExport {
                     require(reviewed.put(key,map(operation.getValue()))==null,"Duplicate reviewed route "+key);
                 }
         }
+        var statusInventory=new TreeSet<String>();
+        statusInventory.addAll(EMPTY_204);statusInventory.addAll(NO_STORE_200);statusInventory.addAll(EMPTY_404);
+        statusInventory.addAll(AUTH_STATUSES.keySet());
+        require(frozen.keySet().containsAll(statusInventory),"Stale explicit status inventory");
         var paths=new TreeMap<String,Object>();
         var ids=new HashSet<String>();
         var review=new TreeMap<String,Object>();
@@ -104,6 +181,28 @@ public final class NativeOpenApiQualificationExport {
             require(ids.add((String)op.get("operationId")),"Duplicate operationId "+key);
             op.put("x-rm-contract-status",manual==null?"STRUCTURAL_DRAFT":"REVIEWED_DOCUMENT");
             op.put("x-rm-admission",frozen.get(key));
+            if(!Set.of("GET","HEAD","OPTIONS","TRACE").contains(verb)){
+                // Reviewed definitions also need the same cookie/header pair.
+                @SuppressWarnings("unchecked")
+                var parameters=new ArrayList<Map<String,Object>>((List<Map<String,Object>>)op.getOrDefault("parameters",List.of()));
+                addHeader(parameters,"X-RM-CSRF",obj("type","string"));
+                addHeader(parameters,"Origin",obj("type","string","format","uri"));
+                if(parameters.stream().noneMatch(p->"cookie".equals(p.get("in"))&&"__Host-rm-csrf".equals(p.get("name"))))
+                    parameters.add(obj("name","__Host-rm-csrf","in","cookie","required",true,"schema",obj("type","string")));
+                op.put("parameters",parameters);
+            }
+            if(op.containsKey("requestBody")){
+                var body=map(op.get("requestBody"));
+                body.put("x-rm-max-body-bytes",NativeStrictJsonAdvice.MAX_BODY_BYTES);
+                body.put("x-rm-json-duplicate-keys","REJECT");
+                body.put("x-rm-json-trailing-tokens","REJECT");
+                if(manual!=null){
+                    var requestSchema=map(map(map(body.get("content")).get("application/json")).get("schema"));
+                    var definition=requestSchema.containsKey("$ref")
+                        ?map(schemas.get(((String)requestSchema.get("$ref")).substring(REF.length()))):requestSchema;
+                    definition.put("additionalProperties",false);
+                }
+            }
             if(manual==null){
                 gaps.add("Service invariants, nullability, errors and JSON serialization require semantic review");
                 op.put("x-rm-review-gaps",List.copyOf(gaps));
@@ -176,6 +275,14 @@ public final class NativeOpenApiQualificationExport {
         if(entity)type=type.getGeneric(0);
         var status=handler.getMethodAnnotation(ResponseStatus.class);
         String success=status!=null?Integer.toString(status.code().value()):AUTH_STATUSES.get(key);
+        if(EMPTY_204.contains(key)){
+            require(entity&&type.resolve(Object.class)==Void.class,"204 handler signature changed "+key);
+            success="204";
+        }
+        if(NO_STORE_200.contains(key)||EMPTY_404.contains(key)){
+            require(entity&&type.resolve(Object.class)!=Void.class,"200 entity signature changed "+key);
+            success="200";
+        }
         if(success==null){
             success=entity?"2XX":"200";
             if(entity)gaps.add("ResponseEntity status selected at runtime; explicit success status review required");
@@ -185,11 +292,15 @@ public final class NativeOpenApiQualificationExport {
             if(!success.equals("204"))response.put("content",obj("application/json",obj("schema",schema(type,false,gaps,new HashSet<>()))));
         }
         if(key.equals("POST /api/v1/iam/auth/login")||key.equals("POST /api/v1/iam/auth/logout")||
-                key.equals("GET /api/v1/iam/auth/csrf")){
+                key.equals("GET /api/v1/iam/auth/csrf")||CLEARS_SESSION.contains(key)){
             response.put("headers",obj("Set-Cookie",obj("description","Server-managed security cookie; inspect HTTP flow","schema",obj("type","string"))));
         }
-        op.put("responses",obj(success,response,"default",obj("description","Typed error; status/code review required",
-            "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem"))))));
+        if(NO_STORE_200.contains(key))
+            response.put("headers",obj("Cache-Control",obj("schema",obj("type","string","const","no-store"))));
+        var responses=obj(success,response,"default",obj("description","Typed error; status/code review required",
+            "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
+        if(EMPTY_404.contains(key))responses.put("404",obj("description","No matching resource; empty body (ResponseEntity.of/ofNullable). Other typed errors may use Problem Details."));
+        op.put("responses",responses);
         return op;
     }
 
@@ -209,8 +320,9 @@ public final class NativeOpenApiQualificationExport {
         if(c==LocalDate.class)return obj("type","string","format","date");
         if(c==LocalDateTime.class||c==LocalTime.class||c==Duration.class)return obj("type","string","x-rm-java-type",c.getSimpleName());
         if(c==boolean.class||c==Boolean.class)return obj("type","boolean");
-        if(c==long.class||c==Long.class)return obj("type","integer","format","int64");
-        if(c==int.class||c==Integer.class||c==short.class||c==Short.class||c==byte.class||c==Byte.class)return obj("type","integer","format","int32");
+        if(c==long.class||c==Long.class)return request?obj("type","integer","format","int64","minimum",Long.MIN_VALUE,"maximum",Long.MAX_VALUE):obj("type","integer","format","int64");
+        if(c==int.class||c==Integer.class||c==short.class||c==Short.class||c==byte.class||c==Byte.class)
+            return request?obj("type","integer","format","int32","minimum",Integer.MIN_VALUE,"maximum",Integer.MAX_VALUE):obj("type","integer","format","int32");
         if(c==BigInteger.class)return obj("type","integer");
         if(c==BigDecimal.class||c==Double.class||c==double.class||c==Float.class||c==float.class)return obj("type","number");
         if(c.isEnum())return obj("type","string","enum",Arrays.stream(c.getEnumConstants()).map(x->((Enum<?>)x).name()).toList());
@@ -251,12 +363,20 @@ public final class NativeOpenApiQualificationExport {
                 var value=schema(ResolvableType.forType(component.getGenericType(),t),request,gaps,active);
                 if(request){
                     constraints(value,accessor,gaps);
-                    if(accessor.isAnnotationPresent(NotNull.class)||accessor.isAnnotationPresent(NotBlank.class)||
-                        accessor.isAnnotationPresent(NotEmpty.class)||json!=null&&json.required())required.add(name);
+                    boolean nonNull=accessor.isAnnotationPresent(NotNull.class)||accessor.isAnnotationPresent(NotBlank.class)||
+                        accessor.isAnnotationPresent(NotEmpty.class)||json!=null&&json.required();
+                    if(nonNull)required.add(name);
+                    if(component.getType()==java.util.List.class&&"array".equals(value.get("type")))
+                        value.merge("maxItems",100,(a,b)->Math.min(((Number)a).intValue(),100));
+                    // Native preflight accepts explicit null for nonprimitive fields; Bean Validation decides requiredness.
+                    if(!nonNull&&!component.getType().isPrimitive())
+                        value=obj("anyOf",List.of(value,obj("type","null")));
+                    if(component.getType().isPrimitive())gaps.add("Primitive omission/default semantics: "+name);
                 }
                 require(props.put(name,value)==null,"Duplicate JSON property "+c.getName()+" "+name);
             }
             var result=obj("type","object","properties",props);
+            if(request)result.put("additionalProperties",false);
             if(!required.isEmpty())result.put("required",List.copyOf(required));
             return result;
         }finally{active.remove(marker);}
@@ -285,7 +405,11 @@ public final class NativeOpenApiQualificationExport {
         if(pattern!=null){
             schema.put("x-rm-java-pattern",pattern.regexp());
             if(pattern.flags().length>0)schema.put("x-rm-java-pattern-flags",Arrays.stream(pattern.flags()).map(Enum::name).toList());
-            gaps.add("Java regex requires ECMA-262 compatibility review");
+            if(pattern.flags().length==0&&PORTABLE_PATTERNS.contains(pattern.regexp())){
+                String portable="^(?:"+pattern.regexp()+")$(?![\\s\\S])";
+                if(schema.containsKey("pattern"))schema.put("allOf",List.of(obj("pattern",portable)));
+                else schema.put("pattern",portable);
+            }else gaps.add("Java regex requires ECMA-262 compatibility review");
         }
         var min=element.getAnnotation(Min.class);if(min!=null)schema.put("minimum",min.value());
         var max=element.getAnnotation(Max.class);if(max!=null)schema.put("maximum",max.value());
@@ -298,7 +422,14 @@ public final class NativeOpenApiQualificationExport {
         var digits=element.getAnnotation(Digits.class);
         if(digits!=null){
             schema.put("x-rm-digits",obj("integer",digits.integer(),"fraction",digits.fraction()));
-            gaps.add("Decimal precision/scale and numeric coercion require review");
+            if("number".equals(type)&&digits.integer()>=0&&digits.fraction()>=0){
+                BigDecimal bound=BigDecimal.TEN.pow(digits.integer());
+                schema.put("multipleOf",BigDecimal.ONE.scaleByPowerOfTen(-digits.fraction()));
+                schema.put("exclusiveMaximum",bound);
+                if(!schema.containsKey("minimum")&&!schema.containsKey("exclusiveMinimum"))
+                    schema.put("exclusiveMinimum",bound.negate());
+            }
+            gaps.add("Decimal lexical scale and numeric coercion require review");
         }
     }
 
