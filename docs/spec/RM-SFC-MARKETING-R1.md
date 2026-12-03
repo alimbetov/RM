@@ -18,3 +18,7 @@
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+
+## Owner roadmap decision 2026-12-03
+Advertising campaigns are an explicit future product target. Marketing owns campaign intent, segments and campaign lifecycle; CRM owns contact/consent and suppression; EVT owns rule execution and notification delivery orchestration. Reuse approved provider adapter when admitted. Purpose-specific consent and unsubscribe checked at send time; tenant-scoped audit, quotas and idempotency required. POST_MVP remains; no external send authorization or new baseline BSR.
