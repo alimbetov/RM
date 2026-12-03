@@ -2065,6 +2065,10 @@ class IamNativeHttpQualificationTest {
         }
         for(String path:java.util.List.of("/api/v1/tenants/{tenantId}/iam/invitations","/api/v1/tenants/{tenantId}/iam/invitations/versioned"))
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
+        assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
+        var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(311);
+        assertThat(reconciliation.get("operations").get("PUT /api/v1/iam/me/profile").get("serviceEvidence").asText()).contains("saveOwnProfile");
         var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
         assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(rehire.get("x-rm-admission").asText()).isEqualTo("SESSION");
@@ -2153,6 +2157,40 @@ class IamNativeHttpQualificationTest {
             .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         return new tools.jackson.databind.ObjectMapper().readTree(response).get("token").asText();
+    }
+
+    @Test void selfProfileAndSessionContract() throws Exception {
+        Cookie a=registeredSession("192.0.2.71"),b=registeredSession("192.0.2.72");
+        Cookie csrf=csrfCookie();
+        String profile="/api/v1/iam/me/profile",sessions="/api/v1/iam/me/sessions";
+        mvc.perform(get(profile).secure(true).cookie(a))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PROFILE_NOT_PROVISIONED"));
+        mvc.perform(write(put(profile),a,csrf).content("{\"displayName\":\"First\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0));
+        mvc.perform(write(put(profile),a,csrf).content("{\"displayName\":\"Second\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(profile),a,csrf).content("{\"displayName\":\"Stale\",\"expectedVersion\":0}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROFILE_VERSION_CONFLICT"));
+        mvc.perform(get(profile).secure(true).cookie(a)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.displayName").value("Second")).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(get(profile).secure(true).cookie(b)).andExpect(status().isNotFound());
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var own=mapper.readTree(mvc.perform(get(sessions).secure(true).cookie(a)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        var other=mapper.readTree(mvc.perform(get(sessions).secure(true).cookie(b)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        assertThat(own.size()).isEqualTo(1);assertThat(other.size()).isEqualTo(1);
+        assertThat(own.get(0).get("current").asBoolean()).isTrue();
+        String ownId=own.get(0).get("id").asText(),foreignId=other.get(0).get("id").asText();
+        assertThat(ownId).isNotEqualTo(foreignId);
+        mvc.perform(write(delete(sessions+"/"+foreignId),a,csrf)).andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(sessions).secure(true).cookie(b)).andExpect(status().isOk());
+        mvc.perform(write(delete(sessions+"/"+ownId),a,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(sessions).secure(true).cookie(a)).andExpect(status().isUnauthorized());
+        var all=mvc.perform(write(delete(sessions),b,csrf)).andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(all.getHeaders("Set-Cookie")).anyMatch(v->v.startsWith(NativeSessionCookie.NAME+"=")&&v.contains("Max-Age=0"));
+        mvc.perform(get(sessions).secure(true).cookie(b)).andExpect(status().isUnauthorized());
     }
 
     @Test void nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp() throws Exception {

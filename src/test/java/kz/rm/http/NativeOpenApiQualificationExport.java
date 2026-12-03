@@ -227,6 +227,8 @@ public final class NativeOpenApiQualificationExport {
                     iamProblem(responses,"503","Authentication or credential processing unavailable");
                     retryAfter(responses,"503");
                 }
+                if(key.equals("GET /api/v1/iam/me/profile"))
+                    iamProblem(responses,"404","PROFILE_NOT_PROVISIONED; initialize with PUT expectedVersion=0");
                 if(IAM_LIFECYCLE_CONFLICT.contains(key))
                     iamProblem(responses,"409","IAM lifecycle conflict; inspect Problem.code");
             }
@@ -251,6 +253,15 @@ public final class NativeOpenApiQualificationExport {
                 "transportAdmission",frozen.get(key),"businessOperationEvidence","OPEN",
                 "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
                 "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
+            var evidence=IAM_SELF_EVIDENCE.get(key);
+            if(evidence!=null){
+                var row=map(reconciliation.get(key));
+                row.put("businessOperationEvidence",evidence.operation());
+                row.put("serviceEvidence",evidence.service());
+                row.put("domainPermissionEvidence",evidence.admission());
+                row.put("positiveJourneyEvidence",evidence.test());
+                row.put("semanticReview","SOURCE_REVIEWED_TEST_EXECUTION_PENDING");
+            }
             map(paths.computeIfAbsent(path,p->new TreeMap<String,Object>())).put(verb.toLowerCase(Locale.ROOT),op);
         }
         var spec=obj("openapi","3.1.0","info",obj("title","RM Native REST qualification contract",
@@ -349,6 +360,25 @@ public final class NativeOpenApiQualificationExport {
         return op;
     }
 
+    private record SelfEvidence(String operation,String service,String admission,String test){}
+    private static final Map<String,SelfEvidence> IAM_SELF_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/iam/auth/csrf",new SelfEvidence("CSRF bootstrap","IamAuthController#csrf / CookieCsrfTokenRepository","CSRF_ONLY; no actor","loginCookieTenantReadAndLogout")),
+        Map.entry("POST /api/v1/iam/auth/registrations",new SelfEvidence("Request registration","NativeAuthHttpAdmission#register -> EmailIdentityService#registerNativeEmail","CSRF_ONLY; rate budget; mailbox proof required","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/auth/registrations/verify",new SelfEvidence("Confirm registration","NativeAuthHttpAdmission#confirmRegistration -> EmailIdentityService#confirmNativeRegistration","CSRF_ONLY; rate budget; purpose-bound proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/auth/login",new SelfEvidence("Login","NativeAuthHttpAdmission#login -> NativeSessionService#login","CSRF_ONLY; rate budget; active verified native credential","loginCookieTenantReadAndLogout")),
+        Map.entry("POST /api/v1/iam/auth/logout",new SelfEvidence("Logout","NativeSessionService#logout","CSRF_ONLY; optional own cookie; idempotent","loginCookieTenantReadAndLogout")),
+        Map.entry("POST /api/v1/iam/auth/password-reset-requests",new SelfEvidence("Request reset","NativeAuthHttpAdmission#requestReset -> EmailIdentityService#requestNativePasswordReset","CSRF_ONLY; rate budget; no actor","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/auth/password-reset-confirmations",new SelfEvidence("Confirm reset","NativeAuthHttpAdmission#confirmReset -> EmailIdentityService#confirmNativePasswordReset","CSRF_ONLY; rate budget; purpose-bound proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("GET /api/v1/iam/me/profile",new SelfEvidence("Read own profile","NativeSessionService#withActor -> GlobalUserProfileService#myProfile","SESSION; active self only; no tenant grant","selfProfileAndSessionContract")),
+        Map.entry("PUT /api/v1/iam/me/profile",new SelfEvidence("Save own profile","NativeSessionService#withActor -> GlobalUserProfileService#saveOwnProfile","SESSION; active self only; expectedVersion CAS","selfProfileAndSessionContract")),
+        Map.entry("GET /api/v1/iam/me/email-verification",new SelfEvidence("Read email verification","NativeSessionService#withActor -> EmailIdentityService#myVerificationStatus","SESSION; active self","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/me/password/change",new SelfEvidence("Change own password","NativeAuthHttpAdmission#changePassword -> NativeSessionService#changePassword","SESSION; self; rate budget; credential proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/me/email-change-requests",new SelfEvidence("Request email change","NativeAuthHttpAdmission#requestEmailChange -> NativeSessionService#requestEmailChange","SESSION; self; rate budget; email stripe","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/me/email-change-confirmations",new SelfEvidence("Confirm email change","NativeAuthHttpAdmission#confirmEmailChange -> NativeSessionService#confirmEmailChange","SESSION; self; rate budget; purpose proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("DELETE /api/v1/iam/me/email-change-requests",new SelfEvidence("Cancel email change","NativeSessionService#cancelEmailChange -> EmailIdentityService#cancelEmailChange","SESSION; self","OPEN")),
+        Map.entry("GET /api/v1/iam/me/sessions",new SelfEvidence("List own sessions","NativeSessionService#mySessions","SESSION; own account only","selfProfileAndSessionContract")),
+        Map.entry("DELETE /api/v1/iam/me/sessions/{sessionId}",new SelfEvidence("Revoke own session","NativeSessionService#revokeOwnSession","SESSION; own session ID only","selfProfileAndSessionContract")),
+        Map.entry("DELETE /api/v1/iam/me/sessions",new SelfEvidence("Revoke all own sessions","NativeSessionService#logoutAll","SESSION; own account only","selfProfileAndSessionContract")));
     private static final Set<String> IAM_RATE_LIMITED=Set.of(
         "POST /api/v1/iam/auth/login",
         "POST /api/v1/iam/auth/registrations",
