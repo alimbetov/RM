@@ -267,8 +267,13 @@ class VirtualEnterpriseWorkforceSimulationTest {
         var east=locations.create(a.owner(),a.tenant(),OrganizationLocationEntity.Type.WAREHOUSE,"VE east depot",kato,null);
         warehouseScope.assign(a.owner(),a.tenant(),east.id(),secondId);
         warehouseScope.assign(a.owner(),a.tenant(),east.id(),a.ownerId());
-        assertThat(hierarchy.isDirectReport(a.owner(),a.tenant(),firstId)).isTrue();
-        assertThat(hierarchy.isDirectReport(a.owner(),a.tenant(),secondId)).isTrue();
+        // Reporting admission is transaction-bound; keep the rest of the journey
+        // outside this transaction so that service commits remain independently visible.
+        var hierarchyTx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        hierarchyTx.executeWithoutResult(status->{
+            assertThat(hierarchy.isDirectReport(a.owner(),a.tenant(),firstId)).isTrue();
+            assertThat(hierarchy.isDirectReport(a.owner(),a.tenant(),secondId)).isTrue();
+        });
         assertThat(locations.search(first,a.tenant(),null,0,20).getTotalElements()).isEqualTo(4);
         assertThatThrownBy(()->warehouseScope.assign(a.owner(),a.tenant(),branch.id(),firstId)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(()->warehouseScope.assign(a.owner(),a.tenant(),point.id(),firstId)).isInstanceOf(IllegalArgumentException.class);
