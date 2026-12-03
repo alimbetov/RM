@@ -1938,8 +1938,8 @@ class IamNativeHttpQualificationTest {
     }
 
     @Test void nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp() throws Exception {
-        String email="lifecycle-"+UUID.randomUUID()+"@example.kz";
-        String newEmail="lifecycle-new-"+UUID.randomUUID()+"@example.kz";
+        String email=unusedLifecycleMailbox(-1);
+        String newEmail=unusedLifecycleMailbox(lifecycleRateBucket(email));
         String initialPassword="Initial test password 123",resetPassword="Reset test password 456",finalPassword="Final test password 789";
         String auth="/api/v1/iam/auth",me="/api/v1/iam/me";
         // Dedicated synthetic source: this test exercises real rate admission,
@@ -1994,6 +1994,28 @@ class IamNativeHttpQualificationTest {
         Cookie finalSession=loginForLifecycle(newEmail,finalPassword,source);
         mvc.perform(get(me+"/email-verification").secure(true).cookie(finalSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+    }
+
+    // The real limiter hashes unrelated subjects into 4096 shared buckets.
+    // Allocate an unused test subject rather than resetting counters or raising
+    // production limits. This lifecycle consumes exactly five old-mailbox attempts.
+    private int lifecycleRateBucket(String mailbox) throws Exception {
+        var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(java.util.Base64.getDecoder()
+            .decode("BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU="),"HmacSHA256"));
+        return java.nio.ByteBuffer.wrap(mac.doFinal(("rm:iam:rate:v1:subject:"+mailbox)
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8))).getInt() & 4095;
+    }
+
+    private String unusedLifecycleMailbox(int excludedBucket) throws Exception {
+        for(int attempt=0;attempt<256;attempt++){
+            String candidate="lifecycle-"+UUID.randomUUID()+"@example.kz";
+            int bucket=lifecycleRateBucket(candidate);
+            if(bucket==excludedBucket)continue;
+            Integer used=jdbc.queryForObject("SELECT attempts FROM public.iam_native_auth_rate WHERE scope='SUBJECT' AND bucket=?",Integer.class,bucket);
+            if(used!=null && used==0)return candidate;
+        }
+        throw new AssertionError("No unused lifecycle fixture rate bucket");
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder publicAuthPost(String path,String source) throws Exception {
