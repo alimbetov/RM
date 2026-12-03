@@ -30,7 +30,7 @@ interface OrganizationLocationRepository extends JpaRepository<OrganizationLocat
         WHERE l.workspaceId = :tenant
           AND (:type IS NULL OR l.type = :type)
           AND (:status IS NULL OR l.status = :status)
-          AND LOWER(l.name) LIKE LOWER(CONCAT('%', :name, '%'))
+          AND (:name = '' OR LOCATE(LOWER(:name), LOWER(l.name)) > 0)
         """)
     Page<OrganizationLocationEntity> search(
             @Param("tenant") UUID tenant,
