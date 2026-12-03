@@ -16,8 +16,10 @@ public class CrmPublicUnsubscribeController {
     public CrmPublicUnsubscribeController(CrmEmailUnsubscribeService service){this.service=service;}
 
     @PostMapping(value="/unsubscribe/{token}",consumes={"application/x-www-form-urlencoded","multipart/form-data"})
-    public ResponseEntity<Void> unsubscribe(@PathVariable String token,HttpServletRequest request,
-            @RequestParam(value="List-Unsubscribe",required=false) String[] action){
+    public ResponseEntity<Void> unsubscribe(@PathVariable String token,HttpServletRequest request){
+        // Inspect raw servlet values; do not let MVC's comma-to-array conversion
+        // reinterpret a single malformed form field as a valid command.
+        String[] action=request.getParameterValues("List-Unsubscribe");
         // One-click form only; never accept action from a query string.
         if(request.getQueryString()!=null || request.getParameterMap().size()!=1
                 || action==null || action.length!=1 || !"One-Click".equals(action[0]))

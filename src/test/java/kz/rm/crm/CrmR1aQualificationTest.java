@@ -1858,6 +1858,15 @@ class CrmR1aQualificationTest {
                 .contentType("application/x-www-form-urlencoded").param("List-Unsubscribe","Wrong"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
         assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        for(String[] invalid:List.of(new String[]{"One-Click","One-Click"},new String[]{"One-Click,"},new String[]{"One-Click,One-Click"})){
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+                    .contentType("application/x-www-form-urlencoded").param("List-Unsubscribe",invalid))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path+"?List-Unsubscribe=One-Click").secure(true)
+                .contentType("application/x-www-form-urlencoded").param("List-Unsubscribe","One-Click"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
                 .contentType("application/x-www-form-urlencoded").param("List-Unsubscribe","One-Click"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent())
@@ -1868,6 +1877,54 @@ class CrmR1aQualificationTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=? AND source='RECIPIENT_UNSUBSCRIBE'",
                 Integer.class,t.tenantId(),contact)).isEqualTo(1);
+    }
+
+    @Test void crmFinalEmailChangeInvalidatesOldGrantsAndPreservesHistory(){
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Mailbox lifecycle",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Recipient","old@example.kz",null).id();
+        String key="old-mailbox-"+UUID.randomUUID();
+        UUID grant=secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v1","WEB_FORM",key);
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"legacy-purpose","v1","WEB_FORM",UUID.randomUUID().toString());
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,false,"COMPANY_NEWS","v1","WEB_FORM",UUID.randomUUID().toString());
+        String token=unsubscribe.issue(actor,t.tenantId(),contact,CrmEmailUnsubscribeService.Category.MARKETING);
+        secureCommands.updateContact(actor,t.tenantId(),contact,"Renamed","old@example.kz","+77001112233",0);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        secureCommands.updateContact(actor,t.tenantId(),contact,"Renamed","new@example.kz",null,1);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"legacy-purpose")).isFalse();
+        assertThat(unsubscribe.unsubscribe(token)).isFalse();
+        assertThat(secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v1","WEB_FORM",key)).isEqualTo(grant);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=? AND source='CONTACT_EMAIL_CHANGED'",
+                Integer.class,t.tenantId(),contact)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT granted FROM crm.email_consent_event WHERE tenant_id=? AND id=?",
+                Boolean.class,t.tenantId(),grant)).isTrue();
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v2","WEB_FORM",UUID.randomUUID().toString());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        secureCommands.updateContact(actor,t.tenantId(),contact,"Renamed",null,null,2);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        secureCommands.updateContact(actor,t.tenantId(),contact,"Renamed","old@example.kz",null,3);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+    }
+
+    @Test void crmFinalEmailChangeRollbackPreservesConsentAndCapability(){
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Mailbox rollback",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Recipient","old@example.kz",null).id();
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v1","WEB_FORM",UUID.randomUUID().toString());
+        String token=unsubscribe.issue(actor,t.tenantId(),contact,CrmEmailUnsubscribeService.Category.MARKETING);
+        assertThatThrownBy(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
+            secureCommands.updateContact(actor,t.tenantId(),contact,"Recipient","new@example.kz",null,0);
+            assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+            throw new IllegalStateException("injected mailbox rollback");
+        })).hasMessage("injected mailbox rollback");
+        assertThat(secureQueries.getContact(actor,t.tenantId(),contact).email()).isEqualTo("old@example.kz");
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=? AND source='CONTACT_EMAIL_CHANGED'",
+                Integer.class,t.tenantId(),contact)).isZero();
+        assertThat(unsubscribe.unsubscribe(token)).isTrue();
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
     }
 
 }

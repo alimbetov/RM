@@ -363,6 +363,14 @@ public class CrmCustomerService {
         var emailCipher=email==null?null:seal(tenant,id,"email",email);
         var phoneCipher=phone==null?null:seal(tenant,id,"phone",phone);
         UUID customer=lockActiveContact(tenant,id,"ACTIVE",expectedVersion);
+        // Compare the actual mailbox, not randomized ciphertext. This read
+        // and all consent writers are fenced by the same parent/contact locks.
+        byte[] previousEnvelope=jdbc.queryForObject("""
+            SELECT email_envelope FROM crm_pii.contact_secret
+            WHERE tenant_id=? AND contact_id=?
+            """,byte[].class,tenant,id);
+        String previousEmail=open(tenant,id,"email",previousEnvelope);
+        boolean mailboxChanged=!java.util.Objects.equals(previousEmail,email);
         int changed=jdbc.update("""
             UPDATE crm.contact SET row_version=row_version+1
             WHERE tenant_id=? AND id=? AND row_version=? AND status='ACTIVE'
@@ -374,8 +382,33 @@ public class CrmCustomerService {
             WHERE tenant_id=? AND contact_id=?
             """,nameCipher,emailCipher,phoneCipher,tenant,id);
         if(secrets!=1) throw new IllegalStateException("Contact secret missing");
+        if(mailboxChanged)invalidateEmailConsents(tenant,id);
         history.contact(tenant,id,customer,actor,"UPDATED",expectedVersion,expectedVersion+1);
         return new Contact(tenant,id,customer,trimmedName,email,phone);
+    }
+
+    /** Invalidate existing grants for the old mailbox without erasing evidence.
+     * All purposes are email consents, including legacy free-form purposes.
+     * Independent transactional-notification admission is not decided here.
+     * Caller holds parent/contact locks; failure rolls back the profile too.
+     */
+    private void invalidateEmailConsents(UUID tenant,UUID contact){
+        var purposes=jdbc.query("""
+            SELECT purpose FROM (
+                SELECT purpose,granted,ROW_NUMBER() OVER (
+                    PARTITION BY purpose ORDER BY occurred_at DESC,id DESC
+                ) AS rn
+                FROM crm.email_consent_event
+                WHERE tenant_id=? AND contact_id=?
+            ) ranked WHERE rn=1 AND granted=TRUE ORDER BY purpose
+            """,(rs,n)->rs.getString(1),tenant,contact);
+        for(String purpose:purposes){
+            jdbc.update("""
+                INSERT INTO crm.email_consent_event
+                (tenant_id,id,contact_id,granted,purpose,policy_version,source,occurred_at)
+                VALUES (?,?,?,FALSE,?,'RM-MAILBOX-CHANGE-V1','CONTACT_EMAIL_CHANGED',?)
+                """,tenant,UUID.randomUUID(),contact,purpose,nextConsentTime(tenant,contact,purpose));
+        }
     }
 
     @Transactional
