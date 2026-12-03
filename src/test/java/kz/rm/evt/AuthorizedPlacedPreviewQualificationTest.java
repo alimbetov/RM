@@ -360,6 +360,96 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
     }
 
+    @Autowired TenantMemberEnrollmentService lifecycleEnrollment;
+
+    private void simulationOffboardRace(boolean complete, boolean offboardFirst) throws Exception {
+        var x=simulationFixture(); var f=x.f();
+        var lease=complete?simulation.claim(f.operator(),f.tenant()).orElseThrow():null;
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var held=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var started=new CountDownLatch(1);
+        var tx=new TransactionTemplate(manager);
+        Callable<Boolean> offboard=()->tx.execute(status->{
+            separation.offboard(f.owner(),f.tenant(),f.recipient(),version);
+            if(offboardFirst){held.countDown();await(release);}
+            return true;
+        });
+        Callable<Boolean> execute=()->complete
+            ?simulation.complete(f.operator(),f.tenant(),lease,EvtSimulationService.Result.ACCEPTED)
+            :simulation.claim(f.operator(),f.tenant()).isPresent();
+        // EVT uses REQUIRES_NEW. For EVT-first ordering hold the same IAM
+        // admission fence in an independent transaction, not an outer EVT transaction.
+        try(var pool=Executors.newFixedThreadPool(2)){
+            if(offboardFirst){
+                var first=pool.submit(offboard);
+                try {
+                    await(held);
+                    var second=pool.submit(()->{started.countDown();return execute.call();});
+                    await(started);
+                    assertThrows(TimeoutException.class,()->second.get(250,TimeUnit.MILLISECONDS));
+                    release.countDown();
+                    assertTrue(first.get(20,TimeUnit.SECONDS));
+                    assertFalse(second.get(20,TimeUnit.SECONDS));
+                } finally {release.countDown();}
+            }else{
+                // Commit EVT before offboarding; a simultaneous start alone
+                // cannot prove which operation owns the transaction fence.
+                assertTrue(execute.call());
+                assertTrue(pool.submit(offboard).get(20,TimeUnit.SECONDS));
+            }
+        }
+        if(offboardFirst){
+            assertEquals("DEAD",simulationState(x));
+            assertEquals(complete?List.of("PERMANENT"):List.of(),simulationHistory(x));
+        }else if(complete){
+            assertEquals("SIMULATED",simulationState(x));
+            assertEquals(List.of("ACCEPTED"),simulationHistory(x));
+        }else{
+            assertEquals("LEASED",simulationState(x));
+            assertEquals(List.of("CLAIMED"),simulationHistory(x));
+        }
+    }
+
+    @Test void simulationOffboardHoldsFenceBeforeClaimPg() throws Exception {
+        pgOnly();simulationOffboardRace(false,true);
+    }
+    @Test void simulationOffboardHoldsFenceBeforeCompletePg() throws Exception {
+        pgOnly();simulationOffboardRace(true,true);
+    }
+    @Test void simulationCompletionCommittedBeforeOffboardPg() throws Exception {
+        pgOnly();simulationOffboardRace(true,false);
+    }
+
+    @Test void simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg() throws Exception {
+        pgOnly();
+        for(boolean leased:List.of(false,true)){
+            var x=simulationFixture();var f=x.f();
+            var claim=leased?simulation.claim(f.operator(),f.tenant()).orElseThrow():null;
+            long oldVersion=membershipVersion(f.tenant(),f.recipient());
+            long left=separation.offboard(f.owner(),f.tenant(),f.recipient(),oldVersion).rowVersion();
+            var invite=lifecycleEnrollment.rehire(f.owner(),f.tenant(),f.recipient(),left,UUID.randomUUID());
+            try(var issuer=new JourneySignedActorFixture()){
+                var recipient=issuer.resolve(jdbc,users,f.recipient());
+                assertEquals("ACTIVE",lifecycleEnrollment.acceptVersioned(recipient,f.tenant(),
+                    invite.invitationId(),invite.generation(),invite.rowVersion()).status());
+            }
+            roles.assign(f.owner(),f.tenant(),f.recipient(),f.recipientRole());
+            assertTrue(membershipVersion(f.tenant(),f.recipient())>oldVersion);
+            if(leased)assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+            else assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+            assertEquals("DEAD",simulationState(x));
+            assertEquals(leased?List.of("PERMANENT"):List.of(),simulationHistory(x));
+            var fresh=placed(f);
+            var newIntent=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
+            assertNotEquals(x.intent(),newIntent);
+            var newClaim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+            assertEquals(newIntent,newClaim.intent());
+            assertTrue(simulation.complete(f.operator(),f.tenant(),newClaim,EvtSimulationService.Result.ACCEPTED));
+            assertEquals("DEAD",simulationState(x));
+        }
+    }
+
     @Test void simulationRecipientGrantRevocationBeforeCompletionPg() throws Exception {
         pgOnly();
         var x=simulationFixture();var f=x.f();
