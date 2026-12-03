@@ -1808,8 +1808,23 @@ class IamNativeHttpQualificationTest {
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
-        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,
-            java.nio.file.Path.of("target/qr07-full-pg/native-openapi"));
+        var output=java.nio.file.Path.of("target/qr07-full-pg/native-openapi");
+        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output);
+        var spec=new tools.jackson.databind.ObjectMapper().readTree(
+            java.nio.file.Files.readString(output.resolve("rm-native-v1.openapi.json")));
+        var paths=spec.get("paths");
+        var login=paths.get("/api/v1/iam/auth/login").get("post");
+        assertThat(login.get("security").size()).isZero();
+        assertThat(login.get("responses").get("204").has("content")).isFalse();
+        for(String status:java.util.List.of("429","503")){
+            var response=login.get("responses").get(status);
+            assertThat(response.get("headers").get("Retry-After").get("schema").get("const").asText()).isEqualTo("60");
+            assertThat(response.get("content").has("application/problem+json")).isTrue();
+        }
+        var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
+        assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
+        assertThat(rehire.get("x-rm-admission").asText()).isEqualTo("SESSION");
+        assertThat(rehire.get("x-rm-contract-status").asText()).isEqualTo("STRUCTURAL_DRAFT");
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {

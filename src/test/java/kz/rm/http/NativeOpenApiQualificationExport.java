@@ -162,6 +162,7 @@ public final class NativeOpenApiQualificationExport {
         var statusInventory=new TreeSet<String>();
         statusInventory.addAll(EMPTY_204);statusInventory.addAll(NO_STORE_200);statusInventory.addAll(EMPTY_404);
         statusInventory.addAll(AUTH_STATUSES.keySet());
+        statusInventory.addAll(IAM_RATE_LIMITED);statusInventory.addAll(IAM_LIFECYCLE_CONFLICT);
         require(frozen.keySet().containsAll(statusInventory),"Stale explicit status inventory");
         var paths=new TreeMap<String,Object>();
         var ids=new HashSet<String>();
@@ -215,6 +216,18 @@ public final class NativeOpenApiQualificationExport {
                 var unavailable=map(responses.get("503"));
                 var headers=map(unavailable.computeIfAbsent("headers",h->obj()));
                 headers.put("Retry-After",obj("schema",obj("type","string","const","60")));
+            }
+            // Explicit IAM admission outcomes, independent of structural DTO inference.
+            if(key.contains("/iam/")){
+                if(op.containsKey("requestBody"))iamProblem(responses,"400","Invalid request or proof");
+                if(IAM_RATE_LIMITED.contains(key)){
+                    iamProblem(responses,"429","Authentication attempt budget exhausted");
+                    retryAfter(responses,"429");
+                    iamProblem(responses,"503","Authentication or credential processing unavailable");
+                    retryAfter(responses,"503");
+                }
+                if(IAM_LIFECYCLE_CONFLICT.contains(key))
+                    iamProblem(responses,"409","IAM lifecycle conflict; inspect Problem.code");
             }
             for(Object response:responses.values()){
                 var responseObject=map(response);
@@ -320,6 +333,31 @@ public final class NativeOpenApiQualificationExport {
         if(EMPTY_404.contains(key))responses.put("404",obj("description","No matching resource; empty body (ResponseEntity.of/ofNullable). Other typed errors may use Problem Details."));
         op.put("responses",responses);
         return op;
+    }
+
+    private static final Set<String> IAM_RATE_LIMITED=Set.of(
+        "POST /api/v1/iam/auth/login",
+        "POST /api/v1/iam/auth/registrations",
+        "POST /api/v1/iam/auth/registrations/verify",
+        "POST /api/v1/iam/auth/password-reset-requests",
+        "POST /api/v1/iam/auth/password-reset-confirmations",
+        "POST /api/v1/iam/me/password/change",
+        "POST /api/v1/iam/me/email-change-requests",
+        "POST /api/v1/iam/me/email-change-confirmations");
+    private static final Set<String> IAM_LIFECYCLE_CONFLICT=Set.of(
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+        "PUT /api/v1/iam/me/profile");
+    private static void iamProblem(Map<String,Object> responses,String status,String description){
+        responses.putIfAbsent(status,obj("description",description,
+            "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
+    }
+    private static void retryAfter(Map<String,Object> responses,String status){
+        map(map(responses.get(status)).computeIfAbsent("headers",h->obj()))
+            .put("Retry-After",obj("schema",obj("type","string","const","60")));
     }
 
     private static String name(String first,String second,String fallback){

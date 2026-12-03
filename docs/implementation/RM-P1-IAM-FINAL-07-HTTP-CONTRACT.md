@@ -1,0 +1,3 @@
+# P1.07 IAM HTTP contract candidate
+
+Frozen Native inventory has 76 operations with /iam/ path (7 CSRF_ONLY, 69 SESSION; management routes outside this prefix excluded). No new routes. The structural export previously did not explicitly enumerate auth rate limiting and credential busy outcomes for CSRF_ONLY login/registration/reset or IAM lifecycle conflict responses. Add explicit 429/503 with Retry-After, JSON request 400 and selected 409 responses; retain RFC9457 schema, no-store, security modes and STRUCTURAL_DRAFT status. Add export assertions for login and rehire. This is not semantic OpenAPI closure, production admission or runtime evidence. Full IAM DTO/nullability/error-code matrix, frontend semantic review and qualification remain open. Runtime NOT_EXECUTED.
