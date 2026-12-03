@@ -173,7 +173,7 @@
     },
     {
       "path": ".github/workflows/rm-development-admission.yml",
-      "reviewedBlob": "d9449f5b8e244c0febcc1cf7ed35acddb8bd95a7",
+      "reviewedBlob": "4920b4c214008cdb3e766045f8c76fdb19dc11d8",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
