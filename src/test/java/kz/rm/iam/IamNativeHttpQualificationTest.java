@@ -341,6 +341,18 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.eligible").value(false));
         mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("ACTIVE"));
+        var inviteBefore=jdbc.queryForList("SELECT invitation_id,status,row_version,decided_at FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?",
+            tenant,UUID.fromString(employeeId));
+        for(String endpoint:java.util.List.of("/invitations","/invitations/versioned")){
+            mvc.perform(write(post(root+endpoint),owner,ownerCsrf)
+                .content("{\"userId\":\""+employeeId+"\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.code").value("IAM_INVITATION_STATUS"));
+        }
+        assertThat(jdbc.queryForList("SELECT invitation_id,status,row_version,decided_at FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?",
+            tenant,UUID.fromString(employeeId))).isEqualTo(inviteBefore);
         mvc.perform(get(root+"/management-audit").secure(true).cookie(employee)).andExpect(status().isForbidden());
         String roleId=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
             .content("{\"code\":\"FC_READER\",\"displayName\":\"FC reader\"}"))
@@ -1821,6 +1833,8 @@ class IamNativeHttpQualificationTest {
             assertThat(response.get("headers").get("Retry-After").get("schema").get("const").asText()).isEqualTo("60");
             assertThat(response.get("content").has("application/problem+json")).isTrue();
         }
+        for(String path:java.util.List.of("/api/v1/tenants/{tenantId}/iam/invitations","/api/v1/tenants/{tenantId}/iam/invitations/versioned"))
+            assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
         assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(rehire.get("x-rm-admission").asText()).isEqualTo("SESSION");

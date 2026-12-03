@@ -345,6 +345,8 @@ public final class NativeOpenApiQualificationExport {
         "POST /api/v1/iam/me/email-change-requests",
         "POST /api/v1/iam/me/email-change-confirmations");
     private static final Set<String> IAM_LIFECYCLE_CONFLICT=Set.of(
+        "POST /api/v1/tenants/{tenantId}/iam/invitations",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
         "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
         "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
         "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
