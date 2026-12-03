@@ -137,6 +137,15 @@ jobs:
           grep -q 'PERF-R36-ROLLBACK restored=true' target/perf-r36.log
           test "$(grep -c 'PERF-R36-BENCH layout=' target/perf-r36.log)" -eq 2
           cp target/perf-r36.log target/surefire-reports/perf-r36.log
+      - name: PERF-R3.7 security and concurrent writer rehearsal
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Drm.perf.r37.required=true '-Dtest=CrmInteractionQualificationTest#perfR37SecurityConcurrentWriterAndDisconnectQualification' test 2>&1 | tee target/perf-r37.log
+          grep -q 'PERF-R37-PRECOMMIT-DISCONNECT restored=true' target/perf-r37.log
+          grep -q 'PERF-R37-POSTCOMMIT-DISCONNECT retained=true' target/perf-r37.log
+          grep -q 'PERF-R37-CONCURRENT-WRITER beforeAndAfter=true prepared=true acl=true' target/perf-r37.log
+          cp target/perf-r37.log target/surefire-reports/perf-r37.log
       - name: Upload migration evidence
         if: always()
         uses: actions/upload-artifact@v4
