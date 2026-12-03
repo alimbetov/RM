@@ -12,7 +12,7 @@ public record CustomerSummary(UUID id, String type, String companyLabel,
                               long rowVersion, String categoryCode,
                               CustomerContractExpiry contractExpiry,
                               boolean hasEmailUnsubscriptions,
-                              List<String> emailUnsubscribedCategories) {
+                              List<String> emailUnsubscribedCategories, kz.rm.files.AvatarReference avatar) {
     public CustomerSummary {
         emailUnsubscribedCategories=List.copyOf(emailUnsubscribedCategories);
         hasEmailUnsubscriptions=!emailUnsubscribedCategories.isEmpty();
@@ -21,7 +21,7 @@ public record CustomerSummary(UUID id, String type, String companyLabel,
                            String regionZoneId, String status, Instant createdAt, long rowVersion,
                            String categoryCode, CustomerContractExpiry contractExpiry) {
         this(id,type,companyLabel,regionZoneId,status,createdAt,rowVersion,categoryCode,
-                contractExpiry,false,List.of());
+                contractExpiry,false,List.of(),null);
     }
     public CustomerSummary(UUID id, String type, String companyLabel,
                            String regionZoneId, String status, Instant createdAt, long rowVersion) {

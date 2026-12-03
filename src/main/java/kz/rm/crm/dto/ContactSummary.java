@@ -8,13 +8,13 @@ import java.util.UUID;
 public record ContactSummary(UUID id,UUID customerId,boolean primary,String status,
                              String name,String email,String phone,Instant createdAt,
                              long rowVersion,boolean hasEmailUnsubscriptions,
-                             List<String> emailUnsubscribedCategories) {
+                             List<String> emailUnsubscribedCategories, kz.rm.files.AvatarReference avatar) {
     public ContactSummary {
         emailUnsubscribedCategories=List.copyOf(emailUnsubscribedCategories);
         hasEmailUnsubscriptions=!emailUnsubscribedCategories.isEmpty();
     }
     public ContactSummary(UUID id,UUID customerId,boolean primary,String status,
                           String name,String email,String phone,Instant createdAt,long rowVersion){
-        this(id,customerId,primary,status,name,email,phone,createdAt,rowVersion,false,List.of());
+        this(id,customerId,primary,status,name,email,phone,createdAt,rowVersion,false,List.of(),null);
     }
 }

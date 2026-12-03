@@ -28,14 +28,15 @@ class CrmSearchService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
     private final TenantCryptoPort crypto;
+    private final kz.rm.files.AvatarProjection avatars;
 
-    CrmSearchService(JdbcTemplate jdbc,TenantAuthorization authorization,TenantCryptoPort crypto) {
-        this.jdbc=jdbc;this.authorization=authorization;this.crypto=crypto;
+    CrmSearchService(JdbcTemplate jdbc,TenantAuthorization authorization,TenantCryptoPort crypto,kz.rm.files.AvatarProjection avatars) {
+        this.jdbc=jdbc;this.authorization=authorization;this.crypto=crypto;this.avatars=avatars;
     }
 
     @Transactional
     Page<CustomerSummary> customers(UUID actor,UUID tenant,CustomerSearch filter,int page,int size) {
-        authorization.requireForCommand(actor,tenant,DomainPermission.CRM_READ);
+        var admission=authorization.requireForCommand(actor,tenant,DomainPermission.CRM_READ);
         validatePage(page,size);
         CustomerSearch f=filter==null?new CustomerSearch(null,null,null,null):filter;
         var predicate=new StringBuilder(" WHERE c.tenant_id=?");
@@ -103,10 +104,12 @@ class CrmSearchService {
                     rs.getTimestamp(6).toInstant(),rs.getLong(7),rs.getString(8),null),pageArgs.toArray());
         List<CustomerSummary> projected = f.asOfDate()==null || rows.isEmpty()
                 ? rows : enrichContractExpiry(tenant, f.asOfDate(), rows);
-        var optOuts=latestOptOuts(tenant,projected.stream().map(CustomerSummary::id).toList(),true);
+        var ids=projected.stream().map(CustomerSummary::id).toList();
+        var optOuts=latestOptOuts(tenant,ids,true);
+        var pictures=avatars.read(admission,kz.rm.files.AvatarOwner.CUSTOMER,ids);
         var enriched=projected.stream().map(row->new CustomerSummary(row.id(),row.type(),
                 row.companyLabel(),row.regionZoneId(),row.status(),row.createdAt(),row.rowVersion(),
-                row.categoryCode(),row.contractExpiry(),false,optOuts.getOrDefault(row.id(),List.of()))).toList();
+                row.categoryCode(),row.contractExpiry(),false,optOuts.getOrDefault(row.id(),List.of()),pictures.get(row.id()))).toList();
         return new PageImpl<>(enriched,PageRequest.of(page,size),count==null?0:count);
     }
 
@@ -211,7 +214,7 @@ class CrmSearchService {
 
     @Transactional
     Page<ContactSummary> contacts(UUID actor,UUID tenant,ContactSearch filter,int page,int size) {
-        authorization.requireForCommand(actor,tenant,DomainPermission.CRM_PII_READ);
+        var admission=authorization.requireForCommand(actor,tenant,DomainPermission.CRM_PII_READ);
         validatePage(page,size);
         ContactSearch f=filter==null?new ContactSearch(null,null,null):filter;
         var predicate=new StringBuilder(" WHERE c.tenant_id=?");
@@ -239,10 +242,12 @@ class CrmSearchService {
                             open(tenant,contact,"phone",rs.getBytes(9)),
                             rs.getTimestamp(5).toInstant(),rs.getLong(6));
                 },pageArgs.toArray());
-        var optOuts=latestOptOuts(tenant,rows.stream().map(ContactSummary::id).toList(),false);
+        var ids=rows.stream().map(ContactSummary::id).toList();
+        var optOuts=latestOptOuts(tenant,ids,false);
+        var pictures=avatars.read(admission,kz.rm.files.AvatarOwner.CONTACT,ids);
         var enriched=rows.stream().map(row->new ContactSummary(row.id(),row.customerId(),row.primary(),
                 row.status(),row.name(),row.email(),row.phone(),row.createdAt(),row.rowVersion(),
-                false,optOuts.getOrDefault(row.id(),List.of()))).toList();
+                false,optOuts.getOrDefault(row.id(),List.of()),pictures.get(row.id()))).toList();
         return new PageImpl<>(enriched,PageRequest.of(page,size),count==null?0:count);
     }
 

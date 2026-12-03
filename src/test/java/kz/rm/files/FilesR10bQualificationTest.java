@@ -57,6 +57,7 @@ class FilesR10bQualificationTest {
     @Autowired SyntheticScanner scanner;
     @Autowired FileRecoveryService recovery;
     @Autowired AuthenticatedCrmCommands crm;
+    @Autowired kz.rm.crm.AuthenticatedCrmQueries crmQueries;
     @Autowired AuthenticatedFilesAttachments attachments;
     @Autowired FileAttachmentService attachmentService;
     @Autowired FileMetadataService metadata;
@@ -654,7 +655,13 @@ class FilesR10bQualificationTest {
         assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id()))
                 .isInstanceOf(SecurityException.class);
         roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_READ);
+        var filter=new kz.rm.crm.dto.CustomerSearch("COMPANY",null,null,"Avatar customer");
+        assertThat(crmQueries.customers(coworker,a.tenant(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
         roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_PII_READ);
+        assertThat(crmQueries.customers(coworker,a.tenant(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isEqualTo(logo));
+        assertThat(crmQueries.customers(b.actor(),b.tenant(),filter,0,10).getContent()).isEmpty();
         assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(logo);
         assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,0))
                 .isInstanceOf(GalleryConflict.class);
@@ -667,6 +674,8 @@ class FilesR10bQualificationTest {
         var removed=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,replaced.rowVersion());
         assertThat(removed.attachmentId()).isNull();
         assertThat(removed.rowVersion()).isEqualTo(4);
+        assertThat(crmQueries.customers(coworker,a.tenant(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
         assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(removed);
         assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,0))
                 .isInstanceOf(GalleryConflict.class);
