@@ -131,25 +131,18 @@ class FileAttachmentService {
 
     private void avatarAccess(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId,boolean modify){
         if(type==null || ownerId==null)throw new IllegalArgumentException("Avatar owner required");
-        var admission=authorization.requireForCommand(actor,tenant,DomainPermission.FILES_READ);
-        if(type!=AvatarOwner.EMPLOYEE){
+        if(type==AvatarOwner.EMPLOYEE){
+            authorization.requireEmployeeAvatarAccess(actor,tenant,ownerId,modify);
+        }else{
+            authorization.requireForCommand(actor,tenant,DomainPermission.FILES_READ);
             owner.requireAvatarAccess(actor,tenant,ownerId,type==AvatarOwner.CONTACT,modify);
-            return;
         }
-        if(modify && !actor.equals(ownerId) && admission.role()!=kz.rm.iam.OrganizationMembershipEntity.Role.OWNER)
-            throw new SecurityException("Employee avatar modification denied");
-        UUID member=jdbc.query("""
-            SELECT user_id FROM public.iam_org_membership
-            WHERE organization_id=? AND user_id=? AND status='ACTIVE' FOR UPDATE
-            """,rs->rs.next()?rs.getObject(1,UUID.class):null,admission.organizationId(),ownerId);
-        String status=jdbc.query("""
-            SELECT status FROM public.iam_user_account WHERE id=? AND principal_kind='HUMAN'
-            """,rs->rs.next()?rs.getString(1):null,ownerId);
-        if(member==null || !"ACTIVE".equals(status))throw new SecurityException("Employee unavailable");
     }
 
     @Transactional
-    AvatarReference avatar(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId){
+    AvatarReference avatar(kz.rm.iam.VerifiedActor verified,UUID tenant,AvatarOwner type,UUID ownerId){
+        if(type==AvatarOwner.EMPLOYEE)authorization.fenceEmployeeAvatarAccounts(verified,ownerId);
+        UUID actor=verified.userId();
         avatarAccess(actor,tenant,type,ownerId,false);
         // Return the reference even if bytes are unavailable, so the owner
         // may replace/remove it. Binary admission independently fails closed.
@@ -157,7 +150,9 @@ class FileAttachmentService {
     }
 
     @Transactional
-    AvatarReference changeAvatar(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId,UUID fileId,long expectedVersion){
+    AvatarReference changeAvatar(kz.rm.iam.VerifiedActor verified,UUID tenant,AvatarOwner type,UUID ownerId,UUID fileId,long expectedVersion){
+        if(type==AvatarOwner.EMPLOYEE)authorization.fenceEmployeeAvatarAccounts(verified,ownerId);
+        UUID actor=verified.userId();
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_ATTACH);
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_DETACH);
         avatarAccess(actor,tenant,type,ownerId,true);
@@ -234,15 +229,16 @@ class FileAttachmentService {
 
     @Transactional
     VerifiedRead authorizeCustomerBinaryRead(UUID actor,UUID tenant,UUID attachmentId) {
-        return authorizeBinary(actor,tenant,attachmentId,false);
+        return authorizeBinary(actor,tenant,attachmentId,false,null);
     }
 
     @Transactional
-    VerifiedRead authorizeNativeAttachmentRead(UUID actor,UUID tenant,UUID attachmentId){
-        return authorizeBinary(actor,tenant,attachmentId,true);
+    VerifiedRead authorizeNativeAttachmentRead(kz.rm.iam.VerifiedActor actor,UUID tenant,UUID attachmentId,UUID employeeHint){
+        if(employeeHint!=null)authorization.fenceEmployeeAvatarAccounts(actor,employeeHint);
+        return authorizeBinary(actor.userId(),tenant,attachmentId,true,employeeHint);
     }
 
-    private VerifiedRead authorizeBinary(UUID actor,UUID tenant,UUID attachmentId,boolean avatars){
+    private VerifiedRead authorizeBinary(UUID actor,UUID tenant,UUID attachmentId,boolean avatars,UUID employeeHint){
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_READ);
         if(attachmentId==null)throw new IllegalArgumentException("Attachment required");
         var record=jdbc.query("""
@@ -261,6 +257,11 @@ class FileAttachmentService {
                             rs.getString(6),rs.getString(7),rs.getString(8),
                             rs.getString(9),rs.getInt(10),rs.getString(11));
                 },tenant,attachmentId);
+        // Hint is not authority. Do not acquire a newly discovered account lock
+        // after workspace admission; reject inconsistent owner scope instead.
+        UUID actualEmployee="IAM_EMPLOYEE_AVATAR".equals(record.ownerType())?record.ownerId():null;
+        if(avatars && !java.util.Objects.equals(employeeHint,actualEmployee))
+            throw new SecurityException("Attachment owner changed");
         if("CRM_CUSTOMER".equals(record.ownerType())){
             owner.requireCustomerRead(actor,tenant,record.ownerId());
         }else{

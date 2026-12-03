@@ -60,13 +60,16 @@ public class FileMetadataController {
     @GetMapping("/avatars/{ownerType}/{ownerId}")
     public AvatarReference avatar(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId){
-        return sessions.withActor(NativeSessionCookie.require(request),a->attachments.avatar(a,tenantId,ownerType,ownerId));
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),
+                ownerType==AvatarOwner.EMPLOYEE?Set.of(ownerId):Set.of(),
+                a->attachments.avatar(a,tenantId,ownerType,ownerId));
     }
     @PutMapping("/avatars/{ownerType}/{ownerId}")
     public AvatarReference changeAvatar(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId,@Valid @RequestBody AvatarChange body){
         if(body.remove()!=(body.fileId()==null))throw new IllegalArgumentException("Invalid avatar command");
-        return sessions.withActor(NativeSessionCookie.require(request),a->attachments.changeAvatar(
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),
+                ownerType==AvatarOwner.EMPLOYEE?Set.of(ownerId):Set.of(),a->attachments.changeAvatar(
                 a,tenantId,ownerType,ownerId,body.fileId(),body.expectedVersion()));
     }
 

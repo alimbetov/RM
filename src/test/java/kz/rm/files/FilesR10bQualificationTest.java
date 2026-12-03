@@ -643,7 +643,7 @@ class FilesR10bQualificationTest {
         UUID third=uploadAvatarFixture(a,bytes);
         var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,0);
         assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
-        assertThat(attachmentService.authorizeNativeAttachmentRead(reader.getId(),a.tenant(),employee.attachmentId()).fileId()).isEqualTo(first);
+        assertThat(attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()).fileId()).isEqualTo(first);
         assertThatThrownBy(()->attachments.avatar(b.actor(),b.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->attachments.changeAvatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,employee.rowVersion()))
@@ -662,7 +662,7 @@ class FilesR10bQualificationTest {
         assertThat(logo.rowVersion()).isEqualTo(1);
         assertThat(replaced.rowVersion()).isEqualTo(3);
         assertThat(replaced.attachmentId()).isNotEqualTo(logo.attachmentId());
-        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(reader.getId(),a.tenant(),logo.attachmentId()))
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),logo.attachmentId(),null))
                 .isInstanceOf(IllegalArgumentException.class);
         var removed=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,replaced.rowVersion());
         assertThat(removed.attachmentId()).isNull();
@@ -675,6 +675,16 @@ class FilesR10bQualificationTest {
                 .isInstanceOf(SecurityException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND detached_at IS NOT NULL",
                 Long.class,a.tenant(),customer.id())).isEqualTo(2);
+        // Status guard regression (not a full separation/rehire workflow).
+        jdbc.update("UPDATE public.iam_org_membership SET status='SUSPENDED' WHERE organization_id=? AND user_id=?",org,a.uploader());
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isInstanceOf(SecurityException.class);
+        jdbc.update("UPDATE public.iam_org_membership SET status='LEFT' WHERE organization_id=? AND user_id=?",org,a.uploader());
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isInstanceOf(SecurityException.class);
+        jdbc.update("UPDATE public.iam_org_membership SET status='ACTIVE' WHERE organization_id=? AND user_id=?",org,a.uploader());
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
+        jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",a.uploader());
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()))
+                .isInstanceOf(SecurityException.class);
     }
 
     private UUID uploadAvatarFixture(Setup setup,byte[] bytes)throws IOException{

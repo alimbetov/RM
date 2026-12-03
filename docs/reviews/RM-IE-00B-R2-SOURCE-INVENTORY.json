@@ -25,7 +25,7 @@
     {
       "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
       "designBlob": "358a01f06b6bf31f049565d2fadd86be7a96cd13",
-      "baselineBlob": "628e8eafcecb644427836160d2675d736fb63fd1",
+      "baselineBlob": "c524594b3fe2f8a7dc4473c2567c1738582d0acc",
       "status": "DRIFT",
       "preIamEffectiveAccessBaselineBlob": "74002ef13cfee24b91b23ee874146798ab0a636f",
       "priorBaselineBlob": "812dbed1121cee7354a914ce2ee962f57bd34887",
@@ -34,7 +34,8 @@
       "preFinal2CommandScopeBaselineBlob": "1ced95373512c1026abe5271038a6320881289c7",
       "lastObservedChangeset": "RM-HTTP-FINAL.2 CRM responsibility participant fencing",
       "preFinal2CrmFenceBlob": "6434ca4145e0611a9e90aad5462c2918c7140d32",
-      "preFinal2QrRecoveryBaselineBlob": "2cd3e8033e1d7a7048c868b44c1dbe7fda122da5"
+      "preFinal2QrRecoveryBaselineBlob": "2cd3e8033e1d7a7048c868b44c1dbe7fda122da5",
+      "preAvatarAccountFenceBaselineBlob": "628e8eafcecb644427836160d2675d736fb63fd1"
     },
     {
       "path": "src/main/java/kz/rm/iam/VerifiedActor.java",
