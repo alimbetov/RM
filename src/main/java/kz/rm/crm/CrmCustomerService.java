@@ -155,12 +155,7 @@ public class CrmCustomerService {
         requireOrganizationMember(actorId,tenantId,true);
         if(purpose==null||purpose.isBlank()||policyVersion==null||policyVersion.isBlank()
                 ||source==null||source.isBlank()) throw new IllegalArgumentException("Consent evidence required");
-        Integer count=jdbc.queryForObject("""
-            SELECT count(*) FROM crm.contact c
-            JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
-            WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
-            """,Integer.class,tenantId,contactId);
-        if(count==null||count!=1) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
+        lockConsentContact(tenantId,contactId);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.email_consent_event
@@ -212,12 +207,7 @@ public class CrmCustomerService {
                 throw new IllegalArgumentException("Consent idempotency key reused with different payload");
             return previous.id();
         }
-        Integer count=jdbc.queryForObject("""
-            SELECT count(*) FROM crm.contact c
-            JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
-            WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
-            """,Integer.class,tenantId,contactId);
-        if(count==null || count!=1) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
+        lockConsentContact(tenantId,contactId);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.email_consent_event
@@ -226,6 +216,31 @@ public class CrmCustomerService {
             """,tenantId,id,contactId,granted,purpose,policyVersion,source,
                 Timestamp.from(Instant.now()),requestKey);
         return id;
+    }
+
+    /** Same parent -> contact row fence as archive/restore/update.
+     * A keyed command holds its request stripe before these locks; a prior
+     * exact replay is historical evidence, not a new consent or eligibility.
+     */
+    private void lockConsentContact(UUID tenant,UUID contact) {
+        UUID customer=jdbc.query("""
+            SELECT customer_id FROM crm.contact WHERE tenant_id=? AND id=?
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,contact);
+        if(customer==null) throw consentContactNotFound();
+        String parent=jdbc.query("""
+            SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenant,customer);
+        if(!"ACTIVE".equals(parent)) throw consentContactNotFound();
+        String state=jdbc.query("""
+            SELECT status FROM crm.contact
+            WHERE tenant_id=? AND id=? AND customer_id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenant,contact,customer);
+        if(!"ACTIVE".equals(state)) throw consentContactNotFound();
+    }
+
+    private static CrmNotFoundException consentContactNotFound(){
+        return new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,
+                "Contact not found in tenant");
     }
 
     private record ConsentReplay(UUID id,UUID contactId,boolean granted,String purpose,

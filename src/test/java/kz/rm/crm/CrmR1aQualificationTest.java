@@ -1698,4 +1698,97 @@ class CrmR1aQualificationTest {
         assertThat(crmHistory.contractHistory(actor,t.tenantId(),draft.id(),10))
                 .hasSize(activateFirst?2:1);
     }
+    @Test void crmFinalPgConsentBeforeCustomerArchive() throws Exception {
+        crmFinalConsentArchiveRace(true,true);
+    }
+
+    @Test void crmFinalPgCustomerArchiveBeforeConsent() throws Exception {
+        crmFinalConsentArchiveRace(true,false);
+    }
+
+    @Test void crmFinalPgConsentBeforeContactArchive() throws Exception {
+        crmFinalConsentArchiveRace(false,true);
+    }
+
+    @Test void crmFinalPgContactArchiveBeforeConsent() throws Exception {
+        crmFinalConsentArchiveRace(false,false);
+    }
+
+    private void crmFinalConsentArchiveRace(boolean parent,boolean consentFirst) throws Exception {
+        try(var connection=dataSource.getConnection()){
+            Assumptions.assumeTrue(connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Consent lifecycle",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Synthetic contact",
+                "consent@example.kz",null).id();
+        String key="crm-final-"+UUID.randomUUID();
+        java.util.function.Supplier<UUID> consent=()->secureCommands.recordEmailConsentOnce(
+                actor,t.tenantId(),contact,true,"MARKETING","v1","WEB_FORM",key);
+        Runnable archive=()->{
+            if(parent)secureCommands.archiveCustomer(actor,t.tenantId(),customer,0);
+            else secureCommands.archiveContact(actor,t.tenantId(),contact,0);
+        };
+        var held=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var holderPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var waiterPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var receipt=new java.util.concurrent.atomic.AtomicReference<UUID>();
+        var tx=new TransactionTemplate(transactions);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            try{
+                var first=pool.submit(()->tx.execute(status->{
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    if(consentFirst)receipt.set(consent.get());else archive.run();
+                    held.countDown();
+                    try{
+                        if(!release.await(15,TimeUnit.SECONDS))throw new IllegalStateException("Consent race barrier");
+                    }catch(InterruptedException e){
+                        Thread.currentThread().interrupt();throw new IllegalStateException(e);
+                    }
+                    return true;
+                }));
+                assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
+                var second=pool.submit(()->tx.execute(status->{
+                    waiterPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    if(consentFirst)archive.run();else consent.get();
+                    return true;
+                }));
+                int holder=holderPid.get(5,TimeUnit.SECONDS),waiter=waiterPid.get(5,TimeUnit.SECONDS);
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                boolean blocked=false;
+                while(System.nanoTime()<deadline){
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",Boolean.class,holder,waiter));
+                    if(blocked)break;
+                    Thread.sleep(20);
+                }
+                assertThat(blocked).as("actual PostgreSQL lifecycle fence").isTrue();
+                release.countDown();
+                assertThat(first.get(20,TimeUnit.SECONDS)).isTrue();
+                if(consentFirst)assertThat(second.get(20,TimeUnit.SECONDS)).isTrue();
+                else assertThatThrownBy(()->second.get(20,TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasCauseInstanceOf(CrmNotFoundException.class);
+            }finally{release.countDown();}
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=?
+            """,Integer.class,t.tenantId(),contact)).isEqualTo(consentFirst?1:0);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        if(consentFirst){
+            assertThat(consent.get()).isEqualTo(receipt.get());
+            assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        }else{
+            assertThatThrownBy(consent::get).isInstanceOf(CrmNotFoundException.class);
+            if(parent)secureCommands.restoreCustomer(actor,t.tenantId(),customer,1);
+            else secureCommands.restoreContact(actor,t.tenantId(),contact,1);
+            UUID accepted=consent.get();
+            assertThat(consent.get()).isEqualTo(accepted);
+            assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=?
+            """,Integer.class,t.tenantId(),contact)).isEqualTo(1);
+    }
+
 }
