@@ -140,6 +140,34 @@ jobs:
               assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
               print(name, 'qualified methods:', len(cases))
           PY
+      - name: Require integrated employee lifecycle PostgreSQL evidence
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          required = {
+              'kz.rm.evt.AuthorizedPlacedPreviewQualificationTest': {
+                  'simulationOffboardingBeforeClaimAndCompletionPg',
+                  'simulationRecipientGrantRevocationBeforeCompletionPg',
+                  'simulationOffboardHoldsFenceBeforeClaimPg',
+                  'simulationOffboardHoldsFenceBeforeCompletePg',
+                  'simulationCompletionCommittedBeforeOffboardPg',
+                  'simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg',
+                  'simulationClaimOwnsFenceBeforeConcurrentOffboardPg',
+                  'simulationCompleteOwnsFenceBeforeConcurrentOffboardPg',
+              },
+              'kz.rm.iam.VirtualEnterpriseWorkforceSimulationTest': {
+                  'enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer',
+              },
+          }
+          for suite, names in required.items():
+              root = ET.parse(Path('target/surefire-reports') / ('TEST-' + suite + '.xml')).getroot()
+              for name in names:
+                  cases = [c for c in root.findall('testcase') if c.get('name') == name and c.get('classname') == suite]
+                  assert len(cases) == 1, 'Missing or duplicate lifecycle case: ' + suite + '#' + name
+                  assert not any(cases[0].find(tag) is not None for tag in ('skipped', 'error', 'failure')), 'Lifecycle case not passed: ' + name
+          print('Integrated employee lifecycle mandatory cases:', sum(map(len, required.values())))
+          PY
       - name: Qualify synthetic least-privilege runtime role
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}

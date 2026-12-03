@@ -54,3 +54,6 @@ Extend the existing signed workforce scenario, not a new recovery implementation
 
 ## R1A.1F/G.2C follow-up — reverse commit order
 Two PostgreSQL tests use a test-only downstream budget/intent row lock and pg_blocking_pids to establish EVT waiting after IAM admission, then separation waiting behind EVT. Release downstream lock and require both transactions to finish. Claim-first lease is denied on subsequent completion; Complete-first preserves ACCEPTED history. No production hooks or lock policy changes. Runtime and Exact-SHA evidence pending.
+
+## R1A.1Q — mandatory employee lifecycle evidence wiring
+Require eight EVT lifecycle methods and the signed workforce CRM/Tasks/QR/KMS journey in the existing always-run Domain Security PostgreSQL job, rejecting missing, duplicate, failed or skipped cases. Independently require the same method identities in the existing exact-SHA artifact verifier; also expand the targeted EVT workflow inventory. No additional mandatory workflow, no weakened gate, no runtime change. Q.1–Q.4 evidence wiring saved, Q.5 HTTP reconciliation and Q.6 populated 0294 upgrade evidence remain open; strict dispatch and actual runtime evidence are required for Q.7. Push diagnostic green is not closure.

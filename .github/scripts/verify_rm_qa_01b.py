@@ -211,6 +211,16 @@ REQUIRED_CASES = {
         ("MvpServiceCurrencyStartupQualificationTest", "mvpW2StrictServiceModeCannotStartWithPublicCurrencyAdmissionDisabled"),
     },
     "kms-postgres-surefire": {
+        # R1A.1Q employee lifecycle: required executed PostgreSQL XML.
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationOffboardingBeforeClaimAndCompletionPg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationRecipientGrantRevocationBeforeCompletionPg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationOffboardHoldsFenceBeforeClaimPg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationOffboardHoldsFenceBeforeCompletePg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationCompletionCommittedBeforeOffboardPg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationClaimOwnsFenceBeforeConcurrentOffboardPg"),
+        ("AuthorizedPlacedPreviewQualificationTest", "simulationCompleteOwnsFenceBeforeConcurrentOffboardPg"),
+        ("VirtualEnterpriseWorkforceSimulationTest", "enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer"),
         ("QrWarehouseHandoverQualificationTest", "xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee"),
         ("QrWarehouseHandoverQualificationTest", "xdPickingRepackRequiresAllPhysicalReturnsAndFreshGeneration"),
         ("QrWarehouseHandoverQualificationTest", "xdPreparationPhysicalIncidentHoldsReadyAndRequiresExactRecheck"),
