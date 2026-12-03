@@ -28,6 +28,27 @@ class CrmFileOwnerAccess implements FileOwnerAccessPort {
     public void requireCustomerModify(UUID actor,UUID tenant,UUID customerId) {
         requireCustomer(actor,tenant,customerId,true);
     }
+    /** Separate avatar-only access. Ordinary PERSON document policy unchanged. */
+    @Override @Transactional
+    public void requireAvatarAccess(UUID actor,UUID tenant,UUID ownerId,boolean contact,boolean modify){
+        authorization.requireForCommand(actor,tenant,modify?DomainPermission.CRM_WRITE:DomainPermission.CRM_READ);
+        authorization.requireForCommand(actor,tenant,DomainPermission.CRM_PII_READ);
+        UUID customer=contact?jdbc.query("""
+            SELECT customer_id FROM crm.contact WHERE tenant_id=? AND id=?
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,ownerId):ownerId;
+        if(customer==null)throw new SecurityException("Avatar owner unavailable");
+        String state=jdbc.query("""
+            SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenant,customer);
+        if(!"ACTIVE".equals(state))throw new SecurityException("Avatar owner unavailable");
+        if(contact){
+            String status=jdbc.query("""
+                SELECT status FROM crm.contact WHERE tenant_id=? AND id=? AND customer_id=? FOR UPDATE
+                """,rs->rs.next()?rs.getString(1):null,tenant,ownerId,customer);
+            if(!"ACTIVE".equals(status))throw new SecurityException("Avatar owner unavailable");
+        }
+    }
+
     private void requireCustomer(UUID actor,UUID tenant,UUID customerId,boolean modify) {
         if(customerId==null)throw new SecurityException("CRM customer required");
         authorization.requireForCommand(actor,tenant,

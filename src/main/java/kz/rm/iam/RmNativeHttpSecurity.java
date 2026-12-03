@@ -196,6 +196,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+                        "/api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
                         "/api/v1/tenants/{tenantId}/files/media",
                         "/api/v1/tenants/{tenantId}/files/media/{fileId}/content",
                         "/api/v1/tenants/{tenantId}/files/media/{fileId}/references",
@@ -226,6 +227,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/files/upload-intents",
                         "/api/v1/tenants/{tenantId}/files/customer-attachments").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.PUT,
+                        "/api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
                         "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/order",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",

@@ -57,6 +57,7 @@ GET /api/v1/tenants/{tenantId}/crm/interactions/{id} SESSION
 GET /api/v1/tenants/{tenantId}/crm/interactions/{id}/history SESSION
 GET /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/pending-reconciliation SESSION
 GET /api/v1/tenants/{tenantId}/employees/{userId}/manager SESSION
+GET /api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId} SESSION
 GET /api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content SESSION
 GET /api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments SESSION
 GET /api/v1/tenants/{tenantId}/files/media SESSION
@@ -286,6 +287,7 @@ PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category SESSION
 PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action SESSION
 PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible SESSION
 PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager SESSION
+PUT /api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId} SESSION
 PUT /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content SESSION
 PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails SESSION
 PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy SESSION

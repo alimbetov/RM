@@ -6,4 +6,5 @@ import java.util.UUID;
 public interface FileOwnerAccessPort {
     void requireCustomerRead(UUID actor,UUID tenant,UUID customerId);
     void requireCustomerModify(UUID actor,UUID tenant,UUID customerId);
+    void requireAvatarAccess(UUID actor,UUID tenant,UUID ownerId,boolean contact,boolean modify);
 }

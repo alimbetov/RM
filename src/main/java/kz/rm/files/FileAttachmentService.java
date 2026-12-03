@@ -55,6 +55,10 @@ class FileAttachmentService {
                 WHERE tenant_id=? AND file_id=? AND state='ACTIVE'
                 """,Integer.class,tenant,fileId);
         if(storage==null || storage!=1)throw new IllegalStateException("Active blob missing");
+        if(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?
+                AND owner_type IN ('CRM_CUSTOMER_AVATAR','CRM_CONTACT_AVATAR','IAM_EMPLOYEE_AVATAR')
+            """,Long.class,tenant,fileId)>0)throw new SecurityException("Avatar file cannot become a document");
         // Multiple owners are disallowed until a verified per-attachment
         // classification policy is in place. Prevent cross-object disclosure.
         Integer foreignLinks=jdbc.queryForObject("""
@@ -125,16 +129,120 @@ class FileAttachmentService {
                     tenant,customerId,limit);
     }
 
+    private void avatarAccess(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId,boolean modify){
+        if(type==null || ownerId==null)throw new IllegalArgumentException("Avatar owner required");
+        var admission=authorization.requireForCommand(actor,tenant,DomainPermission.FILES_READ);
+        if(type!=AvatarOwner.EMPLOYEE){
+            owner.requireAvatarAccess(actor,tenant,ownerId,type==AvatarOwner.CONTACT,modify);
+            return;
+        }
+        if(modify && !actor.equals(ownerId) && admission.role()!=kz.rm.iam.OrganizationMembershipEntity.Role.OWNER)
+            throw new SecurityException("Employee avatar modification denied");
+        UUID member=jdbc.query("""
+            SELECT user_id FROM public.iam_org_membership
+            WHERE organization_id=? AND user_id=? AND status='ACTIVE' FOR UPDATE
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,admission.organizationId(),ownerId);
+        String status=jdbc.query("""
+            SELECT status FROM public.iam_user_account WHERE id=? AND principal_kind='HUMAN'
+            """,rs->rs.next()?rs.getString(1):null,ownerId);
+        if(member==null || !"ACTIVE".equals(status))throw new SecurityException("Employee unavailable");
+    }
+
+    @Transactional
+    AvatarReference avatar(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId){
+        avatarAccess(actor,tenant,type,ownerId,false);
+        // Return the reference even if bytes are unavailable, so the owner
+        // may replace/remove it. Binary admission independently fails closed.
+        return currentAvatar(tenant,type,ownerId);
+    }
+
+    @Transactional
+    AvatarReference changeAvatar(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId,UUID fileId,UUID expected){
+        authorization.requireForCommand(actor,tenant,DomainPermission.FILES_ATTACH);
+        authorization.requireForCommand(actor,tenant,DomainPermission.FILES_DETACH);
+        avatarAccess(actor,tenant,type,ownerId,true);
+        var old=currentAvatar(tenant,type,ownerId);
+        if(!java.util.Objects.equals(expected,old.attachmentId()))throw new GalleryConflict("AVATAR_STALE_ATTACHMENT");
+        var ids=new java.util.TreeSet<UUID>();
+        if(old.fileId()!=null)ids.add(old.fileId());
+        if(fileId!=null)ids.add(fileId);
+        for(UUID id:ids){
+            UUID lock=jdbc.query("SELECT id FROM crm.file_object WHERE tenant_id=? AND id=? FOR UPDATE",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,id);
+            if(lock==null)throw new SecurityException("Avatar file unavailable");
+        }
+        if(fileId!=null){
+            if(!avatarAvailable(tenant,fileId))throw new SecurityException("Avatar file unavailable");
+            UUID uploader=jdbc.queryForObject("SELECT uploaded_by FROM crm.file_object WHERE tenant_id=? AND id=?",UUID.class,tenant,fileId);
+            long history=jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Long.class,tenant,fileId);
+            long other=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?
+                    AND (owner_type<>? OR owner_id<>? OR purpose<>'AVATAR')
+                """,Long.class,tenant,fileId,type.storageType(),ownerId);
+            if(other>0 || (history==0 && !actor.equals(uploader)))throw new SecurityException("Avatar owner mismatch");
+            if(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.file_catalog_public_variant
+                WHERE tenant_id=? AND (original_file_id=? OR derivative_file_id=?)
+                """,Long.class,tenant,fileId,fileId)>0)throw new SecurityException("Catalog file cannot become an avatar");
+        }
+        if(java.util.Objects.equals(old.fileId(),fileId))return old;
+        if(old.attachmentId()!=null && jdbc.update("""
+            UPDATE crm.file_attachment SET detached_at=?,detached_by=?
+            WHERE tenant_id=? AND id=? AND detached_at IS NULL
+            """,Timestamp.from(Instant.now()),actor,tenant,old.attachmentId())!=1)
+            throw new GalleryConflict("AVATAR_STALE_ATTACHMENT");
+        if(fileId==null)return AvatarReference.empty();
+        jdbc.update("""
+            INSERT INTO crm.file_attachment
+                (tenant_id,id,file_id,owner_type,owner_id,purpose,created_at,created_by)
+            VALUES (?,?,?,?,?,'AVATAR',?,?)
+            """,tenant,UUID.randomUUID(),fileId,type.storageType(),ownerId,Timestamp.from(Instant.now()),actor);
+        return currentAvatar(tenant,type,ownerId);
+    }
+
+    private AvatarReference currentAvatar(UUID tenant,AvatarOwner type,UUID ownerId){
+        var rows=jdbc.query("""
+            SELECT a.id,a.file_id,f.mime_type FROM crm.file_attachment a
+            JOIN crm.file_object f ON f.tenant_id=a.tenant_id AND f.id=a.file_id
+            WHERE a.tenant_id=? AND a.owner_type=? AND a.owner_id=? AND a.purpose='AVATAR'
+              AND a.detached_at IS NULL
+            """,(rs,n)->new AvatarReference(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3)),
+            tenant,type.storageType(),ownerId);
+        if(rows.size()>1)throw new IllegalStateException("Multiple active avatars");
+        return rows.isEmpty()?AvatarReference.empty():rows.getFirst();
+    }
+
+    private boolean avatarAvailable(UUID tenant,UUID file){
+        return Boolean.TRUE.equals(jdbc.query("""
+            SELECT f.mime_type,f.size_bytes,f.request_key
+            FROM crm.file_object f JOIN crm.file_storage s ON s.tenant_id=f.tenant_id AND s.file_id=f.id
+            WHERE f.tenant_id=? AND f.id=? AND f.content_class='INTERNAL'
+              AND f.state='AVAILABLE' AND f.scan_status='CLEAN' AND f.sha256 IS NOT NULL
+              AND s.state='ACTIVE' AND s.encrypted_format_version=0
+            """,rs->rs.next() && java.util.Set.of("image/png","image/jpeg","image/webp").contains(rs.getString(1))
+                && rs.getLong(2)>0 && rs.getLong(2)<=5L*1024*1024
+                && !FileMetadataService.derivativeKey(rs.getString(3)),tenant,file));
+    }
+
     record VerifiedRead(UUID fileId,String key,long size,String sha256) {}
 
     @Transactional
     VerifiedRead authorizeCustomerBinaryRead(UUID actor,UUID tenant,UUID attachmentId) {
+        return authorizeBinary(actor,tenant,attachmentId,false);
+    }
+
+    @Transactional
+    VerifiedRead authorizeNativeAttachmentRead(UUID actor,UUID tenant,UUID attachmentId){
+        return authorizeBinary(actor,tenant,attachmentId,true);
+    }
+
+    private VerifiedRead authorizeBinary(UUID actor,UUID tenant,UUID attachmentId,boolean avatars){
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_READ);
         if(attachmentId==null)throw new IllegalArgumentException("Attachment required");
         var record=jdbc.query("""
                 SELECT a.owner_type,a.owner_id,f.id,f.size_bytes,f.sha256,
                        f.state,f.scan_status,f.content_class,
-                       s.storage_key,s.encrypted_format_version
+                       s.storage_key,s.encrypted_format_version,a.purpose
                 FROM crm.file_attachment a
                 JOIN crm.file_object f ON f.tenant_id=a.tenant_id AND f.id=a.file_id
                 JOIN crm.file_storage s ON s.tenant_id=f.tenant_id AND s.file_id=f.id
@@ -145,11 +253,17 @@ class FileAttachmentService {
                     return new ContentLink(rs.getString(1),rs.getObject(2,UUID.class),
                             rs.getObject(3,UUID.class),rs.getLong(4),rs.getString(5),
                             rs.getString(6),rs.getString(7),rs.getString(8),
-                            rs.getString(9),rs.getInt(10));
+                            rs.getString(9),rs.getInt(10),rs.getString(11));
                 },tenant,attachmentId);
-        if(!"CRM_CUSTOMER".equals(record.ownerType()))
-            throw new SecurityException("Owner type not permitted");
-        owner.requireCustomerRead(actor,tenant,record.ownerId());
+        if("CRM_CUSTOMER".equals(record.ownerType())){
+            owner.requireCustomerRead(actor,tenant,record.ownerId());
+        }else{
+            AvatarOwner type=AvatarOwner.fromStorageType(record.ownerType());
+            if(!avatars || type==null || !"AVATAR".equals(record.purpose()))
+                throw new SecurityException("Owner type not permitted");
+            avatarAccess(actor,tenant,type,record.ownerId(),false);
+            if(!avatarAvailable(tenant,record.fileId()))throw new SecurityException("Avatar unavailable");
+        }
         if(!"AVAILABLE".equals(record.state()) || !"CLEAN".equals(record.scan())
                 || !"INTERNAL".equals(record.classification()) || record.cryptoVersion()!=0
                 || record.sha()==null)
@@ -158,7 +272,7 @@ class FileAttachmentService {
     }
     private record ContentLink(String ownerType,UUID ownerId,UUID fileId,
                                long size,String sha,String state,String scan,
-                               String classification,String key,int cryptoVersion) {}
+                               String classification,String key,int cryptoVersion,String purpose) {}
 
     private record FileState(String state,String scan,String classification,String requestKey) {}
     private record OwnerLink(String type,UUID ownerId,UUID fileId) {}

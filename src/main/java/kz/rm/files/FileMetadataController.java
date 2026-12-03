@@ -56,6 +56,20 @@ public class FileMetadataController {
         }
     }
 
+    public record AvatarChange(UUID fileId,UUID expectedAttachmentId,@NotNull Boolean remove) {}
+    @GetMapping("/avatars/{ownerType}/{ownerId}")
+    public AvatarReference avatar(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId){
+        return sessions.withActor(NativeSessionCookie.require(request),a->attachments.avatar(a,tenantId,ownerType,ownerId));
+    }
+    @PutMapping("/avatars/{ownerType}/{ownerId}")
+    public AvatarReference changeAvatar(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId,@Valid @RequestBody AvatarChange body){
+        if(body.remove()!=(body.fileId()==null))throw new IllegalArgumentException("Invalid avatar command");
+        return sessions.withActor(NativeSessionCookie.require(request),a->attachments.changeAvatar(
+                a,tenantId,ownerType,ownerId,body.fileId(),body.expectedAttachmentId()));
+    }
+
     @PostMapping("/customer-attachments")
     public AttachmentId attach(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Attach body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->new AttachmentId(attachments.attachCustomer(a,tenantId,body.fileId(),body.customerId(),body.purpose())));

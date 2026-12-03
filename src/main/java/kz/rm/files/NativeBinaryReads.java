@@ -32,11 +32,11 @@ public class NativeBinaryReads {
     }
     public byte[] customer(String token,UUID tenant,UUID attachmentId) throws IOException{
         return read(token,tenant,a->{
-            var ref=attachments.authorizeCustomerBinaryRead(a.userId(),tenant,attachmentId);
+            var ref=attachments.authorizeNativeAttachmentRead(a.userId(),tenant,attachmentId);
             // CRM owner lock precedes the FILES row lock, as in attach/detach.
             jdbc.queryForObject("SELECT id FROM crm.file_object WHERE tenant_id=? AND id=? FOR UPDATE",
                 UUID.class,tenant,ref.fileId());
-            var current=attachments.authorizeCustomerBinaryRead(a.userId(),tenant,attachmentId);
+            var current=attachments.authorizeNativeAttachmentRead(a.userId(),tenant,attachmentId);
             if(!ref.equals(current))throw new SecurityException("Attachment changed");
             return current;
         });
