@@ -677,4 +677,14 @@ class IamAdminOwnerGovernanceQualificationTest {
                 """,Integer.class,tenant)).isZero();
     }
 
+
+    @Test void reciprocalAdminRevocationSerializesWithoutDeadlock() throws Exception {
+        xdRequirePostgres();
+        UUID a=admin(),b=admin();
+        xdOwnershipRace(()->governance.revokeAdmin(actor(a),b),
+            ()->governance.revokeAdmin(actor(b),a));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_global_role_assignment WHERE user_id=? AND revoked_at IS NULL",Long.class,a)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_global_role_assignment WHERE user_id=? AND revoked_at IS NULL",Long.class,b)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_global_role_event WHERE actor_user_id=? AND target_user_id=? AND action_code='ADMIN_REVOKED'",Long.class,a,b)).isEqualTo(1L);
+    }
 }

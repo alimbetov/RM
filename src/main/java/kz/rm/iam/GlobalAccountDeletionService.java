@@ -45,6 +45,9 @@ public class GlobalAccountDeletionService {
         UUID adminId=admin.userId();
         if(adminId.equals(targetId))
             throw new SecurityException("Self deletion through administrator endpoint forbidden");
+        GlobalAdminAccountFence.lockParticipants(jdbc,adminId,targetId);
+        GlobalAdminAccountFence.lockGuard(jdbc);
+        admin.userId();
         String adminStatus=jdbc.query("""
                 SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,adminId);

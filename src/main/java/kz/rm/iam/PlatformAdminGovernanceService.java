@@ -73,7 +73,7 @@ public class PlatformAdminGovernanceService {
 
     @Transactional
     public void grantAdmin(VerifiedActor administrator, UUID targetUserId) {
-        UUID adminId=activeAdministrator(administrator);
+        UUID adminId=activeAdministrator(administrator,targetUserId);
         if(targetUserId==null || adminId.equals(targetUserId))
             throw new SecurityException("Another eligible account required");
         requireActiveLinked(targetUserId);
@@ -99,7 +99,7 @@ public class PlatformAdminGovernanceService {
 
     @Transactional
     public void revokeAdmin(VerifiedActor administrator, UUID targetUserId) {
-        UUID adminId=activeAdministrator(administrator);
+        UUID adminId=activeAdministrator(administrator,targetUserId);
         if(targetUserId==null || adminId.equals(targetUserId))
             throw new SecurityException("Administrator self-revocation prohibited");
         Integer exists=jdbc.queryForObject("""
@@ -125,10 +125,17 @@ public class PlatformAdminGovernanceService {
 
     /** Same-row serialization for grant/revoke and tenant emergency recovery. */
     UUID activeAdministrator(VerifiedActor actor) {
+        return activeAdministrator(actor,null);
+    }
+
+    /** All known participant accounts must precede the shared admin guard. */
+    UUID activeAdministrator(VerifiedActor actor,UUID target) {
         if(actor==null)throw new SecurityException("Verified administrator required");
         UUID adminId=actor.userId();
+        GlobalAdminAccountFence.lockParticipants(jdbc,adminId,target);
         requireActiveLinked(adminId);
         lockGuard();
+        actor.userId();
         boolean hasRole=jdbc.query("""
                 SELECT 1 FROM public.iam_global_role_assignment
                 WHERE user_id=? AND role='PLATFORM_ADMIN' AND revoked_at IS NULL
@@ -148,10 +155,7 @@ public class PlatformAdminGovernanceService {
     }
 
     private void lockGuard() {
-        Integer locked=jdbc.queryForObject("""
-                SELECT id FROM public.iam_global_admin_guard WHERE id=1 FOR UPDATE
-                """,Integer.class);
-        if(locked==null || locked!=1)throw new SecurityException("Global administration guard unavailable");
+        GlobalAdminAccountFence.lockGuard(jdbc);
     }
 
     private void event(UUID actorId,UUID targetId,String action) {

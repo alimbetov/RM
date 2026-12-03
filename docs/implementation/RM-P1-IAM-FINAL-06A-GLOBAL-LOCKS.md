@@ -1,0 +1,3 @@
+# P1.06A Global administration lock protocol
+
+Known actor/target accounts in Java UUID order before global guard; then authority/status revalidation and workspace where applicable. Shared helper used by grant/revoke, provision, emergency recovery, status and deletion; single-account bootstrap and OIDC approval retain compatible account-before-guard order. Status/deletion retain existing authority semantics. Add real PostgreSQL reciprocal administrator revoke scenario using existing backend-PID lock-wait evidence and denied second command. No schema or API changes. Runtime NOT_EXECUTED. Further review of indirect FK locks, outer transaction callers, OIDC retirement and tenant business writer interactions remains required. Production HOLD.

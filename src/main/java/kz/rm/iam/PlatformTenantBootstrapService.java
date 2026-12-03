@@ -42,7 +42,7 @@ public class PlatformTenantBootstrapService {
 
         // Share the global admin account + guard fence with grant/revoke
         // and emergency recovery. Revoke cannot race past provisioning admission.
-        UUID adminId = admins.activeAdministrator(platformAdmin);
+        UUID adminId = admins.activeAdministrator(platformAdmin,ownerUserId);
 
         // No tenant creation for an unverified/inactive account.
         String ownerStatus = jdbc.query("""
