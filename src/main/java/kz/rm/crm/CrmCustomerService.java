@@ -161,7 +161,7 @@ public class CrmCustomerService {
             INSERT INTO crm.email_consent_event
             (tenant_id,id,contact_id,granted,purpose,policy_version,source,occurred_at)
             VALUES (?,?,?,?,?,?,?,?)
-            """,tenantId,id,contactId,granted,purpose,policyVersion,source,Timestamp.from(Instant.now()));
+            """,tenantId,id,contactId,granted,purpose,policyVersion,source,nextConsentTime(tenantId,contactId,purpose));
         return id;
     }
 
@@ -214,7 +214,7 @@ public class CrmCustomerService {
             (tenant_id,id,contact_id,granted,purpose,policy_version,source,occurred_at,request_key)
             VALUES (?,?,?,?,?,?,?,?,?)
             """,tenantId,id,contactId,granted,purpose,policyVersion,source,
-                Timestamp.from(Instant.now()),requestKey);
+                nextConsentTime(tenantId,contactId,purpose),requestKey);
         return id;
     }
 
@@ -223,6 +223,12 @@ public class CrmCustomerService {
      * exact replay is historical evidence, not a new consent or eligibility.
      */
     private void lockConsentContact(UUID tenant,UUID contact) {
+        lockConsentContact(tenant,contact,true);
+    }
+
+    // Package-private capability boundary. Caller owns a writable transaction.
+    // A recipient may revoke even while the parent/contact is archived.
+    void lockConsentContact(UUID tenant,UUID contact,boolean requireActive) {
         UUID customer=jdbc.query("""
             SELECT customer_id FROM crm.contact WHERE tenant_id=? AND id=?
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,contact);
@@ -230,17 +236,30 @@ public class CrmCustomerService {
         String parent=jdbc.query("""
             SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
             """,rs->rs.next()?rs.getString(1):null,tenant,customer);
-        if(!"ACTIVE".equals(parent)) throw consentContactNotFound();
+        if(parent==null || (requireActive && !"ACTIVE".equals(parent))) throw consentContactNotFound();
         String state=jdbc.query("""
             SELECT status FROM crm.contact
             WHERE tenant_id=? AND id=? AND customer_id=? FOR UPDATE
             """,rs->rs.next()?rs.getString(1):null,tenant,contact,customer);
-        if(!"ACTIVE".equals(state)) throw consentContactNotFound();
+        if(state==null || (requireActive && !"ACTIVE".equals(state))) throw consentContactNotFound();
     }
 
     private static CrmNotFoundException consentContactNotFound(){
         return new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,
                 "Contact not found in tenant");
+    }
+
+    // Row locks serialize consent writes. Ensure deterministic event order even
+    // across nodes with clock skew or timestamps rounded to database precision.
+    Timestamp nextConsentTime(UUID tenant,UUID contact,String purpose) {
+        Timestamp prior=jdbc.queryForObject("""
+            SELECT MAX(occurred_at) FROM crm.email_consent_event
+            WHERE tenant_id=? AND contact_id=? AND purpose=?
+            """,Timestamp.class,tenant,contact,purpose);
+        Instant now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if(prior!=null && !now.isAfter(prior.toInstant()))
+            now=prior.toInstant().plusNanos(1000);
+        return Timestamp.from(now);
     }
 
     private record ConsentReplay(UUID id,UUID contactId,boolean granted,String purpose,

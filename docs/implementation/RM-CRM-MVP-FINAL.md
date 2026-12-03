@@ -9,3 +9,11 @@ Both keyed and legacy consent writes now lock the tenant-scoped customer then co
 ## Remaining scope
 
 Review detail/edit metadata and search, identity duplicate policy within approved scope, interactions/follow-up and commercial history, employee responsibility, HTTP and OpenAPI completeness, cross-domain scenarios and exact-SHA closure. Tasks Kanban is a separate later package. CRM MVP remains OPEN.
+
+## F2A.1–F2A.5 initial vertical slice — category-scoped public unsubscribe
+
+Explicit owner-approved CRM scope extension, not Marketing dispatch. Four stable opt-out categories: MARKETING, COMMERCIAL_OFFER, COMPANY_NEWS, PRODUCT_UPDATES. Legacy free-form purpose history remains intact; no implicit alias or transactional-notification consent conversion. Token issued only internally under CRM_WRITE and CRM_PII_READ. 256-bit random capability; persisted SHA-256 digest and token-keyed mailbox HMAC, tenant/contact/category composite scope. Mailbox mismatch fails closed, including after address change. Archive does not prevent opt-out. Old link can revoke again after a separate fresh authenticated grant; repeated requests while revoked append nothing. Shared row fence and monotonic microsecond ordering apply to authenticated and capability consent writes. No public grant, contact read or token issuance.
+
+RFC 8058 POST accepts form-urlencoded and multipart One-Click. Isolated public chain, no session/cookie required, only exact POST route in qualification mode. GET cannot mutate. Invalid/stale/replayed tokens receive uniform no-content. Default disabled. No claim of actual DKIM sending or complete RFC/ingress qualification. Additive Liquibase 0289–0290; source inventory updated atomically. Three named service/HTTP tests added to mandatory PostgreSQL evidence. New SHA runtime NOT_EXECUTED.
+
+Remaining F2A: public read-only preferences and unsubscribe-all, address-change consent invalidation/legacy purpose reconciliation, dispatch eligibility with current recipient evidence, sender headers/DKIM, token-path log redaction, ingress rate limits, independent JVM/revoke-grant concurrency and strict public API contract qualification. Do not enable publicly before these are reviewed. CRM profile changes and Kanban remain separate.

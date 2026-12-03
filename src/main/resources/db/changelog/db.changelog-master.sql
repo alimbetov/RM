@@ -9733,3 +9733,25 @@ END $$;
 CREATE INDEX idx_task_event_completed_calendar_order ON crm.task_event(tenant_id,occurred_at,task_id)
  WHERE action_code='COMPLETED';
 --rollback DROP INDEX crm.idx_task_event_completed_calendar_order;
+
+--changeset rm:0289-crm-email-unsubscribe-capability
+-- Only a digest of the random capability and a token-keyed mailbox MAC are stored.
+CREATE TABLE crm.email_unsubscribe_token (
+ token_hash VARCHAR(64) PRIMARY KEY,
+ tenant_id UUID NOT NULL,
+ contact_id UUID NOT NULL,
+ purpose VARCHAR(80) NOT NULL CHECK(purpose IN ('MARKETING','COMMERCIAL_OFFER','COMPANY_NEWS','PRODUCT_UPDATES')),
+ mailbox_mac VARCHAR(64) NOT NULL,
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ FOREIGN KEY(tenant_id,contact_id) REFERENCES crm.contact(tenant_id,id)
+);
+CREATE INDEX idx_email_unsubscribe_contact ON crm.email_unsubscribe_token(tenant_id,contact_id);
+--rollback DROP TABLE crm.email_unsubscribe_token;
+
+--changeset rm:0290-crm-email-unsubscribe-capability-immutable dbms:postgresql
+CREATE TRIGGER trg_email_unsubscribe_token_immutable BEFORE UPDATE OR DELETE ON crm.email_unsubscribe_token
+FOR EACH ROW EXECUTE FUNCTION crm.reject_email_consent_mutation();
+CREATE TRIGGER trg_email_unsubscribe_token_no_truncate BEFORE TRUNCATE ON crm.email_unsubscribe_token
+FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_email_consent_mutation();
+--rollback DROP TRIGGER trg_email_unsubscribe_token_no_truncate ON crm.email_unsubscribe_token;
+--rollback DROP TRIGGER trg_email_unsubscribe_token_immutable ON crm.email_unsubscribe_token;

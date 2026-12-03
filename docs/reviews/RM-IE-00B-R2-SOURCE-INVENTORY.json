@@ -62,7 +62,7 @@
     {
       "path": "src/main/resources/db/changelog/db.changelog-master.sql",
       "designBlob": "121f3c8929975a673058b95bd90666743be70bd6",
-      "baselineBlob": "3b48c5eacfd35f555a4f4b56f04b0be53ef4e440",
+      "baselineBlob": "968a21d84f928631675a0c0e8a321aefc61f7086",
       "status": "DRIFT",
       "preOidcRetirementIndexBlob": "92bf93e115328598ce4d9ba757e8335135163d1a",
       "preOidcRegistrationBaselineBlob": "47d3a123395fece396278ab5aaf1ac44ccbe3993",
@@ -82,7 +82,7 @@
       "preNativeSessionBlob": "0bac0cbde8bb57bb638500c291bb047457e132e9",
       "preNativeHttpAdmissionBlob": "14b1bbab567f9e17413820f7cad7386a7dc96289",
       "prePersonnelDirectoryBaselineBlob": "85d9ccb7d96a28b5884449cec1cdf3d6d0c6ed66",
-      "lastObservedChangeset": "rm:0287-report-plain-pointer-fence",
+      "lastObservedChangeset": "rm:0290-crm-email-unsubscribe-capability-immutable",
       "preInvitationCodeBaselineBlob": "06dccc7bed420202497207d1b786aa204fb2a687",
       "preIndependentSearchKeyBaselineBlob": "f80ebca13eda2bf80a9fed6a58138ef1126ac812",
       "prePromotionAuditBaselineBlob": "b8ad15acba4acb00a75c93dfbc61519f3ab7b938",
@@ -93,7 +93,8 @@
       "preW3GalleryBaselineBlob": "069012427bde6167f6bf757ac3e89ec5dd7a9221",
       "preRadarCalendarTerminalIndexBlob": "26ac3c6953008add5bdb3765de5a8bbfe3a9b54c",
       "prePlainReportBaselineBlob": "43a957711db3bdba9e7fb7719201d976b62f8260",
-      "preRadarF2OrderedCompletionBaselineBlob": "89ac82f8681c62c794c8f2c367aad841ff183206"
+      "preRadarF2OrderedCompletionBaselineBlob": "89ac82f8681c62c794c8f2c367aad841ff183206",
+      "preCrmUnsubscribeBaselineBlob": "3b48c5eacfd35f555a4f4b56f04b0be53ef4e440"
     },
     {
       "path": "src/main/java/kz/rm/crm/ContractExpiryPolicy.java",

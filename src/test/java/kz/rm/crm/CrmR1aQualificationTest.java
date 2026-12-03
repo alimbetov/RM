@@ -26,7 +26,8 @@ import org.junit.jupiter.api.Assumptions;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
-@TestPropertySource(properties={"RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
+@TestPropertySource(properties={"RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "rm.security.public-communications.qualification-enabled=true"})
 class CrmR1aQualificationTest {
     @Autowired UserAccountRepository users;
     @Autowired OrganizationRepository organizations;
@@ -47,6 +48,11 @@ class CrmR1aQualificationTest {
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CrmEmailUnsubscribeService unsubscribe;
+    @Autowired org.springframework.web.context.WebApplicationContext webContext;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("springSecurityFilterChain")
+    jakarta.servlet.Filter securityFilter;
+
 
     private record Tenant(UUID tenantId,UUID actorId){}
     private Tenant newTenant() {
@@ -1789,6 +1795,79 @@ class CrmR1aQualificationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=?
             """,Integer.class,t.tenantId(),contact)).isEqualTo(1);
+    }
+
+    @Test void crmFinalUnsubscribeCategoryAndMailboxIsolation(){
+        var a=newTenant();var b=newTenant();var actor=verified(a.actorId());var foreign=verified(b.actorId());
+        UUID customer=secureCommands.createCompany(actor,a.tenantId(),"Unsubscribe",null).id();
+        UUID contact=secureCommands.addContact(actor,a.tenantId(),customer,"Recipient","old@example.kz",null).id();
+        UUID other=secureCommands.createCompany(foreign,b.tenantId(),"Unsubscribe",null).id();
+        UUID otherContact=secureCommands.addContact(foreign,b.tenantId(),other,"Recipient","old@example.kz",null).id();
+        for(String purpose:List.of("MARKETING","COMPANY_NEWS","ORDER_NOTIFICATION"))
+            secureCommands.recordEmailConsentOnce(actor,a.tenantId(),contact,true,purpose,"v1","WEB_FORM",UUID.randomUUID().toString());
+        secureCommands.recordEmailConsentOnce(foreign,b.tenantId(),otherContact,true,"MARKETING","v1","WEB_FORM",UUID.randomUUID().toString());
+        assertThatThrownBy(()->unsubscribe.issue(foreign,a.tenantId(),contact,CrmEmailUnsubscribeService.Category.MARKETING))
+                .isInstanceOf(SecurityException.class);
+        String token=unsubscribe.issue(actor,a.tenantId(),contact,CrmEmailUnsubscribeService.Category.MARKETING);
+        assertThat(token).matches("[A-Za-z0-9_-]{43}");
+        assertThat(jdbc.queryForObject("SELECT token_hash FROM crm.email_unsubscribe_token WHERE tenant_id=? AND contact_id=?",
+                String.class,a.tenantId(),contact)).hasSize(64).isNotEqualTo(token);
+        assertThat(unsubscribe.unsubscribe("invalid")).isFalse();
+        assertThat(unsubscribe.unsubscribe(token)).isTrue();
+        assertThat(unsubscribe.unsubscribe(token)).isTrue();
+        assertThat(secureQueries.hasEmailConsent(actor,a.tenantId(),contact,"MARKETING")).isFalse();
+        assertThat(secureQueries.hasEmailConsent(actor,a.tenantId(),contact,"COMPANY_NEWS")).isTrue();
+        assertThat(secureQueries.hasEmailConsent(actor,a.tenantId(),contact,"ORDER_NOTIFICATION")).isTrue();
+        assertThat(secureQueries.hasEmailConsent(foreign,b.tenantId(),otherContact,"MARKETING")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=? AND source='RECIPIENT_UNSUBSCRIBE'",
+                Integer.class,a.tenantId(),contact)).isEqualTo(1);
+        secureCommands.updateContact(actor,a.tenantId(),contact,"Recipient","new@example.kz",null,0);
+        assertThat(unsubscribe.unsubscribe(token)).isFalse();
+    }
+
+    @Test void crmFinalUnsubscribeArchivedAndOldLinkReplay(){
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Old letter",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Recipient","old@example.kz",null).id();
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v1","WEB_FORM",UUID.randomUUID().toString());
+        String token=unsubscribe.issue(actor,t.tenantId(),contact,CrmEmailUnsubscribeService.Category.MARKETING);
+        secureCommands.archiveCustomer(actor,t.tenantId(),customer,0);
+        assertThat(unsubscribe.unsubscribe(token)).isTrue();
+        secureCommands.restoreCustomer(actor,t.tenantId(),customer,1);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v2","WEB_FORM",UUID.randomUUID().toString());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        assertThat(unsubscribe.unsubscribe(token)).isTrue();
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+    }
+
+    @Test void crmFinalUnsubscribeOneClickHttp() throws Exception{
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"One-click",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Recipient","http@example.kz",null).id();
+        secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,"MARKETING","v1","WEB_FORM",UUID.randomUUID().toString());
+        String token=unsubscribe.issue(actor,t.tenantId(),contact,CrmEmailUnsubscribeService.Category.MARKETING);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(securityFilter).build();
+        String path="/api/v1/public/communications/unsubscribe/"+token;
+        var get=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).secure(true))
+                .andReturn().getResponse();
+        assertThat(get.getStatus()).isIn(401,403,405);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+                .contentType("application/x-www-form-urlencoded").param("List-Unsubscribe","Wrong"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+                .contentType("application/x-www-form-urlencoded").param("List-Unsubscribe","One-Click"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control","no-store"));
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(path).secure(true)
+                .param("List-Unsubscribe","One-Click"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=? AND source='RECIPIENT_UNSUBSCRIBE'",
+                Integer.class,t.tenantId(),contact)).isEqualTo(1);
     }
 
 }
