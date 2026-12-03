@@ -728,7 +728,13 @@ class IamUserOnboardingProcessQualificationTest {
             .isInstanceOf(IamLifecycleException.class);
         var accepted=enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0);
         assertThat(accepted.status()).isEqualTo("ACTIVE");
+        var decided=jdbc.queryForObject("SELECT decided_at FROM public.iam_member_invitation WHERE invitation_id=?",Timestamp.class,invite.invitationId());
+        assertThat(decided).isNotNull();
+        assertThat(decided.toInstant()).isBefore(invite.expiresAt());
         assertThat(enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0)).isEqualTo(accepted);
+        assertThat(jdbc.queryForObject("SELECT decided_at FROM public.iam_member_invitation WHERE invitation_id=?",Timestamp.class,invite.invitationId())).isEqualTo(decided);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM public.iam_member_invitation WHERE invitation_id=?",Long.class,invite.invitationId())).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND target_user_id=? AND action_code='MEMBER_JOINED'",Long.class,tenant,staff)).isEqualTo(1L);
         assertThatThrownBy(()->separation.cancelVersioned(actor(owner),tenant,staff,invite.invitationId(),1,0,version))
             .isInstanceOf(IamLifecycleException.class);
         assertThat(enrollment.pendingInvitations(actor(staff))).isEmpty();

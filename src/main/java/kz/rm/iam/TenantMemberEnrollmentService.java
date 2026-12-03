@@ -208,7 +208,11 @@ public class TenantMemberEnrollmentService {
         if (!"INVITED".equals(membership.status()))
             throw new SecurityException("Invitation no longer valid");
 
-        if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
+        // One decision instant after all admission checks, under the account
+        // and workspace fences. The recorded acceptance must be the same
+        // instant that passed the expiry check, even across the deadline.
+        Instant acceptedAt=current==null?null:decisionTime();
+        if(current!=null&&expired(current,acceptedAt))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
         int updated = jdbc.update("""
                 UPDATE public.iam_org_membership
                 SET status='ACTIVE',row_version=row_version+1
@@ -218,7 +222,7 @@ public class TenantMemberEnrollmentService {
         if(current!=null && jdbc.update("""
             UPDATE public.iam_member_invitation SET status='ACCEPTED',decided_at=?,row_version=row_version+1
             WHERE invitation_id=? AND status='PENDING' AND row_version=?
-            """,Timestamp.from(decisionTime()),current.invitationId(),current.rowVersion())!=1)
+            """,Timestamp.from(acceptedAt),current.invitationId(),current.rowVersion())!=1)
             throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT,"Invitation version conflict");
         audit(tenantId,userId,userId,"MEMBER_JOINED");
         return new Member(userId,"MEMBER","ACTIVE");
