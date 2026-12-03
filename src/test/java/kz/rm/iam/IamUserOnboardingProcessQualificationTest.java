@@ -821,4 +821,49 @@ class IamUserOnboardingProcessQualificationTest {
         assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,old.invitationId(),1,0)).isInstanceOf(SecurityException.class);
         assertThat(enrollment.acceptVersioned(actor(staff),tenant,renewed.invitationId(),2,0).status()).isEqualTo("ACTIVE");
     }
+
+    @Test void historicalPendingMembershipRequiresOwnerMaterialization(){
+        UUID platform=admin(),owner=user("Owner"),staff=user("Legacy staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Legacy invitation LLP","Legacy invitation","KZ");
+        jdbc.update("""
+            INSERT INTO public.iam_org_membership(id,organization_id,user_id,role,status,joined_at,row_version)
+            VALUES(?,?,?,'MEMBER','INVITED',?,0)
+            """,UUID.randomUUID(),org.organizationId(),staff,Timestamp.from(Instant.now().minusSeconds(30L*86400)));
+        assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
+        assertThat(enrollment.pendingInvitations(actor(staff))).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",String.class,org.organizationId(),staff)).isEqualTo("INVITED");
+        var issued=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        assertThat(issued.generation()).isEqualTo(1L);
+        assertThat(enrollment.inviteVersioned(actor(owner),tenant,staff)).isEqualTo(issued);
+        assertThat(enrollment.acceptVersioned(actor(staff),tenant,issued.invitationId(),1,0).status()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?",Long.class,tenant,staff)).isEqualTo(1L);
+    }
+
+    @Test void concurrentInvitationAcceptanceAndCancellationHaveSingleWinner() throws Exception {
+        UUID platform=admin(),owner=user("Owner"),staff=user("Race staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Invitation race LLP","Invitation race","KZ");
+        var issued=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        var start=new CountDownLatch(1);
+        boolean accepted,cancelled;
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var accept=pool.submit(()->{
+                if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                try{enrollment.acceptVersioned(actor(staff),tenant,issued.invitationId(),1,0);return true;}
+                catch(IamLifecycleException e){assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT);return false;}
+            });
+            var cancel=pool.submit(()->{
+                if(!start.await(10,TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                try{separation.cancelVersioned(actor(owner),tenant,staff,issued.invitationId(),1,0,version);return true;}
+                catch(IamLifecycleException e){assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT);return false;}
+            });
+            start.countDown();accepted=accept.get(30,TimeUnit.SECONDS);cancelled=cancel.get(30,TimeUnit.SECONDS);
+        }
+        assertThat(accepted^cancelled).isTrue();
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_member_invitation WHERE invitation_id=?",String.class,issued.invitationId())).isEqualTo(accepted?"ACCEPTED":"CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",String.class,org.organizationId(),staff)).isEqualTo(accepted?"ACTIVE":"LEFT");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM public.iam_member_invitation WHERE invitation_id=?",Long.class,issued.invitationId())).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND target_user_id=? AND action_code IN ('MEMBER_JOINED','MEMBER_INVITATION_CANCELLED')",Long.class,tenant,staff)).isEqualTo(1L);
+        if(cancelled)assertThatThrownBy(()->enrollment.acceptVersioned(actor(staff),tenant,issued.invitationId(),1,0)).isInstanceOf(IamLifecycleException.class);
+    }
 }

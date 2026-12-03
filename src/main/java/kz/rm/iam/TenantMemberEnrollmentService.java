@@ -202,7 +202,11 @@ public class TenantMemberEnrollmentService {
             if(invitationId!=null)throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_STATUS,"Invitation state conflict");
             return membership;
         }
-        if(current!=null&&!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
+        // Historical INVITED memberships without an invitation ledger have no
+        // provable expiry or generation. Only an authorized owner reissue may
+        // materialize G1; a recipient cannot activate an unversioned record.
+        if(current==null)throw new SecurityException("IAM_VERSIONED_INVITATION_REQUIRED");
+        if(!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
         if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
         if(current!=null&&current.generation()>1)requireRecoveryClear(tenantId,userId);
         if (!"INVITED".equals(membership.status()))
