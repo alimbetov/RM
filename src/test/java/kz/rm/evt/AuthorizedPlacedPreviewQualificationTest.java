@@ -421,6 +421,78 @@ class AuthorizedPlacedPreviewQualificationTest {
         pgOnly();simulationOffboardRace(true,false);
     }
 
+    // Use PostgreSQL's actual blocking graph rather than a timing-only assertion.
+    private int awaitBlockedBy(int blocker) throws Exception {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        do {
+            Integer waiter=jdbc.query("""
+                SELECT pid FROM pg_stat_activity
+                WHERE datname=current_database() AND ?=ANY(pg_blocking_pids(pid))
+                ORDER BY pid LIMIT 1
+                """,rs->rs.next()?rs.getInt(1):null,blocker);
+            if(waiter!=null)return waiter;
+            Thread.sleep(25);
+        }while(System.nanoTime()<deadline);
+        throw new AssertionError("Expected PostgreSQL blocking edge");
+    }
+
+    private void simulationEvtFirstRace(boolean complete) throws Exception {
+        var x=simulationFixture();var f=x.f();
+        var initial=complete?simulation.claim(f.operator(),f.tenant()).orElseThrow():null;
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var tx=new TransactionTemplate(manager);
+        var held=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(3)){
+            // Test-only downstream row lock stalls the real REQUIRES_NEW EVT
+            // transaction after IAM admission, without a production hook.
+            var blocker=pool.submit(()->tx.execute(status->{
+                if(complete)jdbc.queryForObject("""
+                    SELECT id FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=? FOR UPDATE
+                    """,UUID.class,f.tenant(),x.intent());
+                else jdbc.queryForObject("""
+                    SELECT tenant_id FROM crm.evt_tenant_resource_budget WHERE tenant_id=? FOR UPDATE
+                    """,UUID.class,f.tenant());
+                held.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                await(release);
+                return true;
+            }));
+            Future<EvtSimulationService.Claim> evt;
+            Future<?> offboard;
+            try{
+                int gate=held.get(10,TimeUnit.SECONDS);
+                evt=pool.submit(()->{
+                    if(!complete)return simulation.claim(f.operator(),f.tenant()).orElseThrow();
+                    assertTrue(simulation.complete(f.operator(),f.tenant(),initial,EvtSimulationService.Result.ACCEPTED));
+                    return initial;
+                });
+                int evtPid=awaitBlockedBy(gate);
+                offboard=pool.submit(()->separation.offboard(f.owner(),f.tenant(),f.recipient(),version));
+                awaitBlockedBy(evtPid);
+            }finally{release.countDown();}
+            assertTrue(blocker.get(20,TimeUnit.SECONDS));
+            var claim=evt.get(20,TimeUnit.SECONDS);
+            offboard.get(20,TimeUnit.SECONDS);
+            if(complete){
+                assertEquals("SIMULATED",simulationState(x));
+                assertEquals(List.of("ACCEPTED"),simulationHistory(x));
+            }else{
+                assertEquals("LEASED",simulationState(x));
+                assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+                assertEquals("DEAD",simulationState(x));
+                assertEquals(List.of("PERMANENT"),simulationHistory(x));
+            }
+        }
+    }
+
+    @Test void simulationClaimOwnsFenceBeforeConcurrentOffboardPg() throws Exception {
+        pgOnly();simulationEvtFirstRace(false);
+    }
+
+    @Test void simulationCompleteOwnsFenceBeforeConcurrentOffboardPg() throws Exception {
+        pgOnly();simulationEvtFirstRace(true);
+    }
+
     @Test void simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg() throws Exception {
         pgOnly();
         for(boolean leased:List.of(false,true)){

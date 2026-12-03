@@ -51,3 +51,6 @@ Added PostgreSQL test coverage for offboard holding its transaction fence before
 
 ## R1A.1F/G.2D-E — workforce CRM/KMS continuity evidence
 Extend the existing signed workforce scenario, not a new recovery implementation. Real PERSON and contact encryption in tenant A, PERSON in independent tenant B. Explicit CRM_PII_READ grants; verify plaintext via authenticated reads before separation, denied A access and surviving replacement/B access after separation and versioned rehire. Compare active slot generation, status, wrapping identifier and wrapped bytes plus persisted PERSON ciphertext across both transitions. No key material emitted in application logs; test assertion diagnostics remain synthetic. No key lifecycle or runtime configuration changes. Reverse concurrent EVT order and executed exact-SHA qualification remain open.
+
+## R1A.1F/G.2C follow-up — reverse commit order
+Two PostgreSQL tests use a test-only downstream budget/intent row lock and pg_blocking_pids to establish EVT waiting after IAM admission, then separation waiting behind EVT. Release downstream lock and require both transactions to finish. Claim-first lease is denied on subsequent completion; Complete-first preserves ACCEPTED history. No production hooks or lock policy changes. Runtime and Exact-SHA evidence pending.
