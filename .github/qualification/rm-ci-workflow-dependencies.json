@@ -1,6 +1,6 @@
 {
   "schema": "RM-CI-R3.6A/v1",
-  "reviewedSha": "4f67b1d1c94cd91bce972729a91f89298af3a0df",
+  "reviewedSha": "d946a993a775845758e3c6c5e3d480e5e88f0cb6",
   "admission": "ADVISORY_ONLY",
   "executionPolicy": "UNCHANGED",
   "reuse": "FORBIDDEN",
@@ -82,7 +82,7 @@
     },
     {
       "path": ".github/workflows/inventory-0081-populated-upgrade.yml",
-      "reviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c",
+      "reviewedBlob": "de27353553101638ad791f0a9c7c8bbdaaadaf5a",
       "domainHint": "INVENTORY",
       "mandatoryRelease": true,
       "workflowName": "INVENTORY 0081 Populated PostgreSQL Upgrade Qualification",
@@ -92,7 +92,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preFinal2MavenRecoveryReviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c"
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
@@ -146,7 +147,7 @@
     },
     {
       "path": ".github/workflows/rm-cur-r2c-policy-postgresql.yml",
-      "reviewedBlob": "61c9ecca3fb4007dfbdbedb6c48481489bf82353",
+      "reviewedBlob": "5d67313cabe0046ff5a6edd559a39ce8d4cf3a19",
       "domainHint": "FX",
       "mandatoryRelease": true,
       "workflowName": "RM CUR-R2C Policy Schema PostgreSQL Qualification",
@@ -156,7 +157,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preCurR2CCurrentCacheReviewedBlob": "61c9ecca3fb4007dfbdbedb6c48481489bf82353"
     },
     {
       "path": ".github/workflows/rm-currency-r1a-pg.yml",
@@ -171,17 +173,19 @@
     },
     {
       "path": ".github/workflows/rm-development-admission.yml",
-      "reviewedBlob": "514968d7123e8924b92ae74e83ffcfeea443a48e",
+      "reviewedBlob": "d9449f5b8e244c0febcc1cf7ed35acddb8bd95a7",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
         "DEVELOPMENT_ONLY",
         "LIVE_API_METADATA",
         "NO_SELECTIVE_EXECUTION",
-        "INDEPENDENT_ALLOWLIST_AUDIT"
+        "INDEPENDENT_ALLOWLIST_AUDIT",
+        "PUSH_DIAGNOSTIC_DISPATCH_STRICT_AGGREGATION_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "514968d7123e8924b92ae74e83ffcfeea443a48e"
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
@@ -198,14 +202,16 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
+      "reviewedBlob": "fa23f461222a81d4a2004b7b9fb5b77a383c2290",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
-        "TREE_INVENTORY_ONLY"
+        "TREE_INVENTORY_ONLY",
+        "PUSH_DIAGNOSTIC_DISPATCH_STRICT_AGGREGATION_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f"
     },
     {
       "path": ".github/workflows/rm-fc40-order-execution-pg.yml",
@@ -329,7 +335,7 @@
     },
     {
       "path": ".github/workflows/rm-qr06b-pg.yml",
-      "reviewedBlob": "2707a20e3131e615d742b5be0f7bc58496b286e2",
+      "reviewedBlob": "fc8a678b4e5f6c586fd6154f82a2633960b561f4",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": false,
       "directReview": [
@@ -338,7 +344,8 @@
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
       "preXdR10C3Q2ReviewedBlob": "45a43f1b4b9bb2c99f7db0d2eb5fb7a20ff09b67",
-      "preXdR10D2ReviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6"
+      "preXdR10D2ReviewedBlob": "a458e84da9f0f546454d1861d0a7cb3fba8bebe6",
+      "preFinal2MavenRecoveryReviewedBlob": "2707a20e3131e615d742b5be0f7bc58496b286e2"
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
@@ -444,27 +451,30 @@
     },
     {
       "path": ".github/workflows/rm-radar-r01f-calendar.yml",
-      "reviewedBlob": "0627446026378d3eefc5645eb4e19917399489b3",
-      "domainHint": "TASK_RADAR",
-      "mandatoryRelease": false,
-      "directReview": [
-        "TREE_INVENTORY_ONLY"
-      ],
-      "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
-    },
-    {
-      "path": ".github/workflows/rm-radar-r01f2-pg.yml",
-      "reviewedBlob": "d545ae8f90820292b0f10ee1647293acfcb6056c",
+      "reviewedBlob": "02258d2ff5194fcc81b0852e779fb54721a63924",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": false,
       "directReview": [
         "TREE_INVENTORY_ONLY",
-        "RADAR_F2H_Q0_ADDITIONAL_TESTS_STATIC_REVIEW"
+        "FINAL_2Q_NAMED_EVIDENCE_CONTRACT_STATIC_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "f08845dffed00826af6f25c49f2c13f5cbbe4edb"
+      "previousReviewedBlob": "0627446026378d3eefc5645eb4e19917399489b3"
+    },
+    {
+      "path": ".github/workflows/rm-radar-r01f2-pg.yml",
+      "reviewedBlob": "9c88851015bf5d46550ad09dd1e7742198ffdb86",
+      "domainHint": "TASK_RADAR",
+      "mandatoryRelease": false,
+      "directReview": [
+        "TREE_INVENTORY_ONLY",
+        "RADAR_F2H_Q0_ADDITIONAL_TESTS_STATIC_REVIEW",
+        "FINAL_2Q_NAMED_EVIDENCE_CONTRACT_STATIC_REVIEW"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "d545ae8f90820292b0f10ee1647293acfcb6056c"
     },
     {
       "path": ".github/workflows/rm-seller-edit-r0-postgresql.yml",
@@ -479,21 +489,22 @@
     },
     {
       "path": ".github/workflows/rm-task-r2-service.yml",
-      "reviewedBlob": "20b42adc151954330a07109b880a844982480a2f",
+      "reviewedBlob": "785f52a2073421de76a57ab764a9bb776657d818",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R2 Service Qualification",
       "directReview": [
         "H2_AND_PG",
-        "SHARED_CONTEXT"
+        "SHARED_CONTEXT",
+        "FINAL_2Q1A_TASK_58_CASE_STATIC_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "7e438caf5f7b5a7fef325c342004e30fd9e98176"
+      "previousReviewedBlob": "20b42adc151954330a07109b880a844982480a2f"
     },
     {
       "path": ".github/workflows/rm-task-r32a-populated-upgrade.yml",
-      "reviewedBlob": "141a922c20daa2bdfd8ebc812c962ddeda825605",
+      "reviewedBlob": "ad4f411f85cc3bc768e6d52d92c28a8810159138",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R3.2A Populated PostgreSQL Upgrade Qualification",
@@ -502,7 +513,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preTaskR32aTargetCacheReviewedBlob": "141a922c20daa2bdfd8ebc812c962ddeda825605"
     },
     {
       "path": ".github/workflows/rm-task-r32b-t00-postgresql.yml",
@@ -513,6 +525,20 @@
       "directReview": [
         "CRM_INTERACTION_TEST",
         "SHARED_CONTEXT"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED"
+    },
+    {
+      "path": ".github/workflows/rm-w3-q1-postgresql.yml",
+      "reviewedBlob": "57f9c15a4a2870259c9450129088c64b42ccc7ef",
+      "domainHint": "FILES",
+      "mandatoryRelease": false,
+      "workflowName": "RM W3-Q1 PostgreSQL Concurrent and Populated Qualification",
+      "directReview": [
+        "HISTORICAL_UPGRADE",
+        "SHARED_CONTEXT",
+        "POSTGRESQL_CONCURRENCY"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED"

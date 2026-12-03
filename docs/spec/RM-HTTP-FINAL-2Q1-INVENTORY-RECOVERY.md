@@ -1,0 +1,3 @@
+# RM-HTTP-FINAL.2Q.1 — inventory recovery
+
+Exact SHA 05780720: impact-shadow job 142854198943 failed INVENTORY_INVALID after 19 passing allowlist unit tests. Tree comparison found exactly two reviewed workflow blob mismatches, both caused by the prior named-test evidence contract change. Updated only those two inventory entries after static review. All workflows remain EXECUTE_REQUIRED / UNQUALIFIED; no fingerprint approval, selective execution or evidence reuse. Universal command authorization, real lifecycle and concurrent revocation proof remain open. No new business functionality. Production HOLD.

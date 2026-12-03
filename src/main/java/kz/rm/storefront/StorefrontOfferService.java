@@ -63,12 +63,23 @@ public class StorefrontOfferService {
     @Transactional
     public Offer createDraft(VerifiedActor actor, UUID tenant, UUID catalogItemId,
                              String title, BigDecimal amount, String currency) {
+        return createDraftInternal(actor,tenant,catalogItemId,title,amount,currency,false);
+    }
+
+    /** Native display offer: services are informational, not stock/checkout SKUs. */
+    @Transactional
+    public Offer createDisplayDraft(VerifiedActor actor,UUID tenant,UUID catalogItemId,
+                                    String title,BigDecimal amount,String currency){
+        return createDraftInternal(actor,tenant,catalogItemId,title,amount,currency,true);
+    }
+    private Offer createDraftInternal(VerifiedActor actor,UUID tenant,UUID catalogItemId,
+                                      String title,BigDecimal amount,String currency,boolean display){
         UUID user = admit(actor, tenant, DomainPermission.STOREFRONT_OFFER_MANAGE);
         lockCurrency(tenant);
         lockStorefront(tenant);
         validatePrice(title, amount, currency);
         if (currencyAdmission != null) currencyAdmission.assertDraftCurrency(tenant,currency);
-        validateCatalogProduct(tenant, catalogItemId, false);
+        validateCatalogItem(tenant,catalogItemId,false,display);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.store_offer(tenant_id,id,title,unit_price,currency,
@@ -313,7 +324,7 @@ public class StorefrontOfferService {
             if (!"PUBLISHED".equals(storeState))
                 throw new IllegalStateException("STOREFRONT_UNAVAILABLE");
             requirePublicCurrency(current.currency());
-            validateCatalogProduct(tenant, current.catalogItemId(), true);
+            validateCatalogItem(tenant, current.catalogItemId(), true,true);
         }
         int changed = jdbc.update("""
                 UPDATE crm.store_offer SET state=?,row_version=row_version+1
@@ -409,15 +420,19 @@ public class StorefrontOfferService {
 
     private void validateCatalogProduct(UUID tenant, UUID catalogItemId,
                                         boolean requirePublished) {
+        validateCatalogItem(tenant,catalogItemId,requirePublished,false);
+    }
+
+    private void validateCatalogItem(UUID tenant,UUID catalogItemId,boolean requirePublished,boolean allowService){
         if (catalogItemId == null)
-            throw new IllegalArgumentException("Catalog PRODUCT required");
+            throw new IllegalArgumentException("Catalog item required");
         record Product(String kind, String state) {}
         Product product = jdbc.query("""
                 SELECT kind,state FROM crm.cat_item
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """, rs -> rs.next() ? new Product(rs.getString(1), rs.getString(2)) : null,
                 tenant, catalogItemId);
-        if (product == null || !"PRODUCT".equals(product.kind())
+        if (product == null || !("PRODUCT".equals(product.kind())||(allowService&&"SERVICE".equals(product.kind())))
                 || "ARCHIVED".equals(product.state())
                 || (requirePublished && !"PUBLISHED".equals(product.state())))
             throw new IllegalStateException("Offer requires eligible catalog PRODUCT");

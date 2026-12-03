@@ -5,6 +5,7 @@ import kz.rm.intelligence.CanonicalFactAppender;
 import kz.rm.intelligence.CanonicalFactKey;
 import kz.rm.organization.CommerceCurrencyAdmission;
 import kz.rm.sales.SalesOrderQrReferenceService;
+import kz.rm.sales.CommercialConflictException;
 import kz.rm.iam.VerifiedActor;
 import org.springframework.jdbc.core.ConnectionCallback;
 import jakarta.annotation.PostConstruct;
@@ -69,7 +70,9 @@ public class AutoOrderService {
     }
 
     public record Line(UUID offerId,int quantity){}
-    public record OrderReceipt(UUID orderId,String status){}
+    public record OrderReceipt(UUID orderId,String status,UUID tenantId){
+        public OrderReceipt(UUID orderId,String status){this(orderId,status,null);}
+    }
     /** Safe to expose only after transport-level anti-abuse checks and authentication are implemented. */
     public record CheckoutResult(OrderReceipt order){}
 
@@ -103,7 +106,7 @@ public class AutoOrderService {
         if(buyer==null)throw new SecurityException("QR_VERIFIED_BUYER_REQUIRED");
         validateQrAcknowledgement(line,acknowledged);
         if(!"KZT".equals(acknowledged.currency()))
-            throw new IllegalStateException("PUBLIC_MARKET_CURRENCY_NOT_ALLOWED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
         return checkoutInternal(slug,null,idempotencyKey,List.of(line),acknowledged,buyer);
     }
 
@@ -160,27 +163,26 @@ public class AutoOrderService {
         byte[] requestHash=digest(buyerFingerprint+"|"+basket.entrySet().stream()
                 .map(e->e.getKey()+":"+e.getValue()).collect(Collectors.joining(","))
                 +qrIntent);
-        // All competing transactions for a seller/idempotency key serialize here.
-        // Always acquire checkout stripe BEFORE the global email stripe.
-        lockStripe("crm.sales_checkout_lock", tenant + ":" + idempotencyKey);
-        // Check current buyer state before replay, not just before new writes.
+        // An existing legacy receipt is immutable; retain its historical replay
+        // contract without re-provisioning an address that may now be retired.
+        if(buyer==null){
+            var committed=checkoutReceipts(tenant,idempotencyKey,requestHash,null);
+            if(!committed.isEmpty())return new CheckoutResult(committed.getFirst());
+        }
+        // Global IAM admission precedes checkout stripe and workspace for every
+        // NEW checkout. Native admission already holds its account lock.
+        // Legacy provisioning is in this SAME transaction: invalid price/store,
+        // receipt conflict or a failed commit rolls it back with the order.
         BuyerProof buyerProof=buyer==null?null:lockVerifiedBuyer(buyer);
-        List<OrderReceipt> existing=jdbc.query("""
-            SELECT r.order_id,r.request_sha256,o.status,o.buyer_user_id FROM crm.sales_checkout_receipt r
-            JOIN crm.sales_order o ON o.tenant_id=r.tenant_id AND o.id=r.order_id
-            WHERE r.tenant_id=? AND r.idempotency_key=?
-            """,(rs,n)->{
-                if(!MessageDigest.isEqual(requestHash,rs.getBytes(2))
-                        ||(buyerProof!=null && !buyerProof.userId().equals(rs.getObject(4,UUID.class))))
-                    throw new IllegalArgumentException("Idempotency key reused with different request");
-                return new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(3));
-            },tenant,idempotencyKey);
+        UUID legacyIdentity=buyer==null?emailIdentities.findOrProvision(normalized).identityId():null;
+        lockStripe("crm.sales_checkout_lock", tenant + ":" + idempotencyKey);
+        List<OrderReceipt> existing=checkoutReceipts(tenant,idempotencyKey,requestHash,buyerProof);
         if(!existing.isEmpty()) {
             if(buyer!=null)buyer.userId();
             return new CheckoutResult(existing.get(0));
         }
         // New checkout must be serialized with IAM tenant suspension.
-        // Lock order: checkout stripe -> IAM workspace -> storefront -> offer -> catalogue.
+        // Lock order: IAM identity/account -> checkout stripe -> workspace -> storefront -> offer -> catalogue.
         // Exact idempotent replay above remains available for previously accepted orders.
         // Unlike seller commands, buyers never need membership of the seller tenant.
         String workspaceStatus=jdbc.query("""
@@ -219,7 +221,7 @@ public class AutoOrderService {
             throw new IllegalArgumentException("Mixed currencies not supported");
         requireCurrency(currency);
         if(buyerProof!=null && !"KZT".equals(currency))
-            throw new IllegalStateException("PUBLIC_MARKET_CURRENCY_NOT_ALLOWED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
         if(acknowledged!=null) {
             // The storefront/offer rows are already locked. A QR revoke or a
             // seller price update MUST wait for this checkout, or commit before
@@ -234,22 +236,20 @@ public class AutoOrderService {
                     ||offers.getFirst().unitPrice().compareTo(
                             acknowledged.acceptedUnitPrice())!=0
                     ||!offers.getFirst().currency().equals(acknowledged.currency()))
-                throw new IllegalStateException("PRICE_RECONFIRM_REQUIRED");
+                throw new CommercialConflictException(CommercialConflictException.Code.PRICE_RECONFIRM_REQUIRED);
             Integer active=jdbc.queryForObject("""
                     SELECT count(*) FROM crm.store_offer_qr_ref
                     WHERE tenant_id=? AND offer_id=? AND public_ref=?
                       AND state='ACTIVE' AND active_offer_id=offer_id
                     """,Integer.class,tenant,acknowledged.offerId(),acknowledged.publicRef());
             if(active==null||active!=1)
-                throw new IllegalStateException("QR_UNAVAILABLE");
+                throw new CommercialConflictException(CommercialConflictException.Code.QR_UNAVAILABLE);
         }
         BigDecimal total=offers.stream().map(o->o.unitPrice().multiply(BigDecimal.valueOf(o.quantity())))
                 .reduce(BigDecimal.ZERO,BigDecimal::add);
         if(buyer!=null)buyer.userId();
         // IAM alone owns global email deduplication and pending account provisioning.
-        UUID identityId=buyerProof==null
-                ?emailIdentities.findOrProvision(normalized).identityId()
-                :buyerProof.emailIdentityId();
+        UUID identityId=buyerProof==null?legacyIdentity:buyerProof.emailIdentityId();
         UUID buyerId=buyerProof==null?null:buyerProof.userId();
         UUID orderId=UUID.randomUUID();
         Timestamp now=orderTimestamp();
@@ -284,17 +284,30 @@ public class AutoOrderService {
         // verification outbox share ONE transaction. It is deliberately NOT
         // returned in this unverified email-first checkout response.
         orderQrReferences.issueAtPlaced(tenant,orderId);
-        return new CheckoutResult(new OrderReceipt(orderId,"PLACED"));
+        return new CheckoutResult(new OrderReceipt(orderId,"PLACED",tenant));
     }
 
 
+
+    private List<OrderReceipt> checkoutReceipts(UUID tenant,String idempotencyKey,byte[] requestHash,BuyerProof buyerProof) {
+        return jdbc.query("""
+            SELECT r.order_id,r.request_sha256,o.status,o.buyer_user_id FROM crm.sales_checkout_receipt r
+            JOIN crm.sales_order o ON o.tenant_id=r.tenant_id AND o.id=r.order_id
+            WHERE r.tenant_id=? AND r.idempotency_key=?
+            """,(rs,n)->{
+                if(!MessageDigest.isEqual(requestHash,rs.getBytes(2))
+                        ||(buyerProof!=null && !buyerProof.userId().equals(rs.getObject(4,UUID.class))))
+                    throw new IllegalArgumentException("Idempotency key reused with different request");
+                return new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(3),tenant);
+            },tenant,idempotencyKey);
+    }
 
     /**
      * QR-04B: agreed personalized price enters the SAME SALES checkout ledger,
      * checkout stripe, order line snapshot, email identity and QR issuer.
      * Never uses a typed customer email or creates a second order engine.
      *
-     * Lock DAG: checkout stripe -> buyer account -> seller workspace ->
+     * Lock DAG: buyer account/current email -> checkout stripe -> seller workspace ->
      * storefront -> offer -> catalog -> accepted quote -> order writes.
      * Proposal mutations lock buyer/seller before workspace/offer/proposal.
      * No operation ever locks proposal after the quote in this method.
@@ -320,14 +333,18 @@ public class AutoOrderService {
     private record BuyerAccount(String status,String externalSubject) {}
     private record BuyerProof(UUID userId,UUID emailIdentityId) {}
 
-    /** Checkout stripe -> buyer account -> verified email -> seller workspace. */
+    /** Buyer account -> verified email -> checkout stripe -> seller workspace. */
     private BuyerProof lockVerifiedBuyer(VerifiedActor buyer) {
         UUID user=buyer.userId();
         List<BuyerAccount> accounts=jdbc.query(verifiedBuyerIdentityLockSql,
                 (rs,n)->new BuyerAccount(rs.getString(1),rs.getString(2)),user);
-        if(accounts.size()!=1 || !"ACTIVE".equals(accounts.getFirst().status())
-                ||accounts.getFirst().externalSubject()==null
-                ||accounts.getFirst().externalSubject().isBlank())
+        if(accounts.size()!=1 || !"ACTIVE".equals(accounts.getFirst().status()))
+            throw new SecurityException("VERIFIED_BUYER_REQUIRED");
+        // A native actor is valid only inside its session-admitted transaction.
+        // NativeSessionService already holds the account fence and validates
+        // the active credential, session version and verified current email.
+        String subject=accounts.getFirst().externalSubject();
+        if(buyer.isNativeSession()?subject!=null:subject==null||subject.isBlank())
             throw new SecurityException("VERIFIED_BUYER_REQUIRED");
         List<UUID> identities=jdbc.query("""
                 SELECT id FROM public.iam_email_identity
@@ -355,7 +372,7 @@ public class AutoOrderService {
                 ||idempotencyKey==null
                 ||!idempotencyKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("QUOTE_CHECKOUT_INVALID");
-        UUID user=buyer.userId(); // VERIFIED OIDC subject, never client UUID
+        UUID user=buyer.userId(); // verified Native or OIDC identity, never client UUID
         BigDecimal acceptedPrice=accepted.agreedUnitPrice()
                 .setScale(4,RoundingMode.UNNECESSARY);
         byte[] requestHash=digest("RM/QR-04B/V1|"+tenant+"|"+user+"|"
@@ -363,8 +380,8 @@ public class AutoOrderService {
                 +"|"+acceptedPrice.stripTrailingZeros().toPlainString()
                 +"|"+accepted.currency());
         // Shared seller-wide checkout namespace from QR-03A and normal lists.
-        lockStripe("crm.sales_checkout_lock",tenant+":"+idempotencyKey);
         BuyerProof buyerProof=lockVerifiedBuyer(buyer);
+        lockStripe("crm.sales_checkout_lock",tenant+":"+idempotencyKey);
 
         List<OrderReceipt> replays=jdbc.query("""
                 SELECT r.order_id,r.request_sha256,o.status,o.buyer_user_id
@@ -377,7 +394,7 @@ public class AutoOrderService {
                         throw new IllegalArgumentException(
                                 "Idempotency key reused with different request");
                     return new OrderReceipt(rs.getObject(1,UUID.class),
-                            rs.getString(3));
+                            rs.getString(3),tenant);
                 },tenant,idempotencyKey);
         if(!replays.isEmpty()) {
             buyer.userId();
@@ -389,13 +406,13 @@ public class AutoOrderService {
                 WHERE id=? AND kind='ORGANIZATION' FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant);
         if(!"ACTIVE".equals(workspace))
-            throw new IllegalStateException("SELLER_INACTIVE");
+            throw new CommercialConflictException(CommercialConflictException.Code.SELLER_INACTIVE);
         lockCurrencyMarket(tenant);
         String storefront=jdbc.query("""
                 SELECT state FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant);
         if(!"PUBLISHED".equals(storefront))
-            throw new IllegalStateException("SELLER_STOREFRONT_PAUSED");
+            throw new CommercialConflictException(CommercialConflictException.Code.SELLER_STOREFRONT_PAUSED);
 
         // Preliminary lookup supplies lock target only, never sale terms.
         UUID offerId=jdbc.query("""
@@ -413,13 +430,13 @@ public class AutoOrderService {
                 tenant,offerId);
         if(offer==null||!"PUBLISHED".equals(offer.state())
                 ||offer.catalogItemId()==null)
-            throw new IllegalStateException("QUOTE_OFFER_UNAVAILABLE");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_OFFER_UNAVAILABLE);
         String product=jdbc.query("""
                 SELECT kind || ':' || state FROM crm.cat_item
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant,offer.catalogItemId());
         if(!"PRODUCT:PUBLISHED".equals(product))
-            throw new IllegalStateException("QUOTE_PRODUCT_UNAVAILABLE");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_PRODUCT_UNAVAILABLE);
         Quote quote=jdbc.query("""
                 SELECT id,proposal_id,offer_id,buyer_user_id,agreed_revision,
                        quantity,agreed_unit_price,currency,state,expires_at
@@ -433,23 +450,23 @@ public class AutoOrderService {
         if(quote==null||!quote.buyerId().equals(user)||!quote.offerId().equals(offerId))
             throw new SecurityException("QUOTE_NOT_ACCESSIBLE");
         if(!"AVAILABLE".equals(quote.state()))
-            throw new IllegalStateException("QUOTE_ALREADY_CONSUMED_OR_INVALID");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_ALREADY_CONSUMED_OR_INVALID);
         if(!Instant.now().isBefore(quote.expiresAt()))
-            throw new IllegalStateException("QUOTE_EXPIRED");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_EXPIRED);
         if(quote.agreedRevision()!=accepted.agreedRevision()
                 ||quote.quantity()!=accepted.quantity()
                 ||quote.price().compareTo(acceptedPrice)!=0
                 ||!quote.currency().equals(accepted.currency()))
-            throw new IllegalStateException("QUOTE_RECONFIRM_REQUIRED");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_RECONFIRM_REQUIRED);
         // The public STOREFRONT list price may change AFTER acceptance.
         // A negotiated price is immutable in this quote, never a client override.
         if(!quote.currency().equals(offer.currency()))
-            throw new IllegalStateException("QUOTE_CURRENCY_CHANGED");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_CURRENCY_CHANGED);
         requireCurrency(quote.currency());
         // W2 first invariant: NEW negotiated QR orders may never be foreign-currency,
         // even under a disabled staged market-policy flag. Existing receipts replay above.
         if(!"KZT".equals(quote.currency()))
-            throw new IllegalStateException("PUBLIC_MARKET_CURRENCY_NOT_ALLOWED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
         Integer agreed=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_price_proposal
                 WHERE tenant_id=? AND id=? AND state='AGREED' AND offer_id=?
@@ -496,9 +513,9 @@ public class AutoOrderService {
                 WHERE tenant_id=? AND id=? AND state='AVAILABLE'
                   AND consumed_order_id IS NULL
                 """,orderId,now,tenant,quoteId);
-        if(consumed!=1)throw new IllegalStateException("QUOTE_CONSUME_RACE");
+        if(consumed!=1)throw new CommercialConflictException(CommercialConflictException.Code.QUOTE_CONSUME_RACE);
         orderQrReferences.issueAtPlaced(tenant,orderId);
-        return new CheckoutResult(new OrderReceipt(orderId,"PLACED"));
+        return new CheckoutResult(new OrderReceipt(orderId,"PLACED",tenant));
     }
 
     /**
@@ -534,9 +551,9 @@ public class AutoOrderService {
             """,Integer.class,authenticatedUserId);
         if(verified==null||verified==0)throw new SecurityException("Verified email required");
         return jdbc.query("""
-            SELECT id,status FROM crm.sales_order WHERE buyer_user_id=?
+            SELECT id,status,tenant_id FROM crm.sales_order WHERE buyer_user_id=?
             ORDER BY created_at DESC,id DESC
-            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2)),
+            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2),rs.getObject(3,UUID.class)),
                 authenticatedUserId);
     }
 
@@ -557,9 +574,9 @@ public class AutoOrderService {
             SELECT count(*) FROM crm.sales_order WHERE buyer_user_id=?
             """,Long.class,authenticatedUserId);
         var orders=jdbc.query("""
-            SELECT id,status FROM crm.sales_order WHERE buyer_user_id=?
+            SELECT id,status,tenant_id FROM crm.sales_order WHERE buyer_user_id=?
             ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?
-            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2)),
+            """,(rs,n)->new OrderReceipt(rs.getObject(1,UUID.class),rs.getString(2),rs.getObject(3,UUID.class)),
                 authenticatedUserId,size,(long)page*size);
         return new org.springframework.data.domain.PageImpl<>(orders,
                 org.springframework.data.domain.PageRequest.of(page,size),

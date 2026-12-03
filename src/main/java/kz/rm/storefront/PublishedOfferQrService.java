@@ -304,7 +304,7 @@ public class PublishedOfferQrService {
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """, rs -> rs.next() ? rs.getString(1) : null,
                 tenant, offer.catalogItemId());
-        if (!"PRODUCT:PUBLISHED".equals(product))
+        if (!"PRODUCT:PUBLISHED".equals(product)&&!"SERVICE:PUBLISHED".equals(product))
             throw new IllegalStateException("QR_PRODUCT_NOT_PUBLISHED");
     }
 

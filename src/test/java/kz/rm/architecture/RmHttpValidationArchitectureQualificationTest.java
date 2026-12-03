@@ -32,7 +32,19 @@ class RmHttpValidationArchitectureQualificationTest {
             for(var field:p.getType().getDeclaredFields())if(field.getName().equals("expectedVersion")){
                 assertThat(field.getType()).isEqualTo(Long.class);
                 assertThat(field.isAnnotationPresent(NotNull.class)).isTrue();
-                assertThat(field.isAnnotationPresent(PositiveOrZero.class)).isTrue();
+                // Packaging deactivation targets a published catalog version (starts at 1),
+                // not its row revision (starts at 0). Preserve the stronger domain contract.
+                if(p.getType()==kz.rm.sales.PackagingCatalogController.Deactivate.class){
+                    assertThat(field.isAnnotationPresent(jakarta.validation.constraints.Positive.class))
+                        .as("Published packaging version must be positive").isTrue();
+                    var revision=p.getType().getDeclaredField("expectedRevision");
+                    assertThat(revision.getType()).isEqualTo(Long.class);
+                    assertThat(revision.isAnnotationPresent(NotNull.class)).isTrue();
+                    assertThat(revision.isAnnotationPresent(PositiveOrZero.class)).isTrue();
+                }else{
+                    assertThat(field.isAnnotationPresent(PositiveOrZero.class))
+                        .as("CAS validation: "+p.getType().getName()+"."+field.getName()).isTrue();
+                }
             }
         }
         assertThat(bodies).isGreaterThan(30);

@@ -1,0 +1,3 @@
+# RM-HTTP-FINAL.2Q.1-R — regression recovery
+
+Baseline 8ca66d2a1648e738465537a0d9f32d26c86d3c1d. H2, PG and QR07 full regression: 1425 cases each, one CAS architecture failure and five role-fixture errors. Fixed fixture uppercase locale-independent codes and explicit positive published packaging version exception while retaining nonnegative technical revision. No production validators changed. Intelligence source inventory: eight observed deltas statically reviewed, prior blobs preserved, runtime NOT_EXECUTED and HOLD unchanged. Task native vs non-native policy remains incomplete. No claim of successful new SHA execution. Development/Exact-SHA failures were terminal evidence failures, not relaxed.

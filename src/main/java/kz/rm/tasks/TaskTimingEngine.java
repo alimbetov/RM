@@ -8,6 +8,11 @@ final class TaskTimingEngine {
     static final String POLICY_VERSION = "TASK_TIMELINESS_V1";
     private TaskTimingEngine() {}
 
+    static String calendarVisibility(boolean managed) {
+        return managed ? "(t.assignee_user_id=? OR t.created_by=? OR EXISTS (SELECT 1 FROM public.iam_effective_reporting_line r WHERE r.tenant_id=t.tenant_id AND r.employee_id=t.assignee_user_id AND r.manager_id=?))" :
+            "(t.assignee_user_id=? OR t.created_by=?)";
+    }
+
     // Operands are internal SQL fragments, never user input.
     static String signedMicros(boolean pg, String a, String b) {
         return pg ? "CAST(EXTRACT(EPOCH FROM ("+b+"-"+a+"))*1000000 AS NUMERIC(30,6))"
@@ -214,16 +219,16 @@ final class TaskTimingEngine {
                                  OR e.from_state IN ('ARCHIVED','CANCELLED') THEN 1 ELSE 0 END) AS terminal_conflicts
             """;
     }
-    private static String terminalSummary() {
+    private static String terminalSummary(boolean scoped) {
         return """
             SELECT e.tenant_id,e.task_id,%s
-            FROM crm.task_event e
+            FROM crm.task_event e %s
             WHERE e.tenant_id=? AND (
                 e.action_code IN ('COMPLETED','ARCHIVED','CANCELLED')
                 OR e.to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
                 OR e.from_state IN ('COMPLETED','ARCHIVED','CANCELLED'))
             GROUP BY e.tenant_id,e.task_id
-            """.formatted(terminalAggregates());
+            """.formatted(terminalAggregates(),scoped?"JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id":"");
     }
 
     private static String transition() {
@@ -267,6 +272,9 @@ final class TaskTimingEngine {
         return fullRelation(pg,point,false);
     }
     static String fullRelation(boolean pg,boolean point,boolean pageOnly) {
+        return fullRelation(pg,point,pageOnly,false);
+    }
+    static String fullRelation(boolean pg,boolean point,boolean pageOnly,boolean managed) {
         String scoped="""
             SELECT t.id,t.status,t.due_at,t.row_version,t.created_at,t.title,t.assignee_user_id,
                    t.created_by,t.tenant_id,c.evaluated_at,
@@ -275,9 +283,9 @@ final class TaskTimingEngine {
                    %s AS original_valid
             FROM crm.task_item t CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             LEFT JOIN %s ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
-            WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?) %s
+            WHERE t.tenant_id=? AND %s %s
             """ .formatted(completionEvidence(),originalValidity(),pageOnly?"page_history":"("+eventSummary(point,false)+")",
-                point?"AND t.id=?":pageOnly?"AND t.id IN (SELECT id FROM page_keys)":"");
+                calendarVisibility(managed),point?"AND t.id=?":pageOnly?"AND t.id IN (SELECT id FROM page_keys)":"");
         String dates="""
             SELECT s.*,
                    CASE WHEN completion_evidence='VALID' THEN completion_time ELSE NULL END AS completed_at,
@@ -314,7 +322,8 @@ final class TaskTimingEngine {
 
     // Candidate relation. Caller must prove coverage in the same statement.
     // Live task membership and current source version remain authoritative.
-    static String projectedRelation(){
+    static String projectedRelation(){return projectedRelation(false);}
+    static String projectedRelation(boolean managed){
         String dates="""
             SELECT t.id,t.status,t.due_at,t.row_version,t.created_at,t.title,t.assignee_user_id,
                    t.created_by,t.tenant_id,c.evaluated_at,
@@ -327,8 +336,8 @@ final class TaskTimingEngine {
               ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.source_version=t.row_version
                  AND p.generation=1 AND p.policy_version='TASK_TIMELINESS_V1'
             CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
-            WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?)
-            """;
+            WHERE t.tenant_id=? AND %s
+            """.formatted(calendarVisibility(managed));
         return classify(true,dates);
     }
 
@@ -384,7 +393,11 @@ final class TaskTimingEngine {
     }
     // Original-deadline evidence is not a membership predicate. All terminal
     // validation and timing classification fragments are shared.
-    static String calendarMembershipRelation() {
+    static String calendarMembershipRelation() {return calendarMembershipRelation(false);}
+    static String calendarMembershipRelation(boolean managed) {
+        return calendarMembershipRelation(managed,false);
+    }
+    static String calendarMembershipRelation(boolean managed,boolean scopedTerminal) {
         String scoped="""
             SELECT t.id,t.status,t.due_at,t.created_at,t.row_version,
                    t.assignee_user_id,t.created_by,c.evaluated_at,
@@ -392,8 +405,8 @@ final class TaskTimingEngine {
             FROM crm.task_item t
             CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             LEFT JOIN (%s) ev ON ev.tenant_id=t.tenant_id AND ev.task_id=t.id
-            WHERE t.tenant_id=? AND (t.assignee_user_id=? OR t.created_by=?)
-            """.formatted(completionEvidence(),terminalSummary());
+            WHERE t.tenant_id=? AND %s
+            """.formatted(completionEvidence(),terminalSummary(scopedTerminal),calendarVisibility(managed));
         String dates="""
             SELECT s.*,CASE WHEN completion_evidence='VALID'
                        THEN completion_time ELSE NULL END AS completed_at

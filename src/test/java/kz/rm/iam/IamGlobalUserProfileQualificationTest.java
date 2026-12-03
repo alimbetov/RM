@@ -77,6 +77,53 @@ class IamGlobalUserProfileQualificationTest {
             """,String.class,id)).isNull();
     }
 
+    @Test void profileProjectionDoesNotExposePiiThroughToString() {
+        UUID id=oidcUser();
+        var profile=profiles.saveOwnProfile(actor(id),"Private Profile Name",null,0);
+        assertThat(profile.toString()).isEqualTo("Profile[REDACTED]");
+        assertThat(new GlobalUserProfileService.Profile(id,"Private Name","+77011234567",0)
+                .toString()).doesNotContain(id.toString(),"Private Name","+77011234567");
+        assertThat(profile.displayName()).isEqualTo("Private Profile Name");
+    }
+
+    @Test void concurrentProfileUpdatesAtSameVersionCommitExactlyOneRevision() throws Exception {
+        UUID id=oidcUser();
+        profiles.saveOwnProfile(actor(id),"Initial",null,0);
+        var go=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            java.util.concurrent.Callable<Boolean> first=()->{
+                if(!go.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                try {profiles.saveOwnProfile(actor(id),"First revision",null,0);return true;}
+                catch(IamProfileException ex){
+                    assertThat(ex.code()).isEqualTo(IamProfileException.Code.PROFILE_VERSION_CONFLICT);
+                    return false;
+                }
+            };
+            java.util.concurrent.Callable<Boolean> second=()->{
+                if(!go.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                try {profiles.saveOwnProfile(actor(id),"Second revision",null,0);return true;}
+                catch(IamProfileException ex){
+                    assertThat(ex.code()).isEqualTo(IamProfileException.Code.PROFILE_VERSION_CONFLICT);
+                    return false;
+                }
+            };
+            var a=pool.submit(first);var b=pool.submit(second);go.countDown();
+            boolean wonFirst=a.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            boolean wonSecond=b.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(wonFirst).isNotEqualTo(wonSecond);
+            var stored=profiles.myProfile(actor(id));
+            assertThat(stored.displayName()).isEqualTo(wonFirst?"First revision":"Second revision");
+            assertThat(stored.rowVersion()).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM iam_pii.user_profile_event
+            WHERE user_id=? AND action_code='PROFILE_UPDATED'
+            """,Integer.class,id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT row_version FROM iam_pii.user_profile_secret WHERE user_id=?
+            """,Long.class,id)).isEqualTo(1L);
+    }
+
     @Test void staleVersionAndUnauthorizedOrSuspendedUserFailClosed() {
         UUID id=oidcUser(),outsider=oidcUser();
         profiles.saveOwnProfile(actor(id),"One",null,0);

@@ -67,7 +67,7 @@ SUITES = {
     "RM MVP W2-W5 Service Journeys PostgreSQL Qualification": ("BusMvpServiceJourneyQualificationTest", "QrMvpServiceJourneyQualificationTest", "MvpServiceWarehouseAdmissionQualificationTest", "MvpServiceCurrencyStartupQualificationTest"),
 }
 
-# Exact TASK contract: all legacy 53 methods plus four XD recovery cases.
+# Exact TASK contract: 53 legacy methods, four XD recovery cases and one OIDC scope case.
 # Keep explicit method identities and exact H2 omission set, not a lower bound
 # on counts or an inference from whatever tests happen to exist in the source.
 TASK_SUITE = "TaskServiceQualificationTest"
@@ -129,6 +129,7 @@ TASK_METHODS = frozenset({
     "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss",
     "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture",
     "t53PostgresqlManagerRevocationRacesWithSnapshotCapture",
+    "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks",
 })
 TASK_PG_ONLY = frozenset({
     "t04PostgresqlConcurrentStartAllowsExactlyOneTransition",

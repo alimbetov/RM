@@ -35,16 +35,21 @@ class FileAttachmentService {
         owner.requireCustomerModify(actor,tenant,customerId);
         // FILES file lock serializes concurrent retries and detach with attach.
         var file=jdbc.query("""
-                SELECT state,scan_status,content_class
+                SELECT state,scan_status,content_class,request_key
                   FROM crm.file_object
                  WHERE tenant_id=? AND id=? FOR UPDATE
                 """,rs->{
                     if(!rs.next())throw new IllegalArgumentException("File not found");
-                    return new FileState(rs.getString(1),rs.getString(2),rs.getString(3));
+                    return new FileState(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4));
                 },tenant,fileId);
         if(!"AVAILABLE".equals(file.state()) || !"CLEAN".equals(file.scan())
-                || !"INTERNAL".equals(file.classification()))
+                || !"INTERNAL".equals(file.classification()) || FileMetadataService.derivativeKey(file.requestKey()))
             throw new SecurityException("File unavailable for restricted attachment");
+        Integer galleryHistory=jdbc.queryForObject("""
+                SELECT count(*) FROM crm.file_catalog_public_variant
+                WHERE tenant_id=? AND (original_file_id=? OR derivative_file_id=?)
+                """,Integer.class,tenant,fileId,fileId);
+        if(galleryHistory!=null&&galleryHistory>0)throw new SecurityException("Catalog image cannot become a CRM attachment");
         Integer storage=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.file_storage
                 WHERE tenant_id=? AND file_id=? AND state='ACTIVE'
@@ -155,6 +160,6 @@ class FileAttachmentService {
                                long size,String sha,String state,String scan,
                                String classification,String key,int cryptoVersion) {}
 
-    private record FileState(String state,String scan,String classification) {}
+    private record FileState(String state,String scan,String classification,String requestKey) {}
     private record OwnerLink(String type,UUID ownerId,UUID fileId) {}
 }

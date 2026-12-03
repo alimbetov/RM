@@ -59,6 +59,9 @@ public class TaskService {
     private final Clock clock;
     private String assigneeAccountLockSql;
     private TaskTimingProjectionWriter projectionWriter;
+    private kz.rm.iam.ReportingHierarchyService hierarchy;
+    @org.springframework.beans.factory.annotation.Autowired
+    void setReportingHierarchy(kz.rm.iam.ReportingHierarchyService hierarchy){this.hierarchy=hierarchy;}
 
     @org.springframework.beans.factory.annotation.Autowired
     void setProjectionWriter(TaskTimingProjectionWriter writer){this.projectionWriter=writer;}
@@ -88,15 +91,42 @@ public class TaskService {
         return actor.userId();
     }
 
+    private void requireRecipient(VerifiedActor actor,UUID tenant,UUID recipient,boolean recovery){
+        if(recovery)hierarchy.requireRecoveryOwner(actor,tenant);
+        else if(!actor.userId().equals(recipient)&&!hierarchy.isDirectReport(actor,tenant,recipient))
+            throw new SecurityException("TASK_REPORTING_SCOPE_DENIED");
+        authorization.requireForCommand(recipient,tenant,DomainPermission.TASK_EXECUTE);
+    }
+
+    private void requireTaskScope(VerifiedActor actor,UUID tenant,UUID task,boolean recovery){
+        if(recovery){hierarchy.requireRecoveryOwner(actor,tenant);return;}
+        UUID user=actor.userId();
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND "+TaskTimingEngine.calendarVisibility(true)+")",
+                Boolean.class,tenant,task,user,user,user)))
+            throw new SecurityException("TASK_NOT_ACCESSIBLE");
+    }
+
+    /** Shared creation admission; never grants a role or returns reusable authority.
+     * CRM callers must use this before their source-row or replay queries. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void requireCreationScope(VerifiedActor actor,UUID tenant,UUID assignee){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        authorization.fenceTaskAccounts(actor,assignee);
+        hierarchy.requireManagementScope(actor,tenant);
+        requireMember(tenant,assignee);
+        requireRecipient(actor,tenant,assignee,false);
+    }
+
     @Transactional
     public Task create(VerifiedActor actor, UUID tenant, String title, UUID assignee,
                        Instant dueAt, String requestKey) {
-        UUID creator=admit(actor,tenant,DomainPermission.TASK_MANAGE);
         if(title==null || title.isBlank() || title.length()>180
                 || title.chars().anyMatch(c->Character.isISOControl((char)c))
                 || assignee==null || dueAt==null
                 || requestKey==null || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("TASK_CREATE_INVALID");
+        requireCreationScope(actor,tenant,assignee);
+        UUID creator=actor.userId();
         String cleanTitle=TaskTitlePolicy.requireApproved(title);
         String fingerprint=sha(tenant+"|"+cleanTitle+"|"+assignee+"|"+dueAt);
         lockRequestStripe(requestKey);
@@ -109,9 +139,10 @@ public class TaskService {
         if(old!=null) {
             if(!old.fingerprint().equals(fingerprint)||!creator.equals(old.creator()))
                 throw new TaskConflictException("TASK_REQUEST_REPLAY_CONFLICT");
+            lockTaskCurrent(tenant,old.id());
+            requireTaskScope(actor,tenant,old.id(),false);
             return load(tenant,old.id());
         }
-        requireMember(tenant,assignee);
         Instant now=clock.instant();
         UUID id=UUID.randomUUID();
         jdbc.update("""
@@ -125,6 +156,43 @@ public class TaskService {
         return load(tenant,id);
     }
 
+    // Internal lock hint only. Never return this value to an HTTP client or
+    // authorize from it. The locked task must agree before any mutation.
+    UUID recoveryAssigneeHint(UUID tenant,UUID id){
+        return jdbc.query("SELECT assignee_user_id FROM crm.task_item WHERE tenant_id=? AND id=?",
+            rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,id);
+    }
+
+    private void precheckRecoveryOwner(VerifiedActor actor,UUID tenant){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        UUID user=actor.userId();
+        authorization.require(user,tenant,DomainPermission.TENANT_RBAC_MANAGE);
+        authorization.require(user,tenant,DomainPermission.TASK_MANAGE);
+        authorization.require(user,tenant,DomainPermission.TASK_READ);
+    }
+
+    private void fenceRecoveryParticipants(VerifiedActor actor,UUID previous,UUID recipient){
+        var accounts=new java.util.TreeSet<UUID>();
+        accounts.add(actor.userId());
+        if(previous!=null)accounts.add(previous);
+        if(recipient!=null)accounts.add(recipient);
+        for(UUID account:accounts){
+            String status=jdbc.query(assigneeAccountLockSql,rs->rs.next()?rs.getString(1):null,account);
+            if(status==null)throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
+            if((account.equals(actor.userId())||account.equals(recipient))&&!"ACTIVE".equals(status))
+                throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
+        }
+    }
+
+    private void requireRecoverableAssignee(UUID tenant,Task before,UUID observed){
+        if(!java.util.Objects.equals(before.assigneeUserId(),observed))
+            throw new TaskConflictException("TASK_STALE_VERSION");
+        if(before.assigneeUserId()!=null && Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND EXISTS ("+EXECUTABLE_ASSIGNEE+"))",
+                Boolean.class,tenant,before.id())))
+            throw new TaskConflictException("TASK_ASSIGNEE_AVAILABLE");
+    }
+
     @Transactional
     public Task assign(VerifiedActor actor, UUID tenant, UUID id, UUID assignee,
                        long expectedVersion) {
@@ -134,22 +202,38 @@ public class TaskService {
     @Transactional
     public Task assign(VerifiedActor actor, UUID tenant, UUID id, UUID assignee,
                        long expectedVersion,String requestKey) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false,null);
+    }
+
+    private Task assignInternal(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
+                       long expectedVersion,String requestKey,boolean recovery,UUID observedAssignee) {
         if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
+        if(recovery){
+            precheckRecoveryOwner(actor,tenant);
+            fenceRecoveryParticipants(actor,observedAssignee,assignee);
+        }else authorization.fenceTaskAccounts(actor,assignee);
+        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        hierarchy.requireManagementScope(actor,tenant);
+        requireMember(tenant,assignee);
+        requireRecipient(actor,tenant,assignee,recovery);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
-            sha(tenant+"|"+id+"|ASSIGNED|"+assignee+"|"+expectedVersion);
+            sha(tenant+"|"+id+"|"+(recovery?"OWNER_RECOVERY_ASSIGNED":"ASSIGNED")+"|"+assignee+"|"+expectedVersion);
+        if(requestKey!=null)lockRequestStripe(requestKey);
+        // Both transports must authorize the same locked object before a
+        // version conflict or receipt can expose its state. The recipient
+        // account and eligibility were already fenced above.
+        Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,recovery);
         if(requestKey!=null) {
-            lockRequestStripe(requestKey);
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        // Lock target IAM actor before task row, retaining the established lock order.
-        requireMember(tenant,assignee);
-        Task before=lockTask(tenant,id,expectedVersion);
+        if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED
                 && before.state()!=TaskState.QUEUED)
             throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");
+        if(recovery)requireRecoverableAssignee(tenant,before,observedAssignee);
         if(before.state()!=TaskState.QUEUED
                 && java.util.Objects.equals(before.assigneeUserId(),assignee))return before;
         if(before.state()==TaskState.QUEUED) {
@@ -169,15 +253,23 @@ public class TaskService {
         return load(tenant,id);
     }
 
-    /** Native recovery assignment: require effective recipient execution permission. */
+    /** Ordinary assignment adapter, with identical admission for both transports. */
     @Transactional
     public Task assignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,
                                   long expectedVersion,String requestKey) {
-        if(assignee==null)throw new IllegalArgumentException("TASK_ASSIGNEE_REQUIRED");
-        // Native caller holds both account fences already.
-        admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(assignee,tenant,DomainPermission.TASK_EXECUTE);
-        return assign(actor,tenant,id,assignee,expectedVersion,requestKey);
+        return assignInternal(actor,tenant,id,assignee,expectedVersion,requestKey,false,null);
+    }
+
+    @Transactional
+    public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key){
+        precheckRecoveryOwner(actor,tenant);
+        return assignInternal(actor,tenant,id,assignee,version,key,true,recoveryAssigneeHint(tenant,id));
+    }
+
+    /** Native adapter supplies the same hint it used for sorted account locks. */
+    @Transactional
+    public Task ownerAssignForRecovery(VerifiedActor actor,UUID tenant,UUID id,UUID assignee,long version,String key,UUID observedAssignee){
+        return assignInternal(actor,tenant,id,assignee,version,key,true,observedAssignee);
     }
 
     /**
@@ -189,12 +281,14 @@ public class TaskService {
     public Task reschedule(VerifiedActor actor,UUID tenant,UUID id,Instant newDue,
                            long expectedVersion,String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        hierarchy.requireManagementScope(actor,tenant);
         if(id==null||newDue==null||expectedVersion<0)
             throw new IllegalArgumentException("TASK_DUE_DATE_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|DUE_DATE_CHANGED|"+newDue+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -263,7 +357,9 @@ public class TaskService {
         UUID manager=actor.userId();
         // Non-locking permission precheck and tenant-scoped candidate read only.
         // No mutation or admission is based on this possibly stale snapshot.
+        authorization.require(manager,tenant,DomainPermission.TENANT_RBAC_MANAGE);
         authorization.require(manager,tenant,DomainPermission.TASK_MANAGE);
+        authorization.require(manager,tenant,DomainPermission.TASK_READ);
         Task candidate=load(tenant,id);
         if(expectedAssignee!=null&&!expectedAssignee.equals(candidate.assigneeUserId()))
             throw new TaskConflictException("TASK_STALE_VERSION");
@@ -278,7 +374,7 @@ public class TaskService {
                 rs.next()?rs.getString(1):null,account);
             if(status==null)throw new SecurityException("TASK_ACCOUNT_NOT_ACCESSIBLE");
         }
-        admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        hierarchy.requireRecoveryOwner(actor,tenant);
         lockRequestStripe(requestKey);
         String fingerprint=sha(tenant+"|"+id+"|RECOVERY_BLOCKED|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
@@ -312,12 +408,35 @@ public class TaskService {
     @Transactional
     public Task requeue(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,false,null);
+    }
+
+    /** Explicit owner responsibility recovery; not an ordinary manager queue command. */
+    @Transactional
+    public Task ownerRequeueForRecovery(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,String requestKey){
+        precheckRecoveryOwner(actor,tenant);
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,true,recoveryAssigneeHint(tenant,id));
+    }
+
+    @Transactional
+    public Task ownerRequeueForRecovery(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,String requestKey,UUID observedAssignee){
+        return requeueInternal(actor,tenant,id,expectedVersion,requestKey,true,observedAssignee);
+    }
+
+    private Task requeueInternal(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
+                                 String requestKey,boolean recovery,UUID observedAssignee){
+        if(recovery){
+            precheckRecoveryOwner(actor,tenant);
+            fenceRecoveryParticipants(actor,observedAssignee,null);
+            hierarchy.requireRecoveryOwner(actor,tenant);
+        }else hierarchy.requireManagementScope(actor,tenant);
+        UUID manager=actor.userId();
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
-            sha(tenant+"|"+id+"|RETURNED_TO_QUEUE|"+expectedVersion);
+            sha(tenant+"|"+id+"|"+(recovery?"OWNER_RECOVERY_REQUEUE":"RETURNED_TO_QUEUE")+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,recovery);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -325,6 +444,7 @@ public class TaskService {
         if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.BLOCKED)
             throw new TaskConflictException("TASK_REQUEUE_STATE_INVALID");
+        if(recovery)requireRecoverableAssignee(tenant,before,observedAssignee);
         int updated=jdbc.update("""
             UPDATE crm.task_item SET assignee_user_id=NULL,status='QUEUED',
                 row_version=row_version+1,updated_at=?
@@ -345,7 +465,8 @@ public class TaskService {
     public Task cancel(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                        String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        return cancelAdmitted(tenant,id,manager,expectedVersion,requestKey,"MANAGER_CANCELLED");
+        hierarchy.requireManagementScope(actor,tenant);
+        return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"MANAGER_CANCELLED");
     }
 
     /**
@@ -369,16 +490,18 @@ public class TaskService {
             FOR UPDATE OF i
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,interactionId,id);
         if(rows.isEmpty())throw new IllegalStateException("TASK_CRM_SOURCE_NOT_CANCELLED");
-        return cancelAdmitted(tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
+        hierarchy.requireManagementScope(actor,tenant);
+        return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
     }
 
-    private Task cancelAdmitted(UUID tenant,UUID id,UUID manager,long expectedVersion,
+    private Task cancelAdmitted(VerifiedActor actor,UUID tenant,UUID id,UUID manager,long expectedVersion,
                                 String requestKey,String reason) {
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|CANCELLED|"+reason+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -459,15 +582,19 @@ public class TaskService {
     public Task archive(VerifiedActor actor,UUID tenant,UUID id,long expectedVersion,
                         String requestKey) {
         UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        hierarchy.requireManagementScope(actor,tenant);
         if(expectedVersion<0)throw new IllegalArgumentException("TASK_VERSION_INVALID");
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|ARCHIVED|"+expectedVersion);
         if(requestKey!=null) {
             lockRequestStripe(requestKey);
+            lockTaskCurrent(tenant,id);requireTaskScope(actor,tenant,id,false);
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
-        Task before=lockTask(tenant,id,expectedVersion);
+        Task before=lockTaskCurrent(tenant,id);
+        requireTaskScope(actor,tenant,id,false);
+        if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.COMPLETED)
             throw new IllegalStateException("TASK_ARCHIVE_REQUIRES_COMPLETED");
         update(tenant,id,expectedVersion,"status",TaskState.ARCHIVED.name());
@@ -522,23 +649,22 @@ public class TaskService {
 
     @Transactional
     public QueuePage managerQueue(VerifiedActor actor,UUID tenant,int limit,UUID afterId) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
+        return scopedManagerQueue(actor,tenant,limit,afterId);
+    }
+
+    @Transactional
+    public QueuePage scopedManagerQueue(VerifiedActor actor,UUID tenant,int limit,UUID afterId){
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
-        String sql="""
-            SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version
-            FROM crm.task_item
-            WHERE tenant_id=? AND status='QUEUED'
-            """+(afterId==null?"":" AND id>? ")
-            +" ORDER BY id ASC LIMIT ?";
-        var args=new ArrayList<Object>();
-        args.add(tenant);
+        String sql="SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,t.status,t.due_at,t.row_version FROM crm.task_item t WHERE t.tenant_id=? AND t.status='QUEUED' AND "+
+            TaskTimingEngine.calendarVisibility(true)+(afterId==null?"":" AND t.id>?")+" ORDER BY t.id LIMIT ?";
+        var args=new ArrayList<Object>(List.of(tenant,user,user,user));
         if(afterId!=null)args.add(afterId);
         args.add(limit+1);
-        List<Task> rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
-        boolean hasMore=rows.size()>limit;
-        List<Task> page=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
-        return new QueuePage(page,hasMore?page.getLast().id():null);
+        var rows=jdbc.query(sql,(rs,n)->map(rs),args.toArray());
+        var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new QueuePage(page,rows.size()>limit?page.getLast().id():null);
     }
 
     /**
@@ -548,6 +674,12 @@ public class TaskService {
      * Keyset pages are live, not a frozen snapshot.
      */
     @Transactional
+    public QueuePage ownerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,UUID assignee,int limit,UUID afterId){
+        hierarchy.requireRecoveryOwner(actor,tenant);
+        return unavailableAssigneePage(actor,tenant,assignee,limit,afterId,true);
+    }
+
+    @Transactional
     public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
                                                       int limit,UUID afterId) {
         return managerUnavailableAssigneeTasks(actor,tenant,null,limit,afterId);
@@ -556,8 +688,12 @@ public class TaskService {
     @Transactional
     public QueuePage managerUnavailableAssigneeTasks(VerifiedActor actor,UUID tenant,
                                                       UUID assignee,int limit,UUID afterId) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
-        authorization.requireForCommand(manager,tenant,DomainPermission.TASK_READ);
+        hierarchy.requireManagementScope(actor,tenant);
+        return unavailableAssigneePage(actor,tenant,assignee,limit,afterId,false);
+    }
+
+    private QueuePage unavailableAssigneePage(VerifiedActor actor,UUID tenant,UUID assignee,int limit,UUID afterId,boolean ownerRecovery){
+        UUID manager=actor.userId();
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_QUEUE_PAGE_INVALID");
         String sql="""
             SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,
@@ -566,10 +702,13 @@ public class TaskService {
             WHERE t.tenant_id=? AND t.assignee_user_id IS NOT NULL
               AND t.status IN ('OPEN','IN_PROGRESS','BLOCKED')
               AND NOT EXISTS (
-            """+EXECUTABLE_ASSIGNEE+")"+(assignee==null?"":" AND t.assignee_user_id=? ")
+            """+EXECUTABLE_ASSIGNEE+")"
+            +(ownerRecovery?"":" AND "+TaskTimingEngine.calendarVisibility(true))
+            +(assignee==null?"":" AND t.assignee_user_id=? ")
             +(afterId==null?"":" AND t.id>? ")+" ORDER BY t.id ASC LIMIT ?";
         var args=new ArrayList<Object>();
         args.add(tenant);
+        if(!ownerRecovery){args.add(manager);args.add(manager);args.add(manager);}
         if(assignee!=null)args.add(assignee);
         if(afterId!=null)args.add(afterId);
         args.add(limit+1);
@@ -601,6 +740,10 @@ public class TaskService {
     @Transactional
     public List<Event> historyMine(VerifiedActor actor,UUID tenant,UUID id,int limit) {
         getMine(actor,tenant,id);
+        return historyAdmitted(tenant,id,limit);
+    }
+
+    private List<Event> historyAdmitted(UUID tenant,UUID id,int limit) {
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_HISTORY_LIMIT_INVALID");
         return jdbc.query("""
             SELECT id,task_id,actor_user_id,action_code,from_state,to_state,
@@ -619,6 +762,61 @@ public class TaskService {
                 rs.getTimestamp(12)==null?null:rs.getTimestamp(12).toInstant(),
                 rs.getTimestamp(13)==null?null:rs.getTimestamp(13).toInstant(),
                 rs.getString(14)),tenant,id,limit);
+    }
+
+    /** Management visibility is identical to the canonical manager calendar. */
+    @Transactional
+    public Task managerDetail(VerifiedActor actor,UUID tenant,UUID id) {
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
+        var rows=jdbc.query("SELECT t.tenant_id,t.id,t.title,t.assignee_user_id,t.created_by,t.status,t.due_at,t.row_version FROM crm.task_item t WHERE t.tenant_id=? AND t.id=? AND "+TaskTimingEngine.calendarVisibility(true),
+            (rs,n)->map(rs),tenant,id,user,user,user);
+        if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+        return rows.getFirst();
+    }
+
+    @Transactional
+    public List<Task> managerList(VerifiedActor actor,UUID tenant,UUID assignee,TaskState state,
+                                  Instant dueFrom,Instant dueBefore,int limit,int offset) {
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
+        if(limit<1||limit>100||offset<0||offset>100000||
+            (dueFrom!=null&&dueBefore!=null&&!dueFrom.isBefore(dueBefore)))
+            throw new IllegalArgumentException("TASK_PAGE_INVALID");
+        String sql="SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version FROM crm.task_item t WHERE t.tenant_id=? AND "+TaskTimingEngine.calendarVisibility(true);
+        var params=new java.util.ArrayList<Object>();params.add(tenant);params.add(user);params.add(user);params.add(user);
+        if(assignee!=null){sql+=" AND assignee_user_id=?";params.add(assignee);}
+        if(state!=null){sql+=" AND status=?";params.add(state.name());}
+        if(dueFrom!=null){sql+=" AND due_at>=?";params.add(java.sql.Timestamp.from(dueFrom));}
+        if(dueBefore!=null){sql+=" AND due_at<?";params.add(java.sql.Timestamp.from(dueBefore));}
+        sql+=" ORDER BY due_at ASC NULLS LAST,id ASC LIMIT ? OFFSET ?";
+        params.add(limit);params.add(offset);
+        return jdbc.query(sql,(rs,n)->map(rs),params.toArray());
+    }
+
+    @Transactional
+    public List<Event> managerHistory(VerifiedActor actor,UUID tenant,UUID id,int limit) {
+        hierarchy.requireManagementScope(actor,tenant);
+        UUID user=actor.userId();
+        if(id==null||limit<1||limit>100)throw new IllegalArgumentException("TASK_HISTORY_LIMIT_INVALID");
+        // Same statement gates event disclosure on the current task assignment.
+        // LEFT JOIN preserves an admitted task with no events.
+        var rows=jdbc.query("""
+            SELECT e.id,e.task_id,e.actor_user_id,e.action_code,e.from_state,e.to_state,
+                   e.previous_version,e.new_version,e.occurred_at,
+                   e.previous_assignee_user_id,e.next_assignee_user_id,e.previous_due_at,e.next_due_at,e.reason_code
+            FROM crm.task_item t LEFT JOIN crm.task_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+            WHERE t.tenant_id=? AND t.id=? AND
+            """+TaskTimingEngine.calendarVisibility(true)+" ORDER BY e.new_version DESC LIMIT ?",
+            (rs,n)->rs.getObject(1)==null?null:new Event(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                rs.getObject(3,UUID.class),rs.getString(4),
+                rs.getString(5)==null?null:TaskState.valueOf(rs.getString(5)),TaskState.valueOf(rs.getString(6)),
+                rs.getObject(7)==null?null:rs.getLong(7),rs.getLong(8),rs.getTimestamp(9).toInstant(),
+                rs.getObject(10,UUID.class),rs.getObject(11,UUID.class),
+                rs.getTimestamp(12)==null?null:rs.getTimestamp(12).toInstant(),
+                rs.getTimestamp(13)==null?null:rs.getTimestamp(13).toInstant(),rs.getString(14)),tenant,id,user,user,user,limit);
+        if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+        return rows.stream().filter(java.util.Objects::nonNull).toList();
     }
 
     private void lockRequestStripe(String requestKey) {

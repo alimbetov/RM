@@ -28,6 +28,7 @@ class TaskCalendarPgConcurrencyQualificationTest {
     @Autowired WorkspaceRepository workspaces;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired PlatformTransactionManager transactions;
@@ -64,6 +65,7 @@ class TaskCalendarPgConcurrencyQualificationTest {
             "TASK_M_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),
             "Task manager");
         roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_EXECUTE);
         roles.grant(a,tenant,managerRole.id(),DomainPermission.TASK_READ);
         roles.grant(a,tenant,managerRole.id(),DomainPermission.CRM_READ);
         roles.assign(a,tenant,manager,managerRole.id());
@@ -74,6 +76,7 @@ class TaskCalendarPgConcurrencyQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 

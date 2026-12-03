@@ -53,6 +53,7 @@ class TaskRadarR01CServiceQualificationTest {
     @Autowired WorkspaceRepository workspaces;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired DataSource dataSource;
@@ -99,6 +100,7 @@ class TaskRadarR01CServiceQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 
@@ -205,7 +207,9 @@ class TaskRadarR01CServiceQualificationTest {
         roles.revoke(t.owner(),t.id(),role(t,t.manager(),DomainPermission.TASK_READ),DomainPermission.TASK_READ);
         assertThatThrownBy(()->radar.listMine(t.manager(),t.id(),1,null)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->radar.listMine(t.owner(),t.id(),1,null)).isInstanceOf(SecurityException.class);
+        roles.grant(t.owner(),t.id(),role(t,t.manager(),DomainPermission.TASK_MANAGE),DomainPermission.TASK_READ);
         assertThat(create(t,CUT.minusSeconds(1))).isNotNull();
+        roles.revoke(t.owner(),t.id(),role(t,t.manager(),DomainPermission.TASK_MANAGE),DomainPermission.TASK_READ);
         // Legacy unenforced TASK_READ policy remains available to active members;
         // re-enabling RBAC must immediately deny the already-minted actor again.
         assertThat(jdbc.update("UPDATE public.iam_tenant_rbac_config SET enforced=FALSE WHERE tenant_id=?",t.id())).isEqualTo(1);
@@ -246,6 +250,7 @@ class TaskRadarR01CServiceQualificationTest {
 
     @Test void c06ReassignmentRemovesOldAssigneeButPreservesCreator() throws Exception {
         var t=tenant();var replacement=additionalStaff(t);var task=create(t,CUT.minusSeconds(10));
+        hierarchy.setManager(t.owner(),t.id(),replacement.userId(),t.manager().userId(),0);
         assertThat(ids(radar.listMine(t.staff(),t.id(),10,null))).containsExactly(task.id());
         tasks.assign(t.manager(),t.id(),task.id(),replacement.userId(),0);
         assertThat(ids(radar.listMine(t.staff(),t.id(),10,null))).isEmpty();

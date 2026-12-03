@@ -40,13 +40,15 @@ public class CatalogPublicProductMedia {
     private final FileStoragePort storage;
     private final FileMetadataService metadata;
     private final FileUploadCompletionService completion;
+    private final kz.rm.iam.NativeSessionService sessions;
 
     CatalogPublicProductMedia(CatalogPublicMediaPolicy policy,FileStoragePort storage,
-                              FileMetadataService metadata,FileUploadCompletionService completion){
+                              FileMetadataService metadata,FileUploadCompletionService completion,kz.rm.iam.NativeSessionService sessions){
         this.policy=policy;
         this.storage=storage;
         this.metadata=metadata;
         this.completion=completion;
+        this.sessions=sessions;
     }
 
     /**
@@ -63,38 +65,122 @@ public class CatalogPublicProductMedia {
             throw new IOException("Source file integrity verification failed");
         var incoming=new BoundedBuffer(MAX_BYTES);
         storage.streamVerified(tenant,source.fileId(),source.storageKey(),incoming);
-        if(incoming.size()!=source.size())
-            throw new IOException("Source file length differs from authorized snapshot");
+        byte[] sourceBytes=incoming.toByteArray();
+        if(sourceBytes.length!=source.size()||!digestBytes(sourceBytes).equals(source.sha256()))
+            throw new IOException("Source content differs from authorized snapshot");
 
-        Raster safe=sanitize(incoming.toByteArray(),source.mime());
+        Raster safe=sanitize(sourceBytes,source.mime());
         String derivativeKey=derivativeKey(tenant,actor.userId(),itemId,sourceFileId,
                                           sortOrder,requestKey);
         // Existing FILES upload/scan remains the only publisher of AVAILABLE bytes.
-        var intent=metadata.begin(actor.userId(),tenant,"image/png",safe.png().length,
-                derivativeKey);
-        var ready=completion.acceptAndComplete(actor,tenant,intent.fileId(),
-                new ByteArrayInputStream(safe.png()));
+        var intent=metadata.beginDerivative(actor.userId(),tenant,safe.png().length,derivativeKey);
+        var ready=completion.acceptDerived(actor,tenant,intent.fileId(),safe.png());
         if(!"AVAILABLE".equals(ready.state())||!"CLEAN".equals(ready.scanStatus()))
             throw new IOException("Derived public image was not virus-scanned clean");
         // Fresh IAM, PRODUCT and FILES checks after IO, all bindings atomically.
         return policy.approve(actor,tenant,itemId,sourceFileId,ready.fileId(),sortOrder,
-                              requestKey,safe.width(),safe.height());
+                              requestKey,safe.width(),safe.height(),source,digestBytes(safe.png()));
+    }
+
+    public record GalleryImage(UUID id,UUID sourceFileId,String publicRef,int width,int height,int sortOrder){}
+    public record Gallery(UUID itemId,String revision,UUID mainImageId,List<GalleryImage> images){}
+
+    public Gallery gallery(String token,UUID tenant,UUID item){
+        return sessions.withActor(token,a->policy.gallery(a,tenant,item));
+    }
+    public Gallery addNative(String token,UUID tenant,UUID item,UUID sourceFile,int slot,
+                             String requestKey,String expected,UUID replaceId,boolean approved) throws IOException{
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Gallery media IO requires independent transactions");
+        if(!approved)throw new SecurityException("Seller image approval required");
+        var admission=sessions.withActor(token,a->policy.authorizeGallerySource(a,tenant,item,sourceFile,slot,requestKey,expected,replaceId));
+        if(admission.replay()!=null)return admission.replay();
+        var source=admission.source();
+        var incoming=new BoundedBuffer(MAX_BYTES);
+        storage.streamVerified(tenant,source.fileId(),source.storageKey(),incoming);
+        byte[] bytes=incoming.toByteArray();
+        if(bytes.length!=source.size()||!digestBytes(bytes).equals(source.sha256()))
+            throw new IOException("Source content integrity failed");
+        Raster safe=sanitize(bytes,source.mime());
+        var intent=sessions.withActor(token,a->metadata.beginDerivative(a.userId(),tenant,safe.png().length,
+            derivativeKey(tenant,a.userId(),item,sourceFile,slot,requestKey)));
+        var ready=completion.acceptNativeDerived(token,tenant,intent.fileId(),safe.png());
+        if(!"AVAILABLE".equals(ready.state())||!"CLEAN".equals(ready.scanStatus()))
+            throw new IOException("Derived public image not clean");
+        return sessions.withActor(token,a->policy.approveGallery(a,tenant,item,source,ready.fileId(),slot,
+            requestKey,expected,replaceId,safe.width(),safe.height(),digestBytes(safe.png())));
+    }
+    public Gallery reorder(String token,UUID tenant,UUID item,List<UUID> order,String expected,String key){
+        return sessions.withActor(token,a->policy.reorderGallery(a,tenant,item,order,expected,key));
+    }
+    public Gallery remove(String token,UUID tenant,UUID item,UUID image,String expected,String key){
+        return sessions.withActor(token,a->policy.removeGallery(a,tenant,item,image,expected,key));
+    }
+    static String digest(String text){return digestBytes(text.getBytes(StandardCharsets.UTF_8));}
+    private static String digestBytes(byte[] bytes){
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
+        catch(NoSuchAlgorithmException impossible){throw new IllegalStateException("SHA-256 unavailable",impossible);}
     }
 
     public List<Image> listPublished(String publishedOfferRef,int limit) {
         return policy.listPublished(publishedOfferRef,limit);
     }
 
-    /** Called only by a future vetted transport; no URLs, keys or PII returned. */
+    /**
+     * Read exactly the admitted length into one fixed buffer. A caller cannot
+     * hold an outer transaction across the two independent publication reads.
+     * No bytes are exposed until the exact buffer is verified and re-admitted.
+     */
+    public byte[] readPublished(String publicMediaRef)throws IOException{
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Public binary IO requires independent admissions");
+        var blob=policy.authorizePublishedBinary(publicMediaRef);
+        if(blob.size()<1||blob.size()>MAX_BYTES)throw new IOException("Invalid public image size");
+        var buffer=new ExactImageBuffer((int)blob.size());
+        try{storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),buffer);}
+        catch(ImageLengthMismatch bad){
+            quarantine(blob);
+            throw new IOException("Public image exceeds admitted size",bad);
+        }
+        if(buffer.position!=blob.size()||!digestBytes(buffer.bytes).equals(blob.sha256())){
+            quarantine(blob);
+            throw new IOException("Public image integrity verification failed");
+        }
+        // Fresh statement after IO; do not expose bytes revoked during the read.
+        if(!blob.equals(policy.authorizePublishedBinary(publicMediaRef)))
+            throw kz.rm.storefront.PublicPublicationUnavailable.image();
+        return buffer.bytes;
+    }
+
+    private void quarantine(CatalogPublicMediaPolicy.Blob blob){
+        // Quarantine only the exact admitted pointer; never a new replacement.
+        metadata.quarantineIntegrityFailure(blob.tenant(),blob.fileId(),blob.storageKey());
+    }
+
     public long copyPublished(String publicMediaRef,OutputStream sink) throws IOException {
         if(sink==null)throw new IllegalArgumentException("Public binary sink required");
-        var blob=policy.authorizePublishedBinary(publicMediaRef);
-        if(!storage.matches(blob.storageKey(),blob.size(),blob.sha256()))
-            throw new IOException("Public image integrity verification failed");
-        // May finish if a concurrent revoke commits AFTER admission; new reads
-        // must recheck publication. Bounded in-flight revocation is documented.
-        storage.streamVerified(blob.tenant(),blob.fileId(),blob.storageKey(),sink);
-        return blob.size();
+        byte[] bytes=readPublished(publicMediaRef);
+        sink.write(bytes);
+        return bytes.length;
+    }
+
+    private static final class ImageLengthMismatch extends IOException {
+        ImageLengthMismatch(){super("Image length mismatch");}
+    }
+    private static final class ExactImageBuffer extends OutputStream {
+        private final byte[] bytes;
+        private int position;
+        ExactImageBuffer(int size){bytes=new byte[size];}
+        @Override public void write(int value)throws IOException{
+            if(position==bytes.length)throw new ImageLengthMismatch();
+            bytes[position++]=(byte)value;
+        }
+        @Override public void write(byte[] source,int offset,int length)throws IOException{
+            java.util.Objects.checkFromIndexSize(offset,length,source.length);
+            if(length>bytes.length-position)throw new ImageLengthMismatch();
+            System.arraycopy(source,offset,bytes,position,length);
+            position+=length;
+        }
     }
 
     public void revoke(VerifiedActor actor,UUID tenant,String publicMediaRef) {
@@ -143,12 +229,12 @@ public class CatalogPublicProductMedia {
         }
     }
 
-    private static String derivativeKey(UUID tenant,UUID actor,UUID item,UUID file,
+    static String derivativeKey(UUID tenant,UUID actor,UUID item,UUID file,
                                         int slot,String key) {
         String canonical="RM/FILE-CATALOG-PNG-R1|"+tenant+"|"+actor+"|"+item
                 +"|"+file+"|"+slot+"|"+key;
         try {
-            return "QRIMG_"+HexFormat.of().formatHex(
+            return "QRIMG_V2_"+HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256").digest(
                     canonical.getBytes(StandardCharsets.UTF_8))).substring(0,48);
         }catch(NoSuchAlgorithmException impossible){

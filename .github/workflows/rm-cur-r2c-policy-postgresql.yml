@@ -176,6 +176,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           clean: true
+      # Historical POM cache does not cover current dependencies.
+      - name: Restore current Maven dependency cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - name: Preflight Maven dependencies 3 (bounded retry)
         shell: bash
         run: |
@@ -335,6 +342,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           clean: true
+      # Historical POM cache does not cover current dependencies.
+      - name: Restore current Maven dependency cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - name: Preflight Maven dependencies 5 (bounded retry)
         shell: bash
         run: |
@@ -463,6 +477,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           clean: true
+      # Historical POM cache does not cover current dependencies.
+      - name: Restore current Maven dependency cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - name: Preflight Maven dependencies 7 (bounded retry)
         shell: bash
         run: |

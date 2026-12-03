@@ -61,6 +61,24 @@ class IamUserOnboardingProcessQualificationTest {
         return id;
     }
 
+    @Test void platformProvisioningAndRoleNamesUseSharedSafeTextRules() {
+        UUID admin=admin(),owner=user("Owner"),tenant=UUID.randomUUID();
+        for(String invalid:java.util.List.of("Unsafe\u202EName","Unsafe\nName")){
+            assertThatThrownBy(()->provisioning.provision(actor(admin),tenant,owner,invalid,"Safe","KZ"))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->provisioning.provision(actor(admin),tenant,owner,"Safe",invalid,"KZ"))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_workspace WHERE id=?",Integer.class,tenant)).isZero();
+        provisioning.provision(actor(admin),tenant,owner,"Safe LLP","Safe","KZ");
+        for(String invalid:java.util.List.of("Unsafe\u202EName","Unsafe\nName"))
+            assertThatThrownBy(()->roleCommands.createRole(actor(owner),tenant,"SAFE_ROLE",invalid))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_role WHERE tenant_id=?",Integer.class,tenant)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='ROLE_CREATED'",Integer.class,tenant)).isZero();
+        assertThat(roleCommands.createRole(actor(owner),tenant,"SAFE_ROLE","Safe role").code()).isEqualTo("SAFE_ROLE");
+    }
+
     @Test void completePlatformAdminToOwnerToEmployeeRoleAndReadmission() {
         UUID admin=admin(),owner=user("Owner"),staff=user("Staff");
         UUID tenant=UUID.randomUUID();
@@ -655,6 +673,35 @@ class IamUserOnboardingProcessQualificationTest {
         assertThatThrownBy(()->enrollment.accept(actor(staff),tenant)).isInstanceOf(SecurityException.class);
     }
 
+    @Test void warehouseScopeCannotBeGrantedToSuspendedAccountOrResurrectedByRehire(){
+        UUID platform=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
+        var org=provisioning.provision(actor(platform),tenant,owner,"Warehouse lifecycle LLP","Warehouse lifecycle","KZ");
+        var invite=enrollment.inviteVersioned(actor(owner),tenant,staff);
+        enrollment.acceptVersioned(actor(staff),tenant,invite.invitationId(),1,0);
+        UUID warehouse=UUID.randomUUID();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        Timestamp now=Timestamp.from(Instant.now());
+        jdbc.update("""
+            INSERT INTO public.org_location
+              (id,workspace_id,location_type,name,kato_code,status,created_at,updated_at,row_version)
+            VALUES (?,?,'WAREHOUSE','Lifecycle warehouse',?,'ACTIVE',?,?,0)
+            """,warehouse,tenant,kato,now,now);
+        accounts.suspendAccount(actor(platform),staff);
+        assertThatThrownBy(()->warehouseScopes.assign(actor(owner),tenant,warehouse,staff))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=?",Integer.class,tenant,staff)).isZero();
+        accounts.restoreAccount(actor(platform),staff);
+        warehouseScopes.assign(actor(owner),tenant,warehouse,staff);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",Long.class,org.organizationId(),staff);
+        var left=separation.offboard(actor(owner),tenant,staff,version);
+        assertThat(left.revokedScopes()).isEqualTo(1);
+        var renewed=enrollment.rehire(actor(owner),tenant,staff,left.rowVersion(),UUID.randomUUID());
+        enrollment.acceptVersioned(actor(staff),tenant,renewed.invitationId(),renewed.generation(),0);
+        assertThat(jdbc.queryForObject("SELECT state FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND warehouse_id=?",String.class,tenant,staff,warehouse)).isEqualTo("REVOKED");
+        warehouseScopes.assign(actor(owner),tenant,warehouse,staff);
+        assertThat(jdbc.queryForObject("SELECT state FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND warehouse_id=?",String.class,tenant,staff,warehouse)).isEqualTo("ACTIVE");
+    }
+
     @Test void cancelledInvitationCannotBeAccepted(){
         UUID admin=admin(),owner=user("Owner"),staff=user("Staff"),tenant=UUID.randomUUID();
         var org=provisioning.provision(actor(admin),tenant,owner,"Cancellation LLP","Cancellation","KZ");
@@ -688,6 +735,7 @@ class IamUserOnboardingProcessQualificationTest {
     }
 
     @Autowired kz.rm.tasks.TaskService lifecycleTasks;
+    @Autowired ReportingHierarchyService lifecycleHierarchy;
     @Autowired EmployeeResponsibilityRecoveryService lifecycleRecovery;
 
     @Test void rehireRequiresRecoveryAndNeverRestoresPreviousRole() throws Exception {
@@ -700,8 +748,13 @@ class IamUserOnboardingProcessQualificationTest {
         roleCommands.assignOwnWorkingRole(actor(owner),tenant,manager.id());
         var staffRole=roleCommands.createRole(actor(owner),tenant,"OLD_STAFF_READ","Old staff read");
         roleCommands.grant(actor(owner),tenant,staffRole.id(),DomainPermission.CRM_READ);
+        roleCommands.grant(actor(owner),tenant,staffRole.id(),DomainPermission.TASK_EXECUTE);
         roleCommands.assign(actor(owner),tenant,staff,staffRole.id());
+        roleCommands.grant(actor(owner),tenant,manager.id(),DomainPermission.TASK_READ);
+        lifecycleHierarchy.setManager(actor(owner),tenant,staff,owner,0);
         var task=lifecycleTasks.create(actor(owner),tenant,"Review order",staff,Instant.now().plusSeconds(3600),"rehire-task-001");
+        // Revoke read after valid creation; cancellation must fail until restored.
+        roleCommands.revoke(actor(owner),tenant,manager.id(),DomainPermission.TASK_READ);
         UUID membership=jdbc.queryForObject("SELECT id FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",UUID.class,org.organizationId(),staff);
         long activeVersion=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE id=?",Long.class,membership);
         long leftVersion=separation.offboard(actor(owner),tenant,staff,activeVersion).rowVersion();
@@ -709,6 +762,15 @@ class IamUserOnboardingProcessQualificationTest {
         assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).pending().get(EmployeeResponsibilityProbe.Domain.TASKS)).isEqualTo(1L);
         assertThatThrownBy(()->enrollment.rehire(actor(owner),tenant,staff,leftVersion,request))
             .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        // A management-only grant must not authorize a scoped cancellation.
+        assertThatThrownBy(()->lifecycleTasks.cancel(actor(owner),tenant,task.id(),task.version(),"rehire-task-cancel-001"))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,task.id())).isEqualTo(task.version());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+            Long.class,tenant,task.id())).isEqualTo(1L);
+        assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).pending().get(EmployeeResponsibilityProbe.Domain.TASKS)).isEqualTo(1L);
+        roleCommands.grant(actor(owner),tenant,manager.id(),DomainPermission.TASK_READ);
         lifecycleTasks.cancel(actor(owner),tenant,task.id(),task.version(),"rehire-task-cancel-001");
         assertThat(lifecycleRecovery.review(actor(owner),tenant,staff).clear()).isTrue();
         // Two independent service transactions race the same durable command.

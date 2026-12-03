@@ -21,6 +21,7 @@ class TaskCalendarQualificationTest {
     @Autowired TaskTimingCompletionQualificationTest.MutableClock clock;
     @Autowired TaskService tasks;
     @Autowired TaskCalendarQueryService calendar;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired TaskTimingQueryService timing;
     @Autowired UserAccountRepository users;
     @Autowired OrganizationRepository organizations;
@@ -39,7 +40,8 @@ class TaskCalendarQualificationTest {
         String subject=jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,user);
         return new OidcActorResolver(authority.decoder(),users).resolve(authority.access(subject));
     }
-    private Tenant tenant() throws Exception {
+    private Tenant tenant() throws Exception {return tenant(true);}
+    private Tenant tenant(boolean reporting) throws Exception {
         UUID owner=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
             "task-owner-"+UUID.randomUUID(),"Task owner")).getId();
         UUID manager=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
@@ -72,6 +74,7 @@ class TaskCalendarQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        if(reporting)hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 
@@ -204,6 +207,11 @@ class TaskCalendarQualificationTest {
         var checked=page(t,f,100,null);
         assertThat(pageIds(checked)).containsExactly(done).doesNotContain(conflict,outside);
         assertSameAsFullPg(t,checked,100,null);
+        // The optimized PostgreSQL path scopes terminal aggregation without
+        // restricting terminal evidence by calendar date (conflict above).
+        var scopedPlan=TaskCalendarQueryService.prepareQuery(true,checked.appliedFilter(),
+            checked.evaluatedAt(),t.id(),t.staff().userId(),100,null);
+        assertThat(scopedPlan.sql()).contains("calendar_candidates AS", "JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id");
         // Candidate prefilter must remain equivalent across all perspectives,
         // terminal status combinations and keyset boundaries.
         for(var perspective:Perspective.values())for(var states:List.of(
@@ -419,5 +427,99 @@ class TaskCalendarQualificationTest {
         assertThat(p.items().getFirst().timing().completedAt()).isEqualTo(BASE.plusSeconds(20));
         assertThat(p.items().getFirst().timing().effectiveDueAt()).isNull();
         assertThat(p.items().getFirst().timing().timeliness()).isEqualTo(UNKNOWN);
+    }
+
+    @Test void managerScopeBeforeLimitAndLiveTransfer()throws Exception{
+        var t=tenant(false);var other=tenant();
+        UUID manager=t.manager().userId(),staff=t.staff().userId(),owner=t.owner().userId();
+        UUID hidden=raw(t,UUID.randomUUID(),owner,owner,"OPEN",BASE.plusSeconds(1),"Review order");
+        UUID first=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(2),"Review order");
+        UUID second=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(3),"Review order");
+        UUID foreign=raw(other,"OPEN",BASE.plusSeconds(1));
+        assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),1,null))).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),staff,manager,0);
+        var p=calendar.listManaged(t.manager(),t.id(),november(),1,null);
+        assertThat(pageIds(p)).containsExactly(first).doesNotContain(hidden,foreign);
+        assertThat(p.hasMore()).isTrue();assertThat(p.nextCursor().managed()).isTrue();
+        assertThatThrownBy(()->calendar.listMine(t.manager(),t.id(),november(),1,p.nextCursor()))
+            .isInstanceOf(IllegalArgumentException.class);
+        var next=calendar.listManaged(t.manager(),t.id(),november(),1,p.nextCursor());
+        assertThat(pageIds(next)).containsExactly(second);
+        assertThat(next.hasMore()).isFalse();
+        try(var connection=dataSource.getConnection()){
+            if("PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())){
+                var reference=TaskCalendarQueryService.prepareQuery(true,false,false,p.appliedFilter(),
+                    p.evaluatedAt(),t.id(),manager,1,null,true);
+                var rows=jdbc.query(reference.sql(),reference.bind(),(rs,n)->new Item(
+                    TaskTimingQueryService.map(rs),TaskTitlePolicy.calendarCode(rs.getString("title")),
+                    TaskTimingQueryService.instant(rs,"selected_date")));
+                assertThat(rows).hasSize(2);
+                assertThat(p.items()).containsExactly(rows.getFirst());
+            }
+        }
+        // User journey: transfer an employee with outstanding work to another manager.
+        // The old manager must lose live scope, including on a previously issued page cursor.
+        UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-successor-"+UUID.randomUUID(),"Successor manager")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),t.orgId(),successor,OrganizationMembershipEntity.Role.MANAGER));
+        UUID managerRole=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a
+            JOIN public.iam_tenant_role_permission p ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_MANAGE'
+            """,UUID.class,t.id(),manager);
+        roles.assign(t.owner(),t.id(),successor,managerRole);
+        VerifiedActor newManager=verified(successor);
+        assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null))).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),staff,successor,1);
+        assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),1,p.nextCursor()))).isEmpty();
+        assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),100,null))).isEmpty();
+        assertThatThrownBy(()->tasks.managerDetail(t.manager(),t.id(),first)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->calendar.listManaged(newManager,t.id(),november(),1,p.nextCursor()))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null)))
+            .containsExactly(first,second).doesNotContain(hidden,foreign);
+        assertThat(tasks.managerDetail(newManager,t.id(),first).assigneeUserId()).isEqualTo(staff);
+        assertThat(tasks.managerDetail(newManager,t.id(),first).version()).isZero();
+        assertThat(tasks.managerDetail(newManager,t.id(),second).version()).isZero();
+        assertThat(pageIds(calendar.listMine(t.staff(),t.id(),november(),100,null))).containsExactly(first,second);
+        assertThat(pageIds(calendar.listMine(t.manager(),t.id(),november(),100,null))).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),staff,null,2);
+        assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null))).isEmpty();
+    }
+    @Test void managedCalendarRequiresFunctionalPermissionAndKeepsTiming()throws Exception{
+        var t=tenant(false);
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),t.manager().userId(),0);
+        UUID id=raw(t,UUID.randomUUID(),t.staff().userId(),t.owner().userId(),"OPEN",BASE.plusSeconds(1),"Review order");
+        clock.at(BASE.plusSeconds(20));
+        var f=new Filter(null,null,Set.of(OVERDUE),DateBasis.DUE,
+            LocalDate.of(2026,11,1),LocalDate.of(2026,12,1),"Asia/Almaty",false);
+        var p=calendar.listManaged(t.manager(),t.id(),f,10,null);
+        assertThat(pageIds(p)).containsExactly(id);
+        assertThat(p.items().getFirst().timing()).isEqualTo(timing.getMine(t.staff(),t.id(),id).timing());
+        assertThatThrownBy(()->calendar.listManaged(t.staff(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
+        UUID role=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+              ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_MANAGE'
+            """,UUID.class,t.id(),t.manager().userId());
+        roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_MANAGE);
+        assertThatThrownBy(()->calendar.listManaged(t.manager(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void managementListDetailAndHistoryUseCalendarScope()throws Exception{
+        var t=tenant(false);UUID staff=t.staff().userId(),owner=t.owner().userId();
+        UUID id=raw(t,UUID.randomUUID(),staff,owner,"OPEN",BASE.plusSeconds(2),"Review order");
+        UUID hidden=raw(t,UUID.randomUUID(),owner,owner,"OPEN",BASE.plusSeconds(1),"Review order");
+        assertThat(tasks.managerList(t.manager(),t.id(),null,null,null,null,1,0)).isEmpty();
+        assertThatThrownBy(()->tasks.managerDetail(t.manager(),t.id(),id)).isInstanceOf(SecurityException.class);
+        hierarchy.setManager(t.owner(),t.id(),staff,t.manager().userId(),0);
+        assertThat(tasks.managerList(t.manager(),t.id(),null,null,null,null,1,0))
+            .extracting(TaskService.Task::id).containsExactly(id);
+        assertThat(tasks.managerDetail(t.manager(),t.id(),id).id()).isEqualTo(id);
+        assertThat(tasks.managerHistory(t.manager(),t.id(),id,10)).isEmpty();
+        assertThatThrownBy(()->tasks.managerHistory(t.manager(),t.id(),hidden,10)).isInstanceOf(SecurityException.class);
+        hierarchy.setManager(t.owner(),t.id(),staff,null,1);
+        assertThatThrownBy(()->tasks.managerHistory(t.manager(),t.id(),id,10)).isInstanceOf(SecurityException.class);
     }
 }

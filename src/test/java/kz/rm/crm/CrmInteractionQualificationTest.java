@@ -35,6 +35,8 @@ class CrmInteractionQualificationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired TenantAccessStatusService tenantAccess;
+    @Autowired TenantEmployeeSeparationService separation;
+    @Autowired EmployeeResponsibilityRecoveryService recovery;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private record Tenant(UUID tenantId,UUID actorId,UUID orgId) {}
@@ -820,6 +822,75 @@ class CrmInteractionQualificationTest {
                 actor,t.tenantId(),interaction.id(),employee,1))
                 .isInstanceOf(SecurityException.class);
         assertThat(interactions.get(actor,t.tenantId(),interaction.id()).rowVersion()).isEqualTo(1);
+        assertOffboardCreateOrder(true);
+        assertOffboardCreateOrder(false);
+    }
+
+    private void assertOffboardCreateOrder(boolean creationFirst) throws Exception {
+        var t=tenant();var owner=verified(t.actorId());
+        UUID employee=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "crm-offboard-"+UUID.randomUUID(),"CRM employee")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),t.orgId(),employee,
+            OrganizationMembershipEntity.Role.MEMBER));
+        var customer=customers.createCompany(owner,t.tenantId(),"Offboard CRM",null);
+        long version=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",
+            Long.class,t.orgId(),employee);
+        String key="crm-offboard-"+UUID.randomUUID();
+        Instant occurred=Instant.parse("2026-11-21T08:00:00Z");
+        Runnable create=()->interactions.record(owner,t.tenantId(),customer.id(),null,
+            CrmInteractionService.Kind.CALL,employee,occurred,null,key);
+        Runnable offboard=()->separation.offboard(owner,t.tenantId(),employee,version);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var held=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var holderPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var waiterPid=new java.util.concurrent.CompletableFuture<Integer>();
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            try{
+                var first=pool.submit(()->tx.execute(status->{
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    (creationFirst?create:offboard).run();
+                    held.countDown();
+                    try{
+                        if(!release.await(20,java.util.concurrent.TimeUnit.SECONDS))
+                            throw new IllegalStateException("CRM offboard race timeout");
+                    }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}
+                    return true;
+                }));
+                assertThat(held.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                var second=pool.submit(()->tx.execute(status->{
+                    waiterPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    (creationFirst?offboard:create).run();
+                    return true;
+                }));
+                int holder=holderPid.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                int waiter=waiterPid.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                boolean blocked=false;
+                while(System.nanoTime()<deadline){
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",Boolean.class,holder,waiter));
+                    if(blocked)break;
+                    Thread.sleep(20);
+                }
+                assertThat(blocked).as("actual CRM/offboard PostgreSQL lock wait").isTrue();
+                release.countDown();
+                assertThat(first.get(15,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                if(creationFirst)assertThat(second.get(15,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                else assertThatThrownBy(()->second.get(15,java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class).hasRootCauseInstanceOf(SecurityException.class);
+            }finally{release.countDown();}
+        }
+        int count=creationFirst?1:0;
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction WHERE tenant_id=?",Integer.class,t.tenantId()))
+            .isEqualTo(count);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction_event WHERE tenant_id=?",Integer.class,t.tenantId()))
+            .isEqualTo(count);
+        assertThat(recovery.review(owner,t.tenantId(),employee).pending().get(EmployeeResponsibilityProbe.Domain.CRM))
+            .isEqualTo((long)count);
+        assertThatThrownBy(create::run).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction_event WHERE tenant_id=?",Integer.class,t.tenantId()))
+            .isEqualTo(count);
     }
 
     /**

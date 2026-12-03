@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties="rm.tasks.timing-projection.writer-enabled=true")
 class TaskTimingProjectionPgQualificationTest {
     @Autowired TaskService tasks;
+    @Autowired ReportingHierarchyService hierarchy;
+    @Autowired TaskCalendarQueryService calendar;
     @Autowired UserAccountRepository users;
     @Autowired OrganizationRepository organizations;
     @Autowired WorkspaceRepository workspaces;
@@ -74,6 +76,7 @@ class TaskTimingProjectionPgQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 
@@ -210,5 +213,32 @@ class TaskTimingProjectionPgQualificationTest {
             assertThatThrownBy(()->writer.refresh(t.id(),x.id(),2)).hasMessage("TASK_PROJECTION_SOURCE_VERSION");
             status.setRollbackOnly();
         });
+    }
+
+    @Test void managedShadowParityUsesLiveReportingScope(){
+        var t=tenant();
+        UUID supervisor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-supervisor-"+UUID.randomUUID(),"Supervisor")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),t.orgId(),supervisor,
+            OrganizationMembershipEntity.Role.MANAGER));
+        UUID role=jdbc.queryForObject("SELECT role_id FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            UUID.class,t.id(),t.manager().userId());
+        roles.assign(t.owner(),t.id(),supervisor,role);
+        var actor=verified(supervisor);
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"managed-shadow-001");
+        var day=DUE.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        var filter=new TaskCalendarQueryService.Filter(null,null,null,TaskCalendarQueryService.DateBasis.DUE,
+            day,day.plusDays(1),"UTC",false);
+        assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),supervisor,1);
+        var page=calendar.listManaged(actor,t.id(),filter,1,null);
+        assertThat(page.items()).extracting(i->i.timing().taskId()).containsExactly(x.id());
+        var shadow=TaskCalendarQueryService.prepareShadow(page.appliedFilter(),page.evaluatedAt(),t.id(),supervisor,1,null,true);
+        assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),null,2);
+        assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
+        assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
     }
 }

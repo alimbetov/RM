@@ -22,7 +22,9 @@ public class GlobalUserProfileService {
         this.crypto=crypto;
     }
 
-    public record Profile(UUID userId,String displayName,String phoneE164,long rowVersion) {}
+    public record Profile(UUID userId,String displayName,String phoneE164,long rowVersion) {
+        @Override public String toString(){return "Profile[REDACTED]";}
+    }
     private record Secret(byte[] displayName,byte[] phone,long version) {}
 
     @Transactional(readOnly=true)

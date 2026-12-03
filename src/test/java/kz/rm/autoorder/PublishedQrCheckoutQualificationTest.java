@@ -71,7 +71,8 @@ class PublishedQrCheckoutQualificationTest {
         return new OidcActorResolver(decoder,users).resolve("synthetic-qcheckout");
     }
 
-    private Fixture setup() {
+    private Fixture setup(){return setup("PRODUCT");}
+    private Fixture setup(String kind) {
         var org=organizations.saveAndFlush(new OrganizationEntity(
                 UUID.randomUUID(),"QR Commerce LLP","QR Commerce","KZ"));
         UUID tenant=workspaces.saveAndFlush(
@@ -97,8 +98,8 @@ class PublishedQrCheckoutQualificationTest {
         String slug="qco-"+UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
-                VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
-                """,tenant,item,"QCO-"+UUID.randomUUID());
+                VALUES (?,?,?,?,'ru','PUBLISHED',CURRENT_TIMESTAMP)
+                """,tenant,item,"QCO-"+UUID.randomUUID(),kind);
         jdbc.update("""
                 INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at)
                 VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)
@@ -155,6 +156,16 @@ class PublishedQrCheckoutQualificationTest {
                 now,now,crypto.lookup(address),userId);
         }
         return new MvpBuyer(verified(userId),userId,emailId);
+    }
+
+    @Test void serviceDisplayQrCannotCreateProductOrder(){
+        var f=setup("SERVICE");var buyer=mvpBuyer(true);
+        String requestKey=key();
+        assertThatThrownBy(()->buy(f,buyer,1,0,new BigDecimal("250"),requestKey))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("published PRODUCT");
+        assertThat(orders(f)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,f.tenant())).isZero();
     }
 
     @Test void qrMvpVerifiedListCheckoutCreatesOneBuyerOwnedOrder() {
@@ -285,6 +296,49 @@ class PublishedQrCheckoutQualificationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?
                 """,Integer.class,f.tenant())).isEqualTo(1);
+    }
+
+    @Test void final2CheckoutAccountFencePrecedesSharedKeyAcrossLegacyAndVerifiedPaths() throws Exception {
+        try(var c=dataSource.getConnection()){
+            Assumptions.assumeTrue(c.getMetaData().getDatabaseProductName().toLowerCase().contains("postgresql"));
+        }
+        for(boolean sameKey:List.of(true,false)){
+            var f=setup();var buyer=mvpBuyer(true);
+            String address=crypto.decrypt(jdbc.queryForObject(
+                    "SELECT email_envelope FROM public.iam_email_identity WHERE id=?",byte[].class,buyer.emailId()));
+            String verifiedKey=key(),legacyKey=sameKey?verifiedKey:key();
+            var tx=new TransactionTemplate(transactions);
+            var held=new CountDownLatch(1);var proceed=new CountDownLatch(1);
+            var waiterPid=new CompletableFuture<Integer>();var holderPid=new CompletableFuture<Integer>();
+            try(var pool=Executors.newFixedThreadPool(2)){
+                try{
+                    var verified=pool.submit(()->tx.execute(status->{
+                        // Match the account fence held by NativeSessionService before entering AUTOORDER.
+                        jdbc.queryForObject("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",UUID.class,buyer.userId());
+                        holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        held.countDown();awaitLatch(proceed);
+                        return buy(f,buyer,2,0,new BigDecimal("250"),verifiedKey);
+                    }));
+                    assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
+                    var legacy=pool.submit(()->tx.execute(status->{
+                        waiterPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        return standard(f,address,2,legacyKey);
+                    }));
+                    int waiter=waiterPid.get(5,TimeUnit.SECONDS),holder=holderPid.get(5,TimeUnit.SECONDS);
+                    awaitPostgresBlock(waiter);
+                    assertThat(jdbc.queryForObject("SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",Boolean.class,holder,waiter)).isTrue();
+                    proceed.countDown();
+                    var winner=verified.get(20,TimeUnit.SECONDS);
+                    assertThat(winner.order().orderId()).isNotNull();
+                    if(sameKey)assertThatThrownBy(()->legacy.get(20,TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class).hasRootCauseMessage("Idempotency key reused with different request");
+                    else assertThat(legacy.get(20,TimeUnit.SECONDS).order().orderId()).isNotEqualTo(winner.order().orderId());
+                }finally{proceed.countDown();}
+            }
+            assertThat(orders(f)).isEqualTo(sameKey?1:2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,f.tenant())).isEqualTo(sameKey?1:2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",Integer.class,crypto.lookup(address))).isEqualTo(1);
+        }
     }
 
     private VerifiedActor platformAdmin() {

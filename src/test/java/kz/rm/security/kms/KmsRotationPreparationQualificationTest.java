@@ -65,6 +65,18 @@ class KmsRotationPreparationQualificationTest {
             .isInstanceOf(FileContentCryptoPort.CryptoUnavailable.class);
     }
 
+    @Test void preparationRejectsAmbientBusinessTransactionBeforeLeaseAcquisition(){
+        UUID tenant=due();
+        long fence=jdbc.queryForObject("SELECT job_fence_token FROM security.kms_tenant_key WHERE tenant_id=?",Long.class,tenant);
+        new TransactionTemplate(transactions).executeWithoutResult(status->{
+            assertThatThrownBy(()->prepare.prepareDue(tenant)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("standalone maintenance");
+        });
+        assertThat(jdbc.queryForObject("SELECT job_fence_token FROM security.kms_tenant_key WHERE tenant_id=?",Long.class,tenant)).isEqualTo(fence);
+        assertThat(jdbc.queryForObject("SELECT next_generation FROM security.kms_tenant_key WHERE tenant_id=?",Long.class,tenant)).isEqualTo(2L);
+        assertThat(prepare.prepareDue(tenant)).isEqualTo(KmsRotationPreparationService.Outcome.PREPARED);
+    }
+
     @Test void futureDueDateDoesNotAllocateNextGeneration(){
         UUID tenant=UUID.randomUUID();keys.provision(tenant);
         assertThat(prepare.prepareDue(tenant)).isEqualTo(KmsRotationPreparationService.Outcome.NOT_DUE);

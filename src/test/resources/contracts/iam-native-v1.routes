@@ -2,6 +2,7 @@ DELETE /api/v1/iam/me/email-change-requests IamProfileController#cancel
 DELETE /api/v1/iam/me/invitation-code IamInvitationCodeController#revoke
 DELETE /api/v1/iam/me/sessions IamSessionController#all
 DELETE /api/v1/iam/me/sessions/{sessionId} IamSessionController#revoke
+DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager ReportingHierarchyController#remove
 DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId} IamOwnershipController#cancel
 DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId} IamRoleController#unassign
 DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role IamRoleController#removeOwn
@@ -15,6 +16,7 @@ GET /api/v1/iam/me/invitations/versioned IamAccessController#versionedInvitation
 GET /api/v1/iam/me/profile IamProfileController#profile
 GET /api/v1/iam/me/sessions IamSessionController#list
 GET /api/v1/iam/me/tenants IamAccessController#tenants
+GET /api/v1/tenants/{tenantId}/employees/{userId}/manager ReportingHierarchyController#get
 GET /api/v1/tenants/{tenantId}/iam/audit-events IamManagementController#audit
 GET /api/v1/tenants/{tenantId}/iam/management-audit IamManagementController#managementAudit
 GET /api/v1/tenants/{tenantId}/iam/me/access IamMemberController#effective
@@ -67,6 +69,7 @@ POST /api/v1/tenants/{tenantId}/iam/restore IamMemberController#restoreTenant
 POST /api/v1/tenants/{tenantId}/iam/roles IamRoleController#create
 POST /api/v1/tenants/{tenantId}/iam/suspend IamMemberController#suspendTenant
 PUT /api/v1/iam/me/profile IamProfileController#save
+PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager ReportingHierarchyController#assign
 PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel IamEmployeeController#save
 PUT /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/assignee TaskResponsibilityController#assign
 PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active IamRoleController#active

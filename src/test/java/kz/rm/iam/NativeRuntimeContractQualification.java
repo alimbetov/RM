@@ -1,0 +1,246 @@
+package kz.rm.iam;
+
+import jakarta.servlet.http.Cookie;
+import kz.rm.crm.*;
+import kz.rm.geo.KatoReferenceNotFoundException;
+import kz.rm.organization.*;
+import kz.rm.sales.*;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+/** Test-only: no synthetic exception endpoint, no production admission change. */
+final class NativeRuntimeContractQualification {
+    private static final String ORIGIN="https://rm.example.test";
+    private static final String SENTINEL="contract-sentinel-private-diagnostic";
+    private static final String ID="12345678-1234-4321-8123-123456789abc";
+    private static final String TENANT="/api/v1/tenants/{tenantId}";
+    private static final String ME="/api/v1/iam/me";
+    private static final String IAM=TENANT+"/iam";
+    private NativeRuntimeContractQualification(){}
+
+    private static String materialize(String path){
+        return path.replace("{publicRef}","A".repeat(32))
+            .replace("{currency}","USD").replace("{purpose}","ACCOUNTING")
+            .replace("{code}",path.contains("/packaging-catalog/")?"PACK01":"750000000")
+            .replaceAll("\\{[^}]+\\}",ID);
+    }
+    private static MockHttpServletRequestBuilder call(String verb,String path){
+        return request(HttpMethod.valueOf(verb),materialize(path)).secure(true);
+    }
+    private static void problem(MockHttpServletResponse response,int status,String code,String label) throws Exception {
+        assertThat(response.getStatus()).as(label+" status").isEqualTo(status);
+        assertThat(response.getContentType()).as(label+" media").startsWith("application/problem+json");
+        assertThat(response.getHeader("Cache-Control")).as(label+" cache").contains("no-store");
+        var body=new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(body.path("status").asInt()).as(label+" body status").isEqualTo(status);
+        assertThat(body.path("code").asText()).as(label+" error code").isEqualTo(code);
+        assertThat(body.path("type").asText()).as(label+" type").isEqualTo(
+            "urn:rm:problem:"+code.toLowerCase(Locale.ROOT).replace('_','-'));
+        assertThat(body.path("title").asText()).isNotBlank();
+        assertThat(body.path("detail").asText()).isEqualTo(body.path("title").asText());
+        assertThat(response.getContentAsString()).doesNotContain(SENTINEL);
+        if(status==429||status==503)assertThat(response.getHeader("Retry-After")).as(label).isEqualTo("60");
+    }
+
+    static void negativeAdmission(MockMvc mvc,Cookie csrf) throws Exception {
+        int routes=0,session=0,unsafe=0,checks=0;
+        try(var input=NativeRuntimeContractQualification.class.getResourceAsStream("/contracts/native-v1.routes")){
+            assertThat(input).isNotNull();
+            for(String line:new String(input.readAllBytes(),StandardCharsets.UTF_8).lines().toList()){
+                String[] parts=line.split(" ");
+                String verb=parts[0],path=parts[1],mode=parts[2];
+                boolean write=!verb.equals("GET")&&!verb.equals("HEAD");
+                routes++;
+                problem(mvc.perform(call(verb,path).header("Origin","https://wrong.example.test"))
+                    .andReturn().getResponse(),403,"ACCESS_DENIED",line+" wrong origin");
+                checks++;
+                problem(mvc.perform(call(verb,path).header("Origin",ORIGIN)
+                    .header("Authorization","Bearer "+SENTINEL)).andReturn().getResponse(),
+                    401,"INVALID_SESSION",line+" bearer");
+                checks++;
+                if(write){
+                    unsafe++;
+                    problem(mvc.perform(call(verb,path).header("Origin",ORIGIN).cookie(csrf))
+                        .andReturn().getResponse(),403,"ACCESS_DENIED",line+" missing CSRF header");
+                    checks++;
+                }
+                if(mode.equals("SESSION")){
+                    session++;
+                    var anonymous=call(verb,path).header("Origin",ORIGIN);
+                    if(write)anonymous.cookie(csrf).header("X-RM-CSRF",csrf.getValue());
+                    problem(mvc.perform(anonymous).andReturn().getResponse(),
+                        401,"INVALID_SESSION",line+" anonymous with valid CSRF");
+                    checks++;
+                }
+            }
+        }
+        assertThat(routes).isEqualTo(309);
+        assertThat(session).isEqualTo(302);
+        assertThat(unsafe).isEqualTo(189);
+        assertThat(checks).isEqualTo(1109);
+    }
+
+    static void malformedRequests(MockMvc mvc,RequestMappingHandlerMapping mappings,Cookie session,Cookie csrf) throws Exception {
+        int checked=0;
+        for(var entry:mappings.getHandlerMethods().entrySet()){
+            var handler=entry.getValue();
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(handler.getBeanType()))continue;
+            if(Arrays.stream(handler.getMethod().getParameters()).noneMatch(
+                p->p.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)))continue;
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues()){
+                    String verb=method.name(),label=verb+" "+path;
+                    for(String invalid:List.of("{\""+SENTINEL+"\":true}","{\"duplicate\":1,\"duplicate\":2}","{} {}")){
+                        var call=call(verb,path).header("Origin",ORIGIN).cookie(session,csrf)
+                            .header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content(invalid);
+                        var result=mvc.perform(call).andReturn();
+                        problem(result.getResponse(),400,"INVALID_REQUEST",label);
+                        assertThat(result.getResolvedException()).as(label+" JSON conversion/preflight")
+                            .isInstanceOf(org.springframework.http.converter.HttpMessageNotReadableException.class);
+                    }
+                    checked++;
+                }
+        }
+        assertThat(checked).isPositive();
+        // The runtime inventory is checked against the OpenAPI exporter separately.
+    }
+
+    private static void fields(ObjectMapper mapper,Object fixture,String... expected) throws Exception {
+        var json=mapper.readTree(mapper.writeValueAsString(fixture));
+        assertThat(json.isObject()).isTrue();
+        var names=new TreeSet<String>();
+        for(var property:json.properties())names.add(property.getKey());
+        assertThat(names).as(fixture.getClass().getName()).containsExactlyInAnyOrder(expected);
+    }
+
+    static void sensitiveSerialization(WebApplicationContext context) throws Exception {
+        // Use the application's configured Jackson bean, not a fresh default mapper.
+        var mapper=context.getBean(ObjectMapper.class);
+        UUID id=UUID.fromString(ID);
+        Instant time=Instant.parse("2026-01-01T00:00:00Z");
+        String proof="A".repeat(43);
+        fields(mapper,new NativeSessionService.SessionView(id,time,time,time,true),
+            "id","createdAt","lastActivityAt","expiresAt","current");
+        fields(mapper,new GlobalUserProfileService.Profile(id,"Synthetic", "+77000000000",3),
+            "userId","displayName","phoneE164","rowVersion");
+        fields(mapper,new TenantEmployeeDirectory.Employee(id,"EMP01","Synthetic","Employee","Middle","MEMBER","ACTIVE",3),
+            "userId","employeeNumber","lastName","firstName","middleName","membershipRole","status","rowVersion");
+        fields(mapper,new EmailIdentityService.EmailVerificationStatus(true),"emailVerified");
+        fields(mapper,new EmailIdentityService.EmailChangeStatus(true,false),"currentEmailVerified","pendingEmailVerified");
+        fields(mapper,new TenantInvitationCodeService.ShareCode(proof,time),"token","expiresAt");
+        fields(mapper,new IamAuthController.CsrfResponse("X-RM-CSRF",proof),"headerName","token");
+        fields(mapper,new SalesPickupHandoverService.Issued(proof,time,1),"rawProof","expiresAt","generation");
+        fields(mapper,new SalesReturnReceptionProofService.Issued(proof,time,1),"rawProof","expiresAt","generation");
+        fields(mapper,new kz.rm.files.FileUploadIntent(id,"STAGED","PENDING","image/png",100),
+            "fileId","state","scanStatus","mimeType","declaredSizeBytes");
+        fields(mapper,new kz.rm.files.FileAttachmentSummary(id,id,id,"CRM","image/png",100,time),
+            "attachmentId","fileId","customerId","purpose","mimeType","sizeBytes","createdAt");
+        var proposal=new SalesPriceProposalService.Result(id,id,id,"AGREED",2,1,
+            new BigDecimal("90.0000"),1,"KZT",null,time);
+        // nextActor may be null; the accessor is separately required in the serialized result.
+        var json=mapper.readTree(mapper.writeValueAsString(proposal));
+        assertThat(json.path("revision").asLong()).isEqualTo(2);
+        assertThat(json.path("agreedRevision").asLong()).isEqualTo(1);
+        var pending=new SalesPriceProposalService.Result(id,id,null,"OPEN",1,1,
+            new BigDecimal("90.0000"),1,"KZT","SELLER",time);
+        var pendingJson=mapper.readTree(mapper.writeValueAsString(pending));
+        assertThat(pendingJson.path("agreedRevision").isNull()||pendingJson.path("agreedRevision").isMissingNode()).isTrue();
+    }
+
+    static void typedErrorMatrix(WebApplicationContext context,RequestMappingHandlerMapping mappings) throws Exception {
+        var resolver=context.getBean("handlerExceptionResolver",HandlerExceptionResolver.class);
+        String crm="GET "+TENANT+"/crm/customers/{id}",org="GET "+TENANT+"/organization/locations/{locationId}";
+        String sales="GET "+TENANT+"/sales/orders/{orderId}",profile="GET "+ME+"/profile";
+        int cases=0;
+        for(var code:CrmConflictException.Code.values()){
+            resolve(context,mappings,resolver,crm,new CrmConflictException(code,SENTINEL),409,code.name());cases++;
+        }
+        for(var code:CrmNotFoundException.Code.values()){
+            resolve(context,mappings,resolver,crm,new CrmNotFoundException(code,SENTINEL),404,code.name());cases++;
+        }
+        for(var code:OrganizationConflictException.Code.values()){
+            resolve(context,mappings,resolver,org,new OrganizationConflictException(code,SENTINEL),409,code.name());cases++;
+        }
+        resolve(context,mappings,resolver,org,new OrganizationNotFoundException(SENTINEL),404,"LOCATION_NOT_FOUND");cases++;
+        for(var code:PickingConflictException.Code.values()){
+            resolve(context,mappings,resolver,sales,new PickingConflictException(code),409,code.name());cases++;
+        }
+        for(var code:CommercialConflictException.Code.values()){
+            resolve(context,mappings,resolver,sales,new CommercialConflictException(code),409,code.name());cases++;
+        }
+        for(var code:IamAccessException.Code.values()){
+            int status=switch(code){
+                case INVALID_CREDENTIALS,INVALID_SESSION->401;
+                case INVALID_PROOF->400;
+                case ACCESS_DENIED->403;
+                default->409;
+            };
+            resolve(context,mappings,resolver,profile,new IamAccessException(code,SENTINEL),status,code.name());cases++;
+        }
+        for(var code:IamLifecycleException.Code.values()){
+            resolve(context,mappings,resolver,profile,new IamLifecycleException(code,SENTINEL),
+                code==IamLifecycleException.Code.CREDENTIAL_BUSY?503:409,code.name());cases++;
+        }
+        for(var code:IamProfileException.Code.values()){
+            resolve(context,mappings,resolver,profile,new IamProfileException(code,SENTINEL),
+                code==IamProfileException.Code.PROFILE_NOT_PROVISIONED?404:409,code.name());cases++;
+        }
+        resolve(context,mappings,resolver,"GET /api/v1/reference/kato/territories/{code}",
+            new KatoReferenceNotFoundException(),404,"KATO_TERRITORY_NOT_FOUND");cases++;
+        resolve(context,mappings,resolver,"GET "+IAM+"/members/{userId}",
+            new IamManagementNotFoundException("IAM_MEMBER_NOT_FOUND"),404,"IAM_MEMBER_NOT_FOUND");cases++;
+        resolve(context,mappings,resolver,"GET "+IAM+"/members/{userId}/personnel",
+            new TenantEmployeeException("IAM_EMPLOYEE_VERSION_CONFLICT"),409,"IAM_EMPLOYEE_VERSION_CONFLICT");cases++;
+        resolve(context,mappings,resolver,crm,new org.springframework.dao.OptimisticLockingFailureException(SENTINEL),409,"CRM_CONCURRENT_UPDATE");cases++;
+        resolve(context,mappings,resolver,profile,new NativeRateLimitException(),429,"AUTH_RATE_LIMITED");cases++;
+        resolve(context,mappings,resolver,profile,new IllegalArgumentException(SENTINEL),400,"INVALID_REQUEST");cases++;
+        resolve(context,mappings,resolver,profile,new IllegalStateException(SENTINEL),500,"INTERNAL_ERROR");cases++;
+        resolve(context,mappings,resolver,profile,new java.io.IOException(SENTINEL),503,"BINARY_IO_UNAVAILABLE");cases++;
+        // Constructor is package-private: use test-only reflection to preserve the service API.
+        var taskConstructor=kz.rm.tasks.TaskConflictException.class.getDeclaredConstructor(String.class);
+        taskConstructor.setAccessible(true);
+        for(String code:List.of("TASK_REQUEST_REPLAY_CONFLICT","TASK_STALE_VERSION","TASK_ASSIGNEE_AVAILABLE",
+                "TASK_REASSIGN_STATE_INVALID","TASK_CONCURRENT_MODIFICATION","TASK_RECOVERY_STATE_INVALID",
+                "TASK_REQUEUE_STATE_INVALID","TASK_RECEIPT_SUPERSEDED")){
+            resolve(context,mappings,resolver,"GET "+TENANT+"/tasks/{taskId}",
+                taskConstructor.newInstance(code),409,code);cases++;
+        }
+        assertThat(cases).isGreaterThanOrEqualTo(100);
+        var security=new MockHttpServletResponse();
+        RmSecurityProblems.write(security,503,"AUTHENTICATION_UNAVAILABLE");
+        problem(security,503,"AUTHENTICATION_UNAVAILABLE","security filter unavailable");
+    }
+
+    private static void resolve(WebApplicationContext context,RequestMappingHandlerMapping mappings,
+                                HandlerExceptionResolver resolver,String route,Exception error,int status,String code) throws Exception {
+        int split=route.indexOf(' ');
+        String verb=route.substring(0,split),path=route.substring(split+1);
+        HandlerMethod handler=mappings.getHandlerMethods().entrySet().stream()
+            .filter(e->e.getKey().getPatternValues().contains(path)&&e.getKey().getMethodsCondition().getMethods().stream()
+                .anyMatch(m->m.name().equals(verb)))
+            .map(Map.Entry::getValue).filter(h->kz.rm.http.NativeHttpContracts.isNativeController(h.getBeanType()))
+            .findFirst().orElseThrow(()->new AssertionError("Missing native handler "+route));
+        var request=new MockHttpServletRequest(context.getServletContext(),verb,materialize(path));
+        request.setSecure(true);
+        request.addHeader("Accept","application/problem+json");
+        var response=new MockHttpServletResponse();
+        var resolved=resolver.resolveException(request,response,handler,error);
+        assertThat(resolved).as(route+" "+code+" MVC resolution").isNotNull();
+        problem(response,status,code,route);
+    }
+}

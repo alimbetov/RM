@@ -82,6 +82,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           clean: true
+      # The first cache is keyed by the historical POM. Restore the current
+      # POM cache after checkout to avoid unnecessary repository downloads.
+      - name: Restore current Maven dependency cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
         run: |

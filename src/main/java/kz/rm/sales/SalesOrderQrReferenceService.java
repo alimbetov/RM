@@ -33,16 +33,25 @@ public class SalesOrderQrReferenceService {
     public record Reference(String publicRef, int generation, long rowVersion,
                             Instant issuedAt) {}
     public record Line(String title, int quantity, BigDecimal unitPrice,
-                       String currency) {}
+                       String currency, UUID orderLineId) {
+        public Line(String title,int quantity,BigDecimal unitPrice,String currency) {
+            this(title,quantity,unitPrice,currency,null);
+        }
+    }
     public record StatusEvent(String eventType, Instant occurredAt) {}
     public record OrderView(String publicRef, UUID orderId, String status,
                             BigDecimal totalAmount, String currency,
                             Instant createdAt, List<Line> lines,
-                            List<StatusEvent> events) {}
+                            List<StatusEvent> events, UUID tenantId, long rowVersion) {
+        public OrderView(String publicRef,UUID orderId,String status,BigDecimal totalAmount,String currency,
+                         Instant createdAt,List<Line> lines,List<StatusEvent> events) {
+            this(publicRef,orderId,status,totalAmount,currency,createdAt,lines,events,null,0);
+        }
+    }
     private record Ordered(UUID tenant, UUID id, String status, UUID owner) {}
     private record Locator(UUID tenant, UUID order) {}
     private record Locked(UUID id, UUID tenant, String status,
-                          BigDecimal total, String currency, Instant createdAt) {}
+                          BigDecimal total, String currency, Instant createdAt,long rowVersion) {}
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private final JdbcTemplate jdbc;
@@ -151,7 +160,7 @@ public class SalesOrderQrReferenceService {
         // Use a single consistent row-lock DAG: IAM actor -> SALES order.
         // Do NOT join FOR UPDATE with QR, which could acquire QR before order.
         Locked locked = jdbc.query("""
-                SELECT id,tenant_id,status,total_amount,currency,created_at
+                SELECT id,tenant_id,status,total_amount,currency,created_at,row_version
                 FROM crm.sales_order
                 WHERE tenant_id=? AND id=? AND buyer_user_id=?
                 FOR UPDATE
@@ -176,7 +185,7 @@ public class SalesOrderQrReferenceService {
         if (!tenant.equals(locator.tenant()))
             throw new SecurityException("ORDER_NOT_ACCESSIBLE");
         Locked locked = jdbc.query("""
-                SELECT id,tenant_id,status,total_amount,currency,created_at
+                SELECT id,tenant_id,status,total_amount,currency,created_at,row_version
                 FROM crm.sales_order
                 WHERE tenant_id=? AND id=?
                 FOR UPDATE
@@ -226,17 +235,17 @@ public class SalesOrderQrReferenceService {
         return new Locked(rs.getObject(1, UUID.class),
                 rs.getObject(2, UUID.class), rs.getString(3),
                 rs.getBigDecimal(4), rs.getString(5),
-                rs.getTimestamp(6).toInstant());
+                rs.getTimestamp(6).toInstant(),rs.getLong(7));
     }
 
     private OrderView assemble(Locked order, String ref) {
         List<Line> lines = jdbc.query("""
-                SELECT title_snapshot,quantity,unit_price_snapshot,currency
+                SELECT title_snapshot,quantity,unit_price_snapshot,currency,id
                 FROM crm.sales_order_line
                 WHERE tenant_id=? AND order_id=?
                 ORDER BY id
                 """, (rs, n) -> new Line(rs.getString(1), rs.getInt(2),
-                rs.getBigDecimal(3), rs.getString(4)),
+                rs.getBigDecimal(3), rs.getString(4),rs.getObject(5,UUID.class)),
                 order.tenant(), order.id());
         List<StatusEvent> events = jdbc.query("""
                 SELECT event_type,occurred_at
@@ -249,7 +258,7 @@ public class SalesOrderQrReferenceService {
             throw new IllegalStateException("ORDER_HISTORY_INCOMPLETE");
         return new OrderView(ref, order.id(), order.status(),
                 order.total(), order.currency(), order.createdAt(),
-                List.copyOf(lines), List.copyOf(events));
+                List.copyOf(lines), List.copyOf(events),order.tenant(),order.rowVersion());
     }
 
     private Ordered lockOrder(UUID tenant, UUID orderId) {
@@ -280,8 +289,9 @@ public class SalesOrderQrReferenceService {
                 WHERE user_id=? AND lifecycle_state='CURRENT'
                   AND verified_at IS NOT NULL
                 """, Integer.class, user);
-        if (verified == null || verified == 0)
+        if (verified == null || verified != 1)
             throw new SecurityException("VERIFIED_BUYER_REQUIRED");
+        buyer.userId(); // Recheck expiry after the account fence, for both admission paths.
         return user;
     }
 

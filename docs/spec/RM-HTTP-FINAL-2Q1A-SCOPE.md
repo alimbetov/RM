@@ -1,0 +1,3 @@
+# RM-HTTP-FINAL.2Q.1A — bounded authentication-independent scope
+
+Unified CRM reconciliation pending/page and source cancellation, plus manager queue, regardless of actor authentication. Source cancellation uses the same locked task scope for all verified actors. Added OIDC negative test for cross-manager disclosure and cancellation, with positive creator controls. No new routes. Remaining ordinary management commands, recipient locking and owner recovery policy still use previous semantics and require subsequent migration. Native/OIDC paired runtime proof and full regression pending; no production admission.

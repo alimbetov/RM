@@ -25,7 +25,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: H2 Radar service tests
         run: mvn -B -ntp -Dtest=TaskCalendarQualificationTest -Drm.radar.f.expectedDb=h2 test
-      - name: Require twelve named H2 cases without skips
+      - name: Require fifteen named H2 cases without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -33,8 +33,8 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarQualificationTest.xml')
           assert p.is_file(),p
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==12,len(cases)
-          assert {c.attrib['name'] for c in cases}==set(["f01CombinedSparseFiltersBeforeLimit","f02PerspectiveAndDefaultArchivedExclusion","f03DueVersusCompletedDateAndEvidence","f04HalfOpenLeapYearAndMonthBoundaries","f05DstSpringFallAndZoneDoesNotChangeTiming","f06InvalidFilterLimitAndCursorBeforeBusinessSql","f07StaticKeysetFullTraversalAndSingleSqlPerPage","f08CursorBindsActorTenantZoneBasisFiltersAndLimit","f09UndatedAndSafeTitleVocabulary","f10FreshAdmissionAndCompositeTenantIsolation","f11DefaultMonthAndFreshTimingOnLivePages","f12CompletedDateIncludesValidEvidenceWithoutDue"])
+          assert len(cases)==15,len(cases)
+          assert {c.attrib['name'] for c in cases}==set(["f01CombinedSparseFiltersBeforeLimit","f02PerspectiveAndDefaultArchivedExclusion","f03DueVersusCompletedDateAndEvidence","f04HalfOpenLeapYearAndMonthBoundaries","f05DstSpringFallAndZoneDoesNotChangeTiming","f06InvalidFilterLimitAndCursorBeforeBusinessSql","f07StaticKeysetFullTraversalAndSingleSqlPerPage","f08CursorBindsActorTenantZoneBasisFiltersAndLimit","f09UndatedAndSafeTitleVocabulary","f10FreshAdmissionAndCompositeTenantIsolation","f11DefaultMonthAndFreshTimingOnLivePages","f12CompletedDateIncludesValidEvidenceWithoutDue","managerScopeBeforeLimitAndLiveTransfer","managedCalendarRequiresFunctionalPermissionAndKeepsTiming","managementListDetailAndHistoryUseCalendarScope"])
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
           PY
       - uses: actions/upload-artifact@v4
@@ -78,7 +78,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: PostgreSQL Radar service tests
         run: mvn -B -ntp -Dtest=TaskCalendarQualificationTest -Drm.radar.f.expectedDb=postgresql test
-      - name: Require twelve named PostgreSQL cases without skips
+      - name: Require fifteen named PostgreSQL cases without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -86,8 +86,8 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarQualificationTest.xml')
           assert p.is_file(),p
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==12,len(cases)
-          assert {c.attrib['name'] for c in cases}==set(["f01CombinedSparseFiltersBeforeLimit","f02PerspectiveAndDefaultArchivedExclusion","f03DueVersusCompletedDateAndEvidence","f04HalfOpenLeapYearAndMonthBoundaries","f05DstSpringFallAndZoneDoesNotChangeTiming","f06InvalidFilterLimitAndCursorBeforeBusinessSql","f07StaticKeysetFullTraversalAndSingleSqlPerPage","f08CursorBindsActorTenantZoneBasisFiltersAndLimit","f09UndatedAndSafeTitleVocabulary","f10FreshAdmissionAndCompositeTenantIsolation","f11DefaultMonthAndFreshTimingOnLivePages","f12CompletedDateIncludesValidEvidenceWithoutDue"])
+          assert len(cases)==15,len(cases)
+          assert {c.attrib['name'] for c in cases}==set(["f01CombinedSparseFiltersBeforeLimit","f02PerspectiveAndDefaultArchivedExclusion","f03DueVersusCompletedDateAndEvidence","f04HalfOpenLeapYearAndMonthBoundaries","f05DstSpringFallAndZoneDoesNotChangeTiming","f06InvalidFilterLimitAndCursorBeforeBusinessSql","f07StaticKeysetFullTraversalAndSingleSqlPerPage","f08CursorBindsActorTenantZoneBasisFiltersAndLimit","f09UndatedAndSafeTitleVocabulary","f10FreshAdmissionAndCompositeTenantIsolation","f11DefaultMonthAndFreshTimingOnLivePages","f12CompletedDateIncludesValidEvidenceWithoutDue","managerScopeBeforeLimitAndLiveTransfer","managedCalendarRequiresFunctionalPermissionAndKeepsTiming","managementListDetailAndHistoryUseCalendarScope"])
           assert not any(c.find(x) is not None for c in cases
                          for x in ('failure','error','skipped'))
           PY

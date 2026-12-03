@@ -57,7 +57,15 @@ class VirtualEnterpriseWorkforceSimulationTest {
     @Autowired TenantAccessStatusService access;
     @Autowired TenantOwnershipTransferService transfers;
     @Autowired TaskService tasks;
+    @Autowired ReportingHierarchyService hierarchy;
+    @Autowired TenantEmployeeSeparationService separation;
+    @Autowired EmployeeResponsibilityRecoveryService recovery;
+    @Autowired MyAccessService myAccess;
+    @Autowired kz.rm.crm.AuthenticatedCrmCommands crm;
+    @Autowired kz.rm.crm.CrmInteractionService interactions;
+    @Autowired kz.rm.sales.SalesOrderPreparationService picking;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private UUID account(String prefix) {
         return users.saveAndFlush(new UserAccountEntity(
@@ -99,7 +107,8 @@ class VirtualEnterpriseWorkforceSimulationTest {
             DomainPermission.SALES_ORDER_FULFILL,DomainPermission.INVENTORY_FULFILL,
             DomainPermission.SALES_ORDER_READ,DomainPermission.SALES_ORDER_CANCEL,
             DomainPermission.INVENTORY_RELEASE,
-            DomainPermission.TASK_MANAGE,DomainPermission.TASK_READ,DomainPermission.TASK_EXECUTE);
+            DomainPermission.TASK_MANAGE,DomainPermission.TASK_READ,DomainPermission.TASK_EXECUTE,
+            DomainPermission.CRM_WRITE,DomainPermission.CRM_READ);
 
     private record Business(UUID tenant,UUID organization,UUID ownerId,VerifiedActor owner,UUID role,
                             UUID warehouse,UUID sku,UUID offer,String slug) {}
@@ -168,6 +177,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
         assertThat(enrollment.invite(b.owner(),b.tenant(),id).status()).isEqualTo("INVITED");
         assertThat(enrollment.accept(staff,b.tenant()).status()).isEqualTo("ACTIVE");
         assertThat(member(b,id)).isEqualTo("MEMBER:ACTIVE");
+        hierarchy.setManager(b.owner(),b.tenant(),id,b.ownerId(),0);
     }
 
     private void delegate(Business b,UUID id){
@@ -232,6 +242,12 @@ class VirtualEnterpriseWorkforceSimulationTest {
         CheckoutCanonicalEvidence.assertStatus(jdbc,b.tenant(),id,"COMPLETED");
     }
 
+    private void assertRehireBlocked(Business b,UUID employee,long version,UUID key){
+        assertThatThrownBy(()->enrollment.rehire(b.owner(),b.tenant(),employee,version,key))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->
+                assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+    }
+
     @Test
     void enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer(){
         // B01/B02: real onboarding, owner opt-in, first sale without employees.
@@ -263,6 +279,15 @@ class VirtualEnterpriseWorkforceSimulationTest {
         confirm(b,staff,other);
         balance(a,8,3); balance(b,10,1);
 
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        var customer=crm.createCompany(a.owner(),a.tenant(),"VE responsibility customer",kato);
+        var interaction=interactions.record(a.owner(),a.tenant(),customer.id(),null,
+            kz.rm.crm.CrmInteractionService.Kind.CALL,staffId,Instant.now(),Instant.now().plusSeconds(3600),key("crm"));
+        var work=picking.getPickingWork(a.owner(),a.tenant(),pending,a.warehouse());
+        var picker=picking.assignPicker(a.owner(),a.tenant(),pending,a.warehouse(),staffId,work.rowVersion(),key("picker"));
+        assertThat(picking.getPickingWork(a.owner(),a.tenant(),pending,a.warehouse()).assignee()).isEqualTo(staffId);
         var task=tasks.create(a.owner(),a.tenant(),"Review order",staffId,
                 Instant.now().plusSeconds(3600),key("task"));
         var started=tasks.start(staff,a.tenant(),task.id(),task.version());
@@ -291,14 +316,65 @@ class VirtualEnterpriseWorkforceSimulationTest {
         order(b,other,"COMPLETED",1); balance(b,9,0);
         assertThat(snapshot(a,pending)).isEqualTo(pendingBefore);
 
-        // B06: explicit recovery, queue, reassignment and completion. The
-        // order itself remains tenant-owned; authorized replacement fulfills it.
+        // B06: final separation with live obligations in all three domains.
+        long suspendedVersion=jdbc.queryForObject("""
+            SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
+            """,Long.class,a.organization(),staffId);
+        long leftVersion=separation.offboard(a.owner(),a.tenant(),staffId,suspendedVersion).rowVersion();
+        assertThat(member(a,staffId)).isEqualTo("MEMBER:LEFT");
+        assertThat(member(b,staffId)).isEqualTo("MEMBER:ACTIVE");
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,1L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,1L));
+        UUID rehireKey=UUID.randomUUID();
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        assertThatThrownBy(()->interactions.complete(staff,a.tenant(),interaction.id(),interaction.rowVersion()))
+            .isInstanceOf(SecurityException.class);
+        assertThat(interactions.get(a.owner(),a.tenant(),interaction.id())).isEqualTo(interaction);
+        assertThatThrownBy(()->picking.startPreparing(staff,a.tenant(),pending,a.warehouse(),picker.rowVersion(),key("denied-pick")))
+            .isInstanceOf(SecurityException.class);
+        assertThat(snapshot(a,pending)).isEqualTo(pendingBefore);
+        // A rolled-back CRM reassignment cannot clear an obligation or admit rehire.
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status->{
+            interactions.assignResponsible(a.owner(),a.tenant(),interaction.id(),replacementId,interaction.rowVersion());
+            status.setRollbackOnly();
+        });
+        assertThat(interactions.get(a.owner(),a.tenant(),interaction.id())).isEqualTo(interaction);
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,1L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,1L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        picking.assignPicker(a.owner(),a.tenant(),pending,a.warehouse(),replacementId,picker.rowVersion(),key("picker-recovery"));
+        assertThat(picking.getPickingWork(replacement,a.tenant(),pending,a.warehouse()).assignee()).isEqualTo(replacementId);
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,1L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,0L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        var reassignedInteraction=interactions.assignResponsible(a.owner(),a.tenant(),interaction.id(),replacementId,interaction.rowVersion());
+        assertThat(reassignedInteraction.responsibleUserId()).isEqualTo(replacementId);
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,0L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,0L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+
+        // Explicit task recovery, queue, reassignment and completion.
         var blocked=tasks.stopUnavailableAssigneeWork(a.owner(),a.tenant(),task.id(),started.version(),key("stop"));
         assertThat(blocked.state().name()).isEqualTo("BLOCKED");
-        var queued=tasks.requeue(a.owner(),a.tenant(),task.id(),blocked.version(),key("queue"));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        String queueKey=key("queue");
+        tx.executeWithoutResult(status->{
+            tasks.ownerRequeueForRecovery(a.owner(),a.tenant(),task.id(),blocked.version(),queueKey);
+            status.setRollbackOnly();
+        });
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
+            java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,0L,
+                EmployeeResponsibilityProbe.Domain.TASKS,1L,EmployeeResponsibilityProbe.Domain.QR,0L));
+        assertRehireBlocked(a,staffId,leftVersion,rehireKey);
+        var queued=tasks.ownerRequeueForRecovery(a.owner(),a.tenant(),task.id(),blocked.version(),queueKey);
         assertThat(queued.state().name()).isEqualTo("QUEUED");
         assertThat(queued.assigneeUserId()).isNull();
-        var assigned=tasks.assign(a.owner(),a.tenant(),task.id(),replacementId,queued.version(),key("assign"));
+        var assigned=tasks.ownerAssignForRecovery(a.owner(),a.tenant(),task.id(),replacementId,queued.version(),key("assign"));
         assertThat(assigned.state().name()).isEqualTo("OPEN");
         assertThat(assigned.assigneeUserId()).isEqualTo(replacementId);
         var running=tasks.start(replacement,a.tenant(),task.id(),assigned.version());
@@ -313,6 +389,23 @@ class VirtualEnterpriseWorkforceSimulationTest {
                 SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=? AND reason_code='ASSIGNEE_UNAVAILABLE'
                 """,Long.class,a.tenant(),task.id())).isEqualTo(1L);
         assertThat(tasks.managerUnavailableAssigneeTasks(a.owner(),a.tenant(),20,null).items()).isEmpty();
+        assertThat(recovery.review(a.owner(),a.tenant(),staffId).clear()).isTrue();
+        var invitation=enrollment.rehire(a.owner(),a.tenant(),staffId,leftVersion,rehireKey);
+        assertThat(invitation.generation()).isGreaterThan(1);
+        assertThat(enrollment.rehire(a.owner(),a.tenant(),staffId,leftVersion,rehireKey)).isEqualTo(invitation);
+        assertThat(enrollment.acceptVersioned(staff,a.tenant(),invitation.invitationId(),invitation.generation(),invitation.rowVersion()).status())
+            .isEqualTo("ACTIVE");
+        assertThat(myAccess.myEffectiveAccess(staff,a.tenant()).permissions()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
+            Integer.class,a.tenant(),staffId)).isZero();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_warehouse_staff_scope
+            WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'
+            """,Integer.class,a.tenant(),staffId)).isZero();
+        assertThatThrownBy(()->tasks.create(a.owner(),a.tenant(),"Review order",staffId,Instant.now().plusSeconds(3600),key("rehire-denied")))
+            .isInstanceOf(SecurityException.class);
+        assertThat(member(b,staffId)).isEqualTo("MEMBER:ACTIVE");
+        assertThat(myAccess.myEffectiveAccess(staff,b.tenant()).permissions()).contains(DomainPermission.TASK_EXECUTE);
         fulfill(a,replacement,pending);
         order(a,pending,"COMPLETED",3); balance(a,5,0);
 
@@ -404,7 +497,7 @@ class VirtualEnterpriseWorkforceSimulationTest {
                     .containsExactly(runningA);
             assertThat(tasks.managerUnavailableAssigneeTasks(actor(b.ownerId()),b.tenant(),20,null).items()).isEmpty();
             var blocked=tasks.stopUnavailableAssigneeWork(actor(a.ownerId()),a.tenant(),ta.id(),runningA.version(),key("stop"));
-            var assigned=tasks.assign(actor(a.ownerId()),a.tenant(),ta.id(),successorId,blocked.version(),key("assign"));
+            var assigned=tasks.ownerAssignForRecovery(actor(a.ownerId()),a.tenant(),ta.id(),successorId,blocked.version(),key("assign"));
             var resumed=tasks.resume(actor(successorId),a.tenant(),ta.id(),assigned.version());
             assertThat(tasks.complete(actor(successorId),a.tenant(),ta.id(),resumed.version()).state().name())
                     .isEqualTo("COMPLETED");

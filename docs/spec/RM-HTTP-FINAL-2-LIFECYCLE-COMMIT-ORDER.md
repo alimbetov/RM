@@ -1,0 +1,3 @@
+# FINAL.2 — PostgreSQL employee lifecycle commit order
+
+Extend existing mandatory xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore test identity. Both offboard/create commit orders use independent transactions and pg_blocking_pids evidence. Creation-first leaves one responsibility, offboard-first denies mutation. Rehire is rejected before recovery, waits on uncommitted owner requeue, then issues a generation-specific invitation after recovery commits. Acceptance must not revive roles/reporting or task responsibility. Test cardinality and H2 skip contract unchanged. CRM and QR commit-order evidence remains separate. Runtime pending.

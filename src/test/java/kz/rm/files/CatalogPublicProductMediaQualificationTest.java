@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest
 @Import(CatalogPublicProductMediaQualificationTest.MockScannerConfiguration.class)
 @TestPropertySource(properties={
+    "rm.security.public-storefront.qualification-enabled=true",
     "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
@@ -53,8 +54,16 @@ class CatalogPublicProductMediaQualificationTest {
     @Autowired AuthenticatedFilesCommands files;
     @Autowired FileUploadCompletionService complete;
     @Autowired CatalogPublicProductMedia media;
+    @Autowired FileMetadataService metadata;
+    @Autowired FileStoragePort storage;
+    @Autowired CatalogPublicMediaPolicy policy;
+    @Autowired NativeSessionService sessions;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired javax.sql.DataSource dataSource;
     @Autowired PublishedOfferQrService qr;
     @Autowired PublishedOfferCardQuery cards;
+    @Autowired org.springframework.web.context.WebApplicationContext web;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("springSecurityFilterChain") jakarta.servlet.Filter security;
 
     private record Fixture(UUID tenant,VerifiedActor staff,UUID item,UUID offer,
                            String offerRef,UUID ownerId) {}
@@ -68,7 +77,8 @@ class CatalogPublicProductMediaQualificationTest {
                 .expiresAt(Instant.now().plusSeconds(600)).build();
         return new OidcActorResolver(decoder,users).resolve("synthetic-files-qr");
     }
-    private Fixture setup() {
+    private Fixture setup(){return setup("PRODUCT");}
+    private Fixture setup(String kind) {
         var org=organizations.saveAndFlush(new OrganizationEntity(
                 UUID.randomUUID(),"Image Seller LLC","Image Seller","KZ"));
         UUID tenant=workspaces.saveAndFlush(
@@ -89,7 +99,7 @@ class CatalogPublicProductMediaQualificationTest {
         for(DomainPermission perm: new DomainPermission[]{
                 DomainPermission.FILES_UPLOAD,DomainPermission.FILES_READ,
                 DomainPermission.FILES_ATTACH,DomainPermission.FILES_DETACH,
-                DomainPermission.CATALOG_WRITE,DomainPermission.STOREFRONT_OFFER_MANAGE,
+                DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_READ,DomainPermission.STOREFRONT_OFFER_MANAGE,
                 DomainPermission.STOREFRONT_OFFER_PUBLISH})
             roles.grant(admin,tenant,role.id(),perm);
         roles.assign(admin,tenant,uploader,role.id());
@@ -98,8 +108,8 @@ class CatalogPublicProductMediaQualificationTest {
         UUID item=UUID.randomUUID(),store=UUID.randomUUID(),offer=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
-                VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
-                """,tenant,item,"IMG-"+UUID.randomUUID());
+                VALUES (?,?,?,?,'ru','PUBLISHED',CURRENT_TIMESTAMP)
+                """,tenant,item,"IMG-"+UUID.randomUUID(),kind);
         jdbc.update("""
                 INSERT INTO crm.cat_item_i18n
                  (tenant_id,item_id,locale,name,description)
@@ -134,6 +144,217 @@ class CatalogPublicProductMediaQualificationTest {
                 new ByteArrayInputStream(bytes));
         assertThat(result.state()).isEqualTo("AVAILABLE");
         return intent.fileId();
+    }
+
+    private void postgres17()throws Exception{
+        try(var c=dataSource.getConnection()){
+            boolean pg="PostgreSQL".equals(c.getMetaData().getDatabaseProductName());
+            if(Boolean.getBoolean("rm.w3.q1.required")){
+                assertThat(pg).isTrue();
+                assertThat(c.getMetaData().getDatabaseMajorVersion()).isEqualTo(17);
+            }else org.junit.jupiter.api.Assumptions.assumeTrue(pg,"PostgreSQL concurrency evidence");
+        }
+    }
+    private long version(Fixture f){
+        return jdbc.queryForObject("SELECT gallery_version FROM crm.cat_item WHERE tenant_id=? AND id=?",Long.class,f.tenant(),f.item());
+    }
+    private int receipts(Fixture f,String key){
+        return jdbc.queryForObject("SELECT count(*) FROM crm.file_gallery_command_receipt WHERE tenant_id=? AND item_id=? AND request_key=?",
+            Integer.class,f.tenant(),f.item(),key);
+    }
+    private CatalogPublicProductMedia.Gallery twoImages(Fixture f)throws Exception{
+        UUID source=upload(f,jpeg(),"image/jpeg");
+        media.publishSanitized(f.staff(),f.tenant(),f.item(),source,0,"Q1_FIRST_"+UUID.randomUUID(),true);
+        media.publishSanitized(f.staff(),f.tenant(),f.item(),source,1,"Q1_SECOND_"+UUID.randomUUID(),true);
+        return policy.gallery(f.staff(),f.tenant(),f.item());
+    }
+    private static void await(java.util.concurrent.CountDownLatch latch){
+        try{assertThat(latch.await(25,java.util.concurrent.TimeUnit.SECONDS)).isTrue();}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+    }
+    private int pid(){return jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class);}
+    private void observeWait(int holder,int waiter,java.util.concurrent.Future<?> work)throws Exception{
+        assertThat(waiter).isNotEqualTo(holder);
+        long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        boolean blocked=false;
+        while(System.nanoTime()<deadline){
+            blocked=Boolean.TRUE.equals(jdbc.queryForObject("SELECT CAST(? AS integer)=ANY(pg_blocking_pids(?))",Boolean.class,holder,waiter));
+            if(blocked||work.isDone())break;
+            Thread.sleep(20);
+        }
+        assertThat(blocked).as("actual PostgreSQL blocking edge").isTrue();
+        System.out.printf("W3-Q1 blocking holder=%d waiter=%d%n",holder,waiter);
+    }
+
+    @Test void w3q1ConcurrentIdenticalReorderCommitsOneReceipt()throws Exception{
+        qualifyReorderRace(false);
+    }
+    @Test void w3q1RollbackReleasesRevisionAndReceiptForWaitingWriter()throws Exception{
+        qualifyReorderRace(true);
+    }
+    private void qualifyReorderRace(boolean rollback)throws Exception{
+        postgres17();
+        var f=setup();var before=twoImages(f);long version=version(f);
+        var order=java.util.List.of(before.images().get(1).id(),before.images().get(0).id());
+        String firstKey="Q1_FIRST_"+UUID.randomUUID();
+        String nextKey=rollback?"Q1_NEXT_"+UUID.randomUUID():firstKey;
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        var applied=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var holder=new java.util.concurrent.CompletableFuture<Integer>();
+        var waiter=new java.util.concurrent.CompletableFuture<Integer>();
+        var seconds=java.util.concurrent.TimeUnit.SECONDS;
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            try{
+                var first=pool.submit(()->tx.execute(status->{
+                    holder.complete(pid());
+                    var result=policy.reorderGallery(f.staff(),f.tenant(),f.item(),order,before.revision(),firstKey);
+                    assertThat(receipts(f,firstKey)).isEqualTo(1);
+                    assertThat(version(f)).isEqualTo(version+1);
+                    applied.countDown();await(release);
+                    if(rollback)status.setRollbackOnly();
+                    return result;
+                }));
+                await(applied);
+                assertThat(cards.findPublished(f.offerRef(),"ru").images().getFirst().publicRef())
+                    .isEqualTo(before.images().getFirst().publicRef());
+                var second=pool.submit(()->tx.execute(status->{
+                    waiter.complete(pid());
+                    return policy.reorderGallery(f.staff(),f.tenant(),f.item(),order,before.revision(),nextKey);
+                }));
+                observeWait(holder.get(5,seconds),waiter.get(5,seconds),second);
+                release.countDown();
+                var result=first.get(20,seconds);
+                var committed=second.get(20,seconds);
+                assertThat(committed).isEqualTo(result);
+                assertThat(policy.gallery(f.staff(),f.tenant(),f.item())).isEqualTo(committed);
+                assertThat(committed.mainImageId()).isEqualTo(order.getFirst());
+                assertThat(receipts(f,firstKey)).isEqualTo(rollback?0:1);
+                assertThat(receipts(f,nextKey)).isEqualTo(1);
+                assertThat(version(f)).isEqualTo(version+1);
+                assertThat(cards.findPublished(f.offerRef(),"ru").images().getFirst().publicRef())
+                    .isEqualTo(committed.images().getFirst().publicRef());
+                assertThatThrownBy(()->policy.reorderGallery(f.staff(),f.tenant(),f.item(),
+                    order.reversed(),before.revision(),nextKey)).hasMessage("GALLERY_REQUEST_KEY_USED");
+                var restored=policy.reorderGallery(f.staff(),f.tenant(),f.item(),order.reversed(),
+                    committed.revision(),"Q1_RESTORE_"+UUID.randomUUID());
+                assertThat(restored.revision()).isNotEqualTo(before.revision());
+                assertThatThrownBy(()->policy.reorderGallery(f.staff(),f.tenant(),f.item(),order,
+                    before.revision(),"Q1_STALE_"+UUID.randomUUID())).hasMessage("GALLERY_STALE_REVISION");
+            }finally{release.countDown();}
+        }
+    }
+
+    @Test void w3q1PublicVisibilityChangesOnlyAtCommit()throws Exception{
+        postgres17();
+        var f=setup();var gallery=twoImages(f);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        var applied=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var seconds=java.util.concurrent.TimeUnit.SECONDS;
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var hidden=pool.submit(()->tx.executeWithoutResult(status->{
+                    jdbc.update("UPDATE crm.store_front SET state='PAUSED' WHERE tenant_id=?",f.tenant());
+                    applied.countDown();await(release);
+                }));
+                await(applied);
+                assertThat(cards.findPublished(f.offerRef(),"ru").images()).hasSize(2);
+                assertThat(media.readPublished(gallery.images().getFirst().publicRef())).isNotEmpty();
+                release.countDown();hidden.get(20,seconds);
+                assertThatThrownBy(()->cards.findPublished(f.offerRef(),"ru")).hasMessage("QR_UNAVAILABLE");
+                assertThatThrownBy(()->media.readPublished(gallery.images().getFirst().publicRef())).hasMessage("PUBLIC_MEDIA_UNAVAILABLE");
+            }finally{release.countDown();}
+        }
+    }
+
+    @Test void revokeDuringBinaryIoNeverEmitsPreviouslyAdmittedBytes() throws Exception {
+        var f=setup();
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),upload(f,jpeg(),"image/jpeg"),0,
+            "REVOKE_IO_"+UUID.randomUUID().toString().replace("-",""),true);
+        var boundary=org.mockito.Mockito.mock(FileStoragePort.class);
+        org.mockito.Mockito.doAnswer(call->{
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            storage.streamVerified(call.getArgument(0),call.getArgument(1),call.getArgument(2),call.getArgument(3));
+            media.revoke(f.staff(),f.tenant(),image.publicRef());
+            return null;
+        }).when(boundary).streamVerified(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+        var reader=new CatalogPublicProductMedia(policy,boundary,metadata,complete,sessions);
+        var sink=new ByteArrayOutputStream();
+        assertThatThrownBy(()->reader.copyPublished(image.publicRef(),sink)).hasMessage("PUBLIC_MEDIA_UNAVAILABLE");
+        assertThat(sink.size()).isZero();
+        assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+    }
+
+    @Test void corruptBinaryQuarantinesAdmittedDerivativeAndEmitsNothing() throws Exception {
+        var f=setup();
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),upload(f,jpeg(),"image/jpeg"),0,
+            "CORRUPT_IO_"+UUID.randomUUID().toString().replace("-",""),true);
+        var boundary=org.mockito.Mockito.mock(FileStoragePort.class);
+        org.mockito.Mockito.doAnswer(call->{
+            var buffer=new ByteArrayOutputStream();
+            storage.streamVerified(call.getArgument(0),call.getArgument(1),call.getArgument(2),buffer);
+            byte[] bytes=buffer.toByteArray();bytes[0]^=1;
+            ((java.io.OutputStream)call.getArgument(3)).write(bytes);
+            return null;
+        }).when(boundary).streamVerified(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+        var reader=new CatalogPublicProductMedia(policy,boundary,metadata,complete,sessions);
+        var sink=new ByteArrayOutputStream();
+        assertThatThrownBy(()->reader.copyPublished(image.publicRef(),sink)).isInstanceOf(IOException.class);
+        assertThat(sink.size()).isZero();
+        assertThat(jdbc.queryForObject("""
+            SELECT f.state FROM crm.file_object f JOIN crm.file_catalog_public_variant v
+            ON v.tenant_id=f.tenant_id AND v.derivative_file_id=f.id
+            WHERE v.public_ref=?
+            """,String.class,image.publicRef())).isEqualTo("REJECTED");
+        assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+    }
+
+    @Test void publicHttpContractHidesRevokedAndUnprovenImages() throws Exception {
+        var f=setup("SERVICE");UUID source=upload(f,jpeg(),"image/jpeg");
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),source,0,
+            "HTTP_PUBLIC_"+UUID.randomUUID().toString().replace("-",""),true);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(web).addFilters(security).build();
+        String offerPath="/api/v1/public/storefront/offers/"+f.offerRef();
+        String imagePath="/api/v1/public/storefront/images/"+image.publicRef();
+        var card=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(offerPath).secure(true))
+            .andReturn().getResponse();
+        assertThat(card.getStatus()).isEqualTo(200);
+        assertThat(card.getHeader("Cache-Control")).isEqualTo("no-store");
+        var json=new tools.jackson.databind.ObjectMapper().readTree(card.getContentAsString());
+        assertThat(json.path("itemKind").asText()).isEqualTo("SERVICE");
+        assertThat(json.path("checkoutAllowed").asBoolean()).isFalse();
+        assertThat(json.path("images").size()).isEqualTo(1);
+        assertThat(json.path("images").get(0).path("publicRef").asText()).isEqualTo(image.publicRef());
+        assertThat(card.getContentAsString()).doesNotContain(f.tenant().toString(),source.toString(),"storageKey","sha256");
+        var binary=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true))
+            .andReturn().getResponse();
+        assertThat(binary.getStatus()).isEqualTo(200);
+        assertThat(binary.getContentType()).isEqualTo("image/png");
+        assertThat(binary.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(binary.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(ImageIO.read(new ByteArrayInputStream(binary.getContentAsByteArray())).getWidth()).isEqualTo(4);
+
+        // Simulate historical provenance, without deleting the retained variant.
+        UUID derived=jdbc.queryForObject("SELECT derivative_file_id FROM crm.file_catalog_public_variant WHERE tenant_id=? AND public_ref=?",UUID.class,f.tenant(),image.publicRef());
+        jdbc.update("UPDATE crm.file_object SET request_key=? WHERE tenant_id=? AND id=?",
+            "QRIMG_"+UUID.randomUUID().toString().replace("-",""),f.tenant(),derived);
+        assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+        var denied=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true))
+            .andReturn().getResponse();
+        assertThat(denied.getStatus()).isEqualTo(404);
+        assertThat(denied.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(denied.getContentAsString()).path("code").asText())
+            .isEqualTo("PUBLIC_PUBLICATION_UNAVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND public_ref=?",Integer.class,f.tenant(),image.publicRef())).isEqualTo(1);
+        jdbc.update("UPDATE crm.store_front SET state='PAUSED' WHERE tenant_id=?",f.tenant());
+        var hidden=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(offerPath).secure(true))
+            .andReturn().getResponse();
+        assertThat(hidden.getStatus()).isEqualTo(404);
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(hidden.getContentAsString()).path("code").asText())
+            .isEqualTo("PUBLIC_PUBLICATION_UNAVAILABLE");
     }
 
     @Test void qr02aApprovedDerivativeIsPublicPNGButOriginalStaysPrivate() throws Exception {
@@ -231,6 +452,42 @@ class CatalogPublicProductMediaQualificationTest {
                 SELECT count(*) FROM crm.file_catalog_public_variant
                 WHERE tenant_id=? AND item_id=?
                 """,Integer.class,f.tenant(),f.item())).isEqualTo(1);
+    }
+
+    @Test void galleryDerivativeNamespaceIsNotAUserUploadCapability() throws Exception {
+        var f=setup();
+        UUID original=upload(f,jpeg(),"image/jpeg");
+        String key="MEDIA_RESERVED_TEST";
+        String derivedKey=CatalogPublicProductMedia.derivativeKey(f.tenant(),f.staff().userId(),f.item(),original,0,key);
+        assertThatThrownBy(()->files.begin(f.staff(),f.tenant(),"image/png",64,derivedKey))
+            .isInstanceOf(IllegalArgumentException.class);
+        var reserved=metadata.beginDerivative(f.staff().userId(),f.tenant(),64,derivedKey);
+        assertThatThrownBy(()->complete.acceptAndComplete(f.staff(),f.tenant(),reserved.fileId(),new ByteArrayInputStream(new byte[64])))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,f.tenant(),reserved.fileId()))
+            .isEqualTo("STAGED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,f.tenant(),reserved.fileId())).isZero();
+        assertThatThrownBy(()->metadata.ownStaged(f.staff().userId(),f.tenant(),reserved.fileId()))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void serviceMediaFollowsOfferStoreAndQrVisibility() throws Exception {
+        var f=setup("SERVICE");
+        UUID original=upload(f,jpeg(),"image/jpeg");
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),original,0,
+            "SERVICE_MEDIA_"+UUID.randomUUID().toString().replace("-",""),true);
+        var card=cards.findPublished(f.offerRef(),"ru");
+        assertThat(card.itemKind()).isEqualTo("SERVICE");
+        assertThat(card.checkoutAllowed()).isFalse();
+        assertThat(card.images()).containsExactly(image);
+        var bytes=new ByteArrayOutputStream();
+        assertThat(media.copyPublished(image.publicRef(),bytes)).isPositive();
+        jdbc.update("UPDATE crm.store_front SET state='PAUSED' WHERE tenant_id=?",f.tenant());
+        assertThatThrownBy(()->cards.findPublished(f.offerRef(),"ru")).hasMessage("QR_UNAVAILABLE");
+        assertThat(media.listPublished(f.offerRef(),20)).isEmpty();
+        var denied=new ByteArrayOutputStream();
+        assertThatThrownBy(()->media.copyPublished(image.publicRef(),denied)).hasMessage("PUBLIC_MEDIA_UNAVAILABLE");
+        assertThat(denied.size()).isZero();
     }
 
     @Test void qr02aForeignTenantAndUnavailableOriginalFailClosed() throws Exception {

@@ -74,6 +74,9 @@ class QrWarehouseHandoverQualificationTest {
     @Autowired GlobalAccountStatusService globalAccountStatus;
     @Autowired GlobalRoleAssignmentRepository globalRoles;
     @Autowired TenantAccessStatusService tenantAccessStatus;
+    @Autowired TenantEmployeeSeparationService employeeSeparation;
+    @Autowired EmployeeResponsibilityRecoveryService employeeRecovery;
+    @Autowired TenantMemberEnrollmentService employeeEnrollment;
 
     private record Context(UUID tenant,UUID warehouse,UUID otherWarehouse,
                            UUID itemOne,UUID itemTwo,UUID offerOne,UUID offerTwo,
@@ -686,7 +689,7 @@ class QrWarehouseHandoverQualificationTest {
 
 
 
-    @Test void xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee(){
+    @Test void xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee() throws Exception {
         var c=context();var o=order(c,true);UUID workerRole=assignedRole(c);grantNoShow(c);
         sales.confirm(c.staff().userId(),c.tenant(),o.id(),c.warehouse());
         UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,c.tenant());
@@ -720,6 +723,127 @@ class QrWarehouseHandoverQualificationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?
                 """,Integer.class,c.tenant(),o.id())).isEqualTo(2);
+        assertLatePickerRecovery(false);
+        assertLatePickerRecovery(true);
+    }
+
+    private void assertLatePickerRecovery(boolean reverse) throws Exception {
+        var c=context();
+        UUID staff=c.staff().userId(), owner=c.owner().userId();
+        UUID role=assignedRole(c);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.SALES_ORDER_CANCEL);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.INVENTORY_RELEASE);
+        roles.assignOwnWorkingRole(c.owner(),c.tenant(),role);
+        scopes.assign(c.owner(),c.tenant(),c.warehouse(),owner);
+        var o=order(c,true);
+        sales.confirm(staff,c.tenant(),o.id(),c.warehouse());
+        prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),staff,version(c,o),key());
+        prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        for(UUID line:o.lines()){
+            int quantity=jdbc.queryForObject("SELECT quantity FROM crm.sales_order_line WHERE tenant_id=? AND id=?",
+                    Integer.class,c.tenant(),line);
+            prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,quantity,version(c,o),key());
+        }
+        prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+        pickup.issue(c.buyer(),o.publicRef(),key());
+        if(reverse){
+            pickup.startPickupNoShowRecovery(c.owner(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            reverseLine(c,o,o.lines().getFirst(),key());
+        }
+        String state=reverse?"REVERSE_PICK_PENDING":"READY_FOR_PICKUP";
+        long beforeVersion=version(c,o);
+        assertThat(status(c,o)).isEqualTo(state);
+        assertThatThrownBy(()->prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),
+                owner,beforeVersion,key())).hasMessage("PICK_ASSIGN_STATE_INVALID");
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,c.tenant());
+        long memberVersion=jdbc.queryForObject("SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",
+                Long.class,org,staff);
+        long leftVersion=employeeSeparation.offboard(c.owner(),c.tenant(),staff,memberVersion).rowVersion();
+        assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).pending().get(EmployeeResponsibilityProbe.Domain.QR))
+                .isEqualTo(1L);
+        UUID rehireKey=UUID.randomUUID();
+        assertThatThrownBy(()->employeeEnrollment.rehire(c.owner(),c.tenant(),staff,leftVersion,rehireKey))
+                .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code())
+                        .isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        var before=prep.progress(c.owner(),c.tenant(),o.id(),c.warehouse());
+        var physical=latePhysicalEvidence(c,o);
+        assertThatThrownBy(()->prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                owner,beforeVersion,key())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),
+                owner,beforeVersion-1,key())).hasMessage("ORDER_VERSION_CONFLICT");
+        assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+        String request=key();
+        var tx=new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(s->{
+            prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),owner,beforeVersion,request);
+            s.setRollbackOnly();
+        });
+        assertThat(version(c,o)).isEqualTo(beforeVersion);
+        assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).pending().get(EmployeeResponsibilityProbe.Domain.QR))
+                .isEqualTo(1L);
+        assertThatThrownBy(()->employeeEnrollment.rehire(c.owner(),c.tenant(),staff,leftVersion,rehireKey))
+                .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code())
+                        .isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+        boolean postgres;
+        try(var connection=dataSource.getConnection()){
+            postgres=connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+        }
+        var transfer=new java.util.concurrent.atomic.AtomicReference<SalesOrderPreparationService.Receipt>();
+        var rehire=new java.util.concurrent.atomic.AtomicReference<TenantMemberEnrollmentService.Invitation>();
+        Runnable recover=()->transfer.set(prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),owner,beforeVersion,request));
+        Runnable invite=()->rehire.set(employeeEnrollment.rehire(c.owner(),c.tenant(),staff,leftVersion,rehireKey));
+        if(postgres){
+            // An uncommitted recovery must not admit rehire if the recovery rolls back.
+            xdNoShowOrderedRace(recover,invite,"IAM_RESPONSIBILITY_RECOVERY_REQUIRED",true);
+            assertThat(rehire.get()).isNull();
+            assertThat(version(c,o)).isEqualTo(beforeVersion);
+            assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).pending().get(EmployeeResponsibilityProbe.Domain.QR))
+                    .isEqualTo(1L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND request_id=?",
+                    Integer.class,c.tenant(),rehireKey)).isZero();
+            assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+            xdNoShowOrderedRace(recover,invite,null);
+        }else {recover.run();invite.run();}
+        var transferred=transfer.get();
+        var invitation=rehire.get();
+        assertThat(invitation.generation()).isGreaterThan(1);
+        assertThat(employeeEnrollment.rehire(c.owner(),c.tenant(),staff,leftVersion,rehireKey)).isEqualTo(invitation);
+        assertThat(transferred.status()).isEqualTo(state);
+        assertThat(transferred.rowVersion()).isEqualTo(beforeVersion+1);
+        assertThat(prep.assignPicker(c.owner(),c.tenant(),o.id(),c.warehouse(),owner,beforeVersion,request))
+                .isEqualTo(transferred);
+        var after=prep.progress(c.owner(),c.tenant(),o.id(),c.warehouse());
+        assertThat(after.work().assignee()).isEqualTo(owner);
+        assertThat(after.work().generation()).isEqualTo(before.work().generation());
+        assertThat(after.lines()).isEqualTo(before.lines());
+        assertThat(after.incident()).isEqualTo(before.incident());
+        assertThat(latePhysicalEvidence(c,o)).isEqualTo(physical);
+        assertThat(employeeRecovery.review(c.owner(),c.tenant(),staff).clear()).isTrue();
+        assertThat(employeeEnrollment.acceptVersioned(c.staff(),c.tenant(),invitation.invitationId(),
+                invitation.generation(),invitation.rowVersion()).status()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+                Integer.class,c.tenant(),staff)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'",
+                Integer.class,c.tenant(),staff)).isZero();
+        assertThat(prep.getPickingWork(c.owner(),c.tenant(),o.id(),c.warehouse()).assignee()).isEqualTo(owner);
+        assertThatThrownBy(()->prep.getPickingWork(c.staff(),c.tenant(),o.id(),c.warehouse())).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND request_id=?",
+                Integer.class,c.tenant(),rehireKey)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?",
+                Integer.class,c.tenant(),o.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",
+                Integer.class,c.tenant(),request)).isEqualTo(1);
+    }
+
+    private List<Object> latePhysicalEvidence(Context c,Order o){
+        return List.of(
+                jdbc.queryForList("SELECT * FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT * FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=? ORDER BY order_line_id,picking_generation",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT id,state,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()),
+                jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? ORDER BY item_id",c.tenant(),c.warehouse()),
+                jdbc.queryForList("SELECT * FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? ORDER BY id",c.tenant(),o.id()));
     }
 
     @Test void xdPickingRepackRequiresAllPhysicalReturnsAndFreshGeneration(){
@@ -1081,6 +1205,10 @@ class QrWarehouseHandoverQualificationTest {
     // Both operations execute on separate real PostgreSQL connections.
     // Assert that the loser actually waits on the winner's transaction.
     private void xdNoShowOrderedRace(Runnable winner,Runnable loser,String denial) throws Exception {
+        xdNoShowOrderedRace(winner,loser,denial,false);
+    }
+
+    private void xdNoShowOrderedRace(Runnable winner,Runnable loser,String denial,boolean rollbackWinner) throws Exception {
         var tx=new TransactionTemplate(transactionManager);
         var held=new CountDownLatch(1);var release=new CountDownLatch(1);
         var holderPid=new java.util.concurrent.CompletableFuture<Integer>();
@@ -1091,6 +1219,7 @@ class QrWarehouseHandoverQualificationTest {
                     holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
                     winner.run();held.countDown();
                     awaitQr06b(release);
+                    if(rollbackWinner)s.setRollbackOnly();
                     return true;
                 }));
                 assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
@@ -1115,6 +1244,108 @@ class QrWarehouseHandoverQualificationTest {
                         .isInstanceOf(java.util.concurrent.ExecutionException.class)
                         .hasRootCauseMessage(denial);
             }finally{release.countDown();}
+        }
+    }
+
+    @Test void final2PostgresCrossOrderPreparationReceiptCollisionRollsBackLoser() throws Exception {
+        requirePostgres();
+        for(boolean rollbackWinner:List.of(false,true)){
+            var c=context();grantNoShow(c);
+            var first=order(c,false);sales.confirm(c.staff().userId(),c.tenant(),first.id(),c.warehouse());
+            var second=ready(c,false);
+            long v1=version(c,first),v2=version(c,second);
+            String request=key();
+            var beforeStock=stock(c,c.itemOne(),"reserved");
+            Runnable start=()->prep.startPreparing(c.staff(),c.tenant(),first.id(),c.warehouse(),v1,request);
+            Runnable reverse=()->pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),second.id(),c.warehouse(),v2,request);
+            xdNoShowOrderedRace(start,reverse,rollbackWinner?null:"REVERSE_PICK_IDEMPOTENCY_CONFLICT",rollbackWinner);
+            assertThat(status(c,first)).isEqualTo(rollbackWinner?"CONFIRMED":"PREPARING");
+            assertThat(version(c,first)).isEqualTo(v1+(rollbackWinner?0:1));
+            assertThat(status(c,second)).isEqualTo(rollbackWinner?"REVERSE_PICK_PENDING":"READY_FOR_PICKUP");
+            assertThat(version(c,second)).isEqualTo(v2+(rollbackWinner?1:0));
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo(beforeStock);
+            assertThat(jdbc.queryForObject("SELECT order_id FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",UUID.class,c.tenant(),request))
+                .isEqualTo(rollbackWinner?second.id():first.id());
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_order_status_event
+                WHERE tenant_id=? AND order_id=? AND event_type='REVERSE_PICK_PENDING'
+                """,Integer.class,c.tenant(),second.id())).isEqualTo(rollbackWinner?1:0);
+            if(!rollbackWinner){
+                // Winner owns the receipt forever; a new key is required for the other order.
+                assertThatThrownBy(reverse::run).isInstanceOf(PickingConflictException.class)
+                    .hasMessage("REVERSE_PICK_IDEMPOTENCY_CONFLICT");
+                pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),second.id(),c.warehouse(),v2,key());
+            }
+        }
+    }
+
+    @Test void final2PostgresCrossOrderPickupCredentialCollisionPreservesPreviousProof() throws Exception {
+        requirePostgres();
+        for(boolean rollbackWinner:List.of(false,true)){
+            var c=context();var one=ready(c,false);var two=ready(c,false);
+            var previous=pickup.issue(c.buyer(),two.publicRef(),key());
+            String request=key();
+            var first=new java.util.concurrent.atomic.AtomicReference<SalesPickupHandoverService.Issued>();
+            var second=new java.util.concurrent.atomic.AtomicReference<SalesPickupHandoverService.Issued>();
+            var before=jdbc.queryForList("""
+                SELECT id,state,generation,row_version,credential_digest FROM crm.sales_pickup_credential
+                WHERE tenant_id=? AND order_id=? ORDER BY generation
+                """,c.tenant(),two.id());
+            xdNoShowOrderedRace(()->first.set(pickup.issue(c.buyer(),one.publicRef(),request)),
+                ()->second.set(pickup.issue(c.buyer(),two.publicRef(),request)),
+                rollbackWinner?null:"PICKUP_PROOF_RECOVERY_REQUIRED",rollbackWinner);
+            assertThat(jdbc.queryForObject("SELECT order_id FROM crm.sales_pickup_credential WHERE tenant_id=? AND request_key=?",
+                UUID.class,c.tenant(),request)).isEqualTo(rollbackWinner?two.id():one.id());
+            if(rollbackWinner){
+                assertThat(second.get().generation()).isEqualTo(previous.generation()+1);
+                assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),second.get().rawProof()).orderId()).isEqualTo(two.id());
+                assertThatThrownBy(()->pickup.preview(c.staff(),c.tenant(),c.warehouse(),previous.rawProof())).isInstanceOf(SecurityException.class);
+                assertThatThrownBy(()->pickup.preview(c.staff(),c.tenant(),c.warehouse(),first.get().rawProof())).isInstanceOf(SecurityException.class);
+            }else{
+                assertThat(second.get()).isNull();
+                var after=jdbc.queryForList("""
+                    SELECT id,state,generation,row_version,credential_digest FROM crm.sales_pickup_credential
+                    WHERE tenant_id=? AND order_id=? ORDER BY generation
+                    """,c.tenant(),two.id());
+                assertThat(after).usingRecursiveComparison().isEqualTo(before);
+                assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),previous.rawProof()).orderId()).isEqualTo(two.id());
+                assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),first.get().rawProof()).orderId()).isEqualTo(one.id());
+            }
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("10");
+        }
+    }
+
+    @Test void final2PostgresCrossOrderHandoverCollisionRollsBackInventoryAndProof() throws Exception {
+        requirePostgres();
+        for(boolean rollbackWinner:List.of(false,true)){
+            var c=context();var one=ready(c,false);var two=ready(c,false);
+            var proof1=pickup.issue(c.buyer(),one.publicRef(),key());
+            var proof2=pickup.issue(c.buyer(),two.publicRef(),key());
+            long v1=version(c,one),v2=version(c,two);String request=key();
+            Runnable first=()->pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof1.rawProof(),true,v1,request);
+            Runnable second=()->pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof2.rawProof(),true,v2,request);
+            xdNoShowOrderedRace(first,second,rollbackWinner?null:"HANDOVER_IDEMPOTENCY_CONFLICT",rollbackWinner);
+            var winner=rollbackWinner?two:one;var loser=rollbackWinner?one:two;
+            assertThat(status(c,winner)).isEqualTo("COMPLETED");
+            assertThat(status(c,loser)).isEqualTo("READY_FOR_PICKUP");
+            assertThat(version(c,one)).isEqualTo(v1+(rollbackWinner?0:1));
+            assertThat(version(c,two)).isEqualTo(v2+(rollbackWinner?1:0));
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("15");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+            assertThat(jdbc.queryForObject("SELECT order_id FROM crm.sales_pickup_handover WHERE tenant_id=? AND request_key=?",
+                UUID.class,c.tenant(),request)).isEqualTo(winner.id());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=?",
+                Integer.class,c.tenant())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? AND event_type='COMPLETED'",
+                Integer.class,c.tenant(),loser.id())).isZero();
+            String remaining=rollbackWinner?proof1.rawProof():proof2.rawProof();
+            assertThat(pickup.preview(c.staff(),c.tenant(),c.warehouse(),remaining).orderId()).isEqualTo(loser.id());
+            assertThatThrownBy(rollbackWinner?first::run:second::run).isInstanceOf(PickingConflictException.class)
+                .hasMessage("HANDOVER_IDEMPOTENCY_CONFLICT");
+            pickup.complete(c.staff(),c.tenant(),c.warehouse(),remaining,true,version(c,loser),key());
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("10");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
         }
     }
 

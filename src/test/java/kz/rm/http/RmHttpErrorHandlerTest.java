@@ -7,6 +7,30 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class RmHttpErrorHandlerTest {
+    @Test void commercialConflictsAreStableSafeProblems(){
+        var handler=new RmHttpErrorHandler();
+        for(var code:kz.rm.sales.CommercialConflictException.Code.values()){
+            var response=handler.commercialConflict(new kz.rm.sales.CommercialConflictException(code));
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            assertThat(response.getBody().getProperties().get("code")).isEqualTo(code.name());
+            assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        }
+        assertThat(handler.internal(new IllegalStateException("QUOTE_PROPOSAL_INCONSISTENT")).getStatusCode().value()).isEqualTo(500);
+    }
+
+    @Test void qrProofRecordsRedactDiagnosticsWithoutChangingAccessor(){
+        String secret="X".repeat(43);
+        var preview=new kz.rm.sales.PickupHandoverController.Proof(secret);
+        var complete=new kz.rm.sales.PickupHandoverController.Complete(secret,true,1L,"sample-key");
+        var pickup=new kz.rm.sales.SalesPickupHandoverService.Issued(secret,java.time.Instant.EPOCH,1);
+        var receive=new kz.rm.sales.WarehouseReturnController.Receive(1L,secret,"sample-key");
+        var returned=new kz.rm.sales.SalesReturnReceptionProofService.Issued(secret,java.time.Instant.EPOCH,1);
+        for(Object value:java.util.List.of(preview,complete,pickup,receive,returned))
+            assertThat(value.toString()).contains("REDACTED").doesNotContain(secret);
+        assertThat(java.util.List.of(preview.rawProof(),complete.rawProof(),pickup.rawProof(),receive.rawProof(),returned.rawProof()))
+            .containsOnly(secret);
+    }
+
     @Test void typedErrorsMapWithoutLeakingDiagnostics(){
         var handler=new RmHttpErrorHandler();
         var invalid=handler.iamAccess(new IamAccessException(IamAccessException.Code.INVALID_SESSION,"secret diagnostic"));

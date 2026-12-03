@@ -2,6 +2,7 @@ package kz.rm.tasks;
 
 import jakarta.annotation.PostConstruct;
 import kz.rm.iam.TenantAuthorization;
+import kz.rm.iam.ReportingHierarchyService;
 import kz.rm.iam.VerifiedActor;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,7 +37,11 @@ public class TaskCalendarQueryService {
     }
     /** Internal cursor, not an authorization grant or transport format. */
     public record Cursor(UUID tenantId,UUID actorId,AppliedFilter filter,int limit,
-                         Instant lastDate,UUID lastTaskId) {}
+                         Instant lastDate,UUID lastTaskId,boolean managed) {
+        public Cursor(UUID tenantId,UUID actorId,AppliedFilter filter,int limit,Instant lastDate,UUID lastTaskId){
+            this(tenantId,actorId,filter,limit,lastDate,lastTaskId,false);
+        }
+    }
     public record Item(TaskTimingSnapshot timing,TaskTitlePolicy.TitleCode titleCode,Instant selectedDate) {}
     public record Page(Instant evaluatedAt,AppliedFilter appliedFilter,List<Item> items,
                        boolean hasMore,Cursor nextCursor) {
@@ -46,13 +51,14 @@ public class TaskCalendarQueryService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization auth;
     private final Clock clock;
+    private final ReportingHierarchyService hierarchy;
     private boolean pg;
     @org.springframework.beans.factory.annotation.Value("${rm.tasks.timing-projection.shadow-enabled:false}")
     private boolean projectionShadow;
     @org.springframework.beans.factory.annotation.Value("${rm.tasks.timing-projection.writer-enabled:false}")
     private boolean projectionWriterEnabled;
-    public TaskCalendarQueryService(JdbcTemplate jdbc,TenantAuthorization auth,Clock clock){
-        this.jdbc=jdbc;this.auth=auth;this.clock=clock;
+    public TaskCalendarQueryService(JdbcTemplate jdbc,TenantAuthorization auth,Clock clock,ReportingHierarchyService hierarchy){
+        this.jdbc=jdbc;this.auth=auth;this.clock=clock;this.hierarchy=hierarchy;
     }
     @PostConstruct void initialize(){
         String db=jdbc.execute((ConnectionCallback<String>) c->c.getMetaData().getDatabaseProductName());
@@ -113,23 +119,53 @@ public class TaskCalendarQueryService {
     private static void timestamp(PreparedStatement ps,int index,Instant instant)throws SQLException{
         ps.setObject(index,instant.atOffset(ZoneOffset.UTC),Types.TIMESTAMP_WITH_TIMEZONE);
     }
+    /** Transport keyset coordinates are never accepted as identity or authority. */
+    @Transactional
+    public Page listMineAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
+        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId);
+        return listMine(actor,tenant,filter,limit,cursor);
+    }
+
     @Transactional
     public Page listMine(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after){
+        return listScoped(actor,tenant,filter,limit,after,false);
+    }
+
+    @Transactional
+    public Page listManagedAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
-        UUID user=actor.userId();auth.requireTaskRead(user,tenant);
+        if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
+        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
+        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId,true);
+        return listScoped(actor,tenant,filter,limit,cursor,true);
+    }
+
+    @Transactional
+    public Page listManaged(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after){
+        return listScoped(actor,tenant,filter,limit,after,true);
+    }
+
+    private Page listScoped(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after,boolean managed){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
+        UUID user=actor.userId();
+        if(managed)hierarchy.requireManagementScope(actor,tenant);else auth.requireTaskRead(user,tenant);
         if(limit<1||limit>100)throw new IllegalArgumentException("TASK_CALENDAR_LIMIT_INVALID");
         Instant cutoff=clock.instant().truncatedTo(ChronoUnit.MICROS);
         TaskTimingQueryService.requireSupported(cutoff);
         AppliedFilter f=normalize(filter,cutoff);
         verifyCursor(after,user,tenant,f,limit);
-        QueryPlan query=prepareQuery(pg,f,cutoff,tenant,user,limit,after);
+        if(after!=null&&after.managed()!=managed)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
+        QueryPlan query=prepareQuery(pg,pg,false,f,cutoff,tenant,user,limit,after,managed);
         List<Item> rows=jdbc.query(query.sql(),query.bind(),(rs,n)->new Item(
             TaskTimingQueryService.map(rs),TaskTitlePolicy.calendarCode(rs.getString("title")),
             TaskTimingQueryService.instant(rs,"selected_date")));
         // Qualification only: reference stays authoritative. Both arms execute
         // inside one statement snapshot in the shadow plan. No production switch.
         if(projectionShadow&&projectionWriterEnabled&&pg){
-            QueryPlan shadow=prepareShadow(f,cutoff,tenant,user,limit,after);
+            QueryPlan shadow=prepareShadow(f,cutoff,tenant,user,limit,after,managed);
             var compared=jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean("equal_result"));
             if(compared.size()!=1||!compared.getFirst())
                 throw new IllegalStateException("TASK_PROJECTION_SHADOW_MISMATCH");
@@ -138,7 +174,7 @@ public class TaskCalendarQueryService {
         List<Item> items=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
         Cursor next=null;
         if(more){
-            Item last=items.getLast();next=new Cursor(tenant,user,f,limit,last.selectedDate(),last.timing().taskId());
+            Item last=items.getLast();next=new Cursor(tenant,user,f,limit,last.selectedDate(),last.timing().taskId(),managed);
         }
         actor.userId(); // fail closed if access token expired during query
         return new Page(cutoff,f,items,more,next);
@@ -146,8 +182,11 @@ public class TaskCalendarQueryService {
     // Qualification-only comparison of exact page rows, including ordering
     // keys and all mapped evidence. Missing/stale coverage cannot pass.
     static QueryPlan prepareShadow(AppliedFilter f,Instant cutoff,UUID tenant,UUID user,int limit,Cursor after){
-        var reference=prepareQuery(true,false,false,f,cutoff,tenant,user,limit,after);
-        var candidate=prepareQuery(true,false,true,f,cutoff,tenant,user,limit,after);
+        return prepareShadow(f,cutoff,tenant,user,limit,after,false);
+    }
+    static QueryPlan prepareShadow(AppliedFilter f,Instant cutoff,UUID tenant,UUID user,int limit,Cursor after,boolean managed){
+        var reference=prepareQuery(true,false,false,f,cutoff,tenant,user,limit,after,managed);
+        var candidate=prepareQuery(true,false,true,f,cutoff,tenant,user,limit,after,managed);
         String columns="id,status,due_at,row_version,created_at,title,assignee_user_id,created_by,tenant_id,evaluated_at,"+
             "completion_evidence,completed_at,original_due_at,original_evidence,deadline_changed,d,p,e,saved,timeliness,direction,magnitude_micros,severity,original_outcome,selected_date";
         String sql="WITH ref AS MATERIALIZED ("+reference.sql()+"), candidate AS MATERIALIZED ("+candidate.sql()+") "+
@@ -177,10 +216,10 @@ public class TaskCalendarQueryService {
     }
     static QueryPlan prepareQuery(boolean pg,boolean optimize,AppliedFilter f,Instant cutoff,UUID tenant,
                                   UUID user,int limit,Cursor after){
-        return prepareQuery(pg,optimize,false,f,cutoff,tenant,user,limit,after);
+        return prepareQuery(pg,optimize,false,f,cutoff,tenant,user,limit,after,false);
     }
-    private static QueryPlan prepareQuery(boolean pg,boolean optimize,boolean projected,AppliedFilter f,Instant cutoff,UUID tenant,
-                                  UUID user,int limit,Cursor after){
+    static QueryPlan prepareQuery(boolean pg,boolean optimize,boolean projected,AppliedFilter f,Instant cutoff,UUID tenant,
+                                  UUID user,int limit,Cursor after,boolean managed){
         if((optimize||projected)&&!pg)throw new IllegalArgumentException("PG_OPTIMIZATION_ONLY");
         String date=f.dateBasis()==DateBasis.DUE?"due_at":"completed_at";
         // Only closed enum-selected SQL fragments. All values bound.
@@ -188,9 +227,15 @@ public class TaskCalendarQueryService {
         var timing=f.timeliness()==null?List.<TaskTimingSnapshot.Timeliness>of():f.timeliness().stream().sorted().toList();
         // DUE without a timing predicate needs no history for membership.
         boolean simple=optimize&&f.dateBasis()==DateBasis.DUE&&timing.isEmpty();
-        String relation=projected?TaskTimingEngine.projectedRelation():optimize?(simple?
-            "SELECT t.id,t.status,t.due_at,t.created_by,t.assignee_user_id FROM crm.task_item t WHERE tenant_id=? AND (assignee_user_id=? OR created_by=?)":
-            TaskTimingEngine.calendarMembershipRelation()):TaskTimingEngine.fullRelation(pg,false);
+        // COMPLETED requires a valid terminal history. Limit aggregation to
+        // visible terminal task IDs, never to individual events or dates.
+        boolean scopedTerminal=optimize&&!projected&&f.dateBasis()==DateBasis.COMPLETED;
+        String candidates=scopedTerminal?"calendar_candidates AS (SELECT t.tenant_id,t.id FROM crm.task_item t WHERE t.tenant_id=? AND "+
+            TaskTimingEngine.calendarVisibility(managed)+" AND t.status IN ('COMPLETED','ARCHIVED') AND t.status IN ("+marks(states.size())+")"+
+            (f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")+"), ":"";
+        String relation=projected?TaskTimingEngine.projectedRelation(managed):optimize?(simple?
+            "SELECT t.id,t.status,t.due_at,t.created_by,t.assignee_user_id FROM crm.task_item t WHERE tenant_id=? AND "+TaskTimingEngine.calendarVisibility(managed):
+            TaskTimingEngine.calendarMembershipRelation(managed,scopedTerminal)):TaskTimingEngine.fullRelation(pg,false,false,managed);
         StringBuilder sql=new StringBuilder("SELECT "+(optimize?"cal.id":"cal.*")+", "+date+
             " AS selected_date FROM ("+relation+") cal WHERE status IN ("+marks(states.size())+")");
         if(f.perspective()==Perspective.MINE_CREATED)sql.append(" AND created_by=?");
@@ -211,16 +256,23 @@ public class TaskCalendarQueryService {
         // parameterized nested loop from re-executing the aggregate for each
         // task. All CTEs share the same PostgreSQL statement/MVCC snapshot.
         String statement=optimize?
-            "SELECT result.* FROM (WITH page_keys AS MATERIALIZED ("+sql+"), page_history AS MATERIALIZED ("+
+            "SELECT result.* FROM (WITH "+candidates+"page_keys AS MATERIALIZED ("+sql+"), page_history AS MATERIALIZED ("+
                 TaskTimingEngine.pageEventSummary()+"), enriched AS MATERIALIZED ("+
-                TaskTimingEngine.fullRelation(true,false,true)+") "+
+                TaskTimingEngine.fullRelation(true,false,true,managed)+") "+
                 "SELECT enriched.*,k.selected_date FROM page_keys k JOIN enriched ON enriched.id=k.id) result "+
                 (f.undated()?"ORDER BY id ASC":"ORDER BY selected_date ASC,id ASC"):
             sql.toString();
         return new QueryPlan(statement,(ps,offset)->{
             int i=offset+1;
+            if(scopedTerminal){
+                ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
+                if(managed)ps.setObject(i++,user);
+                for(var state:states)ps.setString(i++,state.name());
+                if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
+            }
             if(!simple){timestamp(ps,i++,cutoff);if(!projected)ps.setObject(i++,tenant);}
             ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
+            if(managed)ps.setObject(i++,user);
             for(var state:states)ps.setString(i++,state.name());
             if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
             for(var t:timing)ps.setString(i++,t.name());
@@ -237,7 +289,8 @@ public class TaskCalendarQueryService {
             if(optimize){
                 ps.setObject(i++,tenant); // page_history event tenant
                 timestamp(ps,i++,cutoff);ps.setObject(i++,tenant); // enriched task tenant
-                ps.setObject(i++,user);ps.setObject(i,user);
+                ps.setObject(i++,user);ps.setObject(i++,user);
+                if(managed)ps.setObject(i,user);
             }
         });
     }

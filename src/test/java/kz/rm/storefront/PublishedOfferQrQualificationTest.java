@@ -92,9 +92,7 @@ class PublishedOfferQrQualificationTest {
                   (tenant_id,item_id,locale,name,description)
                 VALUES (?,?,'ru','Датчик','Описание товара')
                 """,tenant,product);
-        if ("SERVICE".equals(kind))
-            return new Fixture(tenant,actor,publishedStore.id(),null,0L,product);
-        var draft = offers.createDraft(actor,tenant,product,"Offer QR",
+        var draft = offers.createDisplayDraft(actor,tenant,product,"Offer QR",
                 new BigDecimal("1250.0000"),"KZT");
         var published = offers.publish(actor,tenant,draft.id(),draft.rowVersion());
         return new Fixture(tenant,actor,publishedStore.id(),
@@ -106,6 +104,23 @@ class PublishedOfferQrQualificationTest {
                 SELECT count(*) FROM crm.store_offer_qr_ref
                 WHERE tenant_id=? AND offer_id=? AND state='ACTIVE'
                 """,Integer.class,f.tenant(),f.offerId());
+    }
+
+    @Test void serviceDisplayQrNeverPromisesInventoryAndRevocationHidesCard(){
+        var f=fixture("SERVICE-DISPLAY","SERVICE");
+        var reference=qr.issueOrGet(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),"SERVICE_DISPLAY_ISSUE");
+        var card=cards.findPublished(reference.publicRef(),"ru");
+        assertThat(card.itemKind()).isEqualTo("SERVICE");
+        assertThat(card.checkoutAllowed()).isFalse();
+        assertThat(card.availabilityBand()).isEqualTo("NOT_APPLICABLE");
+        assertThatThrownBy(()->cards.findPublished(reference.publicRef(),"ru","750000000",1))
+            .hasMessage("SERVICE_STOCK_NOT_APPLICABLE");
+        var hidden=offers.hide(f.actor(),f.tenant(),f.offerId(),f.offerVersion());
+        assertThatThrownBy(()->cards.findPublished(reference.publicRef(),"ru")).hasMessage("QR_UNAVAILABLE");
+        offers.publish(f.actor(),f.tenant(),f.offerId(),hidden.rowVersion());
+        assertThat(cards.findPublished(reference.publicRef(),"ru").itemKind()).isEqualTo("SERVICE");
+        qr.revoke(f.actor(),f.tenant(),f.offerId(),reference.rowVersion(),"SERVICE_DISPLAY_REVOKE");
+        assertThatThrownBy(()->cards.findPublished(reference.publicRef(),"ru")).hasMessage("QR_UNAVAILABLE");
     }
 
     @Test void qrP01StableReprintAndCurrentPublishedPriceAfterRevision() {

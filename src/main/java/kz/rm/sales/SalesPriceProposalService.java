@@ -37,7 +37,12 @@ public class SalesPriceProposalService {
     public record Result(UUID tenantId,UUID proposalId,UUID quoteId,
                          String state,long revision,int roundCount,
                          BigDecimal unitPrice,int quantity,String currency,
-                         String nextActor,Instant expiresAt) {}
+                         String nextActor,Instant expiresAt) {
+        /** Revision of the accepted price, not the subsequent AGREED event.
+         * The proposal is terminal after acceptance, so the immutable quote
+         * always references the immediately preceding revision. */
+        public Long getAgreedRevision(){return quoteId==null?null:revision-1;}
+    }
     public record Event(long revision,String eventType,String actorRole,
                         BigDecimal unitPrice,Instant occurredAt) {}
     public record Detail(Result current,List<Event> history) {}
@@ -172,11 +177,11 @@ public class SalesPriceProposalService {
         if(!seller && !p.buyer().equals(actor))
             throw new SecurityException("PROPOSAL_NOT_ACCESSIBLE");
         if(p.revision()!=expectedRevision)
-            throw new IllegalStateException("PROPOSAL_VERSION_CONFLICT");
+            throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_VERSION_CONFLICT);
         if(Instant.now().compareTo(p.expiresAt())>=0)
-            throw new IllegalStateException("PROPOSAL_EXPIRED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_EXPIRED);
         if(!p.state().startsWith("AWAITING_"))
-            throw new IllegalStateException("PROPOSAL_TERMINAL");
+            throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_TERMINAL);
         published(tenant,offerId,offer);
         String actorRole=seller?"SELLER":"BUYER";
         if(action==Action.WITHDRAW) {
@@ -190,7 +195,7 @@ public class SalesPriceProposalService {
         String state, next;
         UUID quoteId=null;
         if(action==Action.COUNTER) {
-            if(rounds>=3)throw new IllegalStateException("PROPOSAL_ROUND_LIMIT");
+            if(rounds>=3)throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_ROUND_LIMIT);
             effective=price(newPrice);
             if(effective.compareTo(p.price())==0)
                 throw new IllegalArgumentException("PROPOSAL_COUNTER_UNCHANGED");
@@ -216,7 +221,7 @@ public class SalesPriceProposalService {
                   AND state=? AND row_version=?
                 """,effective,state,nextRevision,next,rounds,Timestamp.from(now),
                 tenant,proposalId,p.revision(),p.state(),p.revision()-1);
-        if(changed!=1)throw new IllegalStateException("PROPOSAL_VERSION_CONFLICT");
+        if(changed!=1)throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_VERSION_CONFLICT);
         if(action==Action.ACCEPT) {
             quoteId=UUID.randomUUID();
             jdbc.update("""
@@ -266,7 +271,7 @@ public class SalesPriceProposalService {
                   revision=revision+1,row_version=row_version+1,updated_at=?
                 WHERE tenant_id=? AND id=? AND revision=?
                 """,Timestamp.from(now),tenant,proposalId,p.revision());
-        if(updated!=1)throw new IllegalStateException("PROPOSAL_VERSION_CONFLICT");
+        if(updated!=1)throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_VERSION_CONFLICT);
         event(tenant,proposalId,p.revision()+1,"EXPIRED","SYSTEM",null,
                 p.price(),p.qty(),p.currency(),now);
         return 1;
@@ -304,12 +309,12 @@ public class SalesPriceProposalService {
                 "WHERE id=? AND kind='ORGANIZATION' "+
                 (sellerAlreadyFenced?"":"FOR UPDATE");
         String status=jdbc.query(sql,rs->rs.next()?rs.getString(1):null,tenant);
-        if(!"ACTIVE".equals(status))throw new IllegalStateException("SELLER_INACTIVE");
+        if(!"ACTIVE".equals(status))throw new CommercialConflictException(CommercialConflictException.Code.SELLER_INACTIVE);
         if(currencyAdmission!=null)currencyAdmission.lockKzMarket(tenant);
         String storefront=jdbc.query("""
                 SELECT state FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant);
-        if(storefront==null)throw new IllegalStateException("SELLER_STOREFRONT_MISSING");
+        if(storefront==null)throw new CommercialConflictException(CommercialConflictException.Code.SELLER_STOREFRONT_MISSING);
         // Publication is checked only for NEW commands; an exact receipt
         // replay remains readable after a later seller pause.
     }
@@ -328,15 +333,15 @@ public class SalesPriceProposalService {
                 SELECT state FROM crm.store_front WHERE tenant_id=?
                 """,String.class,tenant);
         if(!"PUBLISHED".equals(storefront))
-            throw new IllegalStateException("SELLER_STOREFRONT_PAUSED");
+            throw new CommercialConflictException(CommercialConflictException.Code.SELLER_STOREFRONT_PAUSED);
         if(!"PUBLISHED".equals(offer.state())||offer.item()==null)
-            throw new IllegalStateException("OFFER_NOT_PUBLISHED");
+            throw new CommercialConflictException(CommercialConflictException.Code.OFFER_NOT_PUBLISHED);
         String item=jdbc.query("""
                 SELECT kind || ':' || state FROM crm.cat_item
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,tenant,offer.item());
         if(!"PRODUCT:PUBLISHED".equals(item))
-            throw new IllegalStateException("PRODUCT_NOT_PUBLISHED");
+            throw new CommercialConflictException(CommercialConflictException.Code.PRODUCT_NOT_PUBLISHED);
     }
     private Proposal lockProposal(UUID tenant,UUID proposal) {
         return jdbc.query("""
@@ -381,6 +386,7 @@ public class SalesPriceProposalService {
                 """,Integer.class,user);
         if(verified==null||verified!=1)
             throw new SecurityException("Verified email required");
+        actor.userId(); // Recheck expiry after the account fence, for both admission paths.
         return user;
     }
     private static BigDecimal price(BigDecimal value) {
@@ -407,7 +413,7 @@ public class SalesPriceProposalService {
                     if(!actor.equals(rs.getObject(1,UUID.class))
                             ||!action.equals(rs.getString(2))
                             ||!hash.equals(rs.getString(3)))
-                        throw new IllegalStateException("PROPOSAL_IDEMPOTENCY_CONFLICT");
+                        throw new CommercialConflictException(CommercialConflictException.Code.PROPOSAL_IDEMPOTENCY_CONFLICT);
                     return new Result(tenant,rs.getObject(4,UUID.class),
                             rs.getObject(5,UUID.class),rs.getString(6),rs.getLong(7),
                             rs.getInt(8),rs.getBigDecimal(9),rs.getInt(10),

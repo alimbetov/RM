@@ -1,0 +1,3 @@
+# FINAL.2 — responsibility recovery read scope
+
+Ordinary manager unavailable-assignee queries now require effective management admission and live canonical calendar scope before optional assignee filter, keyset cursor and limit. The explicit owner recovery query requires TENANT_RBAC_MANAGE plus working TASK_MANAGE/TASK_READ and retains tenant-wide discovery. No transport-dependent authorization. Existing OIDC evidence test covers unrelated manager denial, scoped creator visibility, explicit owner discovery and no implicit owner visibility. Stop/requeue mutation parity remains open. Runtime pending.

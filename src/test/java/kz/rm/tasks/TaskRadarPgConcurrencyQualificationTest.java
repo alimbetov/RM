@@ -28,6 +28,7 @@ class TaskRadarPgConcurrencyQualificationTest {
     @Autowired WorkspaceRepository workspaces;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired GlobalAccountStatusService accounts;
     @Autowired TenantAccessStatusService access;
     @Autowired JdbcTemplate jdbc;
@@ -76,6 +77,7 @@ class TaskRadarPgConcurrencyQualificationTest {
         roles.grant(a,tenant,employee.id(),DomainPermission.TASK_READ);
         roles.assign(a,tenant,staff,employee.id());
         roles.enable(a,tenant);
+        hierarchy.setManager(a,tenant,staff,manager,0);
         return new Tenant(tenant,verified(manager),b,org,a);
     }
 
@@ -103,6 +105,7 @@ class TaskRadarPgConcurrencyQualificationTest {
         memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),
             t.orgId(),id,OrganizationMembershipEntity.Role.MEMBER));
         roles.assign(t.owner(),t.id(),id,role(t,t.staff(),DomainPermission.TASK_READ));
+        hierarchy.setManager(t.owner(),t.id(),id,t.manager().userId(),0);
         return verified(id);
     }
 

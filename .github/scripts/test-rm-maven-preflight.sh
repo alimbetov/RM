@@ -13,7 +13,18 @@ n=$((n+1)); echo "$n" > "$MOCK_COUNT"
 if [[ "$MOCK_MODE" == compile ]]; then
   echo '[ERROR] Compilation failure'; exit 7
 fi
-if [[ "$MOCK_MODE" == recover && "$n" == 3 ]]; then exit 0; fi
+if [[ "$MOCK_MODE" == missing ]]; then
+  echo '[ERROR] Could not find artifact p in central (https://repo.maven.apache.org/maven2)'; exit 9
+fi
+if [[ "$MOCK_MODE" == recover || "$MOCK_MODE" == unavailable || "$MOCK_MODE" == timeout ]]; then
+  [[ "$n" == 3 ]] && exit 0
+fi
+if [[ "$MOCK_MODE" == unavailable ]]; then
+  echo '[ERROR] Could not transfer artifact p from/to central (https://repo.maven.apache.org/maven2): status code: 503'; exit 8
+fi
+if [[ "$MOCK_MODE" == timeout ]]; then
+  echo '[ERROR] Could not transfer artifact p from/to central (https://repo.maven.apache.org/maven2): Read timed out'; exit 8
+fi
 echo '[ERROR] Could not transfer artifact p from/to central (https://repo.maven.apache.org/maven2): status code: 429, reason phrase: Too Many Requests (429)'
 exit 8
 MOCK
@@ -40,4 +51,7 @@ run_case() {
 run_case recover 0 3
 run_case exhausted 8 4
 run_case compile 7 1
-printf 'Maven preflight: 3/3 mock cases passed\n'
+run_case unavailable 0 3
+run_case timeout 0 3
+run_case missing 9 1
+printf 'Maven preflight: 6/6 mock cases passed\n'

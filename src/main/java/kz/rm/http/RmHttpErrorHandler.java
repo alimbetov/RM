@@ -59,6 +59,22 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> denied(SecurityException ignored) {
         return RmProblems.response(HttpStatus.FORBIDDEN,"ACCESS_DENIED");
     }
+    @ExceptionHandler(java.io.IOException.class)
+    ResponseEntity<ProblemDetail> binaryIo(java.io.IOException ignored) {
+        return RmProblems.response(HttpStatus.SERVICE_UNAVAILABLE,"BINARY_IO_UNAVAILABLE");
+    }
+    @ExceptionHandler(kz.rm.sales.PickingConflictException.class)
+    ResponseEntity<ProblemDetail> pickingConflict(kz.rm.sales.PickingConflictException error) {
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.sales.CommercialConflictException.class)
+    ResponseEntity<ProblemDetail> commercialConflict(kz.rm.sales.CommercialConflictException error) {
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.files.GalleryConflict.class)
+    ResponseEntity<ProblemDetail> galleryConflict(kz.rm.files.GalleryConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code());
+    }
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
         return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");

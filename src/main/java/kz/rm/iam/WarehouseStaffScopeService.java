@@ -90,8 +90,10 @@ public class WarehouseStaffScopeService {
                 WHERE id=? AND kind='ORGANIZATION' AND status='ACTIVE'
                 """,UUID.class,tenant);
         Integer member=jdbc.queryForObject("""
-                SELECT count(*) FROM public.iam_org_membership
-                WHERE organization_id=? AND user_id=? AND status='ACTIVE'
+                SELECT count(*) FROM public.iam_org_membership m
+                JOIN public.iam_user_account u ON u.id=m.user_id
+                WHERE m.organization_id=? AND m.user_id=? AND m.status='ACTIVE'
+                  AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
                 """,Integer.class,organization,staff);
         if(member==null||member!=1)
             throw new SecurityException("WAREHOUSE_STAFF_MEMBERSHIP_REQUIRED");

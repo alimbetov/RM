@@ -89,6 +89,13 @@ jobs:
           clean: true
       - name: Verify exact source SHA
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      # Restore the exact target POM cache, not only the historical POM cache.
+      - name: Restore current Maven dependency cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
         run: |

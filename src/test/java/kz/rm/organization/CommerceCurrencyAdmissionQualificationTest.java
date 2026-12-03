@@ -187,6 +187,42 @@ class CommerceCurrencyAdmissionQualificationTest {
                 .hasMessage("CUR_PUBLIC_POLICY_NOT_ACTIVE");
     }
 
+    @Autowired kz.rm.inventory.RegionalPublicAvailabilityPort regional;
+    @Test void regionalVisibilityUsesSameStrictCurrencyGate(){
+        Store store=setup("KZT",true);
+        String ref=qr(store);
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        UUID item=jdbc.queryForObject("SELECT catalog_item_id FROM crm.store_offer WHERE tenant_id=? AND id=?",UUID.class,store.tenant(),store.offer());
+        UUID warehouse=UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO public.org_location(id,workspace_id,location_type,name,kato_code,status,created_at,updated_at,row_version)
+            VALUES (?,?,'WAREHOUSE','Currency test',?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0)
+            """,warehouse,store.tenant(),kato);
+        jdbc.update("""
+            INSERT INTO crm.inv_stock_balance(tenant_id,location_id,item_id,on_hand,reserved,row_version)
+            VALUES (?,?,?,10,0,0)
+            """,store.tenant(),warehouse,item);
+        assertThat(regional.summary(ref,kato,1).band().name()).isEqualTo("INDICATIVE_AVAILABLE");
+        assertThat(regionalContains(ref,kato)).isTrue();
+        jdbc.update("UPDATE public.tenant_currency_policy SET status='REVIEW_REQUIRED' WHERE tenant_id=?",store.tenant());
+        assertThatThrownBy(()->regional.summary(ref,kato,1)).hasMessage("QR_UNAVAILABLE");
+        assertThat(regionalContains(ref,kato)).isFalse();
+        assertThatThrownBy(()->cards.findPublished(ref,"ru")).hasMessage("CUR_PUBLIC_POLICY_NOT_ACTIVE");
+    }
+
+    private boolean regionalContains(String ref,String kato){
+        String cursor=null;
+        for(int page=0;page<2000;page++){
+            var rows=regional.search(kato,"ru",1,cursor,50);
+            if(rows.stream().anyMatch(r->r.publicOfferRef().equals(ref)))return true;
+            if(rows.size()<50)return false;
+            cursor=rows.getLast().publicOfferRef();
+        }
+        throw new AssertionError("Regional search did not terminate");
+    }
+
     @Test void curc07KztQrPublicCardShowsPublishedSnapshot() {
         Store store=setup("KZT",true);
         String ref=qr(store);

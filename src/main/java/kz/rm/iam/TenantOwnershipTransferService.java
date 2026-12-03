@@ -87,6 +87,7 @@ public class TenantOwnershipTransferService {
             throw new SecurityException("Organization is not active");
 
         State request=currentRequest(tenantId);
+        successor.userId();
         if(request==null || !request.id().equals(requestId) || !request.toId().equals(to))
             throw new SecurityException("Ownership transfer request not addressed to this account");
         if("ACCEPTED".equals(request.status()))
@@ -125,6 +126,7 @@ public class TenantOwnershipTransferService {
         UUID from=owner.userId();
         roles.lockAndAuthorize(from,tenantId);
         State request=currentRequest(tenantId);
+        owner.userId();
         if(request==null || !request.id().equals(requestId) || !request.fromId().equals(from))
             throw new SecurityException("Ownership transfer request unavailable");
         if("CANCELLED".equals(request.status()))return;

@@ -46,6 +46,7 @@ class BusMvpServiceJourneyQualificationTest {
     @Autowired SelfServiceTenantOnboardingService onboarding;
     @Autowired TenantMemberEnrollmentService enrollment;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired ReportingHierarchyService hierarchy;
     @Autowired TenantCurrencyPolicyService currencies;
     @Autowired AuthenticatedOrganizationLocations locations;
     @Autowired WarehouseStaffScopeService warehouseScope;
@@ -197,7 +198,13 @@ class BusMvpServiceJourneyQualificationTest {
         assertThat(crmReads.getContact(staff,tenant,contact.id()).customerId()).isEqualTo(customer.id());
 
         var interaction=interactions.record(staff,tenant,customer.id(),contact.id(),kz.rm.crm.CrmInteractionService.Kind.CALL,staffId,Instant.now(),Instant.now().plusSeconds(3600),"bus-interaction-"+UUID.randomUUID());
-        var task=followups.create(staff,tenant,interaction.id(),"Prepare customer call",staffId,
+        // Operational management is an explicit working role, not an implicit owner grant.
+        var taskManager=roles.createRole(owner,tenant,"BUS_TASK_SUPERVISOR","Task supervisor");
+        for(var permission:List.of(DomainPermission.TASK_MANAGE,DomainPermission.TASK_READ,DomainPermission.CRM_READ))
+            roles.grant(owner,tenant,taskManager.id(),permission);
+        roles.assignOwnWorkingRole(owner,tenant,taskManager.id());
+        hierarchy.setManager(owner,tenant,staffId,ownerId,0);
+        var task=followups.create(owner,tenant,interaction.id(),"Prepare customer call",staffId,
                 Instant.now().plusSeconds(3600),"bus-task-"+UUID.randomUUID());
         var started=tasks.start(staff,tenant,task.id(),task.version());
         var finished=tasks.complete(staff,tenant,task.id(),started.version());

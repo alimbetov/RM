@@ -398,17 +398,56 @@ class IamNativeHttpQualificationTest {
         String staffRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
             .content("{\"code\":\"RECOVERY_STAFF\",\"displayName\":\"Recovery staff\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE"))
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE","CRM_READ","CRM_WRITE"))
             mvc.perform(write(put(root+"/roles/"+managerRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
-        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE"))
+        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE","CRM_READ","CRM_WRITE"))
             mvc.perform(write(put(root+"/roles/"+staffRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+managerRole+"/own-working-role"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
-        // Service fixtures: general task creation and execution HTTP are outside this package.
-        var task=nativeSessions.withActorAndAccounts(owner.getValue(),java.util.Set.of(employeeId),
-            a->taskService.create(a,tenant,"General operations",employeeId,java.time.Instant.now().plusSeconds(3600),"create_"+UUID.randomUUID()));
-        nativeSessions.withActor(employee.getValue(),a->taskService.start(a,tenant,task.id(),task.version()));
-        String item=queue+"/"+task.id();
+        String line="/api/v1/tenants/"+tenant+"/employees/"+employeeId+"/manager";
+        String assignment="{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":0}";
+        mvc.perform(write(put(line),employee,employeeCsrf).content(assignment)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf).content(assignment)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(line),owner,ownerCsrf).content(assignment)).andExpect(status().isConflict());
+        mvc.perform(get(line).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.managerId").value(ownerId.toString()));
+        // The same task is now created through Native HTTP, rather than bypassing the adapter.
+        String taskPath="/api/v1/tenants/"+tenant+"/tasks";
+        String firstTaskBody=mapper.writeValueAsString(java.util.Map.of("title","General operations",
+            "assigneeUserId",employeeId.toString(),"dueAt",java.time.Instant.now().plusSeconds(3600).toString(),
+            "requestKey","create_"+UUID.randomUUID()));
+        var taskJson=mapper.readTree(mvc.perform(write(post(taskPath),owner,ownerCsrf).content(firstTaskBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0))
+            .andReturn().getResponse().getContentAsString());
+        UUID firstTaskId=UUID.fromString(taskJson.get("id").asText());
+        mvc.perform(write(post(taskPath),owner,ownerCsrf).content(firstTaskBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(firstTaskId.toString()));
+        var taskBeforeRejected=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        String recoveryItem=queue+"/"+firstTaskId;
+        mvc.perform(write(post(recoveryItem+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"available_requeue\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_ASSIGNEE_AVAILABLE"));
+        mvc.perform(write(put(recoveryItem+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":0,\"requestKey\":\"available_assign\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_ASSIGNEE_AVAILABLE"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,taskBeforeRejected,"available assignee recovery denials");
+        mvc.perform(write(post(taskPath+"/"+firstTaskId+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"journey_initial_start\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        String calendar="/api/v1/tenants/"+tenant+"/tasks/manager/calendar";
+        mvc.perform(get(calendar).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].timing.taskId").value(firstTaskId.toString()));
+        mvc.perform(write(delete(line),owner,ownerCsrf).param("expectedVersion","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActorAndAccounts(
+            owner.getValue(),java.util.Set.of(employeeId),a->taskService.create(a,tenant,"General operations",
+                employeeId,java.time.Instant.now().plusSeconds(3600),"denied_"+UUID.randomUUID())))
+            .isInstanceOf(SecurityException.class);
+        mvc.perform(write(put(line),owner,ownerCsrf)
+            .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":2}"))
+            .andExpect(status().isOk());
+        String item=queue+"/"+firstTaskId;
         mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         String stop="{\"expectedAssigneeUserId\":\""+employeeId+"\",\"expectedVersion\":1,\"requestKey\":\"stop_recovery\"}";
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop)).andExpect(status().isConflict())
@@ -416,7 +455,7 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(root+"/members/"+employeeId+"/suspend"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(get(queue).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
-            .andExpect(jsonPath("$.items[0].id").value(task.id().toString()));
+            .andExpect(jsonPath("$.items[0].id").value(firstTaskId.toString()));
         mvc.perform(get(queue).secure(true).cookie(employee)).andExpect(status().isForbidden());
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BLOCKED")).andExpect(jsonPath("$.version").value(2));
@@ -434,12 +473,1320 @@ class IamNativeHttpQualificationTest {
             .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN")).andExpect(jsonPath("$.version").value(4));
         mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
-        org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActor(employee.getValue(),
-            a->taskService.start(a,tenant,task.id(),4))).isInstanceOf(SecurityException.class);
-        nativeSessions.withActor(owner.getValue(),a->taskService.start(a,tenant,task.id(),4));
-        var completed=nativeSessions.withActor(owner.getValue(),a->taskService.complete(a,tenant,task.id(),5));
-        assertThat(completed.state()).isEqualTo(kz.rm.tasks.TaskState.COMPLETED);
-        assertThat(completed.assigneeUserId()).isEqualTo(ownerId);
+        String recoveredTask=taskPath+"/"+firstTaskId;
+        mvc.perform(write(post(recoveredTask+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":4,\"requestKey\":\"journey_old_actor_start\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(post(recoveredTask+"/start"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":4,\"requestKey\":\"journey_owner_start\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(5));
+        mvc.perform(write(post(recoveredTask+"/complete"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":5,\"requestKey\":\"journey_owner_complete\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"))
+            .andExpect(jsonPath("$.assigneeUserId").value(ownerId.toString()));
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,firstTaskId)).isEqualTo("COMPLETED");
+
+        // Restoration does not revive a previous reporting generation.
+        String tasksRoot="/api/v1/tenants/"+tenant+"/tasks";
+        String due=java.time.Instant.now().plusSeconds(7200).toString();
+        String creation="{\"title\":\"Review order\",\"assigneeUserId\":\""+employeeId+"\",\"dueAt\":\""+due+"\",\"requestKey\":\"offboard_task_001\"}";
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(creation)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf)
+            .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":3}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(4));
+        UUID pending=UUID.fromString(mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(creation))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        // Real CRM HTTP creation shares the employee lifecycle with Tasks.
+        String crmRoot="/api/v1/tenants/"+tenant+"/crm";
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customerId=mapper.readTree(mvc.perform(write(post(crmRoot+"/customers/companies"),owner,ownerCsrf)
+            .content("{\"name\":\"Recovery company\",\"katoCode\":\""+kato+"\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String interactions=crmRoot+"/interactions";
+        String occurred=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString();
+        String interactionBody="{\"customerId\":\""+customerId+"\",\"kind\":\"CALL\",\"responsibleUserId\":\""+employeeId+
+            "\",\"occurredAt\":\""+occurred+"\",\"nextActionAt\":\""+due+"\",\"requestKey\":\"offboard_crm_001\"}";
+        String interactionId=mapper.readTree(mvc.perform(write(post(interactions),owner,ownerCsrf).content(interactionBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0))
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        String interaction=interactions+"/"+interactionId;
+        mvc.perform(write(post(interactions),owner,ownerCsrf).content(interactionBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(interactionId));
+        mvc.perform(get(interaction).secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.responsibleUserId").value(employeeId.toString()));
+        String member=root+"/members/"+employeeId;
+        long membershipVersion=jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
+            """,Long.class,tenant,employeeId);
+        long leftVersion=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":"+membershipVersion+"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        String rehire="{\"expectedVersion\":"+leftVersion+",\"requestId\":\""+UUID.randomUUID()+"\"}";
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(false)).andExpect(jsonPath("$.pending.TASKS").value(1))
+            .andExpect(jsonPath("$.pending.CRM").value(1)).andExpect(jsonPath("$.pending.QR").value(0));
+        mvc.perform(write(post(interactions),owner,ownerCsrf).content(interactionBody)).andExpect(status().isForbidden());
+        mvc.perform(write(post(interaction+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0}")).andExpect(status().isForbidden());
+        mvc.perform(get(interaction).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("OPEN")).andExpect(jsonPath("$.rowVersion").value(0))
+            .andExpect(jsonPath("$.responsibleUserId").value(employeeId.toString()));
+        var beforePrematureRehire=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforePrematureRehire,"rehire blocked by outstanding responsibility");
+        mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"left_start_denied\"}")).andExpect(status().isForbidden());
+        mvc.perform(write(post(queue+"/"+pending+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"left_requeue_001\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("QUEUED"));
+        mvc.perform(write(put(queue+"/"+pending+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":1,\"requestKey\":\"left_assign_001\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"));
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(false)).andExpect(jsonPath("$.pending.TASKS").value(0))
+            .andExpect(jsonPath("$.pending.CRM").value(1)).andExpect(jsonPath("$.pending.QR").value(0));
+        mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
+            .content("{\"userId\":\""+ownerId+"\",\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_INTERACTION_VERSION"));
+        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
+            .content("{\"userId\":\""+employeeId+"\",\"expectedVersion\":0}")).andExpect(status().isForbidden());
+        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
+            .content("{\"userId\":\""+ownerId+"\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString()));
+        mvc.perform(get(interaction+"/history").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(true));
+        var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String invitationId=invitation.get("invitationId").asText();
+        long generation=invitation.get("generation").asLong();
+        assertThat(generation).isGreaterThan(1L);
+        mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.invitationId").value(invitationId))
+            .andExpect(jsonPath("$.generation").value(generation));
+        mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
+            .content("{\"generation\":"+generation+",\"expectedVersion\":0}")).andExpect(status().isOk());
+        mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.permissions.length()").value(0));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
+            Integer.class,tenant,employeeId)).isZero();
+        mvc.perform(get(interaction).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(interaction).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString())).andExpect(jsonPath("$.rowVersion").value(1));
+        String newTask=creation.replace("offboard_task_001","rehired_task_001");
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
+        mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf)
+            .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":4}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(5));
+        mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.assigneeUserId").value(employeeId.toString()));
+        mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"rehired_old_task_denied\"}")).andExpect(status().isForbidden());
+
+        // CRM -> linked task -> execution, using the recovered interaction and current reporting line.
+        String followupBody=mapper.writeValueAsString(java.util.Map.of("title","Review order",
+            "assigneeUserId",employeeId.toString(),"dueAt",due,"requestKey","journey_crm_followup_001"));
+        var beforeFollowup=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        NativeBusinessInvariantEvidence.failCrmLinkInsert(jdbc,tenant,UUID.fromString(interactionId),
+            ()->mvc.perform(write(post(interaction+"/tasks"),owner,ownerCsrf).content(followupBody)).andReturn());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeFollowup,"CRM link insert rollback");
+        var followup=mapper.readTree(mvc.perform(write(post(interaction+"/tasks"),owner,ownerCsrf)
+            .content(followupBody)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN"))
+            .andReturn().getResponse().getContentAsString());
+        String followupId=followup.get("id").asText();
+        var committedFollowup=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(interaction+"/tasks"),owner,ownerCsrf).content(followupBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(followupId));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_crm_followup WHERE tenant_id=? AND task_id=? AND interaction_id=?",
+            Integer.class,tenant,UUID.fromString(followupId),UUID.fromString(interactionId))).isEqualTo(1);
+        NativeBusinessInvariantEvidence.unchanged(jdbc,committedFollowup,"committed CRM followup replay");
+        mvc.perform(write(post(interaction+"/tasks"),owner,ownerCsrf)
+            .content(followupBody.replace("Review order","General operations")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_REQUEST_REPLAY_CONFLICT"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,committedFollowup,"changed followup replay");
+        mvc.perform(get(tasksRoot+"/"+followupId+"/crm-link").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.interactionId").value(interactionId));
+        mvc.perform(write(post(tasksRoot+"/"+followupId+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"journey_followup_start\"}")).andExpect(status().isOk());
+        mvc.perform(write(post(tasksRoot+"/"+followupId+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":1,\"requestKey\":\"journey_followup_complete\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"));
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,UUID.fromString(followupId))).isEqualTo("COMPLETED");
+
+        // A second, real tenant with the same owner and CRM permissions must not
+        // resolve or mutate an interaction belonging to the first tenant.
+        UUID secondTenant=UUID.randomUUID();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+secondTenant+"\",\"legalName\":\"Isolation LLP\",\"displayName\":\"Isolation\",\"countryCode\":\"KZ\",\"additional\":true}"))
+            .andExpect(status().isOk());
+        String secondRoot="/api/v1/tenants/"+secondTenant;
+        String secondRole=mapper.readTree(mvc.perform(write(post(secondRoot+"/iam/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"ISOLATION_CRM\",\"displayName\":\"Isolation CRM\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("CRM_READ","CRM_WRITE"))
+            mvc.perform(write(put(secondRoot+"/iam/roles/"+secondRole+"/permissions/"+permission),owner,ownerCsrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(write(put(secondRoot+"/iam/roles/"+secondRole+"/own-working-role"),owner,ownerCsrf))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(secondRoot+"/crm/interactions").secure(true).cookie(owner))
+            .andExpect(status().isOk());
+        var sourceBeforeIsolation=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        var targetBeforeIsolation=NativeBusinessInvariantEvidence.capture(jdbc,secondTenant,false);
+        String foreignInteraction=secondRoot+"/crm/interactions/"+interactionId;
+        mvc.perform(get(foreignInteraction).secure(true).cookie(owner))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INTERACTION_NOT_FOUND"));
+        mvc.perform(write(post(foreignInteraction+"/complete"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":1}"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INTERACTION_NOT_FOUND"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,sourceBeforeIsolation,"foreign CRM object source");
+        NativeBusinessInvariantEvidence.unchanged(jdbc,targetBeforeIsolation,"foreign CRM object target");
+
+        // Paired policy evidence: actual Native HTTP owner and a separate
+        // cryptographically verified OIDC manager with identical working grants.
+        // This is not an assertion that a Task OIDC HTTP route exists.
+        var users=context.getBean(UserAccountRepository.class);
+        var memberships=context.getBean(OrganizationMembershipRepository.class);
+        String subject="paired-oidc-manager-"+UUID.randomUUID();
+        UUID manager=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),subject,"Paired manager")).getId();
+        UUID organization=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,tenant);
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),organization,manager,OrganizationMembershipEntity.Role.MANAGER));
+        mvc.perform(write(put(root+"/roles/"+managerRole+"/members/"+manager),owner,ownerCsrf)).andExpect(status().isNoContent());
+        try(var issuer=SignedJwtTestAuthority.start()){
+            var oidc=new OidcActorResolver(issuer.decoder(),users).resolve(issuer.access(subject));
+            assertThat(oidc.userId()).isEqualTo(manager);
+            java.time.Instant deadline=java.time.Instant.parse(due);
+            String oidcKey="paired_oidc_task_001";
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey))
+                .isInstanceOf(SecurityException.class);
+            mvc.perform(write(put(line),owner,ownerCsrf)
+                .content("{\"managerUserId\":\""+manager+"\",\"expectedVersion\":5}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(6));
+            // A previously successful native request may not replay after scope transfer.
+            mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
+            var oidcTask=taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey);
+            assertThat(taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey)).isEqualTo(oidcTask);
+            mvc.perform(write(put(line),owner,ownerCsrf)
+                .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":6}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(7));
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey))
+                .isInstanceOf(SecurityException.class);
+            mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isOk());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+                Integer.class,tenant,oidcTask.id())).isEqualTo(1);
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.ownerRequeueForRecovery(oidc,tenant,oidcTask.id(),oidcTask.version(),"paired_recovery_denied"))
+                .isInstanceOf(SecurityException.class);
+        }
+    }
+
+    @Test void readyPickerOffboardingAndRehireUseNativeHttp() throws Exception {
+        assertPickerOffboardingAndRehire(false);
+    }
+
+    @Test void reversePickerOffboardingAndRehireUseNativeHttp() throws Exception {
+        assertPickerOffboardingAndRehire(true);
+    }
+
+    private void assertPickerOffboardingAndRehire(boolean reverse) throws Exception {
+        Cookie owner=registeredSession(reverse?"192.0.2.74":"192.0.2.71"),
+            employee=registeredSession(reverse?"192.0.2.75":"192.0.2.72"),
+            buyer=registeredSession(reverse?"192.0.2.76":"192.0.2.73");
+        Cookie oc=csrfCookie(),ec=csrfCookie(),bc=csrfCookie();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        UUID tenant=UUID.randomUUID();
+        String prefix="/api/v1/tenants/"+tenant, root=prefix+"/iam";
+        UUID ownerId=UUID.fromString(mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,oc)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"QR Recovery LLP\",\"displayName\":\"QR Recovery\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("ownerUserId").asText());
+        String code=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,ec)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        UUID employeeId=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,oc)
+            .content("{\"token\":\""+code+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("userId").asText());
+        mvc.perform(write(post(root+"/invitations/accept"),employee,ec)).andExpect(status().isOk());
+        String role=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
+            .content("{\"code\":\"QR_RECOVERY\",\"displayName\":\"QR recovery\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
+                "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ",
+                "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND",
+                "SALES_RETURN_REVIEW","SALES_RETURN_RECEIVE","SALES_RETURN_INSPECT","SALES_RETURN_POST"))
+            mvc.perform(write(put(root+"/roles/"+role+"/permissions/"+permission),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+role+"/own-working-role"),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+role+"/members/"+employeeId),owner,oc)).andExpect(status().isNoContent());
+
+        // Build commercial state through Native REST; the public projection query remains a service read fixture.
+        mvc.perform(write(post(prefix+"/organization/currency-policy/initialize"),owner,oc))
+            .andExpect(status().isOk());
+        mvc.perform(write(post(root+"/readiness/prepare"),owner,oc))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.kmsReady").value(true));
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        var warehouseJson=mapper.readTree(mvc.perform(write(post(prefix+"/organization/locations"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("type","WAREHOUSE","name","QR stock",
+                "katoCode",kato,"addressLine","QR stock address"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        UUID warehouse=UUID.fromString(warehouseJson.get("id").asText());
+        String scope=root+"/warehouses/"+warehouse+"/staff/";
+        mvc.perform(write(put(scope+ownerId),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(write(put(scope+employeeId),owner,oc)).andExpect(status().isNoContent());
+        String catalogRoot=prefix+"/catalog/items";
+        var draft=mapper.readTree(mvc.perform(write(post(catalogRoot),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","QR-"+UUID.randomUUID(),"kind","PRODUCT","locale","ru","sourceName","QR item"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        UUID itemId=UUID.fromString(draft.get("id").asText());
+        String itemPath=catalogRoot+"/"+itemId;
+        var priced=mapper.readTree(mvc.perform(write(post(itemPath+"/prices"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("amount",new java.math.BigDecimal("100.0000"),"currency","KZT",
+                "validFrom",java.time.Instant.now().minusSeconds(100).toString(),"expectedVersion",draft.get("rowVersion").asLong()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(write(post(itemPath+"/publish"),owner,oc)
+            .content("{\"expectedVersion\":"+priced.get("rowVersion").asLong()+"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PUBLISHED"));
+        String storeRoot=prefix+"/storefront";
+        var store=mapper.readTree(mvc.perform(write(post(storeRoot),owner,oc)
+            .content("{\"slug\":\"qr-http-"+UUID.randomUUID()+"\"}")).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString());
+        mvc.perform(write(post(storeRoot+"/"+store.get("id").asText()+"/publish"),owner,oc)
+            .content("{\"expectedVersion\":"+store.get("rowVersion").asLong()+"}")).andExpect(status().isOk());
+        var offerDraft=mapper.readTree(mvc.perform(write(post(storeRoot+"/offers"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("catalogItemId",itemId.toString(),"title","QR item",
+                "amount",new java.math.BigDecimal("100.0000"),"currency","KZT"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String offerPath=storeRoot+"/offers/"+offerDraft.get("id").asText();
+        var offer=mapper.readTree(mvc.perform(write(post(offerPath+"/publish"),owner,oc)
+            .content("{\"expectedVersion\":"+offerDraft.get("rowVersion").asLong()+"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String receiptBody=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse.toString(),
+            "itemId",itemId.toString(),"quantity",10,"requestKey","qr_stock_"+UUID.randomUUID()));
+        mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
+        mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+            java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("10");
+        String qrBody="{\"expectedVersion\":"+offer.get("rowVersion").asLong()+",\"requestKey\":\"qr_offer_"+UUID.randomUUID()+"\"}";
+        String publicOfferRef=mapper.readTree(mvc.perform(write(post(offerPath+"/qr"),owner,oc)
+            .content(qrBody)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
+        mvc.perform(write(post(offerPath+"/qr"),owner,oc).content(qrBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(publicOfferRef));
+        var card=context.getBean(kz.rm.storefront.PublishedOfferCardQuery.class).findPublished(publicOfferRef,"ru");
+        UUID buyerId=nativeSessions.withActor(buyer.getValue(),VerifiedActor::userId);
+        assertThat(jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,buyerId)).isNull();
+        String checkout="/api/v1/buyer/checkout/qr";
+        String checkoutBody="{\"publicRef\":\""+card.publicRef()+"\",\"quantity\":2,\"acceptedOfferVersion\":"+card.offerRowVersion()+
+            ",\"acceptedUnitPrice\":100.0000,\"currency\":\"KZT\",\"requestKey\":\"qr_http_checkout_001\"}";
+        var beforeCheckout=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(post(checkout).secure(true).header("Origin",ORIGIN).cookie(buyer)
+            .contentType("application/json").content(checkoutBody)).andExpect(status().isForbidden());
+        mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody.replace("100.0000","99.0000")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_RECONFIRM_REQUIRED"))
+            .andExpect(header().string("Cache-Control","no-store"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isZero();
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeCheckout,"checkout missing CSRF or stale price");
+        UUID order=UUID.fromString(mapper.readTree(mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+        var committedCheckout=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.order.orderId").value(order.toString()));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,committedCheckout,"committed checkout replay");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.sales_order o JOIN public.iam_email_identity e
+              ON e.id=o.pending_email_identity_id AND e.current_owner_id=o.buyer_user_id
+            WHERE o.tenant_id=? AND o.id=? AND o.buyer_user_id=?
+              AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+            """,Integer.class,tenant,order,buyerId)).isEqualTo(1);
+        mvc.perform(write(post(prefix+"/sales/orders/"+order+"/confirm"),employee,ec)
+            .content("{\"warehouseId\":\""+warehouse+"\"}")).andExpect(status().isOk());
+        String warehouseRoot=prefix+"/sales/warehouses/"+warehouse;
+        String picking=warehouseRoot+"/orders/"+order+"/picking";
+        String responsibility=warehouseRoot+"/picking/responsibility";
+        long version=jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order);
+        mvc.perform(write(put(picking+"/assignee"),owner,oc)
+            .content("{\"recipientId\":\""+employeeId+"\",\"expectedVersion\":"+version+",\"requestKey\":\"qr_http_assign_001\"}"))
+            .andExpect(status().isOk());
+        boolean postgres;
+        try(var connection=context.getBean(javax.sql.DataSource.class).getConnection()){
+            postgres=connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+        }
+        String startBody="{\"expectedVersion\":"+(version+1)+",\"requestKey\":\"qr_http_start_001\"}";
+        if(postgres){
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> revoke=()->mvc.perform(
+                write(delete(scope+employeeId),owner,oc)).andReturn();
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> startPicking=()->mvc.perform(
+                write(post(picking+"/start"),employee,ec).content(startBody)).andReturn();
+            var denied=orderedNativeHttpRace(revoke,startPicking,false);
+            assertThat(denied.getResponse().getStatus()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order)).isEqualTo(version+1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",Integer.class,tenant,"qr_http_start_001")).isZero();
+            mvc.perform(write(put(scope+employeeId),owner,oc)).andExpect(status().isNoContent());
+            var allowed=orderedNativeHttpRace(revoke,startPicking,true);
+            assertThat(allowed.getResponse().getStatus()).isEqualTo(200);
+        }
+        mvc.perform(write(post(picking+"/start"),employee,ec).content(startBody)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(version+2));
+        UUID line=jdbc.queryForObject("SELECT id FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",UUID.class,tenant,order);
+        mvc.perform(write(post(picking+"/lines/"+line+"/confirm"),employee,ec)
+            .content("{\"quantity\":2,\"expectedVersion\":"+(version+2)+",\"requestKey\":\"qr_http_pick_001\"}")).andExpect(status().isOk());
+        long readyVersion=mapper.readTree(mvc.perform(write(post(picking+"/ready"),employee,ec)
+            .content("{\"expectedVersion\":"+(version+3)+",\"requestKey\":\"qr_http_ready_001\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY_FOR_PICKUP"))
+            .andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        String ref=mapper.readTree(mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
+        String proof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof"),buyer,bc)
+            .content("{\"requestKey\":\"qr_http_proof_001\"}")).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
+        // Cross-tenant, cross-warehouse and wrong buyer are denied before any recovery.
+        mvc.perform(get(picking.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(picking.replace(warehouse.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/buyer/orders/by-qr/"+ref).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String reverseRoot=warehouseRoot+"/orders/"+order+"/pickup-recovery";
+        long recoveryVersion=readyVersion;
+        if(reverse){
+            String start="{\"expectedVersion\":"+readyVersion+",\"requestKey\":\"qr_http_reverse_start\"}";
+            mvc.perform(write(post(reverseRoot+"/no-show"),owner,oc).content(start)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REVERSE_PICK_PENDING")).andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
+            mvc.perform(write(post(reverseRoot+"/no-show"),owner,oc).content(start)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
+            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc)
+                .content("{\"expectedVersion\":"+(readyVersion+1)+",\"requestKey\":\"qr_http_incomplete\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REVERSE_PICK_INCOMPLETE"));
+            mvc.perform(write(post(warehouseRoot+"/handover/preview"),owner,oc)
+                .content("{\"rawProof\":\""+proof+"\"}")).andExpect(status().isForbidden());
+            recoveryVersion=readyVersion+1;
+        }
+        final long beforeRecovery=recoveryVersion;
+        String recoveryState=reverse?"REVERSE_PICK_PENDING":"READY_FOR_PICKUP";
+        String recovery="{\"recipientId\":\""+ownerId+"\",\"expectedVersion\":"+beforeRecovery+",\"requestKey\":\"qr_http_recovery_001\"}";
+        mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PICK_ASSIGN_STATE_INVALID"));
+        String member=root+"/members/"+employeeId;
+        long membershipVersion=jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
+            """,Long.class,tenant,employeeId);
+        String offboardBody="{\"expectedVersion\":"+membershipVersion+"}";
+        long left;
+        if(postgres){
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> separate=()->mvc.perform(
+                write(post(member+"/offboard"),owner,oc).content(offboardBody)).andReturn();
+            var afterRollback=orderedNativeHttpRace(separate,()->mvc.perform(
+                write(put(picking+"/assignee"),owner,oc).content(recovery)).andReturn(),true);
+            assertThat(afterRollback.getResponse().getStatus()).isEqualTo(409);
+            assertThat(mapper.readTree(afterRollback.getResponse().getContentAsString()).get("code").asText())
+                .isEqualTo("PICK_ASSIGN_STATE_INVALID");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order)).isEqualTo(beforeRecovery);
+            // The departed employee must not be restored by a concurrent assignment.
+            String assignDeparted=recovery.replace(ownerId.toString(),employeeId.toString());
+            var afterCommit=orderedNativeHttpRace(separate,()->mvc.perform(
+                write(put(picking+"/assignee"),owner,oc).content(assignDeparted)).andReturn(),false);
+            assertThat(afterCommit.getResponse().getStatus()).isEqualTo(403);
+            left=jdbc.queryForObject("""
+                SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                    ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='LEFT'
+                """,Long.class,tenant,employeeId);
+            assertThat(left).isEqualTo(membershipVersion+1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",Integer.class,tenant,"qr_http_recovery_001")).isZero();
+        }else{
+            left=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,oc).content(offboardBody))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        }
+        String rehire="{\"expectedVersion\":"+left+",\"requestId\":\""+UUID.randomUUID()+"\"}";
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.pending.QR").value(1)).andExpect(jsonPath("$.clear").value(false));
+        mvc.perform(write(post(member+"/rehire"),owner,oc).content(rehire)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+        mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].orderId").value(order.toString()));
+        mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        var stockBefore=jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,itemId);
+        var proofBefore=jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order);
+        mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery.replace("\"expectedVersion\":"+beforeRecovery,"\"expectedVersion\":"+(beforeRecovery-1))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_VERSION_CONFLICT"));
+        // Actual PostgreSQL account/workspace fences across different HTTP commands.
+        // On H2 retain the existing same-key concurrent HTTP test.
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> transfer=()->mvc.perform(
+            write(put(picking+"/assignee"),owner,oc).content(recovery)).andReturn();
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> enroll=()->mvc.perform(
+            write(post(member+"/rehire"),owner,oc).content(rehire)).andReturn();
+        org.springframework.test.web.servlet.MvcResult concurrentInvitation=null;
+        if(postgres){
+            var denied=orderedNativeHttpRace(transfer,enroll,true);
+            assertThat(denied.getResponse().getStatus()).isEqualTo(409);
+            assertThat(mapper.readTree(denied.getResponse().getContentAsString()).get("code").asText())
+                .isEqualTo("IAM_RESPONSIBILITY_RECOVERY_REQUIRED");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order))
+                .isEqualTo(beforeRecovery);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
+                Integer.class,tenant,employeeId)).isZero();
+            assertThat(jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order)).isEqualTo(proofBefore);
+            assertThat(jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,itemId)).isEqualTo(stockBefore);
+            concurrentInvitation=orderedNativeHttpRace(transfer,enroll,false);
+            assertThat(concurrentInvitation.getResponse().getStatus()).isEqualTo(200);
+        }
+        assertThat(raceRequests(()->mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery))
+            .andReturn().getResponse().getStatus())).containsExactly(200,200);
+        mvc.perform(write(put(picking+"/assignee"),owner,oc).content(recovery)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value(recoveryState)).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+1));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=?",
+            Integer.class,tenant,order)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",
+            Integer.class,tenant,"qr_http_recovery_001")).isEqualTo(1);
+        mvc.perform(get(picking).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.work.assignee").value(ownerId.toString())).andExpect(jsonPath("$.lines[0].picked").value(true));
+        assertThat(jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,itemId)).isEqualTo(stockBefore);
+        assertThat(jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order)).isEqualTo(proofBefore);
+        mvc.perform(get(prefix+"/sales/orders").secure(true).cookie(owner).param("status","REVERSE_PICK_PENDING")).andExpect(status().isOk());
+        mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.clear").value(true));
+        var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,oc).content(rehire))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        if(concurrentInvitation!=null){
+            var committed=mapper.readTree(concurrentInvitation.getResponse().getContentAsString());
+            assertThat(invitation.get("invitationId")).isEqualTo(committed.get("invitationId"));
+            assertThat(invitation.get("generation")).isEqualTo(committed.get("generation"));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
+            Integer.class,tenant,employeeId)).isEqualTo(1);
+        mvc.perform(write(post(root+"/invitations/"+invitation.get("invitationId").asText()+"/accept"),employee,ec)
+            .content("{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":0}")).andExpect(status().isOk());
+        mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'",Integer.class,tenant,employeeId)).isZero();
+        var beforeHandover=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        String handover="{\"rawProof\":\""+proof+"\",\"explicitConfirm\":true,\"expectedVersion\":"+(beforeRecovery+1)+",\"requestKey\":\"qr_http_handover_001\"}";
+        mvc.perform(write(post(warehouseRoot+"/handover/complete"),employee,ec).content(handover)).andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"rehired picker handover denied");
+        if(reverse){
+            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_READY_OR_VERSION_CHANGED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"handover while reverse picking");
+            String reverseLine="{\"itemId\":\""+itemId+"\",\"quantity\":2,\"expectedVersion\":"+(beforeRecovery+1)+
+                ",\"requestKey\":\"qr_http_reverse_line\"}";
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),employee,ec).content(reverseLine)).andExpect(status().isForbidden());
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
+            String finish="{\"expectedVersion\":"+(beforeRecovery+2)+",\"requestKey\":\"qr_http_reverse_finish\"}";
+            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+        }else{
+            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+            var committedHandover=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedHandover,"committed handover replay");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(reverse?"10":"8");
+        assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
+        if(!reverse){
+            // Same buyer/order/warehouse/line: complete the physical return via HTTP, not service fixtures.
+            String createReturn=mapper.writeValueAsString(java.util.Map.of("orderLineId",line.toString(),
+                "quantity",1,"reasonCode","DAMAGED","policyVersion","UAT_1","requestKey","journey_return_create"));
+            String buyerReturns="/api/v1/buyer/orders/by-qr/"+ref+"/returns";
+            String returnId=mapper.readTree(mvc.perform(write(post(buyerReturns),buyer,bc).content(createReturn))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("requestId").asText();
+            mvc.perform(write(post(buyerReturns),buyer,bc).content(createReturn))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.requestId").value(returnId));
+            String sellerReturn=prefix+"/sales/returns/"+returnId;
+            mvc.perform(write(post(sellerReturn+"/review"),owner,oc)
+                .content("{\"expectedVersion\":0,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_review\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+            mvc.perform(write(post(sellerReturn+"/approve"),owner,oc)
+                .content("{\"expectedVersion\":1,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_approve\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+            String returnProof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof"),buyer,bc)
+                .content("{\"requestKey\":\"journey_return_proof\"}")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
+            String physicalReturn=warehouseRoot+"/returns/"+returnId;
+            String receiveBody="{\"expectedVersion\":2,\"rawProof\":\""+returnProof+"\",\"requestKey\":\"journey_return_receive\"}";
+            var beforeReceive=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(physicalReturn+"/receive"),employee,ec).content(receiveBody)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeReceive,"return receive without warehouse grant");
+            mvc.perform(write(post(physicalReturn+"/receive"),owner,oc).content(receiveBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("RECEIVED")).andExpect(jsonPath("$.version").value(4));
+            mvc.perform(write(post(physicalReturn+"/inspect"),owner,oc)
+                .content("{\"expectedVersion\":4,\"disposition\":\"RESTOCK\",\"evidence\":\"INSPECT_MVP\",\"requestKey\":\"journey_return_inspect\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("INSPECTED"));
+            assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("8");
+            String postingBody="{\"expectedVersion\":5,\"requestKey\":\"journey_return_post\"}";
+            var beforePosting=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            NativeBusinessInvariantEvidence.failReturnPostingInsert(jdbc,tenant,UUID.fromString(returnId),
+                ()->mvc.perform(write(post(physicalReturn+"/post"),owner,oc).content(postingBody)).andReturn());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforePosting,"return posting and inventory rollback");
+            var posted=mapper.readTree(mvc.perform(write(post(physicalReturn+"/post"),owner,oc).content(postingBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("RESTOCKED"))
+                .andReturn().getResponse().getContentAsString());
+            var committedPosting=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(physicalReturn+"/post"),owner,oc).content(postingBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.evidenceId").value(posted.get("evidenceId").asText()));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedPosting,"committed return posting replay");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_posting WHERE tenant_id=? AND return_id=?",
+                Integer.class,tenant,UUID.fromString(returnId))).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("9");
+            assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
+            assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                String.class,tenant,order)).isEqualTo("COMPLETED");
+            assertPairedQuoteAdmission(tenant,card.publicRef(),owner,oc,buyer,bc,buyerId);
+        }
+    }
+
+    /** Native HTTP and signed OIDC service paths share the same negotiated-price ledger. */
+    private void assertPairedQuoteAdmission(UUID tenant,String publicRef,Cookie owner,Cookie oc,Cookie buyer,Cookie bc,UUID buyerId) throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String proposalBody="{\"publicRef\":\""+publicRef+"\",\"quantity\":1,\"proposedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_proposal\"}";
+        var submitted=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/price-proposals"),buyer,bc).content(proposalBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AWAITING_SELLER")).andReturn().getResponse().getContentAsString());
+        String sellerRoot="/api/v1/tenants/"+tenant+"/sales/price-proposals/";
+        String accept="{\"expectedRevision\":"+submitted.get("revision").asLong()+",\"action\":\"ACCEPT\",\"requestKey\":\"paired_native_accept\"}";
+        var agreed=mapper.readTree(mvc.perform(write(post(sellerRoot+submitted.get("proposalId").asText()+"/respond"),owner,oc).content(accept))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AGREED")).andReturn().getResponse().getContentAsString());
+        String quotePath="/api/v1/buyer/tenants/"+tenant+"/quotes/"+agreed.get("quoteId").asText()+"/checkout";
+        long agreedRevision=agreed.get("agreedRevision").asLong();
+        assertThat(agreedRevision).isEqualTo(submitted.get("revision").asLong());
+        assertThat(agreed.get("revision").asLong()).isEqualTo(agreedRevision+1);
+        mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/price-proposals/"+submitted.get("proposalId").asText()).secure(true).cookie(buyer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.current.agreedRevision").value(agreedRevision));
+        String body="{\"agreedRevision\":"+agreedRevision+",\"quantity\":1,\"agreedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_quote\"}";
+        mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("\"agreedRevision\":"+agreedRevision,"\"agreedRevision\":"+(agreedRevision+1))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_RECONFIRM_REQUIRED"));
+        mvc.perform(write(post(quotePath),owner,oc).content(body)).andExpect(status().isForbidden());
+        mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("90","89")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_RECONFIRM_REQUIRED"));
+        String nativeOrder=mapper.readTree(mvc.perform(write(post(quotePath),buyer,bc).content(body))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText();
+        mvc.perform(write(post(quotePath),buyer,bc).content(body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.order.orderId").value(nativeOrder));
+        mvc.perform(write(post(quotePath),buyer,bc).content(body.replace("paired_native_quote","paired_native_quote_new")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUOTE_ALREADY_CONSUMED_OR_INVALID"));
+
+        var users=context.getBean(UserAccountRepository.class);
+        String subject="paired-oidc-buyer-"+UUID.randomUUID();
+        UUID oidcId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),subject,"Paired buyer")).getId();
+        var proposals=context.getBean(kz.rm.sales.SalesPriceProposalService.class);
+        var orders=context.getBean(kz.rm.autoorder.AutoOrderService.class);
+        try(var issuer=SignedJwtTestAuthority.start()){
+            var oidc=new OidcActorResolver(issuer.decoder(),users).resolve(issuer.access(subject));
+            var price=new java.math.BigDecimal("90");
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->proposals.submit(oidc,publicRef,1,price,"KZT","paired_oidc_proposal"))
+                .isInstanceOf(SecurityException.class);
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,oidc,"paired-"+UUID.randomUUID()+"@example.kz");
+            var proposal=proposals.submit(oidc,publicRef,1,price,"KZT","paired_oidc_proposal");
+            assertThat(proposal.state()).isEqualTo("AWAITING_SELLER");
+            var quote=nativeSessions.withActor(owner.getValue(),actor->proposals.sellerRespond(actor,tenant,proposal.proposalId(),
+                proposal.revision(),kz.rm.sales.SalesPriceProposalService.Action.ACCEPT,null,"paired_oidc_accept"));
+            assertThat(quote.state()).isEqualTo("AGREED");
+            assertThat(quote.getAgreedRevision()).isEqualTo(proposal.revision());
+            var ack=new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.getAgreedRevision(),1,price,"KZT");
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActor(buyer.getValue(),
+                actor->orders.checkoutAcceptedQuote(actor,tenant,quote.quoteId(),ack,"paired_oidc_quote")))
+                .isInstanceOf(SecurityException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),
+                new kz.rm.autoorder.AutoOrderService.AcceptedQuoteAck(quote.getAgreedRevision(),1,new java.math.BigDecimal("89"),"KZT"),"paired_oidc_quote"))
+                .isInstanceOf(kz.rm.sales.CommercialConflictException.class).hasMessage("QUOTE_RECONFIRM_REQUIRED");
+            var order=orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote");
+            assertThat(orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote")).isEqualTo(order);
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->orders.checkoutAcceptedQuote(oidc,tenant,quote.quoteId(),ack,"paired_oidc_quote_new"))
+                .isInstanceOf(kz.rm.sales.CommercialConflictException.class).hasMessage("QUOTE_ALREADY_CONSUMED_OR_INVALID");
+            for(UUID id:java.util.List.of(UUID.fromString(nativeOrder),order.order().orderId())){
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_order o JOIN public.iam_email_identity e
+                      ON e.id=o.pending_email_identity_id AND e.current_owner_id=o.buyer_user_id
+                    WHERE o.tenant_id=? AND o.id=? AND o.buyer_user_id=? AND o.total_amount=90
+                      AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
+                    """,Integer.class,tenant,id,id.equals(UUID.fromString(nativeOrder))?buyerId:oidcId)).isEqualTo(1);
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(3);
+    }
+
+    @Test void allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var actual=new java.util.TreeSet<String>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            assertThat(entry.getKey().getMethodsCondition().getMethods()).isNotEmpty();
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    assertThat(actual.add(method.name()+" "+path)).as("Unique native route "+path).isTrue();
+        }
+        java.util.List<String> expected;
+        try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
+            assertThat(input).isNotNull();
+            expected=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        }
+        assertThat(expected).doesNotHaveDuplicates();
+        assertThat(actual).containsExactlyElementsOf(expected.stream().map(s->s.substring(0,s.lastIndexOf(' '))).toList());
+        // Compare the pinned routes with the explicit security allowlist without
+        // rewriting the filter chain or adding any new admission mechanism.
+        String source=java.nio.file.Files.readString(java.nio.file.Path.of(
+            "src/main/java/kz/rm/iam/RmNativeHttpSecurity.java"));
+        var groups=java.util.regex.Pattern.compile(
+            "a\\.requestMatchers\\(org\\.springframework\\.http\\.HttpMethod\\.(\\w+),([\\s\\S]*?)\\)\\.(authenticated|permitAll)\\(\\)").matcher(source);
+        var allowed=new java.util.TreeSet<String>();
+        while(groups.find()){
+            var paths=java.util.regex.Pattern.compile("\"([^\"]+)\"").matcher(groups.group(2));
+            while(paths.find())assertThat(allowed.add(groups.group(1)+" "+paths.group(1)+" "+
+                (groups.group(3).equals("authenticated")?"SESSION":"CSRF_ONLY"))).isTrue();
+        }
+        assertThat(allowed).containsExactlyElementsOf(expected);
+
+        // OpenAPI is intentionally scoped to the seven implemented commerce operations.
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var openapi=mapper.readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-native-commerce-v1.openapi.json")),java.util.Map.class);
+        var paths=(java.util.Map<?,?>)openapi.get("paths");
+        var documented=new java.util.TreeSet<String>();
+        for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
+            documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
+        assertThat(documented).hasSize(7).isSubsetOf(actual);
+        var components=(java.util.Map<?,?>)openapi.get("components");
+        var schemas=(java.util.Map<?,?>)components.get("schemas");
+        for(Class<?> dto:java.util.List.of(kz.rm.autoorder.BuyerCheckoutController.Checkout.class,
+            kz.rm.autoorder.BuyerCheckoutController.Proposal.class,kz.rm.autoorder.BuyerCheckoutController.Respond.class,
+            kz.rm.autoorder.BuyerCheckoutController.Quote.class,kz.rm.sales.SellerPriceProposalController.Respond.class)){
+            var schema=(java.util.Map<?,?>)schemas.get(dto.getSimpleName());
+            var properties=(java.util.Map<?,?>)schema.get("properties");
+            assertThat(properties.keySet().stream().map(Object::toString).sorted().toList()).containsExactlyElementsOf(
+                java.util.Arrays.stream(dto.getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).sorted().toList());
+        }
+    }
+
+
+    @Test void catalogOrganizationAndFileMetadataOpenApiMatchesNativeHandlers() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var handlers=new java.util.TreeMap<String,org.springframework.web.method.HandlerMethod>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files)(/.*)?"))
+                        assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
+        }
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var doc=mapper.readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-native-foundation-v1.openapi.json")),java.util.Map.class);
+        var schemas=(java.util.Map<?,?>)((java.util.Map<?,?>)doc.get("components")).get("schemas");
+        var paths=(java.util.Map<?,?>)doc.get("paths");
+        var documented=new java.util.TreeSet<String>();
+        var ids=new java.util.HashSet<Object>();
+        for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet()){
+            String key=method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey();
+            assertThat(documented.add(key)).isTrue();
+            var handler=handlers.get(key);
+            assertThat(handler).as(key).isNotNull();
+            var operation=(java.util.Map<?,?>)method.getValue();
+            assertThat(ids.add(operation.get("operationId"))).as(key+" unique operationId").isTrue();
+            var body=java.util.Arrays.stream(handler.getMethod().getParameters())
+                .filter(x->x.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)).findFirst();
+            boolean binary=key.equals("PUT /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content");
+            assertThat(operation.containsKey("requestBody")).as(key+" request body").isEqualTo(body.isPresent()||binary);
+            if(binary){
+                var request=(java.util.Map<?,?>)operation.get("requestBody");
+                assertThat(request.get("required")).isEqualTo(true);
+                assertThat(((java.util.Map<?,?>)request.get("content")).containsKey("application/octet-stream")).isTrue();
+                assertThat(handler.getMethodAnnotation(org.springframework.web.bind.annotation.PutMapping.class).consumes())
+                    .containsExactly("application/octet-stream");
+            }
+            if(body.isPresent()){
+                var request=(java.util.Map<?,?>)operation.get("requestBody");
+                assertThat(request.get("required")).isEqualTo(true);
+                var schema=nativeFoundationJsonSchema(request);
+                assertNativeFoundationRecord(schema,schemas,body.get().getParameterizedType());
+            }
+            var status=handler.getMethodAnnotation(org.springframework.web.bind.annotation.ResponseStatus.class);
+            String success=Integer.toString(status==null?200:status.value().value());
+            var responses=(java.util.Map<?,?>)operation.get("responses");
+            var response=(java.util.Map<?,?>)responses.get(success);
+            assertThat(response).as(key+" HTTP "+success).isNotNull();
+            if(handler.getMethod().getReturnType()==void.class)assertThat(response.containsKey("content")).isFalse();
+            else if(handler.getMethod().getReturnType()==org.springframework.http.ResponseEntity.class){
+                assertThat(handler.getMethod().getGenericReturnType().getTypeName()).isEqualTo("org.springframework.http.ResponseEntity<byte[]>");
+                assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("application/octet-stream")).isTrue();
+            }else assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,handler.getMethod().getGenericReturnType());
+            var parameters=(java.util.List<?>)operation.get("parameters");
+            var documentedParams=new java.util.TreeSet<String>();
+            for(var p:parameters){
+                var parameter=(java.util.Map<?,?>)p;
+                if(!"header".equals(parameter.get("in")))
+                    assertThat(documentedParams.add(parameter.get("in")+":"+parameter.get("name"))).isTrue();
+            }
+            var handlerParams=new java.util.TreeSet<String>();
+            for(var p:handler.getMethod().getParameters()){
+                var pv=p.getAnnotation(org.springframework.web.bind.annotation.PathVariable.class);
+                var qp=p.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                if(pv!=null)handlerParams.add("path:"+(pv.value().isEmpty()?(pv.name().isEmpty()?p.getName():pv.name()):pv.value()));
+                if(qp!=null)handlerParams.add("query:"+(qp.value().isEmpty()?(qp.name().isEmpty()?p.getName():qp.name()):qp.value()));
+            }
+            assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
+        }
+        assertThat(documented).hasSize(40).containsExactlyElementsOf(handlers.keySet());
+    }
+
+    private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
+        var media=(java.util.Map<?,?>)((java.util.Map<?,?>)holder.get("content")).get("application/json");
+        return (java.util.Map<?,?>)media.get("schema");
+    }
+
+    private static void assertNativeFoundationRecord(java.util.Map<?,?> schema,java.util.Map<?,?> schemas,
+                                                      java.lang.reflect.Type type){
+        if(type instanceof java.lang.reflect.ParameterizedType generic && generic.getRawType()==java.util.List.class){
+            assertThat(schema.get("type")).isEqualTo("array");
+            assertNativeFoundationRecord((java.util.Map<?,?>)schema.get("items"),schemas,generic.getActualTypeArguments()[0]);
+            return;
+        }
+        var raw=type instanceof java.lang.reflect.ParameterizedType generic
+            ? (Class<?>)generic.getRawType() : (Class<?>)type;
+        assertThat(raw.isRecord()).as(raw.getName()).isTrue();
+        String reference=(String)schema.get("$ref");
+        assertThat(reference).startsWith("#/components/schemas/");
+        var definition=(java.util.Map<?,?>)schemas.get(reference.substring("#/components/schemas/".length()));
+        var properties=(java.util.Map<?,?>)definition.get("properties");
+        assertThat(properties.keySet().stream().map(Object::toString).sorted().toList()).as(raw.getName())
+            .containsExactlyElementsOf(java.util.Arrays.stream(raw.getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName).sorted().toList());
+        if(type instanceof java.lang.reflect.ParameterizedType generic && raw==kz.rm.http.BusinessHttpPage.class){
+            var items=(java.util.Map<?,?>)properties.get("items");
+            assertThat(items.get("type")).isEqualTo("array");
+            assertNativeFoundationRecord((java.util.Map<?,?>)items.get("items"),schemas,generic.getActualTypeArguments()[0]);
+        }
+    }
+
+    private record W3RaceTenant(UUID id,Cookie session,Cookie csrf,String root){}
+    private W3RaceTenant w3RaceTenant(String address)throws Exception{
+        Cookie session=registeredSession(address),csrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("tenantId",tenant,"legalName","W3 Race LLP",
+                "displayName","W3 Race","countryCode","KZ","additional",false))))
+            .andExpect(status().isOk());
+        String root="/api/v1/tenants/"+tenant;
+        String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
+            .content("{\"code\":\"W3_RACE\",\"displayName\":\"W3 race\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","FILES_DELETE",
+            "CATALOG_WRITE","CATALOG_READ","CRM_READ","CRM_WRITE","CRM_PII_READ"))
+            mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
+        return new W3RaceTenant(tenant,session,csrf,root);
+    }
+    private void w3Postgres17()throws Exception{
+        try(var c=context.getBean(javax.sql.DataSource.class).getConnection()){
+            boolean pg="PostgreSQL".equals(c.getMetaData().getDatabaseProductName());
+            if(Boolean.getBoolean("rm.w3.q1.required")){
+                assertThat(pg).isTrue();assertThat(c.getMetaData().getDatabaseMajorVersion()).isEqualTo(17);
+            }else org.junit.jupiter.api.Assumptions.assumeTrue(pg,"W3 PostgreSQL qualification");
+        }
+    }
+    private static void w3Await(java.util.concurrent.CountDownLatch latch){
+        try{assertThat(latch.await(25,java.util.concurrent.TimeUnit.SECONDS)).isTrue();}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+    }
+    private byte[] w3Picture()throws Exception{
+        var image=new java.awt.image.BufferedImage(4,4,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var out=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",out);return out.toByteArray();
+    }
+    private UUID w3Upload(W3RaceTenant t,byte[] bytes,boolean shared)throws Exception{
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String path=t.root()+"/files/"+(shared?"media/":"")+"upload-intents";
+        UUID file=UUID.fromString(mapper.readTree(mvc.perform(write(post(path),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("mimeType","image/png","declaredSizeBytes",bytes.length,
+                "requestKey","W3_UPLOAD_"+UUID.randomUUID())))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        var completion=kz.rm.files.NativeUploadQualificationFixture.withCleanScanner(context,()->{});
+        assertThat(completion.acceptNative(t.session().getValue(),t.id(),file,bytes.length,
+            new java.io.ByteArrayInputStream(bytes)).state()).isEqualTo("AVAILABLE");
+        return file;
+    }
+    private UUID w3Item(W3RaceTenant t)throws Exception{
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        return UUID.fromString(mapper.readTree(mvc.perform(write(post(t.root()+"/catalog/items"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),
+                "kind","PRODUCT","locale","ru","sourceName","W3 Race product"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+    }
+    private long w3GalleryVersion(W3RaceTenant t,UUID item){
+        return jdbc.queryForObject("SELECT gallery_version FROM crm.cat_item WHERE tenant_id=? AND id=?",Long.class,t.id(),item);
+    }
+    private long w3FileVersion(W3RaceTenant t,UUID file){
+        return jdbc.queryForObject("SELECT row_version FROM crm.file_object WHERE tenant_id=? AND id=?",Long.class,t.id(),file);
+    }
+    private int w3Receipts(W3RaceTenant t,UUID item,String key){
+        return jdbc.queryForObject("SELECT count(*) FROM crm.file_gallery_command_receipt WHERE tenant_id=? AND item_id=? AND request_key=?",
+            Integer.class,t.id(),item,key);
+    }
+    private void w3Deleted(W3RaceTenant t,UUID file){
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),file)).isEqualTo("DELETED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),file)).isZero();
+    }
+
+    @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.141");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);
+        var media=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        String token=t.session().getValue();
+        for(boolean replace:new boolean[]{false,true}){
+            var before=media.gallery(token,t.id(),item);
+            long version=w3GalleryVersion(t,item);
+            UUID old=replace?before.mainImageId():null;
+            String loserKey="W3_LOSER_"+UUID.randomUUID(),winnerKey="W3_WINNER_"+UUID.randomUUID();
+            var scan=new java.util.concurrent.CountDownLatch(1);
+            var release=new java.util.concurrent.CountDownLatch(1);
+            var paused=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context,()->{
+                scan.countDown();w3Await(release);
+            });
+            try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+                try{
+                    var loser=pool.submit(()->paused.addNative(token,t.id(),item,source,0,loserKey,before.revision(),old,true));
+                    w3Await(scan);
+                    // First command already admitted and reached scan, no DB lock spans this IO.
+                    var winner=media.addNative(token,t.id(),item,source,0,winnerKey,before.revision(),old,true);
+                    release.countDown();
+                    org.assertj.core.api.Assertions.assertThatThrownBy(()->loser.get(20,java.util.concurrent.TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasRootCauseMessage("GALLERY_STALE_REVISION");
+                    assertThat(media.gallery(token,t.id(),item)).isEqualTo(winner);
+                    assertThat(winner.images()).hasSize(1);
+                    assertThat(w3GalleryVersion(t,item)).isEqualTo(version+(replace?2:1));
+                    assertThat(w3Receipts(t,item,loserKey)).isZero();
+                    assertThat(w3Receipts(t,item,winnerKey)).isEqualTo(1);
+                    assertThat(media.addNative(token,t.id(),item,source,0,winnerKey,before.revision(),old,true)).isEqualTo(winner);
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND item_id=? AND state='ACTIVE'",
+                        Integer.class,t.id(),item)).isEqualTo(1);
+                    if(replace)assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",
+                        String.class,t.id(),old)).isEqualTo("REVOKED");
+                    System.out.printf("W3-Q1 native scan overlap replace=%s winner=%s%n",replace,winner.mainImageId());
+                }finally{release.countDown();}
+            }
+        }
+    }
+
+    @Test void w3q13DeleteDuringGalleryScanAndPrivateReadPreventsAdmission()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.142");var item=w3Item(t);
+        var source=w3Upload(t,w3Picture(),true);String token=t.session().getValue();
+        var lifecycle=context.getBean(kz.rm.files.MediaFileLifecycle.class);
+        var media=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        var before=media.gallery(token,t.id(),item);long version=w3GalleryVersion(t,item);
+        long fileVersion=w3FileVersion(t,source);
+        var scan=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        String key="W3_DELETE_RACE_"+UUID.randomUUID();
+        var paused=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context,()->{
+            scan.countDown();w3Await(release);
+        });
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var publish=pool.submit(()->paused.addNative(token,t.id(),item,source,0,key,before.revision(),null,true));
+                w3Await(scan);
+                assertThat(lifecycle.delete(token,t.id(),source,fileVersion).state()).isEqualTo("DELETED");
+                release.countDown();
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->publish.get(20,java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class).hasRootCauseInstanceOf(SecurityException.class);
+                assertThat(media.gallery(token,t.id(),item)).isEqualTo(before);
+                assertThat(w3GalleryVersion(t,item)).isEqualTo(version);
+                assertThat(w3Receipts(t,item,key)).isZero();
+                w3Deleted(t,source);
+            }finally{release.countDown();}
+        }
+        var privateFile=w3Upload(t,w3Picture(),false);
+        long privateVersion=w3FileVersion(t,privateFile);
+        var read=new java.util.concurrent.CountDownLatch(1);
+        var readRelease=new java.util.concurrent.CountDownLatch(1);
+        var reader=kz.rm.files.NativeUploadQualificationFixture.readsAfterStorage(context,()->{
+            read.countDown();w3Await(readRelease);
+        });
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var pending=pool.submit(()->reader.media(token,t.id(),kz.rm.files.EnterpriseMediaLibrary.Scope.OWN_UPLOADS,privateFile));
+                w3Await(read);
+                assertThat(lifecycle.delete(token,t.id(),privateFile,privateVersion).state()).isEqualTo("DELETED");
+                readRelease.countDown();
+                org.assertj.core.api.Assertions.assertThatThrownBy(()->pending.get(20,java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class).hasRootCauseInstanceOf(SecurityException.class);
+                w3Deleted(t,privateFile);
+            }finally{readRelease.countDown();}
+        }
+    }
+
+    @Test void w3q13CrmAttachAndDeleteAreMutuallyExclusive()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.143");String token=t.session().getValue();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customer=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("name","W3 Race company","katoCode",kato))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        var first=w3Upload(t,w3Picture(),false);var second=w3Upload(t,w3Picture(),false);
+        String attachPath=t.root()+"/files/customer-attachments";
+        String firstBody=mapper.writeValueAsString(java.util.Map.of("fileId",first,"customerId",customer,"purpose","ACCOUNTING"));
+        String secondBody=mapper.writeValueAsString(java.util.Map.of("fileId",second,"customerId",customer,"purpose","ACCOUNTING"));
+        var lifecycle=context.getBean(kz.rm.files.MediaFileLifecycle.class);
+        long firstVersion=w3FileVersion(t,first),secondVersion=w3FileVersion(t,second);
+        mvc.perform(write(post(attachPath),t.session(),t.csrf()).content(firstBody)).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->lifecycle.delete(token,t.id(),first,firstVersion))
+            .hasMessage("FILE_REFERENCED");
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),first)).isEqualTo("AVAILABLE");
+        var deleting=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var paused=kz.rm.files.NativeUploadQualificationFixture.deletionBeforeStorage(context,()->{
+            deleting.countDown();w3Await(release);
+        });
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            try{
+                var pending=pool.submit(()->paused.delete(token,t.id(),second,secondVersion));
+                w3Await(deleting);
+                assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),second)).isEqualTo("DELETING");
+                mvc.perform(write(post(attachPath),t.session(),t.csrf()).content(secondBody)).andExpect(status().isForbidden());
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),second)).isZero();
+                release.countDown();
+                assertThat(pending.get(20,java.util.concurrent.TimeUnit.SECONDS).state()).isEqualTo("DELETED");
+                w3Deleted(t,second);
+            }finally{release.countDown();}
+        }
+    }
+
+    private int w3Crash(W3RaceTenant t,String mode,UUID id,String... arguments)throws Exception{
+        String cp=System.getProperty("surefire.test.class.path");
+        assertThat(cp).as("Surefire child classpath").isNotBlank();
+        var dir=java.nio.file.Files.createTempDirectory("w3-crash-");
+        var credential=dir.resolve("session");
+        var log=dir.resolve("child.log");
+        Process child=null;
+        try{
+            if(!"RECOVER".equals(mode)){
+                java.nio.file.Files.writeString(credential,t.session().getValue());
+                try{java.nio.file.Files.setPosixFilePermissions(credential,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));}
+                catch(UnsupportedOperationException ignored){}
+            }
+            var command=new java.util.ArrayList<>(java.util.List.of(
+                java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                "-cp",cp,"kz.rm.files.W3CrashWorker",mode,t.id().toString(),id.toString(),credential.toString()));
+            command.addAll(java.util.List.of(arguments));
+            var builder=new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
+            for(String key:java.util.List.of("RM_KMS_ROOT_KEY_BASE64","RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64",
+                "RM_IAM_EMAIL_LOOKUP_KEY_BASE64","RM_IAM_NATIVE_SESSION_KEY_BASE64","RM_IAM_NATIVE_RATE_KEY_BASE64",
+                "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64","RM_IAM_PHONE_LOOKUP_KEY_BASE64")){
+                builder.environment().put(key,context.getEnvironment().getRequiredProperty(key));
+            }
+            // Child shares exact DB and local object root; never log credentials.
+            for(String key:java.util.List.of("spring.datasource.url","spring.datasource.username","spring.datasource.password",
+                "rm.files.local-root","rm.files.rustfs.enabled")){
+                String value=context.getEnvironment().getProperty(key);
+                if(value!=null)builder.environment().put(key.toUpperCase(java.util.Locale.ROOT).replace('.','_').replace('-','_'),value);
+            }
+            child=builder.start();
+            if(!child.waitFor(90,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("W3 child timeout: "+mode);
+            int exit=child.exitValue();
+            System.out.printf("W3-Q1.4 process mode=%s exit=%d%n",mode,exit);
+            return exit;
+        }finally{
+            if(child!=null&&child.isAlive()){child.destroyForcibly();child.waitFor(10,java.util.concurrent.TimeUnit.SECONDS);}
+            java.nio.file.Files.deleteIfExists(credential);
+            java.nio.file.Files.deleteIfExists(log);
+            java.nio.file.Files.deleteIfExists(dir);
+        }
+    }
+    private java.util.List<String> w3StorageDigests(W3RaceTenant t){
+        return jdbc.queryForList("SELECT md5(to_jsonb(s)::text) FROM crm.file_storage s WHERE tenant_id=? ORDER BY 1",String.class,t.id());
+    }
+    private java.util.List<String> w3VariantDigests(W3RaceTenant t,UUID item){
+        return jdbc.queryForList("SELECT md5(to_jsonb(v)::text) FROM crm.file_catalog_public_variant v WHERE tenant_id=? AND item_id=? ORDER BY 1",String.class,t.id(),item);
+    }
+
+    @Test void w3q14IndependentJvmHaltBeforeAndAfterGalleryCommit()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.144");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);
+        String token=t.session().getValue();
+        var media=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        var empty=media.gallery(token,t.id(),item);
+        var first=media.addNative(token,t.id(),item,source,0,"W3_FIRST_"+UUID.randomUUID(),empty.revision(),null,true);
+        var before=media.addNative(token,t.id(),item,source,1,"W3_SECOND_"+UUID.randomUUID(),first.revision(),null,true);
+        UUID a=before.images().get(0).id(),b=before.images().get(1).id();
+        long version=w3GalleryVersion(t,item);
+        var pointers=w3StorageDigests(t);
+        var variants=w3VariantDigests(t,item);
+        assertThat(pointers).hasSize(3);
+        String key="W3_PRE_"+UUID.randomUUID();
+        assertThat(w3Crash(t,"GALLERY_PRE",item,before.revision(),key,b.toString(),a.toString())).isEqualTo(71);
+        // A fresh service read takes the item lock, so PG has observed child disconnect.
+        assertThat(media.gallery(token,t.id(),item)).isEqualTo(before);
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version);
+        assertThat(w3Receipts(t,item,key)).isZero();
+        assertThat(w3VariantDigests(t,item)).isEqualTo(variants);
+        assertThat(w3StorageDigests(t)).isEqualTo(pointers);
+        var committed=media.reorder(token,t.id(),item,java.util.List.of(b,a),before.revision(),key);
+        assertThat(committed.mainImageId()).isEqualTo(b);
+        assertThat(w3Receipts(t,item,key)).isEqualTo(1);
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+1);
+
+        String afterKey="W3_POST_"+UUID.randomUUID();
+        assertThat(w3Crash(t,"GALLERY_POST",item,committed.revision(),afterKey,a.toString(),b.toString())).isEqualTo(72);
+        var after=media.gallery(token,t.id(),item);
+        assertThat(after.mainImageId()).isEqualTo(a);
+        assertThat(after.revision()).isNotEqualTo(before.revision());
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+2);
+        assertThat(w3Receipts(t,item,afterKey)).isEqualTo(1);
+        var afterVariants=w3VariantDigests(t,item);
+        assertThat(media.reorder(token,t.id(),item,java.util.List.of(a,b),committed.revision(),afterKey)).isEqualTo(after);
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+2);
+        assertThat(w3Receipts(t,item,afterKey)).isEqualTo(1);
+        assertThat(w3VariantDigests(t,item)).isEqualTo(afterVariants);
+        assertThat(w3StorageDigests(t)).isEqualTo(pointers);
+        var storage=kz.rm.files.NativeUploadQualificationFixture.storageProbe(context);
+        for(var row:jdbc.queryForList("""
+            SELECT s.storage_key,f.size_bytes,f.sha256
+            FROM crm.file_storage s JOIN crm.file_object f ON f.tenant_id=s.tenant_id AND f.id=s.file_id
+            WHERE s.tenant_id=?
+            """,t.id())){
+            assertThat(storage.matches((String)row.get("storage_key"),((Number)row.get("size_bytes")).longValue(),(String)row.get("sha256"))).isTrue();
+        }
+    }
+
+    @Test void w3q14IndependentJvmRecoversDeletionBeforeAndAfterBlobRemoval()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.145");
+        UUID before=w3Upload(t,w3Picture(),false),after=w3Upload(t,w3Picture(),false);
+        var storage=kz.rm.files.NativeUploadQualificationFixture.storageProbe(context);
+        String beforeKey=jdbc.queryForObject("SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),before);
+        String afterKey=jdbc.queryForObject("SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),after);
+        long beforeVersion=w3FileVersion(t,before),afterVersion=w3FileVersion(t,after);
+        assertThat(w3Crash(t,"DELETE_PRE_IO",before,Long.toString(beforeVersion))).isEqualTo(73);
+        assertThat(w3Crash(t,"DELETE_POST_IO",after,Long.toString(afterVersion))).isEqualTo(74);
+        for(UUID file:java.util.List.of(before,after)){
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),file)).isEqualTo("DELETING");
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.file_storage WHERE tenant_id=? AND file_id=?",String.class,t.id(),file)).isEqualTo("DELETING");
+        }
+        assertThat(storage.exists(beforeKey)).isTrue();
+        assertThat(storage.exists(afterKey)).isFalse();
+        assertThat(w3FileVersion(t,before)).isEqualTo(beforeVersion+1);
+        assertThat(w3FileVersion(t,after)).isEqualTo(afterVersion+1);
+        nativeSessions.logout(t.session().getValue());
+        // Trusted recovery starts in a new process, with no session file.
+        assertThat(w3Crash(t,"RECOVER",before)).isZero();
+        assertThat(w3Crash(t,"RECOVER",after)).isZero();
+        w3Deleted(t,before);w3Deleted(t,after);
+        assertThat(w3FileVersion(t,before)).isEqualTo(beforeVersion+2);
+        assertThat(w3FileVersion(t,after)).isEqualTo(afterVersion+2);
+        assertThat(storage.exists(beforeKey)).isFalse();
+        assertThat(storage.exists(afterKey)).isFalse();
+        assertThat(storage.listKeys(t.id(),before)).isEmpty();
+        assertThat(storage.listKeys(t.id(),after)).isEmpty();
+    }
+
+    @Test void nativeUploadFencesSessionAcrossScanAndRequiresExactReplay() throws Exception {
+        Cookie session=registeredSession("192.0.2.131"),csrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,csrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"Native Files LLP\",\"displayName\":\"Native Files\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        String root="/api/v1/tenants/"+tenant;
+        String role=mapper.readTree(mvc.perform(write(post(root+"/iam/roles"),session,csrf)
+            .content("{\"code\":\"NATIVE_FILES\",\"displayName\":\"Native files\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","FILES_DELETE","CATALOG_WRITE","CATALOG_READ"))
+            mvc.perform(write(put(root+"/iam/roles/"+role+"/permissions/"+permission),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/iam/roles/"+role+"/own-working-role"),session,csrf)).andExpect(status().isNoContent());
+
+        byte[] pdf="%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        String intent=root+"/files/upload-intents";
+        String begin="{\"mimeType\":\"application/pdf\",\"declaredSizeBytes\":"+pdf.length+",\"requestKey\":\"native_upload_first\"}";
+        UUID first=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf).content(begin))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        String upload=intent+"/"+first+"/content";
+        mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(new byte[]{1}))
+            .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT scan_status FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,first))
+            .isEqualTo("NOT_SCANNED");
+
+        // Real session and metadata/storage beans; only the scan verdict is synthetic.
+        var clean=kz.rm.files.NativeUploadQualificationFixture.withCleanScanner(context,()->{});
+        assertThat(clean.acceptNative(session.getValue(),tenant,first,pdf.length,new java.io.ByteArrayInputStream(pdf)).state())
+            .isEqualTo("AVAILABLE");
+        mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(pdf))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
+            .andExpect(jsonPath("$.state").value("AVAILABLE")).andExpect(header().string("Cache-Control","no-store"));
+        byte[] changed=pdf.clone();changed[10]^=1;
+        mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(changed))
+            .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,first))
+            .isEqualTo(1);
+
+        String media=root+"/files/media";
+        mvc.perform(get(media).secure(true).cookie(session).param("scope","OWN_UPLOADS").param("fileId",first.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].fileId").value(first.toString()));
+        mvc.perform(get(media).secure(true).cookie(session).param("fileId",first.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isOk()).andExpect(content().bytes(pdf)).andExpect(header().string("X-Content-Type-Options","nosniff"));
+        mvc.perform(write(post(media+"/upload-intents"),session,csrf).content(begin))
+            .andExpect(status().isBadRequest());
+        var image=new java.awt.image.BufferedImage(2,2,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",png);
+        byte[] picture=png.toByteArray();
+        String mediaBody="{\"mimeType\":\"image/png\",\"declaredSizeBytes\":"+picture.length+",\"requestKey\":\"native_media_first\"}";
+        UUID mediaId=UUID.fromString(mapper.readTree(mvc.perform(write(post(media+"/upload-intents"),session,csrf).content(mediaBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        mvc.perform(write(post(intent),session,csrf).content(mediaBody)).andExpect(status().isBadRequest());
+        clean.acceptNative(session.getValue(),tenant,mediaId,picture.length,new java.io.ByteArrayInputStream(picture));
+        mvc.perform(get(media).secure(true).cookie(session).param("fileId",mediaId.toString()).param("mimeType","image/png"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].downloadable").value(true));
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(content().bytes(picture));
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+
+        Cookie colleague=registeredSession("192.0.2.132"),cc=csrfCookie();
+        String iam=root+"/iam";
+        String share=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),colleague,cc)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        String member=mapper.readTree(mvc.perform(write(post(iam+"/invitations/redeem-code"),session,csrf)
+            .content("{\"token\":\""+share+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("userId").asText();
+        mvc.perform(write(post(iam+"/invitations/accept"),colleague,cc)).andExpect(status().isOk());
+        String reader=mapper.readTree(mvc.perform(write(post(iam+"/roles"),session,csrf)
+            .content("{\"code\":\"MEDIA_READER\",\"displayName\":\"Media reader\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/FILES_READ"),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(iam+"/roles/"+reader+"/members/"+member),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(media).secure(true).cookie(colleague)).andExpect(status().isForbidden());
+        mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague))
+            .andExpect(status().isOk()).andExpect(content().bytes(picture));
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(colleague).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(delete(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague)).andExpect(status().isForbidden());
+
+        var galleryService=kz.rm.files.NativeUploadQualificationFixture.galleryWithCleanScanner(context);
+        UUID product=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/catalog/items"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),"kind","PRODUCT","locale","ru","sourceName","Gallery product"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        UUID service=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/catalog/items"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),"kind","SERVICE","locale","ru","sourceName","Gallery service"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        String gallery=root+"/catalog/items/"+product+"/gallery";
+        String emptyRevision=mapper.readTree(mvc.perform(get(gallery).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(0))
+            .andReturn().getResponse().getContentAsString()).get("revision").asText();
+        var g1=galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_add_one",emptyRevision,null,true);
+        var g2=galleryService.addNative(session.getValue(),tenant,product,mediaId,1,"gallery_add_two",g1.revision(),null,true);
+        assertThat(g2.images()).hasSize(2);
+        UUID one=g2.images().get(0).id(),two=g2.images().get(1).id();
+        String ordering=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(two,one),"expectedRevision",g2.revision(),"requestKey","gallery_reorder_1"));
+        mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(two.toString()))
+            .andExpect(jsonPath("$.images[0].sortOrder").value(0));
+        mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(two.toString()));
+        mvc.perform(write(put(gallery+"/order"),session,csrf).content(ordering.replace("gallery_reorder_1","gallery_reorder_2")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GALLERY_STALE_REVISION"));
+        var reordered=galleryService.gallery(session.getValue(),tenant,product);
+        var restored=galleryService.reorder(session.getValue(),tenant,product,java.util.List.of(one,two),reordered.revision(),"gallery_restore_1");
+        assertThat(restored.revision()).isNotEqualTo(g2.revision());
+        reordered=galleryService.reorder(session.getValue(),tenant,product,java.util.List.of(two,one),restored.revision(),"gallery_restore_2");
+        var replaced=galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_replace_one",reordered.revision(),two,true);
+        assertThat(galleryService.addNative(session.getValue(),tenant,product,mediaId,0,"gallery_replace_one",reordered.revision(),two,true)).isEqualTo(replaced);
+        assertThat(replaced.images()).hasSize(2);
+        assertThat(replaced.mainImageId()).isNotEqualTo(two);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",String.class,tenant,two)).isEqualTo("REVOKED");
+        var serviceGallery=galleryService.gallery(session.getValue(),tenant,service);
+        var shared=galleryService.addNative(session.getValue(),tenant,service,mediaId,0,"gallery_service_one",serviceGallery.revision(),null,true);
+        assertThat(shared.images().getFirst().sourceFileId()).isEqualTo(mediaId);
+        mvc.perform(write(post(gallery+"/images/"+one+"/remove"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("expectedRevision",replaced.revision(),"requestKey","gallery_remove_one"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1));
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,mediaId)).isEqualTo("AVAILABLE");
+        mvc.perform(get(gallery).secure(true).cookie(colleague)).andExpect(status().isForbidden());
+
+        mvc.perform(get(media+"/"+mediaId+"/references").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.gallerySources").value(4));
+        long mediaVersion=jdbc.queryForObject("SELECT row_version FROM crm.file_object WHERE tenant_id=? AND id=?",Long.class,tenant,mediaId);
+        mvc.perform(write(post(media+"/"+mediaId+"/delete"),session,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",mediaVersion))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FILE_REFERENCED"));
+        long privateVersion=jdbc.queryForObject("SELECT row_version FROM crm.file_object WHERE tenant_id=? AND id=?",Long.class,tenant,first);
+        String deleteBody=mapper.writeValueAsString(java.util.Map.of("expectedVersion",privateVersion));
+        mvc.perform(write(post(media+"/"+first+"/delete"),session,csrf).content(deleteBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("DELETED"));
+        mvc.perform(write(post(media+"/"+first+"/delete"),session,csrf).content(deleteBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("DELETED"));
+        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,first)).isZero();
+
+        UUID second=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf)
+            .content(begin.replace("native_upload_first","native_upload_second")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        var revoked=kz.rm.files.NativeUploadQualificationFixture.withCleanScanner(context,()->nativeSessions.logout(session.getValue()));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->revoked.acceptNative(session.getValue(),tenant,second,pdf.length,new java.io.ByteArrayInputStream(pdf)))
+            .isInstanceOf(IamAccessException.class);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,second))
+            .isEqualTo("STAGED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,second))
+            .isZero();
+        mvc.perform(write(put(intent+"/"+second+"/content"),session,csrf).contentType("application/octet-stream").content(pdf))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test void everyNativeRouteRejectsInvalidAdmissionWithStableProblems() throws Exception {
+        NativeRuntimeContractQualification.negativeAdmission(mvc,csrfCookie());
+    }
+
+    @Test void everyNativeRequestBodyRejectsMalformedJsonBeforeBusinessExecution() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        NativeRuntimeContractQualification.malformedRequests(mvc,mapping,registeredSession("192.0.2.121"),csrfCookie());
+    }
+
+    @Test void sensitiveNativeDtoWireShapesUseApplicationJackson() throws Exception {
+        NativeRuntimeContractQualification.sensitiveSerialization(context);
+    }
+
+    @Test void typedNativeErrorsResolveThroughMvcWithoutLeakingDiagnostics() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        NativeRuntimeContractQualification.typedErrorMatrix(context,mapping);
+    }
+
+    @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,
+            java.nio.file.Path.of("target/qr07-full-pg/native-openapi"));
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
@@ -657,6 +2004,60 @@ class IamNativeHttpQualificationTest {
 
     /** Separate HTTP request threads and transaction boundaries, bounded deadlines.
      * Simultaneous arrival is tested; exhaustive forced interleavings remain separate. */
+    /** Real HTTP filter/controller/service requests inside explicitly held PG
+     * transactions. The outer transaction exists only to observe commit order. */
+    private org.springframework.test.web.servlet.MvcResult orderedNativeHttpRace(
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> winner,
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> waiter,
+            boolean rollbackWinner) throws Exception {
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+            context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        var held=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var holderPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var waiterPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var seconds=java.util.concurrent.TimeUnit.SECONDS;
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            try{
+                var first=pool.submit(()->tx.execute(status->{
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    var response=performRaceRequest(winner);
+                    assertThat(response.getResponse().getStatus()).isBetween(200,299);
+                    held.countDown();
+                    try{if(!release.await(15,seconds))throw new AssertionError("HTTP transaction release timeout");}
+                    catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new AssertionError(interrupted);}
+                    if(rollbackWinner)status.setRollbackOnly();
+                    return response;
+                }));
+                assertThat(held.await(10,seconds)).isTrue();
+                var second=pool.submit(()->tx.execute(status->{
+                    waiterPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    var response=performRaceRequest(waiter);
+                    if(response.getResponse().getStatus()>=400)status.setRollbackOnly();
+                    return response;
+                }));
+                int holder=holderPid.get(5,seconds),waiting=waiterPid.get(5,seconds);
+                long deadline=System.nanoTime()+seconds.toNanos(5);boolean blocked=false;
+                while(System.nanoTime()<deadline){
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",Boolean.class,holder,waiting));
+                    if(blocked)break;
+                    Thread.sleep(20);
+                }
+                assertThat(blocked).as("Native HTTP waiter blocked by actual PostgreSQL holder").isTrue();
+                release.countDown();
+                first.get(15,seconds);
+                return second.get(15,seconds);
+            }finally{release.countDown();}
+        }
+    }
+
+    private static org.springframework.test.web.servlet.MvcResult performRaceRequest(
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> request){
+        try{return request.call();}
+        catch(Exception failure){throw new AssertionError("HTTP race request failed",failure);}
+    }
+
     private static java.util.List<Integer> raceRequests(java.util.concurrent.Callable<Integer> request) throws Exception {
         var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
         var ready=new java.util.concurrent.CountDownLatch(2);
@@ -703,5 +2104,18 @@ class IamNativeHttpQualificationTest {
     }
     private record Proof(UUID id,String token){
         @Override public String toString(){return "Proof[REDACTED]";}
+    }
+
+    @Test void reportingAndManagerCalendarRequireNativeSecurity() throws Exception {
+        String prefix="/api/v1/tenants/"+UUID.randomUUID();
+        String line=prefix+"/employees/"+UUID.randomUUID()+"/manager";
+        for(String path:java.util.List.of(line,prefix+"/tasks/manager/calendar")){
+            mvc.perform(get(path).secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).secure(true).header("Authorization","Bearer invalid")).andExpect(status().isUnauthorized());
+        }
+        mvc.perform(put(line).secure(true).header("Origin",ORIGIN).contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(delete(line).secure(true).header("Origin",ORIGIN).param("expectedVersion","0"))
+            .andExpect(status().isForbidden());
     }
 }

@@ -9615,3 +9615,87 @@ CREATE TABLE public.iam_rehire_receipt (
 --rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT uk_iam_invitation_exact_receipt;
 --rollback ALTER TABLE public.iam_member_invitation DROP CONSTRAINT ck_iam_invitation_expired;
 --rollback ALTER TABLE public.iam_member_invitation DROP COLUMN expired_at;
+
+
+--changeset rm:0280-iam-reporting-hierarchy
+CREATE TABLE public.iam_reporting_line (
+ tenant_id UUID NOT NULL, organization_id UUID NOT NULL, employee_id UUID NOT NULL,
+ manager_id UUID, employee_membership_version BIGINT NOT NULL, manager_membership_version BIGINT,
+ employee_account_version BIGINT NOT NULL, manager_account_version BIGINT,
+ row_version BIGINT NOT NULL CHECK(row_version>=1),
+ PRIMARY KEY(tenant_id,employee_id),
+ FOREIGN KEY(tenant_id,organization_id) REFERENCES public.iam_workspace(id,organization_id),
+ FOREIGN KEY(organization_id,employee_id) REFERENCES public.iam_org_membership(organization_id,user_id),
+ FOREIGN KEY(organization_id,manager_id) REFERENCES public.iam_org_membership(organization_id,user_id),
+ CHECK(manager_id IS NULL OR manager_id<>employee_id),
+ CHECK((manager_id IS NULL AND manager_membership_version IS NULL AND manager_account_version IS NULL)
+ OR (manager_id IS NOT NULL AND manager_membership_version IS NOT NULL AND manager_account_version IS NOT NULL))
+);
+CREATE INDEX idx_iam_reporting_manager ON public.iam_reporting_line(tenant_id,manager_id);
+CREATE TABLE public.iam_reporting_event (
+ tenant_id UUID NOT NULL, employee_id UUID NOT NULL, row_version BIGINT NOT NULL,
+ actor_id UUID NOT NULL REFERENCES public.iam_user_account(id),
+ previous_manager_id UUID REFERENCES public.iam_user_account(id),
+ manager_id UUID REFERENCES public.iam_user_account(id),
+ occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,employee_id,row_version),
+ FOREIGN KEY(tenant_id,employee_id) REFERENCES public.iam_reporting_line(tenant_id,employee_id)
+);
+-- Forward only: retain reporting history and version fences.
+
+--changeset rm:0281-iam-reporting-event-immutable dbms:postgresql
+CREATE TRIGGER trg_iam_reporting_event_immutable BEFORE UPDATE OR DELETE ON public.iam_reporting_event
+FOR EACH ROW EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
+CREATE TRIGGER trg_iam_reporting_event_no_truncate BEFORE TRUNCATE ON public.iam_reporting_event
+FOR EACH STATEMENT EXECUTE FUNCTION public.iam_reject_rbac_event_mutation();
+
+
+--changeset rm:0282-iam-effective-reporting-scope
+-- Live relation, not a grant or a materialized snapshot. Consumers must
+-- separately admit the verified manager and both functional permissions.
+CREATE VIEW public.iam_effective_reporting_line AS
+SELECT r.tenant_id,r.employee_id,r.manager_id
+FROM public.iam_reporting_line r
+JOIN public.iam_workspace w ON w.id=r.tenant_id AND w.organization_id=r.organization_id
+JOIN public.iam_org_membership e ON e.organization_id=r.organization_id AND e.user_id=r.employee_id
+JOIN public.iam_org_membership m ON m.organization_id=r.organization_id AND m.user_id=r.manager_id
+JOIN public.iam_user_account eu ON eu.id=e.user_id
+JOIN public.iam_user_account mu ON mu.id=m.user_id
+WHERE w.status='ACTIVE' AND w.kind='ORGANIZATION'
+ AND e.status='ACTIVE' AND m.status='ACTIVE' AND e.role<>'OWNER'
+ AND m.role IN ('OWNER','ADMIN','MANAGER')
+ AND eu.status='ACTIVE' AND mu.status='ACTIVE'
+ AND eu.principal_kind='HUMAN' AND mu.principal_kind='HUMAN'
+ AND e.row_version=r.employee_membership_version AND m.row_version=r.manager_membership_version
+ AND eu.row_version=r.employee_account_version AND mu.row_version=r.manager_account_version;
+--rollback DROP VIEW public.iam_effective_reporting_line;
+
+
+--changeset rm:0283-catalog-gallery-version
+ALTER TABLE crm.cat_item ADD COLUMN gallery_version BIGINT NOT NULL DEFAULT 0 CHECK(gallery_version>=0);
+--rollback ALTER TABLE crm.cat_item DROP COLUMN gallery_version;
+
+--changeset rm:0284-catalog-gallery-command-receipts
+CREATE TABLE crm.file_gallery_command_receipt (
+ tenant_id UUID NOT NULL,item_id UUID NOT NULL,actor_id UUID NOT NULL,
+ request_key VARCHAR(100) NOT NULL,command_digest VARCHAR(64) NOT NULL,
+ result_snapshot TEXT NOT NULL,created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ PRIMARY KEY(tenant_id,item_id,actor_id,request_key),
+ FOREIGN KEY(tenant_id,item_id) REFERENCES crm.cat_item(tenant_id,id),
+ FOREIGN KEY(actor_id) REFERENCES public.iam_user_account(id)
+);
+--rollback DROP TABLE crm.file_gallery_command_receipt;
+
+--changeset rm:0285-catalog-gallery-command-receipt-immutable dbms:postgresql
+CREATE TRIGGER trg_file_gallery_receipt_immutable BEFORE UPDATE OR DELETE ON crm.file_gallery_command_receipt
+FOR EACH ROW EXECUTE FUNCTION crm.reject_r13_history_mutation();
+--rollback DROP TRIGGER trg_file_gallery_receipt_immutable ON crm.file_gallery_command_receipt;
+
+--changeset rm:0286-task-calendar-terminal-event-index dbms:postgresql
+-- Index all evidence that can validate OR invalidate a terminal outcome.
+-- Active deadline changes are excluded; historical evidence remains intact.
+CREATE INDEX idx_task_event_terminal_calendar ON crm.task_event(tenant_id,task_id)
+ WHERE action_code IN ('COMPLETED','ARCHIVED','CANCELLED')
+    OR to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
+    OR from_state IN ('COMPLETED','ARCHIVED','CANCELLED');
+--rollback DROP INDEX crm.idx_task_event_terminal_calendar;

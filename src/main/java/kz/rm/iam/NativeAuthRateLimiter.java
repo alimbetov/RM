@@ -41,9 +41,16 @@ public class NativeAuthRateLimiter {
         Counter global=lock("GLOBAL",0);
         Counter ip=lock("SOURCE",source);
         Counter target=lock("SUBJECT",identity);
-        // CURRENT_TIMESTAMP in PostgreSQL is transaction-start time; monotonic
-        // window guard below prevents an older waiting transaction rolling back a window.
-        java.sql.Timestamp dbNow=jdbc.queryForObject("SELECT CURRENT_TIMESTAMP",java.sql.Timestamp.class);
+        // PostgreSQL CURRENT_TIMESTAMP is fixed at transaction start. Read the
+        // actual database clock after the lock wait; H2 is the smoke-test dialect.
+        String product=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                connection->connection.getMetaData().getDatabaseProductName());
+        String clockSql=switch(product) {
+            case "PostgreSQL" -> "SELECT clock_timestamp()";
+            case "H2" -> "SELECT CURRENT_TIMESTAMP";
+            default -> throw new IllegalStateException("Unsupported authentication rate database");
+        };
+        java.sql.Timestamp dbNow=jdbc.queryForObject(clockSql,java.sql.Timestamp.class);
         long window=Math.max(dbNow.toInstant().getEpochSecond()/60,
                 Math.max(global.window(),Math.max(ip.window(),target.window())));
         if(count(global,window)>=600 || count(ip,window)>=30 || count(target,window)>=5)

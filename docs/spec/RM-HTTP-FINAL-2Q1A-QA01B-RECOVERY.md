@@ -1,0 +1,3 @@
+# FINAL.2Q.1A — central QA-01B evidence recovery
+
+Baseline 14cfb38bd089defd89203b92d244f531c5f07e15, run 46723421910/job 142914714220: ALL_EVIDENCE_READY, aggregate 4881 test records, zero failures/errors, 569 skips. Exact TASK verifier retained 57 identities while all three TASK artifacts contain 58. Updated explicit method set and independent synthetic fixtures; preserved 19 named H2 exclusions, zero PostgreSQL exclusions and strict identity matching. Added replacement-negative proof for the new mandatory OIDC case. UR-R3.1 receives admission_pass=not problems; no role gate bypass. New SHA execution pending.

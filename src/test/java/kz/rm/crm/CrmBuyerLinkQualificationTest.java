@@ -119,6 +119,32 @@ class CrmBuyerLinkQualificationTest {
         return order;
     }
 
+    @Test void ownLinkDiscoveryOnlyExposesPublishedStoreForOwnOrder() {
+        var first=seller(); var second=seller(); UUID b=buyer(); UUID stranger=buyer();
+        var owner=verified(first.owner());
+        var customer=customers.createCompany(owner,first.tenant(),"Private CRM name",null);
+        var link=links.propose(owner,first.tenant(),customer.id(),b,"discovery-"+UUID.randomUUID());
+        seedSalesOrder(first.tenant(),b);
+        var actor=verified(b);
+        assertThat(links.listOwn(actor,20,0)).singleElement().satisfies(item->{
+            assertThat(item.linkId()).isEqualTo(link.id());
+            assertThat(item.publishedStoreSlug()).isNull();
+        });
+        jdbc.update("UPDATE crm.store_front SET state='PUBLISHED' WHERE tenant_id=?",first.tenant());
+        String slug=jdbc.queryForObject("SELECT slug FROM crm.store_front WHERE tenant_id=?",String.class,first.tenant());
+        var secondOwner=verified(second.owner());
+        var secondCustomer=customers.createCompany(secondOwner,second.tenant(),"Other private CRM",null);
+        links.propose(secondOwner,second.tenant(),secondCustomer.id(),stranger,"discovery-"+UUID.randomUUID());
+        assertThat(links.listOwn(actor,20,0)).singleElement().satisfies(item->{
+            assertThat(item.tenantId()).isEqualTo(first.tenant());
+            assertThat(item.publishedStoreSlug()).isEqualTo(slug);
+        });
+        assertThat(links.listOwn(actor,1,1)).isEmpty();
+        jdbc.update("UPDATE crm.store_front SET state='DRAFT' WHERE tenant_id=?",first.tenant());
+        assertThat(links.listOwn(actor,20,0)).singleElement().satisfies(item->
+                assertThat(item.publishedStoreSlug()).isNull());
+    }
+
     @Test void sellerProposalIsIdempotentAndRequiresExplicitBuyerConfirmation() {
         var s=seller(); UUID b=buyer();var owner=verified(s.owner());
         var c=customers.createCompany(owner,s.tenant(),"Unlinked customer",null);

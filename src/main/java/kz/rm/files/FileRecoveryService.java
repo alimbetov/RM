@@ -22,12 +22,14 @@ class FileRecoveryService {
     private final FileStoragePort storage;
     private final ReportEncryptedStorage encrypted;
     private final TransactionTemplate transactions;
+    private final MediaFileLifecycle lifecycle;
 
     FileRecoveryService(JdbcTemplate jdbc,FileStoragePort storage,
-                        PlatformTransactionManager transactionManager,ReportEncryptedStorage encrypted) {
+                        PlatformTransactionManager transactionManager,ReportEncryptedStorage encrypted,MediaFileLifecycle lifecycle) {
         this.jdbc=jdbc;
         this.storage=storage;
         this.encrypted=encrypted;
+        this.lifecycle=lifecycle;
         this.transactions=new TransactionTemplate(transactionManager);
     }
 
@@ -54,14 +56,14 @@ class FileRecoveryService {
         if(afterCreatedAt==null) {
             rows=jdbc.query("""
                 SELECT id,created_at FROM crm.file_object
-                 WHERE tenant_id=? AND state IN ('STAGED','AVAILABLE','REJECTED')
+                 WHERE tenant_id=? AND state IN ('STAGED','AVAILABLE','REJECTED','DELETING')
                  ORDER BY created_at,id LIMIT ?
                 """,(rs,n)->new Candidate(rs.getObject(1,UUID.class),
                     rs.getTimestamp(2).toInstant()),tenant,maxFiles);
         } else {
             rows=jdbc.query("""
                 SELECT id,created_at FROM crm.file_object
-                 WHERE tenant_id=? AND state IN ('STAGED','AVAILABLE','REJECTED')
+                 WHERE tenant_id=? AND state IN ('STAGED','AVAILABLE','REJECTED','DELETING')
                    AND (created_at>? OR (created_at=? AND id>?))
                  ORDER BY created_at,id LIMIT ?
                 """,(rs,n)->new Candidate(rs.getObject(1,UUID.class),
@@ -103,6 +105,7 @@ class FileRecoveryService {
                             rs.getString(5),rs.getLong(6),rs.getString(7),rs.getString(8),rs.getObject(9,Integer.class),rs.getString(10),rs.getString(11));
                 },tenant,fileId);
             if(snap==null)return new Claim("ABSENT",null,null,0,null,null,null,null);
+            if("DELETING".equals(snap.state()))return new Claim("DELETE",null,null,0,null,null,null,null);
             if("AVAILABLE".equals(snap.state()))
                 return new Claim("VERIFY",null,snap.storageKey(),snap.size(),snap.sha256(),snap.mime(),snap.version(),snap.classification());
             // V1 STAGED holds the only potentially recoverable ciphertext.
@@ -133,6 +136,10 @@ class FileRecoveryService {
         if(claim==null || "ABSENT".equals(claim.outcome()) || "BUSY".equals(claim.outcome())
                 || "SKIPPED".equals(claim.outcome()) || "REPLAY_REQUIRED".equals(claim.outcome()))
             return new Result(claim==null?"ABSENT":claim.outcome(),0);
+        if("DELETE".equals(claim.outcome())){
+            lifecycle.finish(tenant,fileId);
+            return new Result("DELETED",0);
+        }
         try {
             if("VERIFY".equals(claim.outcome())) {
                 boolean valid;
