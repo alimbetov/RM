@@ -378,7 +378,29 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("DELETE /api/v1/iam/me/email-change-requests",new SelfEvidence("Cancel email change","NativeSessionService#cancelEmailChange -> EmailIdentityService#cancelEmailChange","SESSION; self","OPEN")),
         Map.entry("GET /api/v1/iam/me/sessions",new SelfEvidence("List own sessions","NativeSessionService#mySessions","SESSION; own account only","selfProfileAndSessionContract")),
         Map.entry("DELETE /api/v1/iam/me/sessions/{sessionId}",new SelfEvidence("Revoke own session","NativeSessionService#revokeOwnSession","SESSION; own session ID only","selfProfileAndSessionContract")),
-        Map.entry("DELETE /api/v1/iam/me/sessions",new SelfEvidence("Revoke all own sessions","NativeSessionService#logoutAll","SESSION; own account only","selfProfileAndSessionContract")));
+        Map.entry("DELETE /api/v1/iam/me/sessions",new SelfEvidence("Revoke all own sessions","NativeSessionService#logoutAll","SESSION; own account only","selfProfileAndSessionContract"),
+        Map.entry("POST /api/v1/iam/me/tenants",new SelfEvidence("Create enterprise","SelfServiceTenantOnboardingService#createFirstTenant/createAdditionalTenant -> TenantReadinessService#prepare","SESSION; verified self; owner replay; KMS/currency in same transaction","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/iam/me/tenants",new SelfEvidence("List active enterprises","MyAccessService#myTenants","SESSION; own active memberships","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/iam/me/tenants/{tenantId}/select",new SelfEvidence("Select enterprise","SelfServiceTenantOnboardingService#selectTenant","SESSION; active membership; informational selection, no grants","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/iam/me/global-roles",new SelfEvidence("List global roles","MyAccessService#myGlobalRoles","SESSION; own roles","OPEN")),
+        Map.entry("GET /api/v1/iam/me/invitations",new SelfEvidence("Legacy invitation list","MyAccessService#myPendingInvitations","SESSION; own invited memberships; compatibility projection","OPEN")),
+        Map.entry("GET /api/v1/iam/me/invitations/versioned",new SelfEvidence("List live invitations","TenantMemberEnrollmentService#pendingInvitations","SESSION; recipient only; expiry filter","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations",new SelfEvidence("Invite existing account","TenantMemberEnrollmentService#invite","SESSION; owner; target account fence; enforced RBAC","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/accept",new SelfEvidence("Accept legacy first invitation","TenantMemberEnrollmentService#accept","SESSION; recipient; generation 1 compatibility only","concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",new SelfEvidence("Issue versioned invitation","TenantMemberEnrollmentService#inviteVersioned","SESSION; owner; active target; existing pending replay","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",new SelfEvidence("Accept exact invitation","TenantMemberEnrollmentService#acceptVersioned","SESSION; recipient; generation/version/expiry; recovery fence","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",new SelfEvidence("Cancel exact invitation","TenantEmployeeSeparationService#cancelVersioned","SESSION; owner; target fence; invitation and membership CAS","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/iam/me/invitation-code",new SelfEvidence("Issue recipient code","TenantInvitationCodeService#issue","SESSION; native recipient; tenant-bound short-lived code","invitationCodeRevocationRotationExpiryAndTenantBinding")),
+        Map.entry("DELETE /api/v1/iam/me/invitation-code",new SelfEvidence("Revoke recipient code","TenantInvitationCodeService#revoke","SESSION; native self","invitationCodeRevocationRotationExpiryAndTenantBinding")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",new SelfEvidence("Redeem recipient code","TenantInvitationCodeService#redeem -> TenantMemberEnrollmentService#invite","SESSION; owner; one-use tenant-bound code","concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members",new SelfEvidence("List members","TenantMemberEnrollmentService#list","SESSION; owner; RBAC enforced","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/me/access",new SelfEvidence("Read own effective grants","MyAccessService#myEffectiveAccess","SESSION; active membership; navigation not command authority","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/me/roles",new SelfEvidence("Read own roles","MyAccessService#myFunctionalRoles","SESSION; active membership","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",new SelfEvidence("Suspend member","TenantAccessStatusService#suspendMember","SESSION; owner; active member; same-state replay","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",new SelfEvidence("Restore member","TenantAccessStatusService#restoreMember","SESSION; owner; active target account; suspended member","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/suspend",new SelfEvidence("Suspend tenant","TenantAccessStatusService#suspendTenant","SESSION; owner; active workspace; repeat while suspended denied","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/restore",new SelfEvidence("Restore tenant","TenantAccessStatusService#restoreTenant","SESSION; owner; suspended workspace recovery; active replay","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",new SelfEvidence("Prepare tenant","TenantReadinessService#prepare","SESSION; owner; key and currency initialization","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")));
     private static final Set<String> IAM_RATE_LIMITED=Set.of(
         "POST /api/v1/iam/auth/login",
         "POST /api/v1/iam/auth/registrations",
@@ -396,7 +418,10 @@ public final class NativeOpenApiQualificationExport {
         "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
         "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
         "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
-        "PUT /api/v1/iam/me/profile");
+        "PUT /api/v1/iam/me/profile",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code");
     private static void iamProblem(Map<String,Object> responses,String status,String description){
         responses.putIfAbsent(status,obj("description",description,
             "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));

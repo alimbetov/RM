@@ -2159,6 +2159,70 @@ class IamNativeHttpQualificationTest {
         return new tools.jackson.databind.ObjectMapper().readTree(response).get("token").asText();
     }
 
+    @Test void enterpriseVersionedInvitationAndDomainAdmission() throws Exception {
+        Cookie owner=registeredSession("192.0.2.81"),employee=registeredSession("192.0.2.82"),
+            cancelled=registeredSession("192.0.2.83");
+        Cookie oc=csrfCookie(),ec=csrfCookie(),cc=csrfCookie();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        UUID tenant=UUID.randomUUID();
+        String me="/api/v1/iam/me",prefix="/api/v1/tenants/"+tenant,root=prefix+"/iam";
+        String body="{\"tenantId\":\""+tenant+"\",\"legalName\":\"Contract LLP\",\"displayName\":\"Contract\",\"countryCode\":\"KZ\",\"additional\":false}";
+        String first=mvc.perform(write(post(me+"/tenants"),owner,oc).content(body))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(write(post(me+"/tenants"),owner,oc).content(body)).andExpect(status().isOk())
+            .andExpect(content().json(first));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM security.kms_tenant_key WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.tenant_currency_policy_event WHERE tenant_id=? AND action_code='INITIALIZED'",Integer.class,tenant)).isEqualTo(1);
+        mvc.perform(write(post(me+"/tenants/"+tenant+"/select"),owner,oc)).andExpect(status().isOk());
+        // Obtain the target IDs through owner-authorized code redemption, not an account lookup.
+        String code=issueCode(employee,ec,tenant);
+        String employeeId=mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,oc)
+            .content("{\"token\":\""+code+"\"}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("userId").asText();
+        String code2=issueCode(cancelled,cc,tenant);
+        String cancelledId=mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,oc)
+            .content("{\"token\":\""+code2+"\"}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("userId").asText();
+        var invitation=mapper.readTree(mvc.perform(write(post(root+"/invitations/versioned"),owner,oc)
+            .content("{\"userId\":\""+employeeId+"\"}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var withdrawn=mapper.readTree(mvc.perform(write(post(root+"/invitations/versioned"),owner,oc)
+            .content("{\"userId\":\""+cancelledId+"\"}")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String accept=root+"/invitations/"+invitation.get("invitationId").asText()+"/accept";
+        String decision="{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":"+invitation.get("rowVersion").asLong()+"}";
+        mvc.perform(get(me+"/invitations/versioned").secure(true).cookie(employee)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(write(post(me+"/tenants/"+tenant+"/select"),employee,ec)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,oc)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("IAM_MEMBERSHIP_STATUS_CONFLICT"));
+        mvc.perform(write(post(accept),cancelled,cc).content(decision)).andExpect(status().isForbidden());
+        String cancel=root+"/invitations/"+withdrawn.get("invitationId").asText()+"/cancel";
+        String cancelBody="{\"userId\":\""+cancelledId+"\",\"generation\":"+withdrawn.get("generation").asLong()+",\"expectedVersion\":"+withdrawn.get("rowVersion").asLong()+",\"membershipVersion\":0}";
+        mvc.perform(write(post(cancel),owner,oc).content(cancelBody)).andExpect(status().isOk());
+        mvc.perform(write(post(cancel),owner,oc).content(cancelBody)).andExpect(status().isConflict());
+        mvc.perform(get(me+"/invitations/versioned").secure(true).cookie(cancelled)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(write(post(root+"/invitations/"+withdrawn.get("invitationId").asText()+"/accept"),cancelled,cc)
+            .content("{\"generation\":1,\"expectedVersion\":0}")).andExpect(status().isConflict());
+        mvc.perform(write(post(accept),employee,ec).content(decision)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(write(post(accept),employee,ec).content(decision)).andExpect(status().isOk());
+        mvc.perform(write(post(me+"/tenants/"+tenant+"/select"),employee,ec)).andExpect(status().isOk());
+        mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk()).andExpect(jsonPath("$.permissions.length()").value(0));
+        for(String path:java.util.List.of("/crm/customers","/tasks","/inventory/positions"))
+            mvc.perform(get(prefix+path).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        String role=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
+            .content("{\"code\":\"CONTRACT_READER\",\"displayName\":\"Contract reader\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(put(root+"/roles/"+role+"/permissions/CRM_READ"),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+role+"/members/"+employeeId),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isOk());
+        mvc.perform(write(post(root+"/members/"+employeeId+"/suspend"),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isOk());
+        mvc.perform(write(post(root+"/suspend"),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(write(post(root+"/suspend"),owner,oc)).andExpect(status().isForbidden());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(write(post(root+"/restore"),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_rbac_event WHERE tenant_id=? AND action_code='MEMBER_JOINED'",Integer.class,tenant)).isEqualTo(1);
+    }
+
     @Test void selfProfileAndSessionContract() throws Exception {
         Cookie a=registeredSession("192.0.2.71"),b=registeredSession("192.0.2.72");
         Cookie csrf=csrfCookie();
