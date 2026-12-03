@@ -267,12 +267,37 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
         mvc.perform(write(post(item+"/reactivate"),session,fresh).content("{\"expectedVersion\":5}"))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LOCATION_CLOSED"));
+        // All location types use the same native admission and independent lifecycle.
+        var locationMapper=new tools.jackson.databind.ObjectMapper();
+        for(String type:java.util.List.of("BRANCH","POINT_OF_SALE","WAREHOUSE")){
+            String name="HTTP final "+type;
+            String response=mvc.perform(write(post(locations),session,fresh)
+                    .content("{\"type\":\""+type+"\",\"name\":\""+name+"\",\"katoCode\":\""+kato+"\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.type").value(type))
+                .andExpect(jsonPath("$.rowVersion").value(0))
+                .andReturn().getResponse().getContentAsString();
+            String extraId=locationMapper.readTree(response).get("id").asText();
+            String extra=locations+"/"+extraId;
+            mvc.perform(get(locations).secure(true).cookie(session)
+                    .param("type",type).param("status","ACTIVE").param("name","HTTP final"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(extraId));
+            mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/organization/locations/"+extraId)
+                    .secure(true).cookie(session)).andExpect(status().isForbidden());
+            mvc.perform(write(post(extra+"/deactivate"),session,fresh).content("{\"expectedVersion\":0}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
+            mvc.perform(write(post(extra+"/close"),session,fresh).content("{\"expectedVersion\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.rowVersion").value(2));
+        }
+        mvc.perform(get(locations).secure(true).cookie(session).param("type","WAREHOUSE").param("status","CLOSED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
         mvc.perform(write(delete(rolePath+"/permissions/ORGANIZATION_LOCATION_WRITE"),session,fresh))
             .andExpect(status().isNoContent());
         mvc.perform(write(post(locations),session,fresh)
             .content("{\"type\":\"WAREHOUSE\",\"name\":\"Denied\",\"katoCode\":\""+kato+"\"}"))
             .andExpect(status().isForbidden());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.org_location WHERE workspace_id=?",Integer.class,tenant)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.org_location WHERE workspace_id=?",Integer.class,tenant)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code LIKE 'ORG_LOCATION_%'",
                 Integer.class,tenant,UUID.fromString(id))).isEqualTo(6);
 

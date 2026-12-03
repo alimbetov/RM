@@ -3821,6 +3821,115 @@ class QrWarehouseHandoverQualificationTest {
         assertThat(orgLocations.get(c.staff(),c.tenant(),c.warehouse()).rowVersion()).isEqualTo(before.rowVersion());
     }
 
+    private void orgFinalLocationGrants(Context c){
+        UUID role=assignedRole(c);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.ORGANIZATION_LOCATION_READ);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.ORGANIZATION_LOCATION_WRITE);
+    }
+
+    private void orgFinalReturnState(Context c,UUID id,String state,int version,int receptions){
+        assertThat(jdbc.queryForObject("""
+                SELECT state FROM crm.sales_return_request WHERE tenant_id=? AND id=?
+                """,String.class,c.tenant(),id)).isEqualTo(state);
+        assertThat(jdbc.queryForObject("""
+                SELECT row_version FROM crm.sales_return_request WHERE tenant_id=? AND id=?
+                """,Long.class,c.tenant(),id)).isEqualTo((long)version);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_return_reception WHERE tenant_id=? AND return_id=?
+                """,Integer.class,c.tenant(),id)).isEqualTo(receptions);
+    }
+
+    @Test void qr07R25OrgFinalReceptionWinsAndBlocksWarehousePause() throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,false);
+        var claim=qr07R2Approved(c,o,2);
+        orgFinalLocationGrants(c);
+        var before=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        String proof=qr07PhysicalProof(c,claim.requestId()),request=key();
+        xdNoShowOrderedRace(
+                ()->returnPhysical.receive(c.staff(),c.tenant(),c.warehouse(),claim.requestId(),2,proof,request),
+                ()->orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),before.rowVersion()),
+                "Location has active inventory commitments");
+        orgFinalReturnState(c,claim.requestId(),"RECEIVED",4,1);
+        var after=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        assertThat(after.status().name()).isEqualTo("ACTIVE");
+        assertThat(after.rowVersion()).isEqualTo(before.rowVersion());
+        assertExactlyOneHandover(c,o,1);
+    }
+
+    @Test void qr07R25OrgFinalPauseWinsAndReceptionCanRetryAfterReactivation() throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,false);
+        var claim=qr07R2Approved(c,o,2);
+        orgFinalLocationGrants(c);
+        var before=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        String proof=qr07PhysicalProof(c,claim.requestId()),request=key();
+        xdNoShowOrderedRace(
+                ()->orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),before.rowVersion()),
+                ()->returnPhysical.receive(c.staff(),c.tenant(),c.warehouse(),claim.requestId(),2,proof,request),
+                "WAREHOUSE_INACTIVE");
+        orgFinalReturnState(c,claim.requestId(),"APPROVED",2,0);
+        var paused=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        assertThat(paused.status().name()).isEqualTo("INACTIVE");
+        assertThat(paused.rowVersion()).isEqualTo(before.rowVersion()+1);
+        orgLocations.reactivate(c.staff(),c.tenant(),c.warehouse(),paused.rowVersion());
+        var received=returnPhysical.receive(c.staff(),c.tenant(),c.warehouse(),claim.requestId(),2,proof,request);
+        assertThat(received.state()).isEqualTo("RECEIVED");
+        assertThat(returnPhysical.receive(c.staff(),c.tenant(),c.warehouse(),claim.requestId(),2,proof,request)
+                .evidenceId()).isEqualTo(received.evidenceId());
+        orgFinalReturnState(c,claim.requestId(),"RECEIVED",4,1);
+        assertExactlyOneHandover(c,o,1);
+    }
+
+    @Test void qr07R25OrgFinalQuarantineResolutionCommitReleasesWarehousePause() throws Exception {
+        orgFinalQuarantinePauseRace(false);
+    }
+
+    @Test void qr07R25OrgFinalQuarantineResolutionRollbackRetainsWarehouseCommitment() throws Exception {
+        orgFinalQuarantinePauseRace(true);
+    }
+
+    private void orgFinalQuarantinePauseRace(boolean rollback) throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,false);
+        var claim=qr07R25Quarantined(c,o);
+        orgFinalLocationGrants(c);
+        var before=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        UUID item=jdbc.queryForObject("""
+                SELECT catalog_item_id_snapshot FROM crm.sales_order_line
+                WHERE tenant_id=? AND id=?
+                """,UUID.class,c.tenant(),claim.orderLineId());
+        BigDecimal sellable=stock(c,item,"on_hand");
+        String request=key();
+        Runnable resolve=()->assertThat(quarantineResolution.resolve(c.staff(),c.tenant(),c.warehouse(),
+                claim.requestId(),6,SalesReturnQuarantineResolutionService.Action.RESTOCK,
+                "ORG_FINAL_RELEASE",request).state()).isEqualTo("RESTOCKED");
+        xdNoShowOrderedRace(resolve,
+                ()->orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),before.rowVersion()),
+                rollback?"Location has active inventory commitments":null,rollback);
+        orgFinalReturnState(c,claim.requestId(),rollback?"QUARANTINED":"RESTOCKED",rollback?6:7,1);
+        assertThat(stock(c,item,"on_hand")).isEqualByComparingTo(sellable.add(BigDecimal.valueOf(rollback?0:2)));
+        assertThat(jdbc.queryForObject("""
+                SELECT quantity FROM crm.inv_return_quarantine_balance
+                WHERE tenant_id=? AND warehouse_id=? AND item_id=?
+                """,BigDecimal.class,c.tenant(),c.warehouse(),item)).isEqualByComparingTo(rollback?"2":"0");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_return_quarantine_resolution
+                WHERE tenant_id=? AND return_id=?
+                """,Integer.class,c.tenant(),claim.requestId())).isEqualTo(rollback?0:1);
+        var after=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        assertThat(after.status().name()).isEqualTo(rollback?"ACTIVE":"INACTIVE");
+        assertThat(after.rowVersion()).isEqualTo(before.rowVersion()+(rollback?0:1));
+        if(rollback){
+            resolve.run();
+            orgFinalReturnState(c,claim.requestId(),"RESTOCKED",7,1);
+            assertThat(stock(c,item,"on_hand")).isEqualByComparingTo(sellable.add(BigDecimal.valueOf(2)));
+            assertThat(orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),after.rowVersion())
+                    .status().name()).isEqualTo("INACTIVE");
+        }
+        assertExactlyOneHandover(c,o,1);
+    }
+
     @Test void qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection() throws Exception {
         requirePostgres();
         var c=context();var o=ready(c,false);
