@@ -4,6 +4,9 @@ import kz.rm.autoorder.AutoOrderService;
 import kz.rm.autoorder.PublishedQrCheckoutService;
 import kz.rm.catalog.CatalogItem;
 import kz.rm.catalog.CatalogItemService;
+import kz.rm.fx.FxRateProvider;
+import kz.rm.fx.NbrkRateRevisionWriter;
+import kz.rm.fx.SkuFxSellerApprovalService;
 import kz.rm.iam.*;
 import kz.rm.intelligence.CalendarPolicyService;
 import kz.rm.intelligence.CanonicalFactDeliveryService;
@@ -17,6 +20,8 @@ import kz.rm.inventory.AuthenticatedInventoryCommands;
 import kz.rm.organization.AuthenticatedOrganizationLocations;
 import kz.rm.organization.OrganizationLocationEntity;
 import kz.rm.organization.TenantCurrencyPolicyService;
+import kz.rm.simulation.engine.SimulationEngine;
+import kz.rm.simulation.enterprise.VirtualEnterpriseOrderPlan;
 import kz.rm.storefront.PublishedOfferCardQuery;
 import kz.rm.storefront.PublishedOfferQrService;
 import kz.rm.storefront.StorefrontManagementService;
@@ -29,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -71,6 +77,8 @@ class VirtualEnterpriseQrCommerceSimulationTest {
     @Autowired SalesPriceProposalService proposals;
     @Autowired AutoOrderService quoteCheckout;
     @Autowired AuthenticatedInventoryCommands inventory;
+    @Autowired NbrkRateRevisionWriter rates;
+    @Autowired SkuFxSellerApprovalService fx;
     @Autowired AuthenticatedSalesCommands sales;
     @Autowired SalesOrderPreparationService prep;
     @Autowired SalesPickupHandoverService pickup;
@@ -194,14 +202,18 @@ class VirtualEnterpriseQrCommerceSimulationTest {
     }
 
     private UUID listOrder(Scenario s,int quantity){
+        return listOrder(s, quantity, s.offerVersion(), LIST_PRICE);
+    }
+
+    private UUID listOrder(Scenario s, int quantity, long offerVersion, BigDecimal price) {
         String request=key();
-        UUID id=listCheckout.checkoutVerified(s.buyer(),s.publicQr(),quantity,s.offerVersion(),
-                LIST_PRICE,"KZT",request).order().orderId();
+        UUID id=listCheckout.checkoutVerified(s.buyer(),s.publicQr(),quantity,offerVersion,
+                price,"KZT",request).order().orderId();
         UUID fact=CheckoutCanonicalEvidence.assertPlaced(jdbc,s.tenant(),id);
-        assertThat(listCheckout.checkoutVerified(s.buyer(),s.publicQr(),quantity,s.offerVersion(),
-                LIST_PRICE,"KZT",request).order().orderId()).isEqualTo(id);
+        assertThat(listCheckout.checkoutVerified(s.buyer(),s.publicQr(),quantity,offerVersion,
+                price,"KZT",request).order().orderId()).isEqualTo(id);
         assertThat(CheckoutCanonicalEvidence.assertPlaced(jdbc,s.tenant(),id)).isEqualTo(fact);
-        order(s,id,"PLACED",quantity,LIST_PRICE);
+        order(s,id,"PLACED",quantity,price);
         return id;
     }
 
@@ -323,6 +335,130 @@ class VirtualEnterpriseQrCommerceSimulationTest {
     @Test
     void twoEnterprisesQrSalesRepackingNoShowAndPhysicalReturns(){
         runCommerce();
+    }
+
+    @Test
+    void scheduledVerticalsReconcileFxQrPickingAndReturns() {
+        VerifiedActor buyer = newVerifiedAccount("VE-FINAL-buyer");
+        Scenario electronics = setup("VE-02", buyer);
+        Scenario ecommerce = setup("VE-08", buyer);
+        Scenario appliances = setup("VE-12", buyer);
+
+        ZoneId zone = ZoneId.of("Asia/Almaty");
+        var plan = new VirtualEnterpriseOrderPlan(VirtualEnterpriseOrderPlan.Mode.SMOKE,
+                LocalDate.of(2025, 1, 1), VirtualEnterpriseOrderPlan.DEFAULT_SEED);
+        var engine = new SimulationEngine(plan.start().atStartOfDay(zone).toInstant(), zone, plan.seed());
+        Map<String, Runnable> journeys = Map.of(
+                "VE-02", () -> fxRepricingPreservesOrderSnapshots(electronics, ecommerce),
+                "VE-08", () -> {
+                    UUID order = quoteOrder(ecommerce, 2);
+                    prepare(ecommerce, order, 2);
+                    handover(ecommerce, electronics, order);
+                    order(ecommerce, order, "COMPLETED", 2, QUOTE_PRICE);
+                    ledger(ecommerce, 8, 0, 0);
+                },
+                "VE-12", () -> recoverPickingAndPostReturns(appliances, ecommerce));
+        var schedule = plan.orders();
+        for (String profile : journeys.keySet().stream().sorted().toList()) {
+            var slot = schedule.stream().filter(order -> order.enterpriseId().equals(profile))
+                    .findFirst().orElseThrow();
+            engine.schedule(slot.date().atStartOfDay(zone).toInstant(), profile, journeys.get(profile));
+        }
+        engine.runUntil(plan.start().plusDays(plan.mode().days()).atStartOfDay(zone).toInstant(),
+                journeys.size());
+        assertThat(engine.trace()).extracting(SimulationEngine.Trace::id)
+                .containsExactlyInAnyOrderElementsOf(journeys.keySet());
+        for (Scenario tenant : List.of(electronics, ecommerce, appliances)) {
+            CanonicalProducerEvidence.assertSales(jdbc, tenant.tenant());
+            CanonicalProducerEvidence.assertInventory(jdbc, tenant.tenant());
+            assertThat(activeReservations(tenant)).isZero();
+        }
+    }
+
+    private void fxRepricingPreservesOrderSnapshots(Scenario s, Scenario foreign) {
+        UUID oldOrder = listOrder(s, 1);
+        var currencyPolicy = currencies.get(s.owner(), s.tenant());
+        currencies.setCurrencyEnabled(s.owner(), s.tenant(), "USD", "SALES_INTERNAL", true,
+                currencyPolicy.rowVersion());
+        // Synthetic rates exercise the trusted writer without fetching or changing external rates.
+        LocalDate validDate = LocalDate.now(ZoneId.of("Asia/Almaty")).minusDays(1);
+        BigDecimal rate = new BigDecimal("510");
+        rates.persist(validDate, List.of(new FxRateProvider.Rate(
+                "USD", "KZT", rate, BigDecimal.ONE, validDate, "NBRK")), "f".repeat(64));
+        UUID snapshot = jdbc.queryForObject("""
+                SELECT id FROM crm.fx_official_rate_snapshot
+                WHERE provider_code = 'NBRK' AND base_currency = 'USD' AND valid_date = ?
+                ORDER BY source_revision DESC LIMIT 1
+                """, UUID.class, validDate);
+        var policy = fx.configure(s.staff(), s.tenant(), s.offer(), "USD",
+                new BigDecimal("0.5"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE, 0);
+        var calculation = fx.calculate(s.staff(), s.tenant(), policy.id(), snapshot);
+        BigDecimal newPrice = new BigDecimal("255");
+        assertThat(calculation.suggestedKzt()).isEqualByComparingTo(newPrice);
+        assertThat(publicCards.findPublished(s.publicQr(), "ru").unitPrice()).isEqualByComparingTo(LIST_PRICE);
+
+        String approvalKey = key();
+        var approval = fx.decide(s.staff(), s.tenant(), calculation.id(), true, approvalKey);
+        assertThat(approval.priceRevisionId()).isNotNull();
+        assertThat(fx.decide(s.staff(), s.tenant(), calculation.id(), true, approvalKey)).isEqualTo(approval);
+        var updated = publicCards.findPublished(s.publicQr(), "ru");
+        assertThat(updated.unitPrice()).isEqualByComparingTo(newPrice);
+        assertThat(updated.currency()).isEqualTo("KZT");
+        assertThat(updated.offerRowVersion()).isGreaterThan(s.offerVersion());
+
+        assertThatThrownBy(() -> listCheckout.checkoutVerified(s.buyer(), s.publicQr(), 1,
+                s.offerVersion(), LIST_PRICE, "KZT", key()))
+                .hasMessage("PRICE_RECONFIRM_REQUIRED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id = ?",
+                Integer.class, s.tenant())).isEqualTo(1);
+        ledger(s, 10, 0, 0);
+        UUID newOrder = listOrder(s, 2, updated.offerRowVersion(), newPrice);
+        prepare(s, oldOrder, 1);
+        prepare(s, newOrder, 2);
+        handover(s, foreign, oldOrder);
+        handover(s, foreign, newOrder);
+        order(s, oldOrder, "COMPLETED", 1, LIST_PRICE);
+        order(s, newOrder, "COMPLETED", 2, newPrice);
+        ledger(s, 7, 0, 0);
+    }
+
+    private void recoverPickingAndPostReturns(Scenario s, Scenario foreign) {
+        UUID completed = listOrder(s, 3);
+        UUID line = prepare(s, completed, 3);
+        var exception = prep.reportException(s.staff(), s.tenant(), completed, s.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM, line,
+                orderVersion(s, completed), key());
+        assertThatThrownBy(() -> pickup.issue(s.buyer(), orderRef(s, completed), key()))
+                .hasMessage("PREPARATION_EXCEPTION_OPEN");
+        var incident = prep.getOpenException(s.staff(), s.tenant(), completed, s.warehouse());
+        assertThatThrownBy(() -> prep.resolvePhysicalException(s.staff(), s.tenant(), completed, s.warehouse(),
+                incident.id(), 2, exception.rowVersion(), key())).hasMessage("PHYSICAL_RECHECK_QUANTITY_MISMATCH");
+        ledger(s, 10, 3, 0);
+        prep.resolvePhysicalException(s.staff(), s.tenant(), completed, s.warehouse(), incident.id(),
+                3, exception.rowVersion(), key());
+        handover(s, foreign, completed);
+        ledger(s, 7, 0, 0);
+
+        UUID interrupted = listOrder(s, 2);
+        repackAndNoShow(s, interrupted, prepare(s, interrupted, 2), 2);
+        ledger(s, 7, 0, 0);
+
+        returned(s, completed, line, 1, SalesReturnPhysicalService.Disposition.RESTOCK);
+        ledger(s, 8, 0, 0);
+        returned(s, completed, line, 1, SalesReturnPhysicalService.Disposition.QUARANTINE);
+        ledger(s, 8, 0, 1);
+        returned(s, completed, line, 1, SalesReturnPhysicalService.Disposition.WRITE_OFF);
+        ledger(s, 8, 0, 1);
+        assertThatThrownBy(() -> returns.request(s.buyer(), orderRef(s, completed), line, 1,
+                "DAMAGED", "UAT_1", key())).hasMessage("RETURN_QUANTITY_EXCEEDS_FULFILLED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_posting WHERE tenant_id = ?",
+                Integer.class, s.tenant())).isEqualTo(3);
+    }
+
+    private long activeReservations(Scenario scenario) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id = ? AND state = 'ACTIVE'
+                """, Long.class, scenario.tenant());
     }
 
     private record EnterprisePair(Scenario a,Scenario b) {}
