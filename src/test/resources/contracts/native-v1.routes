@@ -211,6 +211,9 @@ POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/stop SESSION
 POST /api/v1/tenants/{tenantId}/iam/restore SESSION
 POST /api/v1/tenants/{tenantId}/iam/roles SESSION
 POST /api/v1/tenants/{tenantId}/iam/suspend SESSION
+POST /api/v1/tenants/{tenantId}/intelligence/conclusions/factors SESSION
+POST /api/v1/tenants/{tenantId}/intelligence/conclusions/pattern SESSION
+POST /api/v1/tenants/{tenantId}/intelligence/metrics/query SESSION
 POST /api/v1/tenants/{tenantId}/inventory/corrections SESSION
 POST /api/v1/tenants/{tenantId}/inventory/receipts SESSION
 POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs SESSION

@@ -172,8 +172,14 @@ public class AuthorizedAnalyticalReadService {
         var dates=List.copyOf(anchors);
         if(dates.isEmpty()||dates.size()>(report?24:12)||new HashSet<>(dates).size()!=dates.size())
             throw new IllegalArgumentException("ANALYTICAL_WINDOW_SIZE");
-        if(TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException("ANALYTICAL_OWN_TRANSACTION");
+        // Native sessions already own an account-fenced writable RC transaction.
+        // Never detach the native principal or start another admission transaction.
+        if(TransactionSynchronizationManager.isActualTransactionActive()){
+            if(!actor.isNativeSession() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                    TransactionDefinition.ISOLATION_READ_COMMITTED))
+                throw new IllegalStateException("ANALYTICAL_OWN_TRANSACTION");
+        }
         var admission=new TransactionTemplate(manager);
         admission.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);admission.setTimeout(180);
         return admission.execute(outer->{
