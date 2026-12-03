@@ -153,6 +153,21 @@ class KmsRelationalReencryptionQualificationTest {
         assertThat(batch(tenant,1).migrated()).isEqualTo(1);
     }
 
+    @Test void completeMaintenanceResumesFromDatabasePg(){
+        postgres();
+        UUID tenant=tenant(),id=customer(tenant,"Synthetic automatic cycle");
+        jdbc.update("UPDATE security.kms_tenant_key SET rotate_after=? WHERE tenant_id=?",
+            Timestamp.from(Instant.now().minusSeconds(120)),tenant);
+        assertThat(lifecycle.advanceMaintenance(tenant).rotation().promotion()).isEqualTo(KmsKeyPromotionService.Outcome.PROMOTED);
+        assertThat(lifecycle.advanceMaintenance(tenant).migrated()).isEqualTo(1);
+        var restarted=new KmsRotationLifecycleService(
+            preparation,promotion,jdbc,migration,archival);
+        assertThat(restarted.advanceMaintenance(tenant).archival()).isEqualTo(KmsKeyArchivalService.Outcome.ARCHIVED);
+        assertThat(crypto.decrypt(context(tenant,id),EncryptedValueCodec.decode(stored(tenant,id)))).isEqualTo("Synthetic automatic cycle");
+        assertThat(restarted.advanceMaintenance(tenant).rotation().preparation()).isEqualTo(KmsRotationPreparationService.Outcome.NOT_DUE);
+    }
+    @Autowired KmsRotationPreparationService preparation;
+    @Autowired KmsKeyPromotionService promotion;
     @Autowired KmsKeyArchivalService archival;
     @Test void archiveOnlyAfterMigrationAndReuseSlotPg(){
         postgres();
