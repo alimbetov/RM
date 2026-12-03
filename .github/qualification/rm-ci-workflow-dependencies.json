@@ -1,6 +1,6 @@
 {
   "schema": "RM-CI-R3.6A/v1",
-  "reviewedSha": "d946a993a775845758e3c6c5e3d480e5e88f0cb6",
+  "reviewedSha": "24264d3f593be6f7dd36b78dbad2d72ec6edce24",
   "admission": "ADVISORY_ONLY",
   "executionPolicy": "UNCHANGED",
   "reuse": "FORBIDDEN",
@@ -281,7 +281,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-a1-schema.yml",
-      "reviewedBlob": "d7efb8c8e4a03fe39ca01fb7845627ecbfcaae59",
+      "reviewedBlob": "ba7cb261767e586ae3611cdf36facdb7315f5eb9",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": true,
       "workflowName": "RM Intelligence A1 PostgreSQL Source Schema",
