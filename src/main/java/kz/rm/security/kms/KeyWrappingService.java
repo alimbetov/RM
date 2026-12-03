@@ -49,6 +49,17 @@ public class KeyWrappingService {
         return unwrapKey(wrapped,searchAad(tenantId,generation));
     }
 
+    /** Offline rewrap preserves the DEK/search key and its authenticated context. */
+    byte[] rewrap(UUID tenant,long generation,byte[] wrapped,boolean personnel,KeyWrappingService target){
+        if(target==null||tenant==null||generation<1)throw new IllegalArgumentException("Rewrap context required");
+        byte[] context=personnel?searchAad(tenant,generation):aad(tenant,generation);
+        var key=unwrapKey(wrapped,context);
+        byte[] replacement=target.wrapKey(key,context);
+        if(!java.security.MessageDigest.isEqual(key.getEncoded(),target.unwrapKey(replacement,context).getEncoded()))
+            throw new IllegalStateException("Root rewrap verification failed");
+        return replacement;
+    }
+
     private byte[] wrapKey(SecretKey dek,byte[] authenticatedContext) {
         if(dek==null||dek.getEncoded()==null||dek.getEncoded().length!=32)
             throw new IllegalArgumentException("256-bit key required");
