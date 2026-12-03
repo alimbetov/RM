@@ -81,7 +81,14 @@ public class TenantOwnershipTransferService {
         if(successor==null || tenantId==null || requestId==null)
             throw new SecurityException("Verified successor and valid request required");
         UUID to=successor.userId();
-        requireActiveLinked(successor,to); // account lock precedes tenant workspace lock
+        // Discover the immutable request identity before taking account locks.
+        // Revalidate it under the workspace fence below; hints grant no authority.
+        var participants=participatingAccounts(tenantId,requestId);
+        if(!participants.contains(to))throw new SecurityException("Ownership transfer request not addressed to this account");
+        var ordered=new java.util.TreeSet<UUID>(participants);
+        for(UUID id:ordered)jdbc.query("SELECT id FROM public.iam_user_account WHERE id=? FOR UPDATE",
+            (org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),id);
+        requireActiveLinked(successor,to);
         Workspace workspace=lockWorkspace(tenantId);
         if(workspace==null || !"ACTIVE".equals(workspace.status()))
             throw new SecurityException("Organization is not active");
@@ -98,6 +105,8 @@ public class TenantOwnershipTransferService {
         if(!activeOwner(workspace.organizationId(),request.fromId()))
             throw new SecurityException("Initiating owner unavailable");
         requireEligibleSuccessor(tenantId,to);
+        Instant decided=Instant.now();
+        if(!decided.isBefore(request.expiry()))throw new SecurityException("Ownership transfer request is no longer valid");
         int promoted=jdbc.update("""
                 UPDATE public.iam_org_membership
                 SET role='OWNER',row_version=row_version+1
@@ -113,8 +122,8 @@ public class TenantOwnershipTransferService {
         int accepted=jdbc.update("""
                 UPDATE public.iam_owner_transfer_request
                 SET state='ACCEPTED',decided_at=?,row_version=row_version+1
-                WHERE tenant_id=? AND request_id=? AND state='PENDING'
-                """,Timestamp.from(Instant.now()),tenantId,requestId);
+                WHERE tenant_id=? AND request_id=? AND state='PENDING' AND expires_at>?
+                """,Timestamp.from(decided),tenantId,requestId,Timestamp.from(decided));
         if(accepted!=1)throw new IllegalStateException("Concurrent ownership transfer");
         audit(tenantId,to,request.fromId(),"OWNER_TRANSFER_ACCEPTED");
         return new Transfer(requestId,request.fromId(),to,"ACCEPTED");

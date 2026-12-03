@@ -141,6 +141,9 @@ class IamAdminOwnerGovernanceQualificationTest {
 
         var accepted=transfers.acceptTransfer(actor(f.staff()),f.tenant(),pending.id());
         assertThat(accepted.state()).isEqualTo("ACCEPTED");
+        var decision=jdbc.queryForObject("SELECT decided_at FROM public.iam_owner_transfer_request WHERE tenant_id=?",Timestamp.class,f.tenant());
+        var expiry=jdbc.queryForObject("SELECT expires_at FROM public.iam_owner_transfer_request WHERE tenant_id=?",Timestamp.class,f.tenant());
+        assertThat(decision).isNotNull().isBefore(expiry);
         assertThat(transfers.acceptTransfer(actor(f.staff()),f.tenant(),pending.id()).state())
                 .isEqualTo("ACCEPTED");
         authorization.require(f.staff(),f.tenant(),DomainPermission.TENANT_RBAC_MANAGE);
