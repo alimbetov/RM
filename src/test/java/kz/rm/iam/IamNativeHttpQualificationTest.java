@@ -118,6 +118,15 @@ class IamNativeHttpQualificationTest {
             .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"HTTP LLP\",\"displayName\":\"HTTP\",\"countryCode\":\"KZ\",\"additional\":false}"))
             .andExpect(status().isOk());
         String prefix="/api/v1/tenants/"+tenant;
+        // No separate initialize request is required on the native setup path.
+        mvc.perform(get(prefix+"/organization/currency-policy").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.publicPriceCurrency").value("KZT"))
+            .andExpect(jsonPath("$.rowVersion").value(0));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.tenant_currency_policy_event WHERE tenant_id=? AND action_code='INITIALIZED'",Integer.class,tenant)).isEqualTo(1);
+        mvc.perform(write(post("/api/v1/iam/me/tenants"),session,fresh)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"HTTP LLP\",\"displayName\":\"HTTP\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.tenant_currency_policy_event WHERE tenant_id=? AND action_code='INITIALIZED'",Integer.class,tenant)).isEqualTo(1);
         String katoApi="/api/v1/reference/kato";
         mvc.perform(get(katoApi+"/regions").secure(true)).andExpect(status().isUnauthorized());
         mvc.perform(get(katoApi+"/regions").secure(true).cookie(session))
@@ -182,6 +191,9 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk());
         mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/iam/members/search").secure(true).cookie(session))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/tenants/"+foreignTenant+"/organization/currency-policy").secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.publicPriceCurrency").value("KZT"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM security.kms_tenant_key WHERE tenant_id=?",Integer.class,foreignTenant)).isEqualTo(1);
         mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/iam/audit-events").secure(true).cookie(session))
             .andExpect(status().isForbidden());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM security.kms_tenant_key WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
