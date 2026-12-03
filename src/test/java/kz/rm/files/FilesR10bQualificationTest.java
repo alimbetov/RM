@@ -58,6 +58,7 @@ class FilesR10bQualificationTest {
     @Autowired FileRecoveryService recovery;
     @Autowired AuthenticatedCrmCommands crm;
     @Autowired AuthenticatedFilesAttachments attachments;
+    @Autowired FileAttachmentService attachmentService;
     @Autowired FileMetadataService metadata;
     @Autowired AuthenticatedFilesBinaryReads binaryReads;
     @Autowired JdbcTemplate jdbc;
@@ -620,6 +621,57 @@ class FilesR10bQualificationTest {
                 a.actor(),a.tenant(),link,piiDeniedSink))
                 .isInstanceOf(SecurityException.class);
         assertThat(piiDeniedSink.size()).isZero();
+    }
+
+    @Test void crmAvatarVisibilityAndReplacementReusePrivateFileLifecycle() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();var b=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Avatar customer",null);
+        var reader=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"avatar-reader-"+UUID.randomUUID(),"Avatar reader"));
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,a.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,reader.getId(),OrganizationMembershipEntity.Role.MEMBER));
+        var readerRole=roles.createRole(verified(a.owner()),a.tenant(),"AVATAR_READER","Avatar reader");
+        roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.FILES_READ);
+        roles.assign(verified(a.owner()),a.tenant(),reader.getId(),readerRole.id());
+        var coworker=verified(reader.getId());
+
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        byte[] bytes=png.toByteArray();
+        UUID first=uploadAvatarFixture(a,bytes);
+        UUID second=uploadAvatarFixture(a,bytes);
+        UUID third=uploadAvatarFixture(a,bytes);
+        var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,null);
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
+        assertThat(attachmentService.authorizeNativeAttachmentRead(reader.getId(),a.tenant(),employee.attachmentId()).fileId()).isEqualTo(first);
+        assertThatThrownBy(()->attachments.avatar(b.actor(),b.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->attachments.changeAvatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,employee.attachmentId()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,null))
+                .isInstanceOf(SecurityException.class);
+        var logo=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,null);
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id()))
+                .isInstanceOf(SecurityException.class);
+        roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_READ);
+        roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_PII_READ);
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(logo);
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,null))
+                .isInstanceOf(GalleryConflict.class);
+        var replaced=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,logo.attachmentId());
+        assertThat(replaced.attachmentId()).isNotEqualTo(logo.attachmentId());
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(reader.getId(),a.tenant(),logo.attachmentId()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,replaced.attachmentId()).attachmentId()).isNull();
+        assertThatThrownBy(()->attachments.attachCustomer(a.actor(),a.tenant(),second,customer.id(),"DOCUMENT"))
+                .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND detached_at IS NOT NULL",
+                Long.class,a.tenant(),customer.id())).isEqualTo(2);
+    }
+
+    private UUID uploadAvatarFixture(Setup setup,byte[] bytes)throws IOException{
+        var draft=files.begin(setup.actor(),setup.tenant(),"image/png",bytes.length,"avatar-"+UUID.randomUUID());
+        return completion.acceptAndComplete(setup.actor(),setup.tenant(),draft.fileId(),new ByteArrayInputStream(bytes)).fileId();
     }
 
 }

@@ -35,7 +35,7 @@ final class NativeRuntimeContractQualification {
 
     private static String materialize(String path){
         return path.replace("{publicRef}","A".repeat(32))
-            .replace("{currency}","USD").replace("{purpose}","ACCOUNTING")
+            .replace("{currency}","USD").replace("{purpose}","ACCOUNTING").replace("{ownerType}","CUSTOMER")
             .replace("{code}",path.contains("/packaging-catalog/")?"PACK01":"750000000")
             .replaceAll("\\{[^}]+\\}",ID);
     }

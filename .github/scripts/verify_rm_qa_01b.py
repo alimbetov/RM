@@ -340,6 +340,7 @@ REQUIRED_CASES = {
         ("CrmInteractionQualificationTest", "crm99ArchivedContactAndParentNeverRemainCommunicationEligible"),
         ("CrmInteractionQualificationTest", "crm99ForeignAndSuspendedAssigneeProduceZeroInteractionSideEffects"),
         ("FilesR10bQualificationTest", "urR32FilesTenantAndRevocationNeverPromoteUnapprovedBytes"),
+        ("FilesR10bQualificationTest", "crmAvatarVisibilityAndReplacementReusePrivateFileLifecycle"),
         ("OrganizationLocationLifecycleQualificationTest", "urR32OrganizationLocationGrantRevocationAndForeignTenantHaveZeroEffects"),
         ("TenantRbacRevocationQualificationTest", "activeCommandCompletesBeforeConcurrentRevocationCommits"),
         ("TenantRbacRevocationQualificationTest", "commandCannotProceedUntilEarlierRevocationCommits"),
