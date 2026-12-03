@@ -2051,7 +2051,7 @@
       "canonicalProof": {
         "artifact": "kms-postgres-surefire",
         "suite": "KmsDeploymentGuardTest",
-        "test": "urR34DeploymentConfigurationAcceptsOnlySafeImmutableKeyModes"
+        "test": "urR34DeploymentConfigurationAcceptsPairedLifecycleFlags"
       },
       "proofStatus": "DECLARED_NOT_EXECUTED_ON_THIS_SHA",
       "userRoleCaseIds": [],

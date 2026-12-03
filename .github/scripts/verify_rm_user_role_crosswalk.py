@@ -24,7 +24,7 @@ R34_REVIEWED_PROOFS = {
     "FIL-05": ("rustfs-real-infra-e2e-surefire", "RustFsRealClamAvE2ETest", "realClamdRespondsCleanInfectedAndFailClosedForUnavailableEndpoint"),
     "ORG-04": ("kms-postgres-surefire", "OrganizationLocationQueryQualificationTest", "paginationAndFiltersUseTenantBoundary"),
     "KMS-01": ("kms-postgres-surefire", "KmsPersistedRoundTripTest", "persistedEnvelopeRestoresUsingFreshCryptoInstance"),
-    "KMS-03": ("kms-postgres-surefire", "KmsDeploymentGuardTest", "urR34DeploymentConfigurationAcceptsOnlySafeImmutableKeyModes"),
+    "KMS-03": ("kms-postgres-surefire", "KmsDeploymentGuardTest", "urR34DeploymentConfigurationAcceptsPairedLifecycleFlags"),
 }
 POLICIES = {
     "TENANT_RBAC", "IDENTITY_LIFECYCLE", "SYSTEM_MIGRATION",

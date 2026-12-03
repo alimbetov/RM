@@ -633,7 +633,7 @@
           "proof": {
             "artifact": "kms-postgres-surefire",
             "suite": "KmsDeploymentGuardTest",
-            "test": "urR34DeploymentConfigurationAcceptsOnlySafeImmutableKeyModes"
+            "test": "urR34DeploymentConfigurationAcceptsPairedLifecycleFlags"
           }
         },
         {
