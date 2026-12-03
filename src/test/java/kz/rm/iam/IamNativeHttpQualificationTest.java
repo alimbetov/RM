@@ -570,6 +570,29 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
             .andExpect(status().isOk()).andExpect(jsonPath("$.invitationId").value(invitationId))
             .andExpect(jsonPath("$.generation").value(generation));
+        // Simulate historical source drift after issuance, not an authorized
+        // domain command: public writers already deny assignment to INVITED.
+        // Acceptance must still independently recheck each live source.
+        String acceptance="{\"generation\":"+generation+",\"expectedVersion\":0}";
+        UUID interactionUuid=UUID.fromString(interactionId);
+        assertThat(jdbc.update("UPDATE crm.customer_interaction SET responsible_user_id=? WHERE tenant_id=? AND id=?",
+            employeeId,tenant,interactionUuid)).isEqualTo(1);
+        try {
+            mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
+                .content(acceptance)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+            assertThat(jdbc.queryForObject("SELECT status FROM public.iam_member_invitation WHERE invitation_id=?",String.class,
+                UUID.fromString(invitationId))).isEqualTo("PENDING");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM public.iam_member_invitation WHERE invitation_id=?",Long.class,
+                UUID.fromString(invitationId))).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT m.status FROM public.iam_org_membership m JOIN public.iam_workspace w
+                  ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
+                """,String.class,tenant,employeeId)).isEqualTo("INVITED");
+        } finally {
+            jdbc.update("UPDATE crm.customer_interaction SET responsible_user_id=? WHERE tenant_id=? AND id=?",
+                ownerId,tenant,interactionUuid);
+        }
         mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
             .content("{\"generation\":"+generation+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk())

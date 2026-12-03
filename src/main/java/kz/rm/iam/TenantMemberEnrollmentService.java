@@ -208,9 +208,12 @@ public class TenantMemberEnrollmentService {
         if(current==null)throw new SecurityException("IAM_VERSIONED_INVITATION_REQUIRED");
         if(!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
         if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
-        if(current!=null&&current.generation()>1)requireRecoveryClear(tenantId,userId);
         if (!"INVITED".equals(membership.status()))
             throw new SecurityException("Invitation no longer valid");
+        // G1 may be a materialized historical membership. Never infer clean
+        // responsibility from a generation number. Every actual activation
+        // must recheck live domain and grant state under the existing fence.
+        requireRecoveryClear(tenantId,userId);
 
         // One decision instant after all admission checks, under the account
         // and workspace fences. The recorded acceptance must be the same
