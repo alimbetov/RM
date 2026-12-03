@@ -20,3 +20,6 @@ Defect: native preflight allowed only UUID lists and explicit FX targets, reject
 
 ## Integrated REST Q2–Q3B — recursive wire shape and structural schema
 Canonical UUID and LocalDate checks unified across scalar and admitted list forms, including nested records. Added global shape-only test scanning every Native RequestBody record, recursive samples, nested @Valid and unknown fields. OpenAPI structural exporter carries list element constraints and explicit null-element rejection; analytical schema regression added. No new routes, no business authorization change. Samples are not positive business journeys; response DTO closure and runtime evidence remain open.
+
+## Integrated REST Q2–Q3C.1 — analytical response structural contract
+Explicit nullable response fields for analytical results/query evidence, factor-policy fields, measure currency and absent customer-buyer link. Missing evidence remains missing, not numeric zero. Structural schema fixes and BLOCKED decision const; mapper fixtures verify missing metric and blocked conclusion serialization. No runtime response changes, no broad nullability relaxation, no production admission. Full response review and real HTTP tests pending.

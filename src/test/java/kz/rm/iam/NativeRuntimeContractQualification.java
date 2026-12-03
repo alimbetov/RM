@@ -150,6 +150,25 @@ final class NativeRuntimeContractQualification {
             "fileId","state","scanStatus","mimeType","declaredSizeBytes");
         fields(mapper,new kz.rm.files.FileAttachmentSummary(id,id,id,"CRM","image/png",100,time),
             "attachmentId","fileId","customerId","purpose","mimeType","sizeBytes","createdAt");
+        var period=new kz.rm.intelligence.PeriodResolver.Period(time,time.plusSeconds(86400),"UTC",1);
+        var query=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+            kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.BOOKED_ORDERS,1,
+            kz.rm.intelligence.PeriodResolver.Code.D,java.time.LocalDate.of(2026,1,1),null,null,null,List.of(),null);
+        var metric=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Result(query.metric(),1,period,null,
+            kz.rm.intelligence.DataQuality.MISSING,kz.rm.intelligence.AuthorizedAnalyticalReadService.Route.L0,
+            "NO_MATCHING_ACTIVE_GENERATION","NO_QUALIFIED_OBSERVATION","COUNT",null,null,null,0,time);
+        var metricJson=mapper.readTree(mapper.writeValueAsString(metric));
+        assertThat(metricJson.path("quality").asText()).isEqualTo("MISSING");
+        assertThat(metricJson.path("value").isNull()||metricJson.path("value").isMissingNode()).isTrue();
+        assertThat(metricJson.path("generation").isNull()||metricJson.path("generation").isMissingNode()).isTrue();
+        var conclusion=new kz.rm.intelligence.BusinessConclusionService.Conclusion(2,id,id,
+            new kz.rm.intelligence.BusinessConclusionService.Policy(1,BigDecimal.ONE,BigDecimal.ZERO,null,null,null),
+            List.of(new kz.rm.intelligence.BusinessConclusionService.Evidence(query,List.of(metric))),List.of(),
+            kz.rm.intelligence.BusinessConclusionService.DecisionEligibility.BLOCKED);
+        fields(mapper,conclusion,"version","tenant","actor","policy","evidence","findings","decisionEligibility");
+        var conclusionJson=mapper.readTree(mapper.writeValueAsString(conclusion));
+        assertThat(conclusionJson.path("decisionEligibility").asText()).isEqualTo("BLOCKED");
+        assertThat(conclusionJson.path("evidence").get(0).path("points").get(0).path("quality").asText()).isEqualTo("MISSING");
         var proposal=new SalesPriceProposalService.Result(id,id,id,"AGREED",2,1,
             new BigDecimal("90.0000"),1,"KZT",null,time);
         // nextActor may be null; the accessor is separately required in the serialized result.

@@ -2150,6 +2150,12 @@ class IamNativeHttpQualificationTest {
         assertThat(anchors.get("items").get("format").asText()).isEqualTo("date");
         assertThat(anchors.get("x-rm-null-elements").asText()).isEqualTo("REJECT");
         assertThat(analytical.get("properties").get("scope").get("additionalProperties").asBoolean()).isFalse();
+        var metricResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/query")
+            .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
+        assertThat(metricResponse.get("properties").get("value").get("anyOf").get(1).get("type").asText()).isEqualTo("null");
+        var conclusionResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
+            .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
+        assertThat(conclusionResponse.get("properties").get("decisionEligibility").get("const").asText()).isEqualTo("BLOCKED");
         assertThat(reconciliation.get("operations").get("PUT /api/v1/iam/me/profile").get("serviceEvidence").asText()).contains("saveOwnProfile");
         var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
         assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();

@@ -523,6 +523,22 @@ public final class NativeOpenApiQualificationExport {
             params.add(obj("name",name,"in","header","required",true,"schema",schema));
     }
 
+    // Explicit reviewed nullable response fields; do not infer nullability for
+    // unrelated response records or relax manually reviewed OpenAPI.
+    private static boolean analyticalNullableResponse(Class<?> type,String name){
+        if(type==kz.rm.intelligence.AuthorizedAnalyticalReadService.Result.class)
+            return Set.of("value","currency","generation","proof").contains(name);
+        if(type==kz.rm.intelligence.AuthorizedAnalyticalReadService.Query.class)
+            return Set.of("region","group","sku","currency").contains(name);
+        if(type==kz.rm.intelligence.BusinessConclusionService.Policy.class)
+            return Set.of("anomalyVersion","sigmaMultiplier","maxBaselineCv").contains(name);
+        if(type==kz.rm.intelligence.BusinessConclusionService.Measure.class)
+            return name.equals("currency");
+        if(type==kz.rm.crm.CustomerIntelligenceController.Overview.class)
+            return name.equals("buyerLink");
+        return false;
+    }
+
     private static Map<String,Object> schema(ResolvableType t,boolean request,Set<String> gaps,Set<String> active){
         Class<?> c=t.resolve(Object.class);
         if(c==String.class||c==Character.class||c==char.class)return obj("type","string");
@@ -592,6 +608,10 @@ public final class NativeOpenApiQualificationExport {
                         value=obj("anyOf",List.of(value,obj("type","null")));
                     if(component.getType().isPrimitive())gaps.add("Primitive omission/default semantics: "+name);
                 }
+                if(!request&&analyticalNullableResponse(c,name))
+                    value=obj("anyOf",List.of(value,obj("type","null")));
+                if(!request&&c==kz.rm.intelligence.BusinessConclusionService.Conclusion.class&&name.equals("decisionEligibility"))
+                    value.put("const","BLOCKED");
                 require(props.put(name,value)==null,"Duplicate JSON property "+c.getName()+" "+name);
             }
             var result=obj("type","object","properties",props);
