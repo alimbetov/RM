@@ -61,14 +61,19 @@ public class GlobalAccountDeletionService {
                 SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
                 """,rs->rs.next()?rs.getString(1):null,targetId);
         if(status==null) throw new IamAccessException(IamAccessException.Code.ACCESS_DENIED,"Account not found");
-        if("DELETED".equals(status)) {
-            Integer replay=jdbc.queryForObject("""
-                    SELECT count(*) FROM public.iam_account_deletion_event
-                    WHERE actor_user_id=? AND target_user_id=? AND request_key=?
-                    """,Integer.class,adminId,targetId,requestKey);
-            if(replay!=null && replay==1) return;
-            throw new IamLifecycleException(IamLifecycleException.Code.DELETION_REQUEST_CONFLICT,"Account already deleted with other request");
+        // The administrator account lock serializes this actor's request keys.
+        // Reject payload reuse before erasing identity material or credentials,
+        // rather than relying on the late unique-constraint violation.
+        UUID recordedTarget=jdbc.query("""
+                SELECT target_user_id FROM public.iam_account_deletion_event
+                WHERE actor_user_id=? AND request_key=?
+                """,rs->rs.next()?rs.getObject(1,UUID.class):null,adminId,requestKey);
+        if(recordedTarget!=null) {
+            if(recordedTarget.equals(targetId)&&"DELETED".equals(status))return;
+            throw new IamLifecycleException(IamLifecycleException.Code.DELETION_REQUEST_CONFLICT,"Deletion request already used");
         }
+        if("DELETED".equals(status))
+            throw new IamLifecycleException(IamLifecycleException.Code.DELETION_REQUEST_CONFLICT,"Account already deleted with other request");
         if(!"ACTIVE".equals(status) && !"SUSPENDED".equals(status))
             throw new IamLifecycleException(IamLifecycleException.Code.ACCOUNT_STATE_CONFLICT,"Only existing activated accounts may be deleted");
         Integer owner=jdbc.queryForObject("""

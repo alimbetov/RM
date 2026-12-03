@@ -524,6 +524,30 @@ class IamNativeRegistrationQualificationTest {
         assertThatThrownBy(()->sessions.login(email,PASSWORD)).isInstanceOf(SecurityException.class);
     }
 
+    @Test void deletionRequestKeyCannotEraseAnotherAccount(){
+        String firstEmail=email(),secondEmail=email();
+        Proof first=activate(firstEmail),second=activate(secondEmail);
+        VerifiedActor admin=lifecycleAdmin();
+        var session=sessions.login(secondEmail,PASSWORD);
+        emails.requestNativePasswordReset(secondEmail);
+        Proof reset=resetProof(secondEmail);
+        String key="delete-bound-"+UUID.randomUUID();
+        deletion.deleteAccount(admin,first.userId(),key);
+        deletion.deleteAccount(admin,first.userId(),key);
+        assertThatThrownBy(()->deletion.deleteAccount(admin,second.userId(),key))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code())
+                .isEqualTo(IamLifecycleException.Code.DELETION_REQUEST_CONFLICT));
+        assertThat(status(second.userId())).isEqualTo("ACTIVE");
+        assertThat(generation(second.userId())).isEqualTo(1);
+        assertThat(sessions.withActor(session.token(),VerifiedActor::userId)).isEqualTo(second.userId());
+        assertThat(jdbc.queryForObject("SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?",
+            Timestamp.class,reset.challengeId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT lifecycle_state FROM public.iam_email_identity WHERE id=?",
+            String.class,second.identityId())).isEqualTo("CURRENT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_account_deletion_event WHERE target_user_id=?",
+            Long.class,second.userId())).isZero();
+    }
+
     @Test void nativeOwnerMustTransferBeforeGlobalSuspensionOrDeletion(){
         String email=email();Proof p=activate(email);var login=sessions.login(email,PASSWORD);
         var admin=lifecycleAdmin();
