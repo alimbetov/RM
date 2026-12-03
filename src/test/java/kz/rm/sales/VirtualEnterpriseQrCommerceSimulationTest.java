@@ -126,7 +126,7 @@ class VirtualEnterpriseQrCommerceSimulationTest {
         assertThat(enrollment.accept(staff,tenant).status()).isEqualTo("ACTIVE");
         var role=roles.createRole(owner,tenant,"VE_QR","VE QR operator");
         for(var permission:List.of(
-                DomainPermission.ORGANIZATION_LOCATION_WRITE,
+                DomainPermission.ORGANIZATION_LOCATION_WRITE, DomainPermission.ORGANIZATION_LOCATION_READ,
                 DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE,
                 DomainPermission.CATALOG_PUBLISH,DomainPermission.STOREFRONT_OFFER_MANAGE,
                 DomainPermission.STOREFRONT_OFFER_PUBLISH,DomainPermission.SALES_PROPOSAL_RESPOND,
@@ -378,34 +378,55 @@ class VirtualEnterpriseQrCommerceSimulationTest {
     private void fxRepricingPreservesOrderSnapshots(Scenario s, Scenario foreign) {
         UUID oldOrder = listOrder(s, 1);
         var currencyPolicy = currencies.get(s.owner(), s.tenant());
-        currencies.setCurrencyEnabled(s.owner(), s.tenant(), "USD", "SALES_INTERNAL", true,
+        var enabled = currencies.setCurrencyEnabled(s.owner(), s.tenant(), "USD", "SALES_INTERNAL", true,
                 currencyPolicy.rowVersion());
-        // Synthetic rates exercise the trusted writer without fetching or changing external rates.
+        var initialPolicy = pricingPolicy(s, "USD", "0.20", 0);
+        guardrails(s, "5", 0);
         LocalDate validDate = LocalDate.now(ZoneId.of("Asia/Almaty")).minusDays(1);
-        BigDecimal rate = new BigDecimal("510");
-        rates.persist(validDate, List.of(new FxRateProvider.Rate(
-                "USD", "KZT", rate, BigDecimal.ONE, validDate, "NBRK")), "f".repeat(64));
-        UUID snapshot = jdbc.queryForObject("""
-                SELECT id FROM crm.fx_official_rate_snapshot
-                WHERE provider_code = 'NBRK' AND base_currency = 'USD' AND valid_date = ?
-                ORDER BY source_revision DESC LIMIT 1
-                """, UUID.class, validDate);
-        var policy = fx.configure(s.staff(), s.tenant(), s.offer(), "USD",
-                new BigDecimal("0.5"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE, 0);
-        var calculation = fx.calculate(s.staff(), s.tenant(), policy.id(), snapshot);
-        BigDecimal newPrice = new BigDecimal("255");
-        assertThat(calculation.suggestedKzt()).isEqualByComparingTo(newPrice);
-        assertThat(publicCards.findPublished(s.publicQr(), "ru").unitPrice()).isEqualByComparingTo(LIST_PRICE);
 
-        String approvalKey = key();
-        var approval = fx.decide(s.staff(), s.tenant(), calculation.id(), true, approvalKey);
-        assertThat(approval.priceRevisionId()).isNotNull();
-        assertThat(fx.decide(s.staff(), s.tenant(), calculation.id(), true, approvalKey)).isEqualTo(approval);
+        UUID firstRate = rateRevision(validDate, "USD", 510);
+        var smallIncrease = calculate(s, initialPolicy, firstRate, "102");
+        assertPublicPrice(s, "100");
+        UUID correctedRate = rateRevision(validDate, "USD", 550);
+        assertThat(correctedRate).isNotEqualTo(firstRate);
+        rejectApproval(s, smallIncrease, "CUR_R2A_RATE_SUPERSEDED", "100");
+        approve(s, calculate(s, initialPolicy, correctedRate, "110"), "110"); // exactly +10%
+
+        UUID spikeRate = rateRevision(validDate, "USD", 610);
+        var spike = calculate(s, initialPolicy, spikeRate, "122");
+        rejectApproval(s, spike, "CUR_R2B_PRICE_DELTA_EXCEEDED", "110");
+
+        var updatedPolicy = pricingPolicy(s, "USD", "0.19", initialPolicy.revision());
+        rejectApproval(s, spike, "CUR_R2A_POLICY_STALE", "110");
+        var disabled = currencies.setCurrencyEnabled(s.owner(), s.tenant(), "USD", "SALES_INTERNAL", false,
+                enabled.rowVersion());
+        assertThatThrownBy(() -> fx.calculate(s.staff(), s.tenant(), updatedPolicy.id(), spikeRate))
+                .hasMessage("TENANT_CURRENCY_PURPOSE_NOT_ALLOWED");
+        assertThatThrownBy(() -> currencies.setCurrencyEnabled(s.owner(), s.tenant(),
+                "USD", "SALES_INTERNAL", true, enabled.rowVersion()))
+                .hasMessage("TENANT_CURRENCY_STALE_VERSION");
+        currencies.setCurrencyEnabled(s.owner(), s.tenant(), "USD", "SALES_INTERNAL", true, disabled.rowVersion());
+        assertPublicPrice(s, "110");
+
+        UUID lowerRate = rateRevision(validDate, "USD", 550);
+        approve(s, calculate(s, updatedPolicy, lowerRate, "104.50"), "104.50"); // exactly -5%
+        UUID dropRate = rateRevision(validDate, "USD", 520);
+        var drop = calculate(s, updatedPolicy, dropRate, "98.80");
+        rejectApproval(s, drop, "CUR_R2B_PRICE_DELTA_EXCEEDED", "104.50");
+        guardrails(s, "6", 1);
+        rejectApproval(s, drop, "CUR_R2B_GUARDRAIL_STALE", "104.50");
+        approve(s, calculate(s, updatedPolicy, dropRate, "98.80"), "98.80");
+
+        long latestCurrencyVersion = currencies.get(s.owner(), s.tenant()).rowVersion();
+        currencies.setCurrencyEnabled(s.owner(), s.tenant(), "EUR", "SALES_INTERNAL", true, latestCurrencyVersion);
+        var euroPolicy = pricingPolicy(s, "EUR", "0.17", updatedPolicy.revision());
+        assertThatThrownBy(() -> fx.calculate(s.staff(), s.tenant(), euroPolicy.id(), dropRate))
+                .hasMessage("CUR_R2A_TRUSTED_RATE_REQUIRED");
+        UUID euroRate = rateRevision(validDate, "EUR", 600);
+        approve(s, calculate(s, euroPolicy, euroRate, "102"), "102");
         var updated = publicCards.findPublished(s.publicQr(), "ru");
-        assertThat(updated.unitPrice()).isEqualByComparingTo(newPrice);
-        assertThat(updated.currency()).isEqualTo("KZT");
-        assertThat(updated.offerRowVersion()).isGreaterThan(s.offerVersion());
-
+        BigDecimal newPrice = new BigDecimal("102");
+        assertThat(updated.offerRowVersion()).isEqualTo(s.offerVersion() + 4);
         assertThatThrownBy(() -> listCheckout.checkoutVerified(s.buyer(), s.publicQr(), 1,
                 s.offerVersion(), LIST_PRICE, "KZT", key()))
                 .hasMessage("PRICE_RECONFIRM_REQUIRED");
@@ -420,6 +441,58 @@ class VirtualEnterpriseQrCommerceSimulationTest {
         order(s, oldOrder, "COMPLETED", 1, LIST_PRICE);
         order(s, newOrder, "COMPLETED", 2, newPrice);
         ledger(s, 7, 0, 0);
+    }
+
+    private UUID rateRevision(LocalDate validDate, String currency, int value) {
+        // A synthetic correction of the same official date, imported through the rate writer.
+        rates.persist(validDate, List.of(new FxRateProvider.Rate(currency, "KZT",
+                BigDecimal.valueOf(value), BigDecimal.ONE, validDate, "NBRK")), "%064x".formatted(value));
+        return jdbc.queryForObject("""
+                SELECT id FROM crm.fx_official_rate_snapshot
+                WHERE provider_code = 'NBRK' AND base_currency = ? AND valid_date = ?
+                ORDER BY source_revision DESC LIMIT 1
+                """, UUID.class, currency, validDate);
+    }
+
+    private SkuFxSellerApprovalService.Policy pricingPolicy(Scenario s, String currency, String anchor, long version) {
+        return fx.configure(s.staff(), s.tenant(), s.offer(), currency, new BigDecimal(anchor),
+                BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("0.01"), version);
+    }
+
+    private void guardrails(Scenario s, String maxDecrease, long version) {
+        fx.configureGuardrails(s.staff(), s.tenant(), s.offer(), BigDecimal.TEN, new BigDecimal(maxDecrease),
+                BigDecimal.ONE, new BigDecimal("1000"), 7, 3600, version);
+    }
+
+    private SkuFxSellerApprovalService.Calculation calculate(Scenario s, SkuFxSellerApprovalService.Policy policy,
+                                                            UUID snapshot, String expected) {
+        var calculation = fx.calculate(s.staff(), s.tenant(), policy.id(), snapshot);
+        assertThat(calculation.suggestedKzt()).isEqualByComparingTo(expected);
+        return calculation;
+    }
+
+    private void approve(Scenario s, SkuFxSellerApprovalService.Calculation calculation, String expected) {
+        String request = key();
+        var approved = fx.decide(s.staff(), s.tenant(), calculation.id(), true, request);
+        assertThat(approved.priceRevisionId()).isNotNull();
+        assertThat(fx.decide(s.staff(), s.tenant(), calculation.id(), true, request)).isEqualTo(approved);
+        assertPublicPrice(s, expected);
+    }
+
+    private void rejectApproval(Scenario s, SkuFxSellerApprovalService.Calculation calculation,
+                                String reason, String expectedPrice) {
+        var before = publicCards.findPublished(s.publicQr(), "ru");
+        assertThatThrownBy(() -> fx.decide(s.staff(), s.tenant(), calculation.id(), true, key()))
+                .hasMessage(reason);
+        assertPublicPrice(s, expectedPrice);
+        assertThat(publicCards.findPublished(s.publicQr(), "ru").offerRowVersion())
+                .isEqualTo(before.offerRowVersion());
+    }
+
+    private void assertPublicPrice(Scenario s, String expected) {
+        var card = publicCards.findPublished(s.publicQr(), "ru");
+        assertThat(card.unitPrice()).isEqualByComparingTo(expected);
+        assertThat(card.currency()).isEqualTo("KZT");
     }
 
     private void recoverPickingAndPostReturns(Scenario s, Scenario foreign) {
@@ -453,6 +526,69 @@ class VirtualEnterpriseQrCommerceSimulationTest {
                 "DAMAGED", "UAT_1", key())).hasMessage("RETURN_QUANTITY_EXCEEDS_FULFILLED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_posting WHERE tenant_id = ?",
                 Integer.class, s.tenant())).isEqualTo(3);
+        reconcileWarehouseMovements(s);
+    }
+
+    private record Movement(String reason, int delta, int before, int after) {}
+
+    private List<Movement> stockMovements(Scenario s, UUID warehouse) {
+        return jdbc.query("""
+                SELECT reason_code, delta_quantity, balance_before, balance_after
+                FROM crm.inv_stock_movement
+                WHERE tenant_id = ? AND location_id = ? AND item_id = ?
+                ORDER BY posting_version
+                """, (rs, row) -> new Movement(rs.getString(1), rs.getBigDecimal(2).intValueExact(),
+                rs.getBigDecimal(3).intValueExact(), rs.getBigDecimal(4).intValueExact()),
+                s.tenant(), warehouse, s.sku());
+    }
+
+    private void reconcileWarehouseMovements(Scenario s) {
+        // Only sellable stock movements appear here. A cancelled pick and a write-off from a return have no sellable leg.
+        assertThat(stockMovements(s, s.warehouse())).containsExactly(
+                new Movement("RECEIPT", 10, 0, 10),
+                new Movement("ORDER_FULFILLMENT", -3, 10, 7),
+                new Movement("RECEIPT", 1, 7, 8));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM crm.sales_return_posting p
+                JOIN crm.inv_stock_movement m ON m.tenant_id = p.tenant_id AND m.id = p.movement_id
+                  AND m.location_id = p.warehouse_id AND m.item_id = p.item_id
+                WHERE p.tenant_id = ? AND p.disposition = 'RESTOCK'
+                  AND p.quarantine_movement_id IS NULL AND m.reason_code = 'RECEIPT'
+                  AND m.delta_quantity = 1 AND m.balance_before = 7 AND m.balance_after = 8
+                """, Integer.class, s.tenant())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM crm.sales_return_posting p
+                JOIN crm.inv_return_quarantine_movement m
+                  ON m.tenant_id = p.tenant_id AND m.id = p.quarantine_movement_id
+                  AND m.return_id = p.return_id AND m.warehouse_id = p.warehouse_id AND m.item_id = p.item_id
+                WHERE p.tenant_id = ? AND p.disposition = 'QUARANTINE'
+                  AND p.movement_id IS NULL AND m.delta_quantity = 1
+                  AND m.before_quantity = 0 AND m.after_quantity = 1
+                """, Integer.class, s.tenant())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM crm.sales_return_posting
+                WHERE tenant_id = ? AND disposition = 'WRITE_OFF'
+                  AND quantity = 1 AND movement_id IS NULL AND quarantine_movement_id IS NULL
+                """, Integer.class, s.tenant())).isEqualTo(1);
+
+        var source = locations.get(s.staff(), s.tenant(), s.warehouse());
+        UUID reserve = locations.create(s.staff(), s.tenant(), OrganizationLocationEntity.Type.WAREHOUSE,
+                "VE reserve warehouse", source.katoCode(), null).id();
+        scopes.assign(s.owner(), s.tenant(), reserve, s.staff().userId());
+        String request = key();
+        var transfer = inventory.transfer(s.staff(), s.tenant(), s.warehouse(), reserve,
+                s.sku(), BigDecimal.valueOf(2), request);
+        var replay = inventory.transfer(s.staff(), s.tenant(), s.warehouse(), reserve,
+                s.sku(), BigDecimal.valueOf(2), request);
+        assertThat(replay.id()).isEqualTo(transfer.id());
+        assertThat(replay.quantity()).isEqualByComparingTo(transfer.quantity());
+        assertThat(stockMovements(s, s.warehouse())).endsWith(new Movement("TRANSFER_OUT", -2, 8, 6));
+        assertThat(stockMovements(s, reserve)).containsExactly(new Movement("TRANSFER_IN", 2, 0, 2));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM crm.inv_stock_movement
+                WHERE tenant_id = ? AND source_type = 'TRANSFER' AND source_id = ?
+                """, Integer.class, s.tenant(), transfer.id())).isEqualTo(2);
+        ledger(s, 6, 0, 1);
     }
 
     private long activeReservations(Scenario scenario) {
