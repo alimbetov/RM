@@ -4,7 +4,6 @@ import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
 import kz.rm.intelligence.TrustedReportFile;
-import kz.rm.security.kms.FileContentCryptoPort.Expected;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -24,10 +23,10 @@ public final class TrustedReportUpload {
     private static final String XLSX="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
-    private final ReportEncryptedStorage storage;
+    private final PlainReportStorage storage;
     private final FileScanPort scanner;
     private final TransactionTemplate tx;
-    TrustedReportUpload(JdbcTemplate jdbc,TenantAuthorization authorization,ReportEncryptedStorage storage,
+    TrustedReportUpload(JdbcTemplate jdbc,TenantAuthorization authorization,PlainReportStorage storage,
                         FileScanPort scanner,PlatformTransactionManager manager){
         this.jdbc=jdbc;this.authorization=authorization;this.storage=storage;this.scanner=scanner;
         tx=new TransactionTemplate(manager);
@@ -43,7 +42,7 @@ public final class TrustedReportUpload {
             throw new IllegalStateException("REPORT_FILE_OWN_TRANSACTION");
         Claim claim=Objects.requireNonNull(tx.execute(s->claim(actor,report)));
         if(claim.token()==null){
-            var expected=ReportEncryptedStorage.persisted(report.tenant(),claim.file(),claim.activeKey(),
+            var expected=PlainReportStorage.persisted(report.tenant(),claim.file(),claim.activeKey(),
                 XLSX,report.size(),report.sha256());
             if(!storage.matches(expected,claim.activeKey(),false))throw new IOException("REPORT_FILE_REPLAY_INTEGRITY");
             tx.executeWithoutResult(s->{
@@ -54,15 +53,15 @@ public final class TrustedReportUpload {
             });
             return receipt(report,claim.file());
         }
-        var e=new Expected(report.tenant(),claim.file(),claim.token(),report.format(),report.size(),report.sha256());
+        var e=new PlainReportReference(report.tenant(),claim.file(),claim.token(),report.size(),report.sha256());
         try {
             String stage;
             try(var in=report.open()){stage=storage.stage(e,in);}
             FileScanPort.Verdict verdict=storage.read(e,stage,true,in->{
-                byte[] bytes=in.readNBytes(e.sizeBytes()+1);
+                byte[] bytes=in.readNBytes(e.size()+1);
                 try{
-                    if(bytes.length!=e.sizeBytes())throw new IOException("REPORT_SCAN_SIZE");
-                    ReportContentInspection.require(e.format(),bytes);
+                    if(bytes.length!=e.size())throw new IOException("REPORT_SCAN_SIZE");
+                    ReportContentInspection.require(report.format(),bytes);
                     return scanner.scanAuthenticated(new java.io.ByteArrayInputStream(bytes),bytes.length);
                 }finally{Arrays.fill(bytes,(byte)0);}
             });
@@ -76,7 +75,7 @@ public final class TrustedReportUpload {
             return receipt(report,claim.file());
         } catch(IOException|RuntimeException failure) {
             // Never delete a possibly committed object. Release only this STAGED
-            // claim. Dedicated V1 garbage collection and crash replay: P4.1A.4.
+            // claim. Dedicated report garbage collection and crash replay: P4.1A.4.
             try{tx.executeWithoutResult(s->jdbc.update("""
                 UPDATE crm.file_object SET processing_token=NULL,processing_started_at=NULL,
                    scan_status='NOT_SCANNED',row_version=row_version+1
@@ -178,9 +177,9 @@ public final class TrustedReportUpload {
         if(!"AVAILABLE".equals(row.state())||!"CLEAN".equals(row.scan()))throw new SecurityException("REPORT_FILE_NOT_READY");
         String key=jdbc.query("""
             SELECT storage_key FROM crm.file_storage WHERE tenant_id=? AND file_id=?
-             AND state='ACTIVE' AND encrypted_format_version=1 FOR UPDATE
+             AND state='ACTIVE' AND encrypted_format_version=0 FOR UPDATE
             """,rs->rs.next()?rs.getString(1):null,r.tenant(),file);
-        if(key==null||!ReportStorageKey.encrypted(key)||(expected!=null&&!expected.equals(key)))
+        if(key==null||ReportStorageKey.encrypted(key)||(expected!=null&&!expected.equals(key)))
             throw new SecurityException("REPORT_FILE_POINTER");
         return key;
     }
@@ -204,12 +203,12 @@ public final class TrustedReportUpload {
     private void finish(VerifiedActor actor,TrustedReportFile r,Claim c,String key){
         requireClaim(actor,r,c);
         try{
-            if(!c.token().equals(ReportStorageKey.attempt(key,r.tenant(),c.file(),false)))
+            if(!c.token().equals(PlainReportReference.attempt(key,r.tenant(),c.file())))
                 throw new SecurityException("REPORT_FINAL_KEY");
         }catch(IOException e){throw new SecurityException("REPORT_FINAL_KEY",e);}
         jdbc.update("""
             INSERT INTO crm.file_storage(tenant_id,file_id,provider,storage_key,state,encrypted_format_version)
-            VALUES(?,?,?,?,'ACTIVE',1)
+            VALUES(?,?,?,?,'ACTIVE',0)
             """,r.tenant(),c.file(),key.startsWith("rustfs/")?"RUSTFS":"LOCAL",key);
         if(jdbc.update("""
             UPDATE crm.file_object SET state='AVAILABLE',scan_status='CLEAN',completed_at=clock_timestamp(),

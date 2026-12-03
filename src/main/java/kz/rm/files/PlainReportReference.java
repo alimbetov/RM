@@ -19,6 +19,15 @@ record PlainReportReference(UUID tenant,UUID file,UUID attempt,int size,String s
     void requireKey(String key,boolean rust,boolean stage)throws IOException{
         if(!key(rust,stage).equals(key))throw new IOException("REPORT_PLAIN_SCOPE");
     }
+    static UUID attempt(String key,UUID tenant,UUID file)throws IOException{
+        String prefix=(key!=null&&key.startsWith("rustfs/")?"rustfs/":"")+tenant+"/"+file+"/final-";
+        if(key==null||!key.startsWith(prefix))throw new IOException("REPORT_PLAIN_SCOPE");
+        try{
+            UUID id=UUID.fromString(key.substring(prefix.length()));
+            if(!key.equals(prefix+id))throw new IOException("REPORT_PLAIN_SCOPE");
+            return id;
+        }catch(IllegalArgumentException ex){throw new IOException("REPORT_PLAIN_SCOPE",ex);}
+    }
     void verify(byte[] bytes)throws IOException{
         if(bytes==null||bytes.length!=size)throw new IOException("REPORT_PLAIN_SIZE");
         try {

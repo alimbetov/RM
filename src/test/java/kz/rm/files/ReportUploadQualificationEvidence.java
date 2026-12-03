@@ -18,8 +18,7 @@ public final class ReportUploadQualificationEvidence {
                               VerifiedActor actor,VerifiedActor foreign,TrustedReportFile report,
                               java.util.function.Supplier<TrustedReportFile> restart,
                               Runnable grantAttach,Runnable revokeAttach)throws IOException{
-        context.getBean(kz.rm.security.kms.TenantKeyService.class).provision(report.tenant());
-        var encrypted=context.getBean(ReportEncryptedStorage.class);
+        var encrypted=context.getBean(PlainReportStorage.class);
         var scanned=new AtomicInteger();
         var deny=new java.util.concurrent.atomic.AtomicBoolean(true);
         FileScanPort scanner=new FileScanPort(){
@@ -55,7 +54,7 @@ public final class ReportUploadQualificationEvidence {
         assertEquals(report.sha256(),restored.sha256());
         try(var a=report.open();var b=restored.open()){assertArrayEquals(a.readAllBytes(),b.readAllBytes());}
         var restarted=new TrustedReportUpload(jdbc,context.getBean(TenantAuthorization.class),
-            new ReportEncryptedStorage(raw,context.getBean(kz.rm.security.kms.FileContentCryptoPort.class)),scanner,manager);
+            new PlainReportStorage(raw),scanner,manager);
         deny.set(false);
 
         // Real PG error at AVAILABLE update, after ciphertext promotion. The
@@ -71,7 +70,7 @@ public final class ReportUploadQualificationEvidence {
                 String.class,report.tenant(),pending));
         }finally{jdbc.execute("ALTER TABLE crm.file_object DROP CONSTRAINT "+constraint);}
         var abandoned=raw.listKeys(report.tenant(),pending);
-        assertTrue(abandoned.stream().anyMatch(k->k.contains("/final-v1-")));
+        assertTrue(abandoned.stream().anyMatch(k->k.contains("/final-")));
         assertEquals("REPLAY_REQUIRED",recovery.reconcileOne(report.tenant(),pending).outcome());
         for(String orphan:abandoned)assertTrue(raw.exists(orphan));
 
@@ -120,7 +119,7 @@ public final class ReportUploadQualificationEvidence {
             SELECT s.storage_key FROM crm.file_storage s JOIN crm.file_object f
             ON f.tenant_id=s.tenant_id AND f.id=s.file_id
             WHERE f.tenant_id=? AND f.id=? AND f.state='AVAILABLE' AND f.scan_status='CLEAN'
-              AND f.content_class='CONFIDENTIAL' AND s.state='ACTIVE' AND s.encrypted_format_version=1
+              AND f.content_class='CONFIDENTIAL' AND s.state='ACTIVE' AND s.encrypted_format_version=0
             """,String.class,report.tenant(),id);
         assertNotNull(key);
         assertEquals("VERIFIED",recovery.reconcileOne(report.tenant(),id).outcome());
@@ -131,7 +130,7 @@ public final class ReportUploadQualificationEvidence {
             report.tenant(),id));
         assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
             "UPDATE crm.file_object SET state='STAGED' WHERE tenant_id=? AND id=?",report.tenant(),id));
-        var e=ReportEncryptedStorage.persisted(report.tenant(),id,key,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",report.size(),report.sha256());
+        var e=PlainReportStorage.persisted(report.tenant(),id,key,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",report.size(),report.sha256());
         try(var original=report.open()){assertArrayEquals(original.readAllBytes(),encrypted.read(e,key,false,InputStream::readAllBytes));}
         assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_file_intent WHERE tenant_id=? AND instance_id=? AND file_id=?",Long.class,report.tenant(),report.instance(),id));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Long.class,report.tenant(),id));
@@ -145,7 +144,7 @@ public final class ReportUploadQualificationEvidence {
      * and revokes FILES_ATTACH through the normal IAM command service. */
     private static void qualifyPublicationGate(ApplicationContext context,JdbcTemplate jdbc,
         PlatformTransactionManager manager,VerifiedActor actor,VerifiedActor foreign,TrustedReportFile report,
-        UUID id,kz.rm.security.kms.FileContentCryptoPort.Expected expected,String key,FileStoragePort raw,
+        UUID id,PlainReportReference expected,String key,FileStoragePort raw,
         Runnable grantAttach,Runnable revokeAttach)throws IOException{
         var gate=context.getBean(ReportFilePublicationGate.class);
         var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
@@ -184,16 +183,16 @@ public final class ReportUploadQualificationEvidence {
             // remove and restore the same immutable object to prove actual bytes,
             // not AVAILABLE/CLEAN metadata alone, determine fresh evidence.
             byte[] envelope;
-            try(var in=raw.openEncrypted(expected,key,false)){envelope=in.readAllBytes();}
+            try(var in=raw.openPlainReport(expected,key,false)){envelope=in.readAllBytes();}
             raw.delete(key);
             try{
                 assertThrows(SecurityException.class,()->gate.verify(actor,report,id));
                 byte[] corrupt=envelope.clone();corrupt[corrupt.length-1]^=1;
-                assertEquals(key,raw.promoteEncrypted(expected,raw.stageEncrypted(expected,corrupt)));
+                assertThrows(IOException.class,()->raw.stagePlainReport(expected,corrupt));
                 assertThrows(SecurityException.class,()->gate.verify(actor,report,id));
             }finally{
                 raw.delete(key);
-                assertEquals(key,raw.promoteEncrypted(expected,raw.stageEncrypted(expected,envelope)));
+                assertEquals(key,raw.promotePlainReport(expected,raw.stagePlainReport(expected,envelope)));
             }
             var fresh=gate.verify(actor,report,id);
             assertEquals(id,tx.execute(s->gate.lockVerified(gate.admit(actor,fresh))).fileId());

@@ -9699,3 +9699,31 @@ CREATE INDEX idx_task_event_terminal_calendar ON crm.task_event(tenant_id,task_i
     OR to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
     OR from_state IN ('COMPLETED','ARCHIVED','CANCELLED');
 --rollback DROP INDEX crm.idx_task_event_terminal_calendar;
+
+--changeset rm:0287-report-plain-pointer-fence dbms:postgresql splitStatements:false
+-- New reports are original bytes; retain immutable attempt and terminal fences.
+CREATE OR REPLACE FUNCTION crm.int_report_v1_pointer_guard() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE f crm.file_object%ROWTYPE; wanted text;
+BEGIN
+ IF TG_OP='INSERT' THEN
+   IF EXISTS(SELECT 1 FROM reporting.int_report_file_intent i WHERE i.tenant_id=NEW.tenant_id AND i.file_id=NEW.file_id) THEN
+     SELECT * INTO STRICT f FROM crm.file_object WHERE tenant_id=NEW.tenant_id AND id=NEW.file_id FOR UPDATE;
+     wanted:=(CASE WHEN NEW.provider='RUSTFS' THEN 'rustfs/' ELSE '' END)
+        ||NEW.tenant_id::text||'/'||NEW.file_id::text||'/final-'||f.processing_token::text;
+     IF f.state<>'STAGED' OR f.scan_status<>'SCANNING' OR f.processing_token IS NULL
+         OR f.processing_started_at+interval '15 minutes'<=clock_timestamp()
+         OR f.content_class<>'CONFIDENTIAL' OR NEW.encrypted_format_version<>0
+         OR NEW.state<>'ACTIVE' OR NEW.storage_key IS DISTINCT FROM wanted
+     THEN RAISE EXCEPTION 'REPORT_FILE_POINTER_FENCE'; END IF;
+   ELSIF NEW.encrypted_format_version=1 THEN
+     RAISE EXCEPTION 'REPORT_FILE_INTENT_REQUIRED';
+   END IF;
+   RETURN NEW;
+ END IF;
+ IF OLD.encrypted_format_version=1 OR EXISTS(SELECT 1 FROM reporting.int_report_file_intent i WHERE i.tenant_id=OLD.tenant_id AND i.file_id=OLD.file_id) OR (TG_OP='UPDATE' AND (NEW.encrypted_format_version=1 OR EXISTS(SELECT 1 FROM reporting.int_report_file_intent i WHERE i.tenant_id=NEW.tenant_id AND i.file_id=NEW.file_id)))
+ THEN RAISE EXCEPTION 'REPORT_FILE_POINTER_IMMUTABLE'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PLAIN_POINTER_FORWARD_ONLY'; END; $$;

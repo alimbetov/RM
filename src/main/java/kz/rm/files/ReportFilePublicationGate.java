@@ -32,11 +32,11 @@ public class ReportFilePublicationGate {
     private static final long MAX_AGE=Duration.ofSeconds(30).toNanos();
     private final TenantAuthorization authorization;
     private final JdbcTemplate jdbc;
-    private final ReportEncryptedStorage storage;
+    private final PlainReportStorage storage;
     private final TransactionTemplate tx;
 
     ReportFilePublicationGate(TenantAuthorization authorization,JdbcTemplate jdbc,
-                              ReportEncryptedStorage storage,PlatformTransactionManager manager){
+                              PlainReportStorage storage,PlatformTransactionManager manager){
         this.authorization=authorization;this.jdbc=jdbc;this.storage=storage;
         tx=new TransactionTemplate(manager);
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -77,7 +77,7 @@ public class ReportFilePublicationGate {
     public record VerifiedFile(UUID fileId,long rowVersion,String sha256,long sizeBytes){}
 
     /** Phase 1: short owner/metadata transaction, followed by bounded actual
-     * authentication of ciphertext outside DB locks. Never trust HTTP claims. */
+     * verification of original bytes outside DB locks. Never trust HTTP claims. */
     public Evidence verify(VerifiedActor actor,TrustedReportFile report,UUID fileId)throws IOException{
         Objects.requireNonNull(fileId);Objects.requireNonNull(report);
         if(TransactionSynchronizationManager.isActualTransactionActive())
@@ -87,10 +87,10 @@ public class ReportFilePublicationGate {
             admitOwner(actor,report);
             return lockPointer(actor,report,fileId);
         }));
-        var expected=ReportEncryptedStorage.persisted(report.tenant(),fileId,pointer.key(),XLSX,
+        var expected=PlainReportStorage.persisted(report.tenant(),fileId,pointer.key(),XLSX,
             report.size(),report.sha256());
         // Missing, malformed or unauthenticated content cannot create evidence.
-        // Storage/KMS outages propagate; this read does not quarantine or delete.
+        // Storage outages propagate; this read does not quarantine or delete.
         if(!storage.matches(expected,pointer.key(),false))throw denied("INTEGRITY");
         var proof=new Evidence(report,actor.userId(),pointer,start);
         proof.requireFresh();
@@ -169,7 +169,7 @@ public class ReportFilePublicationGate {
               AND f.sha256=i.content_digest AND f.size_bytes=i.size_bytes
               AND f.state='AVAILABLE' AND f.scan_status='CLEAN' AND f.content_class='CONFIDENTIAL'
               AND f.processing_token IS NULL AND f.processing_started_at IS NULL AND f.completed_at IS NOT NULL
-              AND s.state='ACTIVE' AND s.encrypted_format_version=1
+              AND s.state='ACTIVE' AND s.encrypted_format_version=0
             FOR UPDATE OF f,s
             """,(rs,n)->new Pointer(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getLong(4)),
             r.tenant(),r.instance(),r.dataset(),file,actor.userId(),r.scopeDigest(),r.sourceDigest(),r.datasetDigest(),
@@ -177,10 +177,10 @@ public class ReportFilePublicationGate {
         if(rows.size()!=1)throw denied("UNAVAILABLE");
         var pointer=rows.getFirst();
         try{
-            var expected=ReportEncryptedStorage.persisted(r.tenant(),file,pointer.key(),XLSX,r.size(),r.sha256());
+            var expected=PlainReportStorage.persisted(r.tenant(),file,pointer.key(),XLSX,r.size(),r.sha256());
             if(!("LOCAL".equals(pointer.provider())||"RUSTFS".equals(pointer.provider())))
                 throw denied("PROVIDER");
-            ReportStorageKey.require(pointer.key(),"RUSTFS".equals(pointer.provider()),false,expected);
+            expected.requireKey(pointer.key(),"RUSTFS".equals(pointer.provider()),false);
         }catch(IOException e){throw denied("POINTER");}
         if(Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM crm.file_attachment
