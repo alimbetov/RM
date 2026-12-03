@@ -84,6 +84,10 @@ GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page SESSION
 GET /api/v1/tenants/{tenantId}/iam/roles/page SESSION
 GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions SESSION
 GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId} SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview SESSION
 GET /api/v1/tenants/{tenantId}/inventory/movements SESSION
 GET /api/v1/tenants/{tenantId}/inventory/positions SESSION
 GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId} SESSION

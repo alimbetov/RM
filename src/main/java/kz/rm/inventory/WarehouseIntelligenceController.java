@@ -1,0 +1,58 @@
+package kz.rm.inventory;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.*;
+import kz.rm.http.BusinessHttpPage;
+import kz.rm.iam.*;
+import kz.rm.inventory.dto.*;
+import kz.rm.organization.AuthenticatedOrganizationLocations;
+import kz.rm.organization.dto.LocationDto;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.*;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/tenants/{tenantId}/intelligence/warehouses")
+@ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
+public class WarehouseIntelligenceController {
+    private final NativeSessionService sessions;
+    private final TenantAuthorization authorization;
+    private final WarehouseStaffScopeService scopes;
+    private final AuthenticatedInventoryQueries inventory;
+    private final AuthenticatedOrganizationLocations locations;
+    public WarehouseIntelligenceController(NativeSessionService sessions,TenantAuthorization authorization,
+            WarehouseStaffScopeService scopes,AuthenticatedInventoryQueries inventory,
+            AuthenticatedOrganizationLocations locations){
+        this.sessions=sessions;this.authorization=authorization;this.scopes=scopes;
+        this.inventory=inventory;this.locations=locations;
+    }
+    public record Overview(LocationDto warehouse,BusinessHttpPage<StockBalanceDto> positions) {}
+    public record Position(StockBalanceDto balance,BusinessHttpPage<InventoryMovementDto> movements) {}
+    private void admit(VerifiedActor actor,UUID tenant,UUID warehouse){
+        authorization.requireForCommand(actor.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ);
+        // Location read permission must precede the warehouse scope lock.
+        authorization.requireForCommand(actor.userId(),tenant,DomainPermission.ORGANIZATION_LOCATION_READ);
+        scopes.requireAssigned(actor.userId(),tenant,warehouse);
+    }
+    @GetMapping("/{warehouseId}/overview")
+    public Overview overview(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),actor->{
+            admit(actor,tenantId,warehouseId);
+            return new Overview(locations.get(actor,tenantId,warehouseId),BusinessHttpPage.from(
+                inventory.search(actor,tenantId,new StockSearch(warehouseId,null,false),page,size)));
+        });
+    }
+    @GetMapping("/{warehouseId}/items/{itemId}")
+    public Position position(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,
+            @PathVariable UUID itemId,@RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),actor->{
+            admit(actor,tenantId,warehouseId);
+            return new Position(inventory.getPosition(actor,tenantId,warehouseId,itemId),
+                BusinessHttpPage.from(inventory.searchMovements(actor,tenantId,
+                    new InventoryMovementSearch(warehouseId,itemId,null,null,null),page,size)));
+        });
+    }
+}

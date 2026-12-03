@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** Only typed expected failures; no message matching or raw database details. */
 @RestControllerAdvice(assignableTypes={CrmCustomerController.class,CrmContactController.class,
-        CrmCategoryController.class,CrmContractController.class,CrmInteractionController.class})
+        CrmCategoryController.class,CrmContractController.class,CrmInteractionController.class,CustomerIntelligenceController.class})
 @Order(0)
 public class CrmHttpErrorHandler {
     @ExceptionHandler(CrmConflictException.class)

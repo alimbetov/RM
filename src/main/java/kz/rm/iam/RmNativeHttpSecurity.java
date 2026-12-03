@@ -38,6 +38,11 @@ public class RmNativeHttpSecurity {
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
                 if(qualification) {
+                    a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
+                        "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",
+                        "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview",
+                        "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
                         "/api/v1/tenants/{tenantId}/intelligence/metrics/query",
                         "/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern",

@@ -5,3 +5,6 @@ Qualification only. Three POST queries: metrics/query, conclusions/pattern, conc
 Native principal stays inside its writable READ_COMMITTED session transaction. The analytical admission joins that transaction; its existing independent read-only REPEATABLE_READ snapshot remains unchanged. Non-native callers still require no ambient transaction. Existing analytical authorization locks remain held until the session command ends.
 
 Native inventory grows from 311 to 314 routes. Existing reviewed OpenAPI documents unchanged; generated structural contracts require semantic review. Runtime positive, deny, revocation, pool/lock and exact-SHA evidence pending. UP-24/26/27/28 remain open. Production HOLD.
+
+## INT-REST.2A-B — bounded customer and warehouse views
+Four GET routes added. Customer overview uses existing CRM read/PII authorization, paged interactions and current link; orders remain separate and require observed buyer lock hint plus confirmed mapping and sales read. Warehouse reads require location read, stock read and active assignment before any data query. No mixed-unit totals, no cost valuation, no historical coverage claim. Composite reads use existing RC semantics, not an atomic analytical snapshot. Native inventory 318. Runtime qualification pending. ABC/XYZ and Radar remain open.

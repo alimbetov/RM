@@ -2067,7 +2067,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(314);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(318);
         assertThat(reconciliation.get("operations").get("PUT /api/v1/iam/me/profile").get("serviceEvidence").asText()).contains("saveOwnProfile");
         var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
         assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();

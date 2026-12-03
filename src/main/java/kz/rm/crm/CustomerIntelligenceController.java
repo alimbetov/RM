@@ -1,0 +1,44 @@
+package kz.rm.crm;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.*;
+import kz.rm.http.BusinessHttpPage;
+import kz.rm.iam.NativeSessionCookie;
+import kz.rm.iam.NativeSessionService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.*;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/v1/tenants/{tenantId}/intelligence/customers")
+@ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
+public class CustomerIntelligenceController {
+    private final NativeSessionService sessions;
+    private final AuthenticatedCrmQueries crm;
+    private final CrmInteractionService interactions;
+    private final CrmBuyerLinkService links;
+    public CustomerIntelligenceController(NativeSessionService sessions,AuthenticatedCrmQueries crm,
+            CrmInteractionService interactions,CrmBuyerLinkService links){
+        this.sessions=sessions;this.crm=crm;this.interactions=interactions;this.links=links;
+    }
+    public record Overview(CrmCustomerService.Customer customer,
+        BusinessHttpPage<CrmInteractionService.Interaction> interactions,
+        CrmBuyerLinkService.Link buyerLink) {}
+    @GetMapping("/{customerId}/overview")
+    public Overview overview(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID customerId,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),actor->new Overview(
+            crm.getCustomer(actor,tenantId,customerId),
+            BusinessHttpPage.from(interactions.search(actor,tenantId,customerId,null,null,page,size)),
+            links.linkForCustomer(actor,tenantId,customerId)));
+    }
+    // Explicit observed buyer is a lock hint only, never authority.
+    @GetMapping("/{customerId}/orders")
+    public List<CrmBuyerLinkService.BuyerOrder> orders(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID customerId,@RequestParam UUID expectedBuyerUserId,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit){
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(expectedBuyerUserId),
+            actor->links.orderHistoryObserved(actor,tenantId,customerId,expectedBuyerUserId,limit));
+    }
+}
