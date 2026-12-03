@@ -133,7 +133,7 @@ public class TenantMemberEnrollmentService {
                 else if(expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
                 return existing;
             }
-            throw new IllegalStateException("Employee already has a tenant membership");
+            throw conflict(IamLifecycleException.Code.IAM_INVITATION_STATUS);
         }
         jdbc.update("""
                 INSERT INTO public.iam_org_membership

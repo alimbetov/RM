@@ -108,6 +108,9 @@ class IamUserOnboardingProcessQualificationTest {
                 .isInstanceOf(SecurityException.class);
 
         assertThat(enrollment.accept(actor(staff),tenant).status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(()->enrollment.invite(actor(owner),tenant,staff))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code())
+                .isEqualTo(IamLifecycleException.Code.IAM_INVITATION_STATUS));
         assertThat(enrollment.accept(actor(staff),tenant).status()).isEqualTo("ACTIVE");
         assertThatThrownBy(()->authorization.require(staff,tenant,DomainPermission.SALES_ORDER_READ))
                 .isInstanceOf(SecurityException.class);
