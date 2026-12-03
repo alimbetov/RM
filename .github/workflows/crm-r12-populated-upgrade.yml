@@ -16,7 +16,7 @@ permissions:
 jobs:
   crm-populated-upgrade:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17
@@ -146,6 +146,13 @@ jobs:
           grep -q 'PERF-R37-POSTCOMMIT-DISCONNECT retained=true' target/perf-r37.log
           grep -q 'PERF-R37-CONCURRENT-WRITER beforeAndAfter=true prepared=true acl=true' target/perf-r37.log
           cp target/perf-r37.log target/surefire-reports/perf-r37.log
+      - name: PERF-R3.7Q committed CRM migration on disposable CI database
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Drm.perf.r37q.required=true '-Dtest=CrmInteractionQualificationTest#perfR37qCommittedCrmSwapAndConcurrentBusinessCommands' test 2>&1 | tee target/perf-r37q.log
+          grep -q 'PERF-R37Q-COMMITTED realCrm=true acl=true children=true concurrentCas=true replay=true' target/perf-r37q.log
+          cp target/perf-r37q.log target/surefire-reports/perf-r37q.log
       - name: Upload migration evidence
         if: always()
         uses: actions/upload-artifact@v4

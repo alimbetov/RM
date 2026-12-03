@@ -421,6 +421,137 @@ class CrmInteractionQualificationTest {
         }
     }
 
+
+    /** Destructive only to the disposable CI database, never run in normal suites. */
+    @Test void perfR37qCommittedCrmSwapAndConcurrentBusinessCommands() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("rm.perf.r37q.required"),
+            "dedicated disposable CI database");
+        assertThat(System.getenv("GITHUB_ACTIONS")).isEqualTo("true");
+        assertThat(jdbc.queryForObject("SELECT current_database()",String.class)).isEqualTo("rm_test");
+        assertThat(jdbc.queryForObject("SHOW server_version_num",Integer.class)).isBetween(170000,179999);
+        String table="crm.customer_interaction_event";
+        var a=tenant();var b=tenant();
+        var actor=verified(a.actorId());var other=verified(b.actorId());
+        var ca=customers.createCompany(actor,a.tenantId(),"Committed A",null);
+        var cb=customers.createCompany(other,b.tenantId(),"Committed B",null);
+        Instant when=Instant.parse("2026-11-21T10:00:00Z");
+        String request="perf-q-"+UUID.randomUUID();
+        var first=interactions.record(actor,a.tenantId(),ca.id(),null,CrmInteractionService.Kind.NOTE,null,when,null,request);
+        var second=interactions.record(other,b.tenantId(),cb.id(),null,CrmInteractionService.Kind.NOTE,null,when,null,request);
+        var historyA=interactions.history(actor,a.tenantId(),first.id(),100);
+        long count=eventCount(table);
+        String owner=jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid=?::regclass",String.class,table);
+        String role="rm_perf_q_"+UUID.randomUUID().toString().replace("-","");
+        String delegate=role+"_d";
+        try {
+            jdbc.execute("CREATE ROLE "+role+" NOLOGIN");
+            jdbc.execute("CREATE ROLE "+delegate+" NOLOGIN");
+            jdbc.execute("GRANT USAGE ON SCHEMA crm TO "+role+","+delegate);
+            jdbc.execute("GRANT SELECT ON "+table+" TO "+role+" WITH GRANT OPTION");
+            jdbc.execute("GRANT INSERT ON "+table+" TO "+delegate);
+            var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            tx.executeWithoutResult(status->{
+                jdbc.execute("SET LOCAL lock_timeout='10s'");
+                // Aggregate before history: service transitions lock the aggregate first.
+                jdbc.execute("LOCK TABLE crm.customer_interaction IN ACCESS EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE");
+                perfR37Preflight(table);
+                assertThat(jdbc.queryForObject("SELECT current_user",String.class)).isEqualTo(owner);
+                var grants=perfR37qAcl(table);
+                // Fail closed for grant chains: replay only grants issued by the table owner.
+                assertThat(grants).allSatisfy(g->assertThat(g.get("grantor_name")).isEqualTo(owner));
+                var fks=jdbc.queryForList("SELECT conname,pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid=?::regclass AND contype='f'",table);
+                var triggers=jdbc.queryForList("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid=?::regclass AND NOT tgisinternal",String.class,table);
+                assertThat(fks).hasSize(2);assertThat(triggers).hasSize(1);
+                String candidate="crm.rm_perf_q_candidate";
+                jdbc.execute("CREATE TABLE "+candidate+" (LIKE "+table+" INCLUDING ALL) PARTITION BY HASH(tenant_id)");
+                for(int i=0;i<16;i++)jdbc.execute("CREATE TABLE crm.rm_perf_q_p"+i+" PARTITION OF "+candidate+
+                    " FOR VALUES WITH (MODULUS 16, REMAINDER "+i+")");
+                for(var fk:fks)jdbc.execute("ALTER TABLE "+candidate+" ADD CONSTRAINT "+
+                    perfR37qQuote((String)fk.get("conname"))+" "+fk.get("definition"));
+                jdbc.update("INSERT INTO "+candidate+" SELECT * FROM "+table);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM ((SELECT * FROM "+table+" EXCEPT ALL SELECT * FROM "+candidate+
+                    ") UNION ALL (SELECT * FROM "+candidate+" EXCEPT ALL SELECT * FROM "+table+")) diff",Long.class)).isZero();
+                // Default privileges must not leak into any new relation.
+                for(String relation:java.util.stream.Stream.concat(java.util.stream.Stream.of(candidate),
+                        java.util.stream.IntStream.range(0,16).mapToObj(i->"crm.rm_perf_q_p"+i)).toList()){
+                    var initial=perfR37qAcl(relation);
+                    for(var g:initial){
+                        if(!owner.equals(g.get("grantee_name")))
+                            jdbc.execute("REVOKE ALL PRIVILEGES ON "+relation+" FROM "+perfR37qGrantee(g));
+                    }
+                    assertThat(jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid=?::regclass",String.class,relation)).isEqualTo(owner);
+                }
+                // Parent privileges apply to routed operations. Direct leaf access
+                // is deliberately not granted, to avoid introducing a new access path.
+                for(var g:grants){
+                    if(owner.equals(g.get("grantee_name")))continue;
+                    String privilege=(String)g.get("privilege_type");
+                    assertThat(privilege).isIn("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER","MAINTAIN");
+                    jdbc.execute("GRANT "+privilege+" ON "+candidate+" TO "+perfR37qGrantee(g)+
+                        (Boolean.TRUE.equals(g.get("is_grantable"))?" WITH GRANT OPTION":""));
+                }
+                assertThat(perfR37qAcl(candidate)).containsExactlyInAnyOrderElementsOf(grants);
+                jdbc.execute("ALTER TABLE "+table+" RENAME TO rm_perf_q_old");
+                jdbc.execute("ALTER TABLE "+candidate+" RENAME TO customer_interaction_event");
+                for(String trigger:triggers)jdbc.execute(trigger);
+                // RESTRICT is the final dependency fence. Never retain writable old OID.
+                jdbc.execute("DROP TABLE crm.rm_perf_q_old RESTRICT");
+            });
+            assertThat(eventCount(table)).isEqualTo(count);
+            assertThat(interactions.history(actor,a.tenantId(),first.id(),100)).isEqualTo(historyA);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_partition_tree(?::regclass) WHERE isleaf",Integer.class,table)).isEqualTo(16);
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'SELECT WITH GRANT OPTION')",Boolean.class,role,table)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'INSERT')",Boolean.class,delegate,table)).isTrue();
+            for(int i=0;i<16;i++){
+                String leaf="crm.rm_perf_q_p"+i;
+                assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'SELECT')",Boolean.class,role,leaf)).isFalse();
+                assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'INSERT')",Boolean.class,delegate,leaf)).isFalse();
+            }
+            // Real independent transactions in the existing service. One CAS
+            // winner for the same aggregate; unrelated tenant also commits.
+            var start=new java.util.concurrent.CountDownLatch(1);
+            try(var pool=java.util.concurrent.Executors.newFixedThreadPool(3)){
+                java.util.concurrent.Callable<Boolean> same=()->{
+                    if(!start.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                    try{interactions.complete(actor,a.tenantId(),first.id(),0);return true;}
+                    catch(CrmConflictException expected){return false;}
+                };
+                var x=pool.submit(same);var y=pool.submit(same);
+                var z=pool.submit(()->{if(!start.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                    return interactions.complete(other,b.tenantId(),second.id(),0);});
+                start.countDown();
+                assertThat(java.util.List.of(x.get(30,java.util.concurrent.TimeUnit.SECONDS),y.get(30,java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true,false);
+                assertThat(z.get(30,java.util.concurrent.TimeUnit.SECONDS).rowVersion()).isEqualTo(1);
+            }
+            assertThat(interactions.record(actor,a.tenantId(),ca.id(),null,CrmInteractionService.Kind.NOTE,null,when,null,request).id()).isEqualTo(first.id());
+            assertThat(eventCount(table)).isEqualTo(count+2);
+            assertThat(interactions.history(actor,a.tenantId(),second.id(),100)).isEmpty();
+            assertThat(interactions.history(actor,a.tenantId(),first.id(),100)).extracting(CrmInteractionService.Event::action)
+                .containsExactlyInAnyOrder("CREATED","COMPLETED");
+            System.out.println("PERF-R37Q-COMMITTED realCrm=true acl=true children=true concurrentCas=true replay=true");
+        }finally{
+            jdbc.execute("REVOKE ALL PRIVILEGES ON "+table+" FROM "+role+","+delegate);
+            jdbc.execute("REVOKE USAGE ON SCHEMA crm FROM "+role+","+delegate);
+            jdbc.execute("DROP ROLE IF EXISTS "+role+","+delegate);
+        }
+    }
+
+    private java.util.List<java.util.Map<String,Object>> perfR37qAcl(String relation){
+        return jdbc.queryForList("""
+            SELECT pg_get_userbyid(a.grantor) AS grantor_name,
+                   CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee_name,
+                   a.grantee=0 AS is_public,a.privilege_type,a.is_grantable
+            FROM pg_class c CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,acldefault('r',c.relowner))) a
+            WHERE c.oid=?::regclass
+            """,relation);
+    }
+    private static String perfR37qQuote(String name){return "\""+name.replace("\"","\"\"")+"\"";}
+    private static String perfR37qGrantee(java.util.Map<String,Object> grant){
+        return Boolean.TRUE.equals(grant.get("is_public"))?"PUBLIC":perfR37qQuote((String)grant.get("grantee_name"));
+    }
+
     @Test void interactionLifecycleIsIdempotentTenantScopedAndHistoryImmutable() {
         var a=tenant();var b=tenant();
         var actorA=verified(a.actorId());var actorB=verified(b.actorId());
