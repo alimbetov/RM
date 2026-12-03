@@ -3811,10 +3811,9 @@ class QrWarehouseHandoverQualificationTest {
 
     private void assertOrganizationReturnBlocksPause(Context c){
         // Explicit owner assignment; no implicit ORG permissions from SALES grants.
-        var role=roles.createRole(c.owner(),c.tenant(),"ORG_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),"Return lifecycle qualification");
-        roles.grant(c.owner(),c.tenant(),role.id(),DomainPermission.ORGANIZATION_LOCATION_READ);
-        roles.grant(c.owner(),c.tenant(),role.id(),DomainPermission.ORGANIZATION_LOCATION_WRITE);
-        roles.assign(c.owner(),c.tenant(),c.staff().userId(),role.id());
+        UUID role=assignedRole(c);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.ORGANIZATION_LOCATION_READ);
+        roles.grant(c.owner(),c.tenant(),role,DomainPermission.ORGANIZATION_LOCATION_WRITE);
         var before=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
         assertThatThrownBy(()->orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),before.rowVersion()))
             .isInstanceOf(kz.rm.organization.OrganizationConflictException.class)
@@ -4351,6 +4350,7 @@ class QrWarehouseHandoverQualificationTest {
         requirePostgres();
         var c=context();var o=ready(c,false);
         var claim=qr07R25Quarantined(c,o);
+        assertOrganizationReturnBlocksPause(c);
         UUID item=jdbc.queryForObject("""
                 SELECT catalog_item_id_snapshot FROM crm.sales_order_line
                 WHERE tenant_id=? AND id=?
@@ -4383,6 +4383,14 @@ class QrWarehouseHandoverQualificationTest {
                 SalesReturnQuarantineResolutionService.Action.RESTOCK,
                 "QA_DESTROYED",req))
                 .hasMessageContaining("QUARANTINE_REPLAY_CONFLICT");
+        // After settlement, free sellable stock does not prohibit a pause.
+        var before=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        var paused=orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),before.rowVersion());
+        assertThat(paused.status().name()).isEqualTo("INACTIVE");
+        assertThat(paused.rowVersion()).isEqualTo(before.rowVersion()+1);
+        var active=orgLocations.reactivate(c.staff(),c.tenant(),c.warehouse(),paused.rowVersion());
+        assertThat(active.status().name()).isEqualTo("ACTIVE");
+        assertThat(stock(c,item,"on_hand")).isEqualByComparingTo(initial);
     }
 
 
