@@ -64,6 +64,7 @@ class FilesR10bQualificationTest {
     @Autowired FileMetadataService metadata;
     @Autowired AuthenticatedFilesBinaryReads binaryReads;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.context.ApplicationContext applicationContext;
     @Value("${rm.files.local-root:${java.io.tmpdir}/rm-files-synthetic}") String localRoot;
 
     private record Setup(UUID owner,UUID uploader,UUID tenant,VerifiedActor actor) {}
@@ -762,6 +763,87 @@ class FilesR10bQualificationTest {
         if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Avatar race start timed out");
         try{return attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer,file,version);}
         catch(GalleryConflict expected){return null;}
+    }
+
+    @Test void avatarOffboardRacesWithReplacementAndRevokesAccess() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var owner=verified(a.owner());
+        var role=roles.createRole(owner,a.tenant(),"AVATAR_OFFBOARD","Avatar offboard");
+        roles.grant(owner,a.tenant(),role.id(),DomainPermission.FILES_READ);
+        roles.assignOwnWorkingRole(owner,a.tenant(),role.id());
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        UUID first=uploadAvatarFixture(a,png.toByteArray()),second=uploadAvatarFixture(a,png.toByteArray());
+        var old=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,0);
+        long version=management.member(owner,a.tenant(),a.uploader()).member().rowVersion();
+        var separation=applicationContext.getBean(TenantEmployeeSeparationService.class);
+        CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var replace=pool.submit(()->{
+                ready.countDown();
+                if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Replacement start timed out");
+                try{return attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,old.rowVersion());}
+                catch(SecurityException denied){return null;}
+            });
+            var dismiss=pool.submit(()->{
+                ready.countDown();
+                if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Offboard start timed out");
+                return separation.offboard(owner,a.tenant(),a.uploader(),version);
+            });
+            try{
+                assertThat(ready.await(15,TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                var changed=replace.get(30,TimeUnit.SECONDS);
+                assertThat(dismiss.get(30,TimeUnit.SECONDS).rowVersion()).isEqualTo(version+1);
+                var member=management.member(owner,a.tenant(),a.uploader()).member();
+                assertThat(member.status()).isEqualTo("LEFT");
+                assertThat(member.avatar()).isNull();
+                assertThatThrownBy(()->attachments.avatar(owner,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
+                        .isInstanceOf(SecurityException.class);
+                UUID active=changed==null?old.attachmentId():changed.attachmentId();
+                assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(owner,a.tenant(),active,a.uploader()))
+                        .isInstanceOf(SecurityException.class);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+                        Long.class,a.tenant(),a.uploader())).isZero();
+            }finally{start.countDown();}
+        }
+    }
+
+    @Test void avatarProjectionExecutesOneHistoryQueryForEveryBoundedNonemptyPage() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Projection budget",null);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        var expected=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),
+                uploadAvatarFixture(a,png.toByteArray()),0);
+        var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),
+                uploadAvatarFixture(a,png.toByteArray()),0);
+        var counted=org.mockito.Mockito.spy(new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource())));
+        var authorization=applicationContext.getBean(TenantAuthorization.class);
+        var projection=new AvatarProjection(counted,authorization);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        for(var type:AvatarOwner.values()){
+            for(int size:new int[]{0,1,10,25,50,100}){
+                var ids=new java.util.ArrayList<UUID>();
+                if(size>0)ids.add(type==AvatarOwner.CUSTOMER?customer.id():type==AvatarOwner.EMPLOYEE?a.uploader():UUID.randomUUID());
+                while(ids.size()<size)ids.add(UUID.randomUUID());
+                org.mockito.Mockito.clearInvocations(counted);
+                var result=tx.execute(status->projection.read(authorization.requireForCommand(
+                        a.uploader(),a.tenant(),DomainPermission.CRM_READ),type,ids));
+                long queries=org.mockito.Mockito.mockingDetails(counted).getInvocations().stream()
+                        .filter(call->call.getMethod().getName().equals("query") && call.getArguments().length>0
+                                && call.getArgument(0) instanceof String sql && sql.contains("WITH history AS"))
+                        .filter(call->call.getMethod().getParameterCount()==3
+                                && call.getMethod().getParameterTypes()[1]==org.springframework.jdbc.core.RowCallbackHandler.class)
+                        .count();
+                assertThat(queries).as("avatar query budget %s size=%s",type,size).isEqualTo(size==0?0:1);
+                if(size==0 || type==AvatarOwner.CONTACT)assertThat(result).isEmpty();
+                else assertThat(result).containsEntry(ids.getFirst(),type==AvatarOwner.CUSTOMER?expected:employee);
+            }
+        }
     }
 
     private UUID uploadAvatarFixture(Setup setup,byte[] bytes)throws IOException{

@@ -1418,6 +1418,57 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),file)).isZero();
     }
 
+    @Test void avatarNativeHttpReturnsExactBytesAndRejectsDetachedOrRevokedReferences()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.154");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customer=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("name","Avatar HTTP company","katoCode",kato))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        byte[] bytes=w3Picture();
+        UUID first=w3Upload(t,bytes,false),second=w3Upload(t,bytes,false);
+        String path=t.root()+"/files/avatars/CUSTOMER/"+customer;
+        String firstId=mapper.readTree(mvc.perform(write(put(path),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("fileId",first,"expectedVersion",0,"remove",false))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
+            .andExpect(jsonPath("$.mimeType").value("image/png"))
+            .andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+        String download=t.root()+"/files/customer-attachments/";
+        mvc.perform(get(download+firstId+"/content").secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(download+firstId+"/content").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().contentType("application/octet-stream"))
+            .andExpect(content().bytes(bytes)).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(header().string("X-Content-Type-Options","nosniff"));
+        mvc.perform(get(path).secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.attachmentId").value(firstId));
+        var foreign=w3RaceTenant("192.0.2.155");
+        mvc.perform(get(foreign.root()+"/files/customer-attachments/"+firstId+"/content").secure(true).cookie(foreign.session()))
+            .andExpect(status().is4xxClientError());
+        String next=mapper.readTree(mvc.perform(write(put(path),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("fileId",second,"expectedVersion",1,"remove",false))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3))
+            .andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+        mvc.perform(get(download+firstId+"/content").secure(true).cookie(t.session())).andExpect(status().is4xxClientError());
+        mvc.perform(get(download+next+"/content").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        String role=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='W3_RACE'",UUID.class,t.id()).toString();
+        mvc.perform(write(delete(t.root()+"/iam/roles/"+role+"/permissions/CRM_PII_READ"),t.session(),t.csrf()))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(download+next+"/content").secure(true).cookie(t.session())).andExpect(status().isForbidden());
+        mvc.perform(write(put(t.root()+"/iam/roles/"+role+"/permissions/CRM_PII_READ"),t.session(),t.csrf()))
+            .andExpect(status().isNoContent());
+        var reads=kz.rm.files.NativeUploadQualificationFixture.readsAfterStorage(context,()->{
+            try{
+                mvc.perform(write(delete(t.root()+"/iam/roles/"+role+"/permissions/FILES_READ"),t.session(),t.csrf()))
+                    .andExpect(status().isNoContent());
+            }catch(Exception ex){throw new AssertionError(ex);}
+        });
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->reads.customer(t.session().getValue(),t.id(),UUID.fromString(next)))
+            .isInstanceOf(SecurityException.class);
+        mvc.perform(get(download+next+"/content").secure(true).cookie(t.session())).andExpect(status().isForbidden());
+    }
+
     @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{
         w3Postgres17();
         var t=w3RaceTenant("192.0.2.141");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);
