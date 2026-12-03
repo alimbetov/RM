@@ -1598,6 +1598,8 @@ class IamNativeHttpQualificationTest {
                 try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
                     mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(size));
                     assertThat(trace.avatarQueries()).as(resource+" avatar SQL").isEqualTo(1);
+                    long expectedKms=resource.equals("contacts")||resource.equals("personnel")?1:0;
+                    assertThat(trace.kmsQueries()).as(resource+" bounded KMS SQL").isEqualTo(expectedKms);
                     long nonKms=trace.executions()-trace.kmsQueries();
                     System.out.printf("AVATAR-FINAL resource=%s size=%d total=%d kms=%d avatar=%d%n",resource,size,trace.executions(),trace.kmsQueries(),trace.avatarQueries());
                     if(size==1)baseline=nonKms;else assertThat(nonKms).as(resource+" non-KMS SQL growth").isLessThanOrEqualTo(baseline);

@@ -67,6 +67,10 @@ public class TenantEmployeeDirectory {
     private String dec(UUID tenant,UUID user,String field,byte[] value){
         return value==null?null:crypto.decrypt(new CryptoContext(tenant,"IAM_EMPLOYEE",user,field),EncryptedValueCodec.decode(value));
     }
+    private static void addRead(List<TenantCryptoPort.Read> reads,UUID tenant,UUID user,String field,byte[] value){
+        if(value!=null)reads.add(new TenantCryptoPort.Read(new CryptoContext(tenant,"IAM_EMPLOYEE",user,field),
+                EncryptedValueCodec.decode(value)));
+    }
     private Employee view(UUID tenant,Stored row){
         return new Employee(row.userId(),dec(tenant,row.userId(),"employee_number",row.number()),
                 dec(tenant,row.userId(),"last_name",row.last()),dec(tenant,row.userId(),"first_name",row.first()),
@@ -143,8 +147,19 @@ public class TenantEmployeeDirectory {
         long offset=(long)page*size,pages=total/size+(total%size==0?0:1);
         if(offset>=total)return new IamManagementQueryService.Page<>(List.of(),page,size,total,pages);
         args.add(size);args.add(offset);
-        var result=jdbc.query(SELECT+from+" ORDER BY p.user_id LIMIT ? OFFSET ?",MAPPER,args.toArray())
-                .stream().map(row->view(tenant,row)).toList();
+        var storedRows=jdbc.query(SELECT+from+" ORDER BY p.user_id LIMIT ? OFFSET ?",MAPPER,args.toArray());
+        var reads=new ArrayList<TenantCryptoPort.Read>();
+        for(var row:storedRows){
+            addRead(reads,tenant,row.userId(),"employee_number",row.number());
+            addRead(reads,tenant,row.userId(),"last_name",row.last());
+            addRead(reads,tenant,row.userId(),"first_name",row.first());
+            addRead(reads,tenant,row.userId(),"middle_name",row.middle());
+        }
+        var plaintext=crypto.decryptBatch(tenant,reads).iterator();
+        var result=storedRows.stream().map(row->new Employee(row.userId(),
+                row.number()==null?null:plaintext.next(),row.last()==null?null:plaintext.next(),
+                row.first()==null?null:plaintext.next(),row.middle()==null?null:plaintext.next(),
+                row.role(),row.status(),row.version())).toList();
         var pictures=avatars.employees(actor,tenant,result.stream().map(Employee::userId).toList());
         var enriched=result.stream().map(row->row.withAvatar(pictures.get(row.userId()))).toList();
         return new IamManagementQueryService.Page<>(enriched,page,size,total,pages);

@@ -104,6 +104,30 @@ public class TenantKeyService {
         return slot;
     }
 
+    /** Bounded same-tenant registry snapshot; maintenance cannot change live
+     * slots while a batch is decrypting. Only missing generations use archive. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    java.util.Map<Long,TenantKeyEntity.Slot> fencedDecryptSlots(UUID tenant,java.util.Set<Long> generations){
+        if(tenant==null||generations==null||generations.isEmpty()||generations.size()>400
+                ||generations.stream().anyMatch(g->g==null||g<1))
+            throw new IllegalArgumentException("Invalid decrypt generations");
+        String db=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)
+                c->c.getMetaData().getDatabaseProductName());
+        if(db==null)throw new IllegalStateException("KMS database unavailable");
+        var snapshot=readSlots(tenant,db.toLowerCase(java.util.Locale.ROOT).contains("postgresql")
+                ?" FOR SHARE":" FOR UPDATE");
+        var result=new java.util.HashMap<Long,TenantKeyEntity.Slot>();
+        for(long generation:generations){
+            TenantKeyEntity.Slot slot;
+            try{slot=snapshot.forGeneration(generation);}
+            catch(GenerationUnavailable absent){slot=archivedForDecrypt(tenant,generation);}
+            if(slot.status()!=KeyStatus.ACTIVE&&slot.status()!=KeyStatus.DECRYPT_ONLY)
+                throw new IllegalStateException("Generation is not available for normal decryption");
+            result.put(generation,slot);
+        }
+        return java.util.Map.copyOf(result);
+    }
+
     /**
      * Internal transaction-scoped writer admission. Join the caller's writable
      * transaction; standalone crypto calls own a short transaction. PostgreSQL

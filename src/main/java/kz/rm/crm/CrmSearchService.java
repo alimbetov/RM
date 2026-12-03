@@ -226,22 +226,28 @@ class CrmSearchService {
                 Long.class,args.toArray());
         var pageArgs=new ArrayList<>(args);
         pageArgs.add(size);pageArgs.add((long)page*size);
-        var rows=jdbc.query("""
+        record StoredContact(UUID id,UUID customer,boolean primary,String status,
+                             java.time.Instant created,long version,byte[] name,byte[] email,byte[] phone){}
+        var stored=jdbc.query("""
                 SELECT c.id,c.customer_id,c.is_primary,c.status,c.created_at,c.row_version,
                        s.name_envelope,s.email_envelope,s.phone_envelope
                 FROM crm.contact c
                 JOIN crm_pii.contact_secret s ON s.tenant_id=c.tenant_id AND s.contact_id=c.id
                 """+predicate+"""
                  ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?
-                """,(rs,n)->{
-                    UUID contact=rs.getObject(1,UUID.class);
-                    return new ContactSummary(contact,rs.getObject(2,UUID.class),
-                            rs.getBoolean(3),rs.getString(4),
-                            open(tenant,contact,"name",rs.getBytes(7)),
-                            open(tenant,contact,"email",rs.getBytes(8)),
-                            open(tenant,contact,"phone",rs.getBytes(9)),
-                            rs.getTimestamp(5).toInstant(),rs.getLong(6));
-                },pageArgs.toArray());
+                """,(rs,n)->new StoredContact(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getBoolean(3),rs.getString(4),rs.getTimestamp(5).toInstant(),rs.getLong(6),
+                    rs.getBytes(7),rs.getBytes(8),rs.getBytes(9)),pageArgs.toArray());
+        var reads=new ArrayList<TenantCryptoPort.Read>();
+        for(var r:stored){
+            addRead(reads,tenant,r.id(),"name",r.name());
+            addRead(reads,tenant,r.id(),"email",r.email());
+            addRead(reads,tenant,r.id(),"phone",r.phone());
+        }
+        var plaintext=crypto.decryptBatch(tenant,reads).iterator();
+        var rows=stored.stream().map(r->new ContactSummary(r.id(),r.customer(),r.primary(),r.status(),
+                r.name()==null?null:plaintext.next(),r.email()==null?null:plaintext.next(),
+                r.phone()==null?null:plaintext.next(),r.created(),r.version())).toList();
         var ids=rows.stream().map(ContactSummary::id).toList();
         var optOuts=latestOptOuts(tenant,ids,false);
         var pictures=avatars.read(admission,kz.rm.files.AvatarOwner.CONTACT,ids);
@@ -292,9 +298,9 @@ class CrmSearchService {
         return result;
     }
 
-    private String open(UUID tenant,UUID contact,String field,byte[] bytes) {
-        return bytes==null?null:crypto.decrypt(new CryptoContext(tenant,"crm_contact",contact,field),
-                EncryptedValueCodec.decode(bytes));
+    private static void addRead(List<TenantCryptoPort.Read> reads,UUID tenant,UUID contact,String field,byte[] bytes){
+        if(bytes!=null)reads.add(new TenantCryptoPort.Read(new CryptoContext(tenant,"crm_contact",contact,field),
+                EncryptedValueCodec.decode(bytes)));
     }
 
     private static void validatePage(int page,int size) {
