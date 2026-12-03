@@ -42,7 +42,7 @@ public final class RadarSqlProbe {
         Trace t=ACTIVE.get();if(t==null)return;
         String n=normalize(sql==null?"":sql);
         t.executions++;
-        var relations=Pattern.compile("\\bcrm\\s*\\.\\s*[a-z_][a-z_0-9]*\\b").matcher(n);
+        var relations=Pattern.compile("\\b(?:crm|public)\\s*\\.\\s*[a-z_][a-z_0-9]*\\b").matcher(n);
         Set<String> seen=new HashSet<>();
         while(relations.find())seen.add(relations.group().replaceAll("\\s",""));
         for(String relation:seen)t.relationCounts.merge(relation,1L,Long::sum);

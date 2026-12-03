@@ -110,8 +110,10 @@ class InventoryTransferStocktakeQualificationTest {
             commands.receive(who,f.tenant(),f.source(),item,"perf-take-receive-"+i,BigDecimal.ONE);
             ids.add(item);
         }
+        UUID takeId;
         try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
             var started=commands.startStocktake(who,f.tenant(),f.source(),ids,"perf-take-start");
+            takeId=started.id();
             assertThat(started.lines()).hasSize(100);
             assertThat(started.lines()).allSatisfy(line->{
                 assertThat(line.bookOnHand()).isEqualByComparingTo("1");
@@ -121,6 +123,43 @@ class InventoryTransferStocktakeQualificationTest {
             assertThat(queries.stocktake(who,f.tenant(),started.id()).lines()).hasSize(100);
             assertThat(commands.startStocktake(who,f.tenant(),f.source(),ids,"perf-take-start").id()).isEqualTo(started.id());
         }
+        for(UUID item:ids)commands.recordCount(who,f.tenant(),takeId,item,BigDecimal.ONE,0);
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            var posted=commands.postStocktake(who,f.tenant(),takeId,"perf-take-post");
+            assertThat(posted.status()).isEqualTo("POSTED");
+            assertThat(posted.lines()).hasSize(100);
+            assertThat(trace.relationStatements("crm.cat_item")).isEqualTo(100);
+            assertThat(trace.relationStatements("crm.inv_stock_balance")).isEqualTo(100);
+            assertThat(trace.relationStatements("public.org_location")).isEqualTo(1);
+            assertThat(trace.relationStatements("crm.inv_stock_movement")).isZero();
+            System.out.printf("PERF-R54 stocktake-post lines=100 total=%d warehouse=1%n",trace.executions());
+        }
+        assertThat(commands.postStocktake(who,f.tenant(),takeId,"perf-take-post").status()).isEqualTo("POSTED");
+        try(var c=source.getConnection()){
+            if("PostgreSQL".equals(c.getMetaData().getDatabaseProductName())){
+                var plan=jdbc.queryForList("""
+                    EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+                    SELECT item_id,on_hand,reserved,row_version FROM crm.inv_stock_balance
+                    WHERE tenant_id=? AND location_id=? ORDER BY item_id LIMIT 100
+                    """,String.class,f.tenant(),f.source());
+                assertThat(plan).isNotEmpty();
+                System.out.println("PERF-R54 stock-balance-plan\n"+String.join("\n",plan));
+                var movementPlan=jdbc.queryForList("""
+                    EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+                    SELECT id FROM crm.inv_stock_movement
+                    WHERE tenant_id=? AND location_id=? ORDER BY recorded_at DESC,id DESC LIMIT 100
+                    """,String.class,f.tenant(),f.source());
+                assertThat(movementPlan).isNotEmpty();
+                System.out.println("PERF-R54 stock-movement-plan\n"+String.join("\n",movementPlan));
+                var indexes=jdbc.queryForList("""
+                    SELECT indexname,indexdef FROM pg_indexes WHERE schemaname='crm'
+                    AND tablename IN ('inv_stock_balance','inv_stock_movement','sales_order','sales_order_status_event','cat_item')
+                    ORDER BY tablename,indexname
+                    """);
+                assertThat(indexes).isNotEmpty();
+                System.out.println("PERF-R54 index-inventory "+indexes);
+            }
+        }catch(java.sql.SQLException e){throw new AssertionError(e);}
     }
 
     @Test void p1PostgresSecondTransferLegAndStocktakeAppendFailureAreAtomic() throws Exception {

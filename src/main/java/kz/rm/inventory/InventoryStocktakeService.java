@@ -145,10 +145,19 @@ class InventoryStocktakeService {
                 """,(rs,n)->new Object[]{rs.getObject(1,UUID.class),rs.getBigDecimal(2),
                         rs.getBigDecimal(3),rs.getLong(4),rs.getBigDecimal(5)},tenant,id);
         if(lines.isEmpty())throw new IllegalStateException("Stocktake has no selected items");
+        // Start and post must use the same Java UUID ordering for owner/balance
+        // locks. PostgreSQL native UUID ORDER BY uses unsigned byte ordering.
+        // The line locks above are scoped to this already locked header.
+        lines.sort(java.util.Comparator.comparing(line->(UUID)line[0]));
+        boolean warehouseAdmitted=false;
         for(Object[] line:lines) {
             if(line[4]==null)throw new IllegalStateException("Stocktake has uncounted SKU");
             UUID item=(UUID)line[0];
-            eligibility.requireReceivable(tenant,header.location(),item);
+            if(!warehouseAdmitted){
+                eligibility.requireWarehouse(tenant,header.location());
+                warehouseAdmitted=true;
+            }
+            eligibility.requireProduct(tenant,item,false);
             Snapshot current=stock(tenant,header.location(),item);
             BigDecimal book=(BigDecimal)line[1],reserved=(BigDecimal)line[2],
                     counted=(BigDecimal)line[4];
