@@ -129,6 +129,23 @@ public class TenantKeyService {
         });
     }
 
+    /** Distinguish a retired slot from invalid/revoked live state. */
+    static final class GenerationUnavailable extends IllegalStateException {
+        GenerationUnavailable(){super("Key generation not available");}
+    }
+
+    /** Internal relational read recovery only. Archive rows never admit encryption. */
+    @Transactional(readOnly=true)
+    TenantKeyEntity.Slot archivedForDecrypt(UUID tenant,long generation){
+        var archived=jdbc.query("""
+            SELECT wrapped_key,wrapping_key_id FROM security.kms_tenant_key_archive
+            WHERE tenant_id=? AND key_generation=?
+            """,rs->rs.next()?new TenantKeyEntity.Slot(generation,KeyStatus.DECRYPT_ONLY,rs.getBytes(1),rs.getString(2)):null,
+            tenant,generation);
+        if(archived==null)throw new GenerationUnavailable();
+        return archived;
+    }
+
     private record PersistedSlots(String activeSlot,TenantKeyEntity.Slot a,TenantKeyEntity.Slot b,TenantKeyEntity.Slot c){
         TenantKeyEntity.Slot active(){
             var slot=switch(activeSlot){case "A"->a;case "B"->b;case "C"->c;
@@ -141,7 +158,7 @@ public class TenantKeyService {
             if(generation<1)throw new IllegalArgumentException("Invalid key generation");
             for(var slot:java.util.List.of(a,b,c))
                 if(Long.valueOf(generation).equals(slot.generation()))return slot;
-            throw new IllegalStateException("Key generation not available");
+            throw new GenerationUnavailable();
         }
     }
 

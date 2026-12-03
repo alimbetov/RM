@@ -3,11 +3,8 @@ package kz.rm.security.kms;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Multi-pod safe operating envelope for the current immutable-key phase.
- * Scheduler exclusivity alone does NOT fence concurrent crypto writers.
- * Rotation and migration stay disabled until distributed fencing is proven.
- */
+/** Full maintenance must enable both rotation and migration together.
+ * PostgreSQL scheduling uses the existing distributed key-row fence. */
 @Component
 public final class KmsDeploymentGuard {
     public KmsDeploymentGuard(
@@ -17,9 +14,9 @@ public final class KmsDeploymentGuard {
         if (!"multi-pod".equals(mode) && !"single-jvm".equals(mode)) {
             throw new IllegalStateException("Unsupported RM-KMS deployment mode");
         }
-        if (rotationEnabled || migrationEnabled) {
+        if (rotationEnabled != migrationEnabled) {
             throw new IllegalStateException(
-                    "RM-KMS rotation and migration require qualified distributed generation fencing");
+                    "RM-KMS rotation and migration must be enabled together for distributed generation fencing");
         }
     }
 }

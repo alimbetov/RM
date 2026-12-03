@@ -32,13 +32,16 @@ class KmsDeploymentGuardTest {
      * UR-R3.4: one canonical proof for the complete supported deployment-mode
      * admission contract, not evidence for external KMS/HSM certification.
      */
-    @Test void urR34DeploymentConfigurationAcceptsOnlySafeImmutableKeyModes() {
+    @Test void urR34DeploymentConfigurationAcceptsPairedLifecycleFlags() {
         for (String valid : new String[]{"single-jvm", "multi-pod"}) {
             assertThatCode(() -> new KmsDeploymentGuard(valid, false, false))
                     .doesNotThrowAnyException();
             for (boolean rotation : new boolean[]{false, true}) {
                 for (boolean migration : new boolean[]{false, true}) {
-                    if (!rotation && !migration) continue;
+                    if (rotation == migration) {
+                        assertThatCode(() -> new KmsDeploymentGuard(valid, rotation, migration)).doesNotThrowAnyException();
+                        continue;
+                    }
                     assertThatThrownBy(() -> new KmsDeploymentGuard(
                             valid, rotation, migration))
                             .isInstanceOf(IllegalStateException.class)

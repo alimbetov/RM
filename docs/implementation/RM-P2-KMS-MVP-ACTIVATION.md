@@ -1,0 +1,3 @@
+# KMS MVP activation
+
+Owner requested activation without intermediate GREEN. Default application configuration enables paired rotation/migration and existing scheduler. PostgreSQL only full cycle; H2 skips it. Guard rejects partial flag configuration and unsupported deployment modes; fenced maintenance and authenticated archival checks unchanged. Relational crypto handles an in-flight old-generation read through the existing archive only when live generation is absent; normal slot access and file crypto unchanged. Archive never used for writes. Runtime NOT_EXECUTED, actual deployment not performed. Root KEK rewrap and IAM global key rotation still open. No production admission or secret changes.
