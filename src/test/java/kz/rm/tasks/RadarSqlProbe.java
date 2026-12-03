@@ -17,6 +17,8 @@ public final class RadarSqlProbe {
         final List<Entry> entries=new ArrayList<>();
         int failuresRemaining;
         long executions, avatarQueries, kmsQueries;
+        private final Map<String,Long> relationCounts=new HashMap<>();
+        public long relationStatements(String relation){return relationCounts.getOrDefault(relation,0L);}
         public long executions(){return executions;}
         public long avatarQueries(){return avatarQueries;}
         public long kmsQueries(){return kmsQueries;}
@@ -40,6 +42,10 @@ public final class RadarSqlProbe {
         Trace t=ACTIVE.get();if(t==null)return;
         String n=normalize(sql==null?"":sql);
         t.executions++;
+        var relations=Pattern.compile("\\bcrm\\s*\\.\\s*[a-z_][a-z_0-9]*\\b").matcher(n);
+        Set<String> seen=new HashSet<>();
+        while(relations.find())seen.add(relations.group().replaceAll("\\s",""));
+        for(String relation:seen)t.relationCounts.merge(relation,1L,Long::sum);
         if(n.contains("with history as") && n.contains("crm.file_attachment"))t.avatarQueries++;
         if(n.contains("security.kms_tenant_key"))t.kmsQueries++;
         boolean select=n.startsWith("select ")||n.startsWith("select\n")||n.startsWith("select\t");

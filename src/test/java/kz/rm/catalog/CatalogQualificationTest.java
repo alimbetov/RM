@@ -11,6 +11,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
+@org.springframework.context.annotation.Import(kz.rm.tasks.PerfSqlProbeConfig.class)
 class CatalogQualificationTest {
     @Autowired CatalogItemService commands;
     @Autowired CatalogQueryService queries;
@@ -58,6 +59,35 @@ class CatalogQualificationTest {
         for(var perm:permissions)roles.grant(actor,tenant.tenant(),role.id(),perm);
         roles.assign(actor,tenant.tenant(),staff,role.id());
         roles.enable(actor,tenant.tenant());
+    }
+
+    @Autowired CatalogGroupService groups;
+
+    @Test void perfCatalogAncestorDepthBoundAndConstantSql(){
+        var a=tenant();var b=tenant();UUID staff=user();
+        member(a,staff);member(b,staff);
+        grant(a,staff,DomainPermission.CATALOG_WRITE);
+        grant(b,staff,DomainPermission.CATALOG_WRITE);
+        var actor=verified(staff);
+        UUID parent=null;
+        for(int depth=0;depth<=31;depth++){
+            try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                var node=groups.appendNode(actor,a.tenant(),CatalogItem.Kind.PRODUCT,"DEPTH-"+depth,"Node",parent,0);
+                parent=node.id();
+                // parent check, revision check, bounded CTE, INSERT.
+                assertThat(trace.relationStatements("crm.cat_group_node")).isEqualTo(depth==0?2:4);
+                System.out.printf("PERF-R53 catalog depth=%d business=%d%n",depth,trace.relationStatements("crm.cat_group_node"));
+            }
+        }
+        UUID last=parent;
+        assertThatThrownBy(()->groups.appendNode(actor,a.tenant(),CatalogItem.Kind.PRODUCT,"TOO-DEEP","Node",last,0))
+            .hasMessage("CAT_GROUP_DEPTH_LIMIT");
+        assertThatThrownBy(()->groups.appendNode(actor,a.tenant(),CatalogItem.Kind.PRODUCT,"DEPTH-1","Cycle",last,1))
+            .hasMessage("CAT_GROUP_CYCLE");
+        assertThatThrownBy(()->groups.appendNode(actor,b.tenant(),CatalogItem.Kind.PRODUCT,"FOREIGN","Node",last,0))
+            .hasMessage("CAT_GROUP_PARENT_NOT_FOUND");
+        assertThatThrownBy(()->groups.appendNode(actor,a.tenant(),CatalogItem.Kind.SERVICE,"OTHER-KIND","Node",last,0))
+            .hasMessage("CAT_GROUP_PARENT_NOT_FOUND");
     }
 
     @Test void twoTenantCatalogSkuPricePublicationAndReadOnlyBoundary() {

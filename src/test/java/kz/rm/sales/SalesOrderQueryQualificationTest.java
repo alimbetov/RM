@@ -22,6 +22,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest
+@org.springframework.context.annotation.Import(kz.rm.tasks.PerfSqlProbeConfig.class)
 @TestPropertySource(properties={
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
@@ -81,6 +82,36 @@ class SalesOrderQueryQualificationTest {
         return checkout.checkout(s.slug(),"search-"+UUID.randomUUID()+"@example.kz",
                 "order-"+UUID.randomUUID(),List.of(new AutoOrderService.Line(s.offer(),1)))
                 .order().orderId();
+    }
+
+    @Test void perfSalesPopulatedPageBudgetAndHistoryDoesNotLoadLines(){
+        Shop own=shop(),foreign=shop();
+        var ids=new HashSet<UUID>();
+        for(int i=0;i<100;i++)ids.add(order(own));
+        UUID outside=order(foreign);
+        var actor=verified(own.actor());
+        long total=-1;
+        for(int size:new int[]{1,10,25,50,100}){
+            try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                var page=trustedQueries.search(actor,own.tenant(),null,0,size);
+                assertThat(page.getTotalElements()).isEqualTo(100);
+                assertThat(page.getContent()).hasSize(size);
+                for(var row:page.getContent())assertThat(ids).contains(row.id());
+                assertThat(trace.relationStatements("crm.sales_order")).isEqualTo(2);
+                assertThat(trace.relationStatements("crm.sales_order_line")).isZero();
+                if(total<0)total=trace.executions();
+                assertThat(trace.executions()).isEqualTo(total);
+                System.out.printf("PERF-R53 sales size=%d total=%d business=2%n",size,total);
+            }
+        }
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(trustedQueries.history(actor,own.tenant(),ids.iterator().next(),0,100)).hasSize(1);
+            assertThat(trace.relationStatements("crm.sales_order")).isEqualTo(1);
+            assertThat(trace.relationStatements("crm.sales_order_status_event")).isEqualTo(1);
+            assertThat(trace.relationStatements("crm.sales_order_line")).isZero();
+        }
+        assertThatThrownBy(()->trustedQueries.history(actor,own.tenant(),outside,0,10))
+            .hasMessageContaining("Order not found in tenant");
     }
 
     @Test void r10SellerDetailAndStatusHistoryAreTenantBoundAndLimited() {

@@ -39,12 +39,28 @@ public class CatalogGroupService {
             """,Long.class,tenant,kind.name(),code);
         if(actual!=expectedRevision)throw new IllegalStateException("CAT_GROUP_STALE_REVISION");
         // Prevent repeating a logical code in its own ancestor chain, including old revisions.
-        UUID ancestor=parent;
-        for(int depth=0;ancestor!=null;depth++){
-            if(depth>=31)throw new IllegalArgumentException("CAT_GROUP_DEPTH_LIMIT");
-            var row=jdbc.queryForMap("SELECT group_code,parent_id FROM crm.cat_group_node WHERE tenant_id=? AND id=?",tenant,ancestor);
-            if(code.equals(row.get("group_code")))throw new IllegalArgumentException("CAT_GROUP_CYCLE");
-            ancestor=(UUID)row.get("parent_id");
+        if(parent!=null) {
+            record Ancestor(String code,UUID parentId,int depth){}
+            var chain=jdbc.query("""
+                WITH RECURSIVE ancestors(id,group_code,parent_id,depth) AS (
+                    SELECT id,group_code,parent_id,0 FROM crm.cat_group_node
+                    WHERE tenant_id=? AND id=? AND kind=?
+                    UNION ALL
+                    SELECT n.id,n.group_code,n.parent_id,a.depth+1
+                    FROM ancestors a JOIN crm.cat_group_node n ON n.id=a.parent_id
+                    WHERE n.tenant_id=? AND n.kind=? AND a.depth<30
+                )
+                SELECT group_code,parent_id,depth FROM ancestors ORDER BY depth
+                """,(rs,n)->new Ancestor(rs.getString(1),rs.getObject(2,UUID.class),rs.getInt(3)),
+                tenant,parent,kind.name(),tenant,kind.name());
+            if(chain.isEmpty())throw new IllegalArgumentException("CAT_GROUP_PARENT_NOT_FOUND");
+            for(var ancestor:chain)
+                if(code.equals(ancestor.code()))throw new IllegalArgumentException("CAT_GROUP_CYCLE");
+            var last=chain.getLast();
+            if(last.parentId()!=null) {
+                if(last.depth()==30)throw new IllegalArgumentException("CAT_GROUP_DEPTH_LIMIT");
+                throw new IllegalArgumentException("CAT_GROUP_PARENT_NOT_FOUND");
+            }
         }
         var node=new Node(UUID.randomUUID(),kind,code,Math.incrementExact(actual),parent,label.trim());
         jdbc.update("""
