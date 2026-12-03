@@ -9785,3 +9785,33 @@ CREATE UNIQUE INDEX uk_file_active_avatar
  WHERE detached_at IS NULL AND purpose='AVATAR'
  AND owner_type IN ('CRM_CUSTOMER_AVATAR','CRM_CONTACT_AVATAR','IAM_EMPLOYEE_AVATAR');
 --rollback DROP INDEX crm.uk_file_active_avatar;
+
+--changeset rm:0294-evt-simulation-recipient-lifecycle dbms:postgresql splitStatements:false
+-- Legacy intents have no provable generation. Leave NULL and fail closed on execution.
+ALTER TABLE crm.evt_delivery_intent ADD COLUMN recipient_membership_version bigint,
+ ADD COLUMN recipient_account_version bigint,
+ ADD CONSTRAINT ck_evt_recipient_generation CHECK(
+ (recipient_membership_version IS NULL AND recipient_account_version IS NULL) OR
+ (recipient_membership_version IS NOT NULL AND recipient_account_version IS NOT NULL
+  AND recipient_membership_version>=0 AND recipient_account_version>=0));
+CREATE FUNCTION crm.evt_intent_recipient_generation() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='UPDATE' THEN
+   IF (NEW.recipient_membership_version,NEW.recipient_account_version) IS DISTINCT FROM
+      (OLD.recipient_membership_version,OLD.recipient_account_version)
+   THEN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_IMMUTABLE'; END IF;
+   RETURN NEW;
+ END IF;
+ SELECT m.row_version,u.row_version INTO NEW.recipient_membership_version,NEW.recipient_account_version
+ FROM public.iam_user_account u JOIN public.iam_org_membership m ON m.user_id=u.id
+ JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+ WHERE u.id=NEW.recipient_id AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+   AND m.status='ACTIVE' AND w.id=NEW.tenant_id AND w.kind='ORGANIZATION' AND w.status='ACTIVE';
+ IF NOT FOUND THEN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_intent_recipient_generation BEFORE INSERT OR UPDATE ON crm.evt_delivery_intent
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_intent_recipient_generation();
+REVOKE ALL ON FUNCTION crm.evt_intent_recipient_generation() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_FORWARD_ONLY'; END; $$;

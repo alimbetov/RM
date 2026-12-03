@@ -26,9 +26,11 @@ class EvtSimulationService {
     private final TenantAuthorization authorization;
     private final AuthorizedPlacedPreviewService previews;
     private final EvtTenantResourceGuard resourceGuard;
+    private final kz.rm.iam.EvtPreviewAdmission recipientAdmission;
+    private record Recipient(UUID intent,UUID user,Long membershipVersion,Long accountVersion) {}
     EvtSimulationService(JdbcTemplate jdbc,TenantAuthorization authorization,AuthorizedPlacedPreviewService previews,
-                         EvtTenantResourceGuard resourceGuard){
-        this.jdbc=jdbc;this.authorization=authorization;this.previews=previews;this.resourceGuard=resourceGuard;
+                         EvtTenantResourceGuard resourceGuard,kz.rm.iam.EvtPreviewAdmission recipientAdmission){
+        this.jdbc=jdbc;this.authorization=authorization;this.previews=previews;this.resourceGuard=resourceGuard;this.recipientAdmission=recipientAdmission;
     }
 
     public Optional<UUID> enqueue(VerifiedActor actor,UUID tenant,UUID rule,long revision,UUID event,UUID recipient){
@@ -58,17 +60,27 @@ class EvtSimulationService {
     }
 
     public Optional<Claim> claim(VerifiedActor actor,UUID tenant){
-        UUID operator=admit(actor,tenant);
+        preliminary(actor,tenant);
+        Recipient hint=jdbc.query("""
+            SELECT id,recipient_id,recipient_membership_version,recipient_account_version
+            FROM crm.evt_delivery_intent
+            WHERE tenant_id=? AND ((state='PENDING' AND next_attempt_at<=clock_timestamp())
+                OR (state='LEASED' AND leased_until<=clock_timestamp()))
+            ORDER BY CASE WHEN state='LEASED' THEN leased_until ELSE next_attempt_at END,id LIMIT 1
+            """,rs->rs.next()?recipient(rs):null,tenant);
+        if(hint==null){admit(actor,tenant);return Optional.empty();}
+        boolean eligible=recipientAdmission.simulationRecipientCurrent(actor,tenant,hint.user(),hint.membershipVersion(),hint.accountVersion());
+        UUID operator=actor.userId();
         var limits=resourceGuard.lock(tenant);
         if(resourceGuard.liveLeases(tenant)>=limits.maxLiveLeases())return Optional.empty();
         Row row=jdbc.query("""
             SELECT id,attempt_count,state FROM crm.evt_delivery_intent
-            WHERE tenant_id=? AND ((state='PENDING' AND next_attempt_at<=clock_timestamp())
+            WHERE tenant_id=? AND id=? AND ((state='PENDING' AND next_attempt_at<=clock_timestamp())
                 OR (state='LEASED' AND leased_until<=clock_timestamp()))
-            ORDER BY CASE WHEN state='LEASED' THEN leased_until ELSE next_attempt_at END,id
             LIMIT 1 FOR UPDATE SKIP LOCKED
-            """,rs->rs.next()?new Row(rs.getObject(1,UUID.class),rs.getInt(2),State.valueOf(rs.getString(3))):null,tenant);
+            """,rs->rs.next()?new Row(rs.getObject(1,UUID.class),rs.getInt(2),State.valueOf(rs.getString(3))):null,tenant,hint.intent());
         if(row==null)return Optional.empty();
+        if(!eligible){retire(tenant,row);return Optional.empty();}
         if(row.state()==State.LEASED){
             requireOne(jdbc.update("""
                 UPDATE crm.evt_delivery_attempt SET result='EXPIRED',finished_at=clock_timestamp()
@@ -99,10 +111,27 @@ class EvtSimulationService {
 
     /** Fenced completion. UNKNOWN is terminal; never blindly replay uncertain outcomes. */
     public boolean complete(VerifiedActor actor,UUID tenant,Claim claim,Result result){
-        UUID operator=admit(actor,tenant);
+        preliminary(actor,tenant);
         if(claim==null || result==null || !tenant.equals(claim.tenant()) ||
                 claim.attempt()<1 || claim.attempt()>EvtSimulationRetryPolicy.MAX_ATTEMPTS)
             throw new SecurityException("EVT_SIMULATION_DENIED");
+        Recipient hint=jdbc.query("""
+            SELECT id,recipient_id,recipient_membership_version,recipient_account_version
+            FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+            """,rs->rs.next()?recipient(rs):null,tenant,claim.intent());
+        if(hint==null){admit(actor,tenant);return false;}
+        boolean eligible=recipientAdmission.simulationRecipientCurrent(actor,tenant,hint.user(),hint.membershipVersion(),hint.accountVersion());
+        UUID operator=actor.userId();
+        if(!eligible){
+            Row leased=jdbc.query("""
+                SELECT id,attempt_count,state FROM crm.evt_delivery_intent
+                WHERE tenant_id=? AND id=? AND state='LEASED' AND lease_token=? AND lease_actor=?
+                  AND attempt_count=? AND leased_until>clock_timestamp() FOR UPDATE
+                """,rs->rs.next()?new Row(rs.getObject(1,UUID.class),rs.getInt(2),State.valueOf(rs.getString(3))):null,
+                tenant,claim.intent(),claim.token(),operator,claim.attempt());
+            if(leased!=null)retire(tenant,leased);
+            return false;
+        }
         boolean retry=result==Result.RETRYABLE && claim.attempt()<EvtSimulationRetryPolicy.MAX_ATTEMPTS;
         State next=switch(result){
             case ACCEPTED -> State.SIMULATED;
@@ -126,6 +155,24 @@ class EvtSimulationService {
         return true;
     }
 
+    private static Recipient recipient(java.sql.ResultSet rs)throws java.sql.SQLException{
+        return new Recipient(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+            rs.getObject(3,Long.class),rs.getObject(4,Long.class));
+    }
+    private void retire(UUID tenant,Row row){
+        if(row.state()==State.LEASED)requireOne(jdbc.update("""
+            UPDATE crm.evt_delivery_attempt SET result='PERMANENT',finished_at=clock_timestamp()
+            WHERE tenant_id=? AND intent_id=? AND attempt_no=? AND result='CLAIMED'
+            """,tenant,row.id(),row.attempt()));
+        requireOne(jdbc.update("""
+            UPDATE crm.evt_delivery_intent SET state='DEAD',lease_token=NULL,lease_actor=NULL,leased_until=NULL
+            WHERE tenant_id=? AND id=?
+            """,tenant,row.id()));
+    }
+    private void preliminary(VerifiedActor actor,UUID tenant){
+        if(actor==null||tenant==null)throw new SecurityException("EVT_SIMULATION_DENIED");
+        authorization.require(actor.userId(),tenant,DomainPermission.EVT_SIMULATE);
+    }
     private UUID admit(VerifiedActor actor,UUID tenant){
         if(actor==null || tenant==null)throw new SecurityException("EVT_SIMULATION_DENIED");
         UUID operator=actor.userId();

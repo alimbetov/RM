@@ -344,6 +344,32 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals("PENDING",simulationState(x));
     }
 
+    @Test void simulationOffboardingBeforeClaimAndCompletionPg() throws Exception {
+        pgOnly();
+        var pending=simulationFixture();var p=pending.f();
+        separation.offboard(p.owner(),p.tenant(),p.recipient(),membershipVersion(p.tenant(),p.recipient()));
+        assertTrue(simulation.claim(p.operator(),p.tenant()).isEmpty());
+        assertEquals("DEAD",simulationState(pending));
+        assertTrue(simulationHistory(pending).isEmpty());
+        var leased=simulationFixture();var f=leased.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        separation.offboard(f.owner(),f.tenant(),f.recipient(),membershipVersion(f.tenant(),f.recipient()));
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertEquals("DEAD",simulationState(leased));
+        assertEquals(List.of("PERMANENT"),simulationHistory(leased));
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+    }
+
+    @Test void simulationRecipientGrantRevocationBeforeCompletionPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        roles.revoke(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.SALES_ORDER_READ);
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertEquals("DEAD",simulationState(x));
+        assertEquals(List.of("PERMANENT"),simulationHistory(x));
+    }
+
     @Test void simulationConcurrentClaimAndStaleLeaseFencingPg() throws Exception {
         pgOnly();
         var x=simulationFixture();var f=x.f();

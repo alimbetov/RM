@@ -57,6 +57,31 @@ public class EvtPreviewAdmission {
     public Permit require(VerifiedActor actor, UUID tenant, UUID recipient) {
         return requireDomain(actor,tenant,recipient,DomainPermission.SALES_ORDER_READ);
     }
+    /** Simulation only: acquire both account locks before the workspace fence.
+     * A false recipient decision is a terminal business outcome, not an exception
+     * that would roll back the intent retirement. No legacy RBAC fallback. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public boolean simulationRecipientCurrent(VerifiedActor actor,UUID tenant,UUID recipient,Long membershipVersion,Long accountVersion){
+        if(actor==null||tenant==null||recipient==null)throw new SecurityException("EVT_SIMULATION_DENIED");
+        UUID operator=actor.userId();
+        authorization.require(operator,tenant,DomainPermission.EVT_SIMULATE);
+        authorization.lockAccountsForWrite(operator,recipient);
+        authorization.requireForCommand(operator,tenant,DomainPermission.EVT_SIMULATE);
+        if(membershipVersion==null||accountVersion==null)return false;
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM public.iam_workspace w
+              JOIN public.iam_org_membership m ON m.organization_id=w.organization_id
+              JOIN public.iam_user_account u ON u.id=m.user_id
+              JOIN public.iam_tenant_rbac_config c ON c.tenant_id=w.id AND c.enforced=TRUE
+              JOIN public.iam_tenant_user_role a ON a.tenant_id=w.id AND a.user_id=u.id
+              JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id AND r.active=TRUE
+              JOIN public.iam_tenant_role_permission p ON p.tenant_id=r.tenant_id AND p.role_id=r.id
+              WHERE w.id=? AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
+                AND u.id=? AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+                AND m.status='ACTIVE' AND m.row_version=? AND u.row_version=?
+                AND p.permission_code='SALES_ORDER_READ')
+            """,Boolean.class,tenant,recipient,membershipVersion,accountVersion));
+    }
     private Permit requireDomain(VerifiedActor actor,UUID tenant,UUID recipient,DomainPermission read){
         if (actor == null || tenant == null || recipient == null)
             throw new SecurityException("EVT_PREVIEW_DENIED");
