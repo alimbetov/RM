@@ -64,3 +64,6 @@ Added transactional rollback after successful tentative replacement (history and
 
 ### A.1-Q4-FINAL — populated JDBC and HTTP upload evidence
 Dedicated existing W3 PostgreSQL workflow now explicitly selects all avatar tests, checks exact SHA and eight SQL evidence lines. Test-only JDBC probe counts total, KMS and avatar queries for 1/10 populated HTTP list rows; non-KMS growth is forbidden. KMS per-field key reads are measured separately and remain a known pre-existing N+1, not claimed closed. Native upload PUT uses an opt-in synthetic CLEAN scanner bean only for the dedicated run. Runtime pending; no production change.
+
+### A.1-Q4-FINAL-R — CI contract recovery
+Previous SHA 3158b85a H2 smoke compiled and ran 1500 tests (one failure, 522 skipped): Foundation OpenAPI omitted existing GET/PUT avatar routes. Added both operations and exact record schemas; strict handler count 40 -> 42. Development admission and impact shadow failed due to W3 workflow reviewed blob drift; synchronized only that hash, leaving admission policy unchanged. New SHA runtime pending.
