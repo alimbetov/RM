@@ -14,3 +14,6 @@ Observed H2 failure: negative admission counters stale at 311. Reconciled agains
 
 ## Integrated REST Q1 — inventory reconciliation
 Prior failures: source-schema, development-admission and impact-shadow. Reviewed three workflow changes: mandatory workforce/EVT and commerce evidence additions; all previous lines preserved in order. Seven source files reviewed: append-only 0294 (historical SQL prefix unchanged), business occurrence time vs physical recording time, tenant-specific order existence check, additive stocktake SQL qualification. Updated exact reviewed blob hashes only, preserved previous blobs and all gate policies. No workflow disabled, no evidence reuse, no runtime or production admission. Actual CI pending.
+
+## Integrated REST Q2–Q3A — strict analytical date DTO
+Defect: native preflight allowed only UUID lists and explicit FX targets, rejecting every valid PatternInput.anchors LocalDate array. Added exact DTO/field admission with canonical ISO date validation, non-null textual elements and maximum 12; existing unknown-field and list restrictions retained. Added direct preflight test and native MVC negative/valid-wire tenant authorization tests for pattern and metric. No routes or privileges added. Runtime qualification on new SHA pending.

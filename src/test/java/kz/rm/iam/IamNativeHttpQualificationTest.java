@@ -2077,6 +2077,30 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(view).secure(true).cookie(owner)).andExpect(status().isForbidden());
     }
 
+
+    @Test void nativeAnalyticalPatternRejectsMalformedDatesAndEnforcesTenantAdmission() throws Exception {
+        Cookie actor=registeredSession("192.0.2.183"),csrf=csrfCookie();
+        String root="/api/v1/tenants/"+UUID.randomUUID()+"/intelligence";
+        String scope="""
+            {"metric":"BOOKED_ORDERS","calendarVersion":1,"period":"D","anchor":"2026-01-02","warehouses":[]}
+            """.strip();
+        String pattern="""
+            {"scope":%s,"anchors":%s,"policyVersion":1,"absoluteThreshold":1,
+             "relativeThreshold":0.1,"anomalyPolicyVersion":1,"sigmaMultiplier":3,"maxBaselineCv":0.5}
+            """;
+        for(String dates:java.util.List.of("[]","[\"2026-01-02\"]","[\"2026-02-30\",\"2026-01-02\"]",
+                "[null,\"2026-01-02\"]","[20260101,\"2026-01-02\"]","[\"2026-01-01T00:00:00Z\",\"2026-01-02\"]")){
+            mvc.perform(write(post(root+"/conclusions/pattern"),actor,csrf).content(pattern.formatted(scope,dates)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        // Valid wire shape must reach domain authorization; unknown tenant is forbidden.
+        mvc.perform(write(post(root+"/conclusions/pattern"),actor,csrf)
+            .content(pattern.formatted(scope,"[\"2026-01-01\",\"2026-01-02\"]")))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(write(post(root+"/metrics/query"),actor,csrf).content(scope))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
     @Test void everyNativeRouteRejectsInvalidAdmissionWithStableProblems() throws Exception {
         NativeRuntimeContractQualification.negativeAdmission(mvc,csrfCookie());
     }

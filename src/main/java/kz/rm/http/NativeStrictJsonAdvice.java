@@ -79,10 +79,18 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
                 boolean fxTargets=type==kz.rm.fx.auto.FxAutoGovernanceController.Draft.class
                         && entry.getKey().equals("targets")
                         && elementType==kz.rm.fx.auto.FxAutoGovernanceController.Target.class;
-                valid=(uuidList||fxTargets)&&value.isArray()&&value.size()<=100;
+                boolean analyticalDates=type==kz.rm.intelligence.IntelligenceController.PatternInput.class
+                        && entry.getKey().equals("anchors") && elementType==java.time.LocalDate.class;
+                valid=(uuidList||fxTargets||analyticalDates)&&value.isArray()&&value.size()<=(analyticalDates?12:100);
                 if(valid)for(JsonNode element:value) {
                     if(fxTargets){validateRecord(element,kz.rm.fx.auto.FxAutoGovernanceController.Target.class);continue;}
                     if(!element.isTextual()) {valid=false;break;}
+                    if(analyticalDates){
+                        try {
+                            if(!java.time.LocalDate.parse(element.asText()).toString().equals(element.asText())){valid=false;break;}
+                        }catch(java.time.DateTimeException malformed){valid=false;break;}
+                        continue;
+                    }
                     try {if(!java.util.UUID.fromString(element.asText()).toString().equalsIgnoreCase(element.asText())) {valid=false;break;}}
                     catch(IllegalArgumentException malformed) {valid=false;break;}
                 }
