@@ -41,6 +41,7 @@ class LocalDomainCachePostgresQualificationTest {
             builder.environment().put("PERF_DB_URL",environment.getRequiredProperty("spring.datasource.url"));
             builder.environment().put("PERF_DB_USER",environment.getRequiredProperty("spring.datasource.username"));
             builder.environment().put("PERF_DB_PASSWORD",environment.getRequiredProperty("spring.datasource.password"));
+            var tx=new TransactionTemplate(manager);
             child=builder.start();
             try(var in=new java.io.BufferedReader(new java.io.InputStreamReader(child.getInputStream()));
                 var out=new java.io.PrintWriter(child.getOutputStream(),true)){
@@ -50,7 +51,6 @@ class LocalDomainCachePostgresQualificationTest {
                 assertThat(peer(pool,in,out,a+" 1")).isEqualTo("A");
                 assertThat(peer(pool,in,out,b+" 1")).isEqualTo("B");
                 assertThat(peer(pool,in,out,a+" 2")).isEqualTo("MISSING");
-                var tx=new TransactionTemplate(manager);
                 tx.executeWithoutResult(s->{
                     jdbc.update("INSERT INTO "+table+" VALUES (?,2,'rolledback')",a);
                     s.setRollbackOnly();

@@ -167,6 +167,7 @@ public final class NativeOpenApiQualificationExport {
         var paths=new TreeMap<String,Object>();
         var ids=new HashSet<String>();
         var review=new TreeMap<String,Object>();
+        var reconciliation=new TreeMap<String,Object>();
         for(var e:handlers.entrySet()){
             String key=e.getKey(),verb=key.substring(0,key.indexOf(' ')),path=key.substring(key.indexOf(' ')+1);
             require(VERBS.contains(verb),"Unsupported HTTP method "+verb);
@@ -239,6 +240,17 @@ public final class NativeOpenApiQualificationExport {
                 op.put("x-rm-review-gaps",List.copyOf(gaps));
                 review.put(key,List.copyOf(gaps));
             }
+            var handler=e.getValue();
+            var requestTypes=Arrays.stream(handler.getMethod().getParameters())
+                .filter(p->p.isAnnotationPresent(RequestBody.class)||p.isAnnotationPresent(RequestPart.class)||p.isAnnotationPresent(ModelAttribute.class))
+                .map(p->p.getParameterizedType().getTypeName()).toList();
+            reconciliation.put(key,obj("controller",handler.getBeanType().getName(),
+                "handler",handler.getMethod().getName(),"requestDtoTypes",requestTypes,
+                "returnType",handler.getMethod().getGenericReturnType().getTypeName(),
+                "operationId",op.get("operationId"),"contractStatus",op.get("x-rm-contract-status"),
+                "transportAdmission",frozen.get(key),"businessOperationEvidence","OPEN",
+                "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
+                "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
             map(paths.computeIfAbsent(path,p->new TreeMap<String,Object>())).put(verb.toLowerCase(Locale.ROOT),op);
         }
         var spec=obj("openapi","3.1.0","info",obj("title","RM Native REST qualification contract",
@@ -252,6 +264,8 @@ public final class NativeOpenApiQualificationExport {
         Files.createDirectories(output);
         Files.writeString(output.resolve("rm-native-v1.openapi.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(spec)+"\n");
         Files.writeString(output.resolve("rm-native-v1-review.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report)+"\n");
+        require(reconciliation.keySet().equals(frozen.keySet()),"Backend reconciliation inventory mismatch");
+        Files.writeString(output.resolve("rm-native-v1-reconciliation.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj("routes",reconciliation.size(),"productionAdmission","HOLD","operations",reconciliation))+"\n");
     }
 
     private static Map<String,Object> operation(String key,String verb,String path,HandlerMethod handler,
