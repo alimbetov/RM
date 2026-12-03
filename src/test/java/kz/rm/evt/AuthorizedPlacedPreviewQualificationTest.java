@@ -499,6 +499,38 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertFalse(inbox.markRead(foreign.recipient(),foreign.f().tenant(),id));
     }
 
+    @Autowired TenantEmployeeSeparationService separation;
+
+    @Test void offboardedRecipientAndOperatorCannotUseEvtPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        assertEquals(id,inbox.list(x.recipient(),f.tenant(),10).getFirst().id());
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var receipt=separation.offboard(f.owner(),f.tenant(),f.recipient(),version);
+        assertEquals(version+1,receipt.rowVersion());
+        assertTrue(receipt.revokedRoles()>0);
+        assertThrows(SecurityException.class,()->materialize(x));
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+        assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+        assertThrows(SecurityException.class,()->previews.previewStored(f.operator(),f.tenant(),x.rule(),1,x.source().event(),f.recipient()));
+        assertEquals(1L,notifications(x));
+        assertThrows(IamLifecycleException.class,()->separation.offboard(f.owner(),f.tenant(),f.recipient(),version));
+        // Operator loses authority as well; immutable policy and historical message remain.
+        separation.offboard(f.owner(),f.tenant(),f.operator().userId(),membershipVersion(f.tenant(),f.operator().userId()));
+        assertThrows(SecurityException.class,()->eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"Order {{order.id}}",Set.of(f.recipient()))));
+        assertEquals(1L,notifications(x));
+    }
+    private long membershipVersion(UUID tenant,UUID user){
+        return jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m
+            JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+            WHERE w.id=? AND m.user_id=?
+            """,Long.class,tenant,user);
+    }
+
     @Test void materializationAndInboxRecheckRecipientAndPolicyPg() throws Exception {
         pgOnly();
         var x=inappFixture();var f=x.f();
