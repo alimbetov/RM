@@ -8,3 +8,6 @@ Native inventory grows from 311 to 314 routes. Existing reviewed OpenAPI documen
 
 ## INT-REST.2A-B — bounded customer and warehouse views
 Four GET routes added. Customer overview uses existing CRM read/PII authorization, paged interactions and current link; orders remain separate and require observed buyer lock hint plus confirmed mapping and sales read. Warehouse reads require location read, stock read and active assignment before any data query. No mixed-unit totals, no cost valuation, no historical coverage claim. Composite reads use existing RC semantics, not an atomic analytical snapshot. Native inventory 318. Runtime qualification pending. ABC/XYZ and Radar remain open.
+
+## REST integrated Q0 — regression repair and positive view candidate
+Observed H2 failure: negative admission counters stale at 311. Reconciled against 318 pinned routes, 311 session routes, 193 unsafe routes and 1140 negative checks. Added native MVC journey for actual tenant, company, warehouse, grant/scope assignment and revocation, missing customer, foreign actor and invalid pagination. Organization typed errors also apply to warehouse view. No security relaxation. Runtime execution on new SHA pending; source/workflow inventory drift separately open.

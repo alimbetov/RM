@@ -89,10 +89,10 @@ final class NativeRuntimeContractQualification {
                 }
             }
         }
-        assertThat(routes).isEqualTo(311);
-        assertThat(session).isEqualTo(304);
-        assertThat(unsafe).isEqualTo(190);
-        assertThat(checks).isEqualTo(1116);
+        assertThat(routes).isEqualTo(318);
+        assertThat(session).isEqualTo(311);
+        assertThat(unsafe).isEqualTo(193);
+        assertThat(checks).isEqualTo(1140);
     }
 
     static void malformedRequests(MockMvc mvc,RequestMappingHandlerMapping mappings,Cookie session,Cookie csrf) throws Exception {

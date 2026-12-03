@@ -2027,6 +2027,56 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isUnauthorized());
     }
 
+
+    @Test void nativeIntelligenceOverviewChecksDtoAndFreshPermissions() throws Exception {
+        Cookie owner=registeredSession("192.0.2.181"), outsider=registeredSession("192.0.2.182"), csrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String prefix="/api/v1/tenants/"+tenant;
+        String ownerId=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("tenantId",tenant,"legalName","INT Qualification LLP",
+                "displayName","INT Qualification","countryCode","KZ","additional",false))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("ownerUserId").asText();
+        String role=mapper.readTree(mvc.perform(write(post(prefix+"/iam/roles"),owner,csrf)
+            .content("{\"code\":\"INT_READER\",\"displayName\":\"Intelligence reader\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String grant:java.util.List.of("CRM_READ","CRM_WRITE","SALES_ORDER_READ",
+            "ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE","INVENTORY_STOCK_READ"))
+            mvc.perform(write(put(prefix+"/iam/roles/"+role+"/permissions/"+grant),owner,csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(write(put(prefix+"/iam/roles/"+role+"/own-working-role"),owner,csrf))
+            .andExpect(status().isNoContent());
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customer=mapper.readTree(mvc.perform(write(post(prefix+"/crm/customers/companies"),owner,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("name","INT Company","katoCode",kato))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String view=prefix+"/intelligence/customers/"+customer+"/overview";
+        mvc.perform(get(view).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.customer.id").value(customer))
+            .andExpect(jsonPath("$.interactions.totalElements").value(0))
+            .andExpect(header().string("Cache-Control","no-store"));
+        mvc.perform(get(view).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+        mvc.perform(get(view).secure(true).cookie(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(prefix+"/intelligence/customers/"+UUID.randomUUID()+"/overview").secure(true).cookie(owner))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CUSTOMER_NOT_FOUND"));
+        String warehouse=mapper.readTree(mvc.perform(write(post(prefix+"/organization/locations"),owner,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("type","WAREHOUSE","name","INT warehouse","katoCode",kato))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String stock=prefix+"/intelligence/warehouses/"+warehouse+"/overview";
+        mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String scope=prefix+"/iam/warehouses/"+warehouse+"/staff/"+ownerId;
+        mvc.perform(write(put(scope),owner,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.warehouse.id").value(warehouse))
+            .andExpect(jsonPath("$.positions.totalElements").value(0));
+        mvc.perform(get(stock).secure(true).cookie(outsider)).andExpect(status().isForbidden());
+        mvc.perform(write(delete(scope),owner,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(write(delete(prefix+"/iam/roles/"+role+"/permissions/CRM_READ"),owner,csrf))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(view).secure(true).cookie(owner)).andExpect(status().isForbidden());
+    }
+
     @Test void everyNativeRouteRejectsInvalidAdmissionWithStableProblems() throws Exception {
         NativeRuntimeContractQualification.negativeAdmission(mvc,csrfCookie());
     }
