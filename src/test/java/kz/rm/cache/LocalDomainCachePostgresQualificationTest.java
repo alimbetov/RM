@@ -20,6 +20,92 @@ class LocalDomainCachePostgresQualificationTest {
     @Autowired DataSource source;
     @Autowired PlatformTransactionManager manager;
     record Key(UUID tenant,long version){}
+    @Autowired org.springframework.core.env.Environment environment;
+
+    @Test void independentJvmVersionKeysAndCacheModes()throws Exception{
+        try(var c=source.getConnection()){
+            boolean pg="PostgreSQL".equals(c.getMetaData().getDatabaseProductName());
+            if(Boolean.getBoolean("rm.perf.r6.required"))assertThat(pg).isTrue();
+            else Assumptions.assumeTrue(pg);
+        }
+        String table="public.rm_perf_cache_"+UUID.randomUUID().toString().replace("-","");
+        jdbc.execute("CREATE TABLE "+table+" (tenant_id uuid NOT NULL,version bigint NOT NULL,label varchar(64) NOT NULL,PRIMARY KEY(tenant_id,version))");
+        Process child=null;
+        try(var pool=Executors.newSingleThreadExecutor()){
+            UUID a=UUID.randomUUID(),b=UUID.randomUUID();
+            jdbc.update("INSERT INTO "+table+" VALUES (?,1,'A'),(?,1,'B')",a,b);
+            String cp=System.getProperty("surefire.test.class.path");
+            assertThat(cp).isNotBlank();
+            var builder=new ProcessBuilder(java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+                "-cp",cp,"kz.rm.cache.PerfCachePeer",table).redirectError(ProcessBuilder.Redirect.INHERIT);
+            builder.environment().put("PERF_DB_URL",environment.getRequiredProperty("spring.datasource.url"));
+            builder.environment().put("PERF_DB_USER",environment.getRequiredProperty("spring.datasource.username"));
+            builder.environment().put("PERF_DB_PASSWORD",environment.getRequiredProperty("spring.datasource.password"));
+            child=builder.start();
+            try(var in=new java.io.BufferedReader(new java.io.InputStreamReader(child.getInputStream()));
+                var out=new java.io.PrintWriter(child.getOutputStream(),true)){
+                String ready=pool.submit(in::readLine).get(20,TimeUnit.SECONDS);
+                assertThat(ready).startsWith("READY ");
+                assertThat(Long.parseLong(ready.substring(6))).isNotEqualTo(ProcessHandle.current().pid());
+                assertThat(peer(pool,in,out,a+" 1")).isEqualTo("A");
+                assertThat(peer(pool,in,out,b+" 1")).isEqualTo("B");
+                assertThat(peer(pool,in,out,a+" 2")).isEqualTo("MISSING");
+                var tx=new TransactionTemplate(manager);
+                tx.executeWithoutResult(s->{
+                    jdbc.update("INSERT INTO "+table+" VALUES (?,2,'rolledback')",a);
+                    s.setRollbackOnly();
+                });
+                assertThat(peer(pool,in,out,a+" 2")).isEqualTo("MISSING");
+                jdbc.update("INSERT INTO "+table+" VALUES (?,2,'revision2')",a);
+                assertThat(peer(pool,in,out,a+" 2")).isEqualTo("revision2");
+                assertThat(peer(pool,in,out,a+" 1")).isEqualTo("A");
+                jdbc.update("UPDATE "+table+" SET label='changed' WHERE tenant_id=? AND version=1",a);
+                assertThat(peer(pool,in,out,a+" 1")).isEqualTo("A");
+                assertThat(peer(pool,in,out,"EXPIRE")).isEqualTo("OK");
+                assertThat(peer(pool,in,out,a+" 1")).isEqualTo("changed");
+                out.println("STOP");
+                assertThat(child.waitFor(10,TimeUnit.SECONDS)).isTrue();
+                assertThat(child.exitValue()).isZero();
+            }finally{if(child.isAlive())child.destroyForcibly();}
+            // Same database lookup, same expected result, separate cold/warm/disabled modes.
+            var clock=new AtomicLong();
+            var cache=new LocalDomainCacheFactory(Duration.ofSeconds(1),16).<Key,String>metadata(clock::get);
+            Key key=new Key(a,2);
+            var loads=new java.util.concurrent.atomic.AtomicInteger();
+            java.util.function.Supplier<String> load=()->{
+                loads.incrementAndGet();
+                return jdbc.queryForObject("SELECT label FROM "+table+" WHERE tenant_id=? AND version=?",String.class,a,2L);
+            };
+            for(String mode:new String[]{"cold","warm","disabled"}){
+                cache.get(key,load);
+                loads.set(0);
+                var samples=new java.util.ArrayList<Long>();
+                for(int i=0;i<35;i++){
+                    if(mode.equals("cold"))clock.addAndGet(Duration.ofSeconds(2).toNanos());
+                    long before=System.nanoTime();
+                    assertThat(mode.equals("disabled")?load.get():cache.get(key,load)).isEqualTo("revision2");
+                    if(i>=5)samples.add(System.nanoTime()-before);
+                }
+                samples.sort(Long::compareTo);
+                assertThat(loads.get()).isEqualTo(mode.equals("warm")?0:35);
+                System.out.printf(java.util.Locale.ROOT,"PERF-R6-MODE mode=%s loads=%d p50Ms=%.3f p95Ms=%.3f%n",
+                    mode,loads.get(),samples.get(14)/1e6,samples.get(28)/1e6);
+            }
+            for(int i=0;i<100;i++){
+                tx.executeWithoutResult(s->cache.invalidateAfterCommit());
+                cache.get(key,load);
+            }
+            assertThat(cache.statistics().estimatedEntries()).isEqualTo(1);
+            System.out.println("PERF-R6-FINAL independentJvm=true revision=true rollback=true ttl=true generationCleanup=true");
+        }finally{
+            if(child!=null&&child.isAlive())child.destroyForcibly();
+            jdbc.execute("DROP TABLE "+table);
+        }
+    }
+    private static String peer(ExecutorService pool,java.io.BufferedReader in,java.io.PrintWriter out,String command)throws Exception{
+        out.println(command);
+        return pool.submit(in::readLine).get(10,TimeUnit.SECONDS);
+    }
     @Test void realTransactionsRollbackCommitConcurrentLoadAndIndependentCaches()throws Exception{
         try(var c=source.getConnection()){
             boolean pg="PostgreSQL".equals(c.getMetaData().getDatabaseProductName());

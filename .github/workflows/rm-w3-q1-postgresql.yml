@@ -113,6 +113,8 @@ jobs:
           mvn -B -ntp -Drm.perf.r6.required=true '-Dtest=KatoTerritoryQualificationTest,PostgresAuditPartitionQualificationTest,LocalDomainCacheFactoryTest,LocalDomainCachePostgresQualificationTest' test 2>&1 | tee target/w3-q1/perf-r34.log
           test "$(grep -c 'PERF-HASH-BENCH modulus=' target/w3-q1/perf-r34.log)" -eq 30
           grep -q 'PERF-R6 PostgreSQL commit=true rollback=true ttl=true tenant=true revision=true independentCaches=true inFlight=true singleLoad=true' target/w3-q1/perf-r34.log
+          grep -q 'PERF-R6-FINAL independentJvm=true revision=true rollback=true ttl=true generationCleanup=true' target/w3-q1/perf-r34.log
+          test "$(grep -c 'PERF-R6-MODE mode=' target/w3-q1/perf-r34.log)" -eq 3
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           for cls, names in (

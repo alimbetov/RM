@@ -86,6 +86,8 @@ public final class LocalDomainCacheFactory {
             invalidations.incrementAndGet();
         }
         public Statistics statistics(){
+            long epoch=generation.get();
+            cache.asMap().keySet().removeIf(key->key.generation()<epoch);
             cache.cleanUp();
             return new Statistics(cache.estimatedSize(),cache.stats(),bypasses.get(),invalidations.get());
         }

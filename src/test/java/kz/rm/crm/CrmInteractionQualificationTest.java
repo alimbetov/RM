@@ -301,6 +301,7 @@ class CrmInteractionQualificationTest {
                     // Simulate loss of the migration database session before COMMIT.
                     assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)",Boolean.class,migrationPid)).isTrue();
                     perfR37AwaitGone(migrationPid);
+                    perfR37AssertDisconnected(migration);
                 }finally{if(!writer.isClosed())writer.rollback();}
             }
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class)).isEqualTo(2L);
@@ -336,8 +337,9 @@ class CrmInteractionQualificationTest {
                     assertThat(pending.get(20,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
                     assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)",Boolean.class,migrationPid)).isTrue();
                     perfR37AwaitGone(migrationPid);
+                    perfR37AssertDisconnected(migration);
                 }finally{
-                    if(!migration.isClosed())try{migration.rollback();}catch(java.sql.SQLException ignored){}
+                    if(!migration.isClosed())migration.rollback();
                     if(!writer.isClosed())try(var st=writer.createStatement()){st.execute("DEALLOCATE rm_perf_r37_write");writer.commit();}
                 }
             }
@@ -380,6 +382,10 @@ class CrmInteractionQualificationTest {
             FROM pg_class c WHERE c.oid=?::regclass
             """,Boolean.class,table);
         if(!Boolean.TRUE.equals(supported))throw new IllegalStateException("Unsupported partition dependency");
+    }
+    private void perfR37AssertDisconnected(java.sql.Connection c){
+        assertThatThrownBy(()->{try(var st=c.createStatement()){st.execute("SELECT 1");}})
+            .isInstanceOfSatisfying(java.sql.SQLException.class,e->assertThat(e.getSQLState()).isIn("57P01","08006","08003"));
     }
     private int perfR37Pid(java.sql.Connection c)throws java.sql.SQLException{
         try(var st=c.createStatement();var rs=st.executeQuery("SELECT pg_backend_pid()")){rs.next();return rs.getInt(1);}
