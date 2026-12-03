@@ -329,6 +329,8 @@ REQUIRED_CASES = {
         ("CrmR1aQualificationTest", "crmFinalUnsubscribeOneClickHttp"),
         ("CrmR1aQualificationTest", "crmFinalEmailChangeInvalidatesOldGrantsAndPreservesHistory"),
         ("CrmR1aQualificationTest", "crmFinalEmailChangeRollbackPreservesConsentAndCapability"),
+        ("CrmR1aQualificationTest", "crmFinalPreferenceCapabilityScopeAndEligibility"),
+        ("CrmR1aQualificationTest", "crmFinalPreferencesHttpOnlyRevokes"),
         ("CrmInteractionQualificationTest", "crmSvc01CustomerContactInteractionAndContractJourneyPersistsAcrossReads"),
         ("CrmInteractionQualificationTest", "crmSvc03ReadonlyEmployeeCannotCompleteOrReadAfterPermissionRevoke"),
         ("CrmInteractionQualificationTest", "crmSvc04ConsentLifecycleRevocationOverridesGrantWithoutDuplicateEvents"),

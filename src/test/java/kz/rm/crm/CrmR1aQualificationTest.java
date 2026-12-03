@@ -1927,4 +1927,74 @@ class CrmR1aQualificationTest {
         assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
     }
 
+    @Test void crmFinalPreferenceCapabilityScopeAndEligibility(){
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Preference scope",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Recipient","pref@example.kz",null).id();
+        for(String purpose:List.of("MARKETING","COMPANY_NEWS","ORDER_NOTIFICATION"))
+            secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,purpose,"v1","WEB_FORM",UUID.randomUUID().toString());
+        var marketing=CrmEmailUnsubscribeService.Category.MARKETING;
+        var news=CrmEmailUnsubscribeService.Category.COMPANY_NEWS;
+        String category=unsubscribe.issue(actor,t.tenantId(),contact,marketing);
+        String preference=unsubscribe.issuePreferences(actor,t.tenantId(),contact);
+        assertThat(unsubscribe.preferences(category)).isNull();
+        assertThat(unsubscribe.unsubscribeAll(category)).isFalse();
+        assertThat(unsubscribe.unsubscribe(preference)).isFalse();
+        assertThat(unsubscribe.preferences(preference)).hasSize(4)
+                .contains(new CrmEmailUnsubscribeService.Preference(marketing,true),new CrmEmailUnsubscribeService.Preference(news,true));
+        assertThat(unsubscribe.isEligible(actor,t.tenantId(),contact,marketing,"pref@example.kz")).isTrue();
+        assertThat(unsubscribe.isEligible(actor,t.tenantId(),contact,marketing,"other@example.kz")).isFalse();
+        assertThat(unsubscribe.revokePreferences(preference,java.util.Set.of(marketing))).isTrue();
+        assertThat(unsubscribe.isEligible(actor,t.tenantId(),contact,marketing,"pref@example.kz")).isFalse();
+        assertThat(unsubscribe.isEligible(actor,t.tenantId(),contact,news,"pref@example.kz")).isTrue();
+        secureCommands.archiveCustomer(actor,t.tenantId(),customer,0);
+        assertThat(unsubscribe.isEligible(actor,t.tenantId(),contact,news,"pref@example.kz")).isFalse();
+        assertThat(unsubscribe.unsubscribeAll(preference)).isTrue();
+        assertThat(unsubscribe.unsubscribeAll(preference)).isTrue();
+        secureCommands.restoreCustomer(actor,t.tenantId(),customer,1);
+        assertThat(unsubscribe.preferences(preference)).allMatch(p->!p.granted());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"ORDER_NOTIFICATION")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.email_consent_event WHERE tenant_id=? AND contact_id=? AND source='RECIPIENT_UNSUBSCRIBE'",
+                Integer.class,t.tenantId(),contact)).isEqualTo(4);
+        secureCommands.updateContact(actor,t.tenantId(),contact,"Recipient","changed@example.kz",null,0);
+        assertThat(unsubscribe.preferences(preference)).isNull();
+        assertThat(unsubscribe.unsubscribeAll(preference)).isFalse();
+    }
+
+    @Test void crmFinalPreferencesHttpOnlyRevokes() throws Exception{
+        var t=newTenant();var actor=verified(t.actorId());
+        UUID customer=secureCommands.createCompany(actor,t.tenantId(),"Preference HTTP",null).id();
+        UUID contact=secureCommands.addContact(actor,t.tenantId(),customer,"Recipient","pref-http@example.kz",null).id();
+        for(String purpose:List.of("MARKETING","COMPANY_NEWS"))
+            secureCommands.recordEmailConsentOnce(actor,t.tenantId(),contact,true,purpose,"v1","WEB_FORM",UUID.randomUUID().toString());
+        String token=unsubscribe.issuePreferences(actor,t.tenantId(),contact);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+                .addFilters(securityFilter).build();
+        String root="/api/v1/public/communications/";
+        String path=root+"preferences/"+token;
+        var result=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).secure(true))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control","no-store"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(result).contains("MARKETING","COMPANY_NEWS","granted")
+                .doesNotContain("pref-http@example.kz",contact.toString(),t.tenantId().toString(),token);
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+                .contentType("application/x-www-form-urlencoded").param("category","MARKETING").param("granted","true"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+                .contentType("application/x-www-form-urlencoded").param("category","MARKETING","ORDER_NOTIFICATION"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isTrue();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+                .contentType("application/x-www-form-urlencoded").param("category","MARKETING"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"MARKETING")).isFalse();
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"COMPANY_NEWS")).isTrue();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root+"unsubscribe-all/"+token).secure(true)
+                .contentType("application/x-www-form-urlencoded").param("action","unsubscribe-all"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent());
+        assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"COMPANY_NEWS")).isFalse();
+    }
+
 }

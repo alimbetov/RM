@@ -9755,3 +9755,25 @@ CREATE TRIGGER trg_email_unsubscribe_token_no_truncate BEFORE TRUNCATE ON crm.em
 FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_email_consent_mutation();
 --rollback DROP TRIGGER trg_email_unsubscribe_token_no_truncate ON crm.email_unsubscribe_token;
 --rollback DROP TRIGGER trg_email_unsubscribe_token_immutable ON crm.email_unsubscribe_token;
+
+--changeset rm:0291-crm-email-preference-capability
+-- A separate capability is necessary: a category-only one-click link must
+-- never gain permission to inspect or revoke other subscriptions.
+CREATE TABLE crm.email_preference_token (
+ token_hash VARCHAR(64) PRIMARY KEY,
+ tenant_id UUID NOT NULL,
+ contact_id UUID NOT NULL,
+ mailbox_mac VARCHAR(64) NOT NULL,
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ FOREIGN KEY(tenant_id,contact_id) REFERENCES crm.contact(tenant_id,id)
+);
+CREATE INDEX idx_email_preference_contact ON crm.email_preference_token(tenant_id,contact_id);
+--rollback DROP TABLE crm.email_preference_token;
+
+--changeset rm:0292-crm-email-preference-capability-immutable dbms:postgresql
+CREATE TRIGGER trg_email_preference_token_immutable BEFORE UPDATE OR DELETE ON crm.email_preference_token
+FOR EACH ROW EXECUTE FUNCTION crm.reject_email_consent_mutation();
+CREATE TRIGGER trg_email_preference_token_no_truncate BEFORE TRUNCATE ON crm.email_preference_token
+FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_email_consent_mutation();
+--rollback DROP TRIGGER trg_email_preference_token_no_truncate ON crm.email_preference_token;
+--rollback DROP TRIGGER trg_email_preference_token_immutable ON crm.email_preference_token;

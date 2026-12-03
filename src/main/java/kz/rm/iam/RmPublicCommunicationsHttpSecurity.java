@@ -20,10 +20,17 @@ public class RmPublicCommunicationsHttpSecurity {
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(c->c.disable())
             // RFC 8058 clients have no session or CSRF cookie; URL capability is authority.
-            .csrf(c->c.ignoringRequestMatchers("/api/v1/public/communications/unsubscribe/{token}"))
+            .csrf(c->c.ignoringRequestMatchers("/api/v1/public/communications/unsubscribe/{token}",
+                "/api/v1/public/communications/preferences/{token}",
+                "/api/v1/public/communications/unsubscribe-all/{token}"))
             .authorizeHttpRequests(a->{
-                if(enabled)a.requestMatchers(HttpMethod.POST,
-                    "/api/v1/public/communications/unsubscribe/{token}").permitAll();
+                if(enabled){
+                    a.requestMatchers(HttpMethod.GET,"/api/v1/public/communications/preferences/{token}").permitAll();
+                    a.requestMatchers(HttpMethod.POST,
+                        "/api/v1/public/communications/unsubscribe/{token}",
+                        "/api/v1/public/communications/preferences/{token}",
+                        "/api/v1/public/communications/unsubscribe-all/{token}").permitAll();
+                }
                 a.anyRequest().denyAll();
             })
             .exceptionHandling(e->e
