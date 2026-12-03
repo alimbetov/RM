@@ -2,9 +2,23 @@
 # Dependency/compile preflight only; never runs the qualification tests.
 set -euo pipefail
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+# Use the normal Maven lifecycle without forcing an unrelated clean-plugin download.
+# The project uses Maven's standard target directory.
+case "${1:-test-compile}" in
+  test-compile) goals=(test-compile) ;;
+  skip-tests) goals=(-DskipTests test) ;;
+  *) echo "Unknown preflight mode: $1" >&2; exit 2 ;;
+esac
+if [[ "$#" -gt 1 || ! -f pom.xml ]]; then
+  echo "Run preflight from the Maven project root" >&2
+  exit 2
+fi
 for attempt in 1 2 3 4; do
+  rm -rf -- target
+  update=()
+  if [[ "$attempt" != 1 ]]; then update=(-U); fi
   log="$RUNNER_TEMP/rm-maven-preflight-$attempt.log"
-  if mvn -B -ntp -U clean test-compile >"$log" 2>&1; then
+  if mvn -B -ntp "${update[@]}" "${goals[@]}" >"$log" 2>&1; then
     cat "$log"
     exit 0
   else
