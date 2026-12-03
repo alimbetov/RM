@@ -63,6 +63,198 @@ class CrmInteractionQualificationTest {
         return new OidcActorResolver(decoder,users).resolve("synthetic-only");
     }
 
+
+    /**
+     * Dedicated PostgreSQL rehearsal only: actual schema and service SQL, populated
+     * copy/swap, then transaction rollback. No persistent partition migration.
+     */
+    @Test void perfR36PopulatedInteractionEventHash16Rehearsal() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("rm.perf.r36.required"),
+            "dedicated populated migration rehearsal");
+        assertThat(jdbc.queryForObject("SHOW server_version_num",Integer.class)).isBetween(170000,179999);
+        var a=tenant();var b=tenant();
+        var actor=verified(a.actorId());var other=verified(b.actorId());
+        var ca=customers.createCompany(actor,a.tenantId(),"Partition A",null);
+        var cb=customers.createCompany(other,b.tenantId(),"Partition B",null);
+        var when=Instant.parse("2026-11-21T10:00:00Z");
+        var live=interactions.record(actor,a.tenantId(),ca.id(),null,
+            CrmInteractionService.Kind.NOTE,null,when,null,"perf-live-"+UUID.randomUUID());
+        var bulkA=interactions.record(actor,a.tenantId(),ca.id(),null,
+            CrmInteractionService.Kind.NOTE,null,when,null,"perf-bulk-"+UUID.randomUUID());
+        var bulkB=interactions.record(other,b.tenantId(),cb.id(),null,
+            CrmInteractionService.Kind.NOTE,null,when,null,"perf-bulk-"+UUID.randomUUID());
+        long original=eventCount("crm.customer_interaction_event");
+        var originalHistory=interactions.history(actor,a.tenantId(),live.id(),100);
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status->{
+            // Dedicated CI database, no external callers. Access-exclusive lock
+            // ensures the copy cannot miss an event during the rehearsal.
+            jdbc.execute("LOCK TABLE crm.customer_interaction_event IN ACCESS EXCLUSIVE MODE");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_constraint WHERE contype='f'
+                AND confrelid='crm.customer_interaction_event'::regclass
+                """,Long.class)).as("inbound FK must be explicitly migrated").isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_depend d JOIN pg_rewrite r ON r.oid=d.objid
+                WHERE d.classid='pg_rewrite'::regclass
+                  AND d.refobjid='crm.customer_interaction_event'::regclass
+                  AND d.refclassid='pg_class'::regclass
+                """,Long.class)).as("dependent views must be explicitly migrated").isZero();
+            // Synthetic storage stress, not a claim of 100k real lifecycle transitions.
+            seedHistory(a,bulkA.id(),75000);
+            seedHistory(b,bulkB.id(),25000);
+            long populated=eventCount("crm.customer_interaction_event");
+            assertThat(populated).isEqualTo(original+100000);
+            jdbc.execute("ANALYZE crm.customer_interaction_event");
+            var before=interactions.history(actor,a.tenantId(),bulkA.id(),100);
+            assertThat(before).hasSize(100);
+            measureHistory("ordinary",a.tenantId(),bulkA.id());
+            var fks=jdbc.queryForList("""
+                SELECT conname,pg_get_constraintdef(oid) AS definition FROM pg_constraint
+                WHERE conrelid='crm.customer_interaction_event'::regclass AND contype='f'
+                ORDER BY conname
+                """);
+            assertThat(fks).hasSize(2);
+            var triggers=jdbc.queryForList("""
+                SELECT pg_get_triggerdef(oid) FROM pg_trigger
+                WHERE tgrelid='crm.customer_interaction_event'::regclass AND NOT tgisinternal
+                ORDER BY tgname
+                """,String.class);
+            assertThat(triggers).hasSize(1);
+            // LIKE copies PK, UNIQUE, CHECK and ordinary/partial indexes, but
+            // deliberately does not copy FKs or triggers. Recreate these explicitly.
+            jdbc.execute("""
+                CREATE TABLE crm.rm_perf_interaction_event_candidate
+                (LIKE crm.customer_interaction_event INCLUDING ALL) PARTITION BY HASH(tenant_id)
+                """);
+            for(int i=0;i<16;i++)jdbc.execute("CREATE TABLE crm.rm_perf_interaction_event_p"+i+
+                " PARTITION OF crm.rm_perf_interaction_event_candidate FOR VALUES WITH (MODULUS 16, REMAINDER "+i+")");
+            for(var fk:fks){
+                String name=(String)fk.get("conname");
+                assertThat(name).matches("[a-z_][a-z0-9_]*");
+                jdbc.execute("ALTER TABLE crm.rm_perf_interaction_event_candidate ADD CONSTRAINT "+name+" "+fk.get("definition"));
+            }
+            jdbc.update("INSERT INTO crm.rm_perf_interaction_event_candidate SELECT * FROM crm.customer_interaction_event");
+            assertThat(eventCount("crm.rm_perf_interaction_event_candidate")).isEqualTo(populated);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM (
+                    (SELECT * FROM crm.customer_interaction_event EXCEPT ALL
+                     SELECT * FROM crm.rm_perf_interaction_event_candidate)
+                    UNION ALL
+                    (SELECT * FROM crm.rm_perf_interaction_event_candidate EXCEPT ALL
+                     SELECT * FROM crm.customer_interaction_event)
+                ) diff
+                """,Long.class)).as("exact bidirectional row equality").isZero();
+            jdbc.execute("ALTER TABLE crm.customer_interaction_event RENAME TO rm_perf_interaction_event_original");
+            jdbc.execute("ALTER TABLE crm.rm_perf_interaction_event_candidate RENAME TO customer_interaction_event");
+            for(String trigger:triggers)jdbc.execute(trigger);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_partition_tree('crm.customer_interaction_event'::regclass) WHERE isleaf
+                """,Integer.class)).isEqualTo(16);
+            assertThat(jdbc.queryForList("""
+                SELECT contype::text||':'||pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid='crm.customer_interaction_event'::regclass ORDER BY 1
+                """,String.class)).containsExactlyElementsOf(jdbc.queryForList("""
+                SELECT contype::text||':'||pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid='crm.rm_perf_interaction_event_original'::regclass ORDER BY 1
+                """,String.class));
+            // Compare index definitions independent of generated names and table names.
+            String indexShape="""
+                SELECT substring(pg_get_indexdef(indexrelid) from ' USING .*') FROM pg_index
+                WHERE indrelid=?::regclass ORDER BY 1
+                """;
+            assertThat(jdbc.queryForList(indexShape,String.class,"crm.customer_interaction_event"))
+                .containsExactlyElementsOf(jdbc.queryForList(indexShape,String.class,"crm.rm_perf_interaction_event_original"));
+            jdbc.execute("ANALYZE crm.customer_interaction_event");
+            assertThat(interactions.history(actor,a.tenantId(),bulkA.id(),100)).isEqualTo(before);
+            assertThat(interactions.history(actor,a.tenantId(),bulkB.id(),100)).isEmpty();
+            measureHistory("hash16",a.tenantId(),bulkA.id());
+            jdbc.execute("SET LOCAL plan_cache_mode=force_generic_plan");
+            jdbc.execute("SET LOCAL enable_partition_pruning=on");
+            jdbc.execute("""
+                PREPARE rm_perf_r36_history(uuid,uuid) AS
+                SELECT id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at
+                FROM crm.customer_interaction_event WHERE tenant_id=$1 AND interaction_id=$2
+                ORDER BY occurred_at DESC,id DESC LIMIT 100
+                """);
+            try{
+                var plan=String.join("\n",jdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE rm_perf_r36_history('"+
+                    a.tenantId()+"','"+bulkA.id()+"')",String.class));
+                assertThat(plan).contains("Subplans Removed: 15");
+                System.out.println("PERF-R36-PRUNING\n"+plan);
+            }finally{jdbc.execute("DEALLOCATE rm_perf_r36_history");}
+            // Assert each original invariant with its own savepoint, so the
+            // negative statement cannot abort the enclosing rehearsal.
+            String base="INSERT INTO crm.customer_interaction_event(tenant_id,id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP)";
+            var first=originalHistory.getFirst();
+            rejectEventSql("23505",base,a.tenantId(),first.id(),live.id(),a.actorId(),"CREATED",null,900000L);
+            rejectEventSql("23505",base,a.tenantId(),UUID.randomUUID(),live.id(),a.actorId(),"CREATED",null,0L);
+            rejectEventSql("23503",base,a.tenantId(),UUID.randomUUID(),bulkB.id(),a.actorId(),"CREATED",null,900000L);
+            rejectEventSql("23503",base,a.tenantId(),UUID.randomUUID(),live.id(),UUID.randomUUID(),"CREATED",null,900000L);
+            rejectEventSql("23514",base,a.tenantId(),UUID.randomUUID(),live.id(),a.actorId(),"INVALID",null,900000L);
+            rejectEventSql("P0001","UPDATE crm.customer_interaction_event SET action_code='CANCELLED' WHERE tenant_id=? AND id=?",a.tenantId(),first.id());
+            rejectEventSql("P0001","DELETE FROM crm.customer_interaction_event WHERE tenant_id=? AND id=?",a.tenantId(),first.id());
+            // Real business writer and real history read against swapped table.
+            var completed=interactions.complete(actor,a.tenantId(),live.id(),0);
+            assertThat(completed.rowVersion()).isEqualTo(1);
+            assertThat(interactions.history(actor,a.tenantId(),live.id(),100))
+                .extracting(CrmInteractionService.Event::action).containsExactlyInAnyOrder("CREATED","COMPLETED");
+            assertThat(eventCount("crm.customer_interaction_event")).isEqualTo(populated+1);
+            System.out.printf("PERF-R36-REHEARSAL rows=%d partitions=16 exactRows=true constraints=true realWriter=true%n",populated);
+            status.setRollbackOnly();
+        });
+        assertThat(eventCount("crm.customer_interaction_event")).isEqualTo(original);
+        assertThat(interactions.get(actor,a.tenantId(),live.id()).rowVersion()).isZero();
+        assertThat(interactions.history(actor,a.tenantId(),live.id(),100)).isEqualTo(originalHistory);
+        assertThat(jdbc.queryForObject("SELECT relkind::text FROM pg_class WHERE oid='crm.customer_interaction_event'::regclass",String.class)).isEqualTo("r");
+        assertThat(jdbc.queryForObject("SELECT to_regclass('crm.rm_perf_interaction_event_original')::text",String.class)).isNull();
+        System.out.println("PERF-R36-ROLLBACK restored=true");
+    }
+
+    private long eventCount(String table){
+        return jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class);
+    }
+    private void seedHistory(Tenant t,UUID interaction,int count){
+        jdbc.update("""
+            INSERT INTO crm.customer_interaction_event
+            (tenant_id,id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at)
+            SELECT ?,md5(?::text||':'||g)::uuid,?,?,'NEXT_ACTION_SET',g+999,g+1000,
+                   TIMESTAMP WITH TIME ZONE '2026-11-21 12:00:00+00'+g*INTERVAL '1 second'
+            FROM generate_series(1,?) g
+            """,t.tenantId(),interaction,interaction,t.actorId(),count);
+    }
+    private void measureHistory(String layout,UUID tenant,UUID interaction){
+        String sql="""
+            SELECT id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at
+            FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?
+            ORDER BY occurred_at DESC,id DESC LIMIT 100
+            """;
+        var times=new java.util.ArrayList<Long>();
+        for(int i=0;i<35;i++){
+            long start=System.nanoTime();
+            assertThat(jdbc.queryForList(sql,tenant,interaction)).hasSize(100);
+            if(i>=5)times.add(System.nanoTime()-start);
+        }
+        times.sort(Long::compare);
+        System.out.printf(java.util.Locale.ROOT,"PERF-R36-BENCH layout=%s p50Ms=%.3f p95Ms=%.3f%n",layout,times.get(14)/1e6,times.get(28)/1e6);
+        System.out.println("PERF-R36-PLAN "+layout+"\n"+String.join("\n",
+            jdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+sql,String.class,tenant,interaction)));
+    }
+    private void rejectEventSql(String state,String sql,Object... args){
+        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) c->{
+            var save=c.setSavepoint();
+            try(var stmt=c.prepareStatement(sql)){
+                for(int i=0;i<args.length;i++)stmt.setObject(i+1,args[i]);
+                try{
+                    stmt.executeUpdate();
+                    throw new AssertionError("Expected SQLSTATE "+state);
+                }catch(java.sql.SQLException ex){
+                    assertThat(ex.getSQLState()).isEqualTo(state);
+                }
+            }finally{c.rollback(save);c.releaseSavepoint(save);}
+            return null;
+        });
+    }
+
     @Test void interactionLifecycleIsIdempotentTenantScopedAndHistoryImmutable() {
         var a=tenant();var b=tenant();
         var actorA=verified(a.actorId());var actorB=verified(b.actorId());

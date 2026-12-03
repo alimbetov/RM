@@ -24,7 +24,7 @@
   "workflows": [
     {
       "path": ".github/workflows/crm-r12-populated-upgrade.yml",
-      "reviewedBlob": "47f0d7edfb8b1999fb0c76e49b33973ef66cf437",
+      "reviewedBlob": "ba2791a2907654f5320d664f6f945a7934d8d6c4",
       "domainHint": "CRM",
       "mandatoryRelease": true,
       "workflowName": "CRM R1.2 Populated PostgreSQL Upgrade Qualification",

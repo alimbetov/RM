@@ -127,6 +127,16 @@ jobs:
                 WHERE table_schema='crm' AND table_name='customer_category')
               THEN RAISE EXCEPTION 'R1.2 tables missing'; END IF;
             END \$\$;"
+      - name: PERF-R3.6 exact-SHA interaction event HASH-16 rehearsal
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/surefire-reports
+          mvn -B -ntp -Drm.perf.r36.required=true '-Dtest=CrmInteractionQualificationTest#perfR36PopulatedInteractionEventHash16Rehearsal' test 2>&1 | tee target/perf-r36.log
+          grep -q 'PERF-R36-REHEARSAL' target/perf-r36.log
+          grep -q 'PERF-R36-ROLLBACK restored=true' target/perf-r36.log
+          test "$(grep -c 'PERF-R36-BENCH layout=' target/perf-r36.log)" -eq 2
+          cp target/perf-r36.log target/surefire-reports/perf-r36.log
       - name: Upload migration evidence
         if: always()
         uses: actions/upload-artifact@v4
