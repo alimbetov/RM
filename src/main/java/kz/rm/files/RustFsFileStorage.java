@@ -115,7 +115,7 @@ class RustFsFileStorage implements FileStoragePort {
             return new Staged(ref,count,HexFormat.of().formatHex(digest.digest()),mime,0);
         } finally {Files.deleteIfExists(temp);}
     }
-    private void putEncrypted(String ref,byte[] envelope) throws IOException {
+    private void putImmutable(String ref,byte[] envelope) throws IOException {
         try {
             // S3 conditional create; qualification must prove RustFS actually
             // honors If-None-Match. Never retry by overwriting an existing key.
@@ -124,14 +124,36 @@ class RustFsFileStorage implements FileStoragePort {
                 .contentType("application/octet-stream").build(),
                 RequestBody.fromBytes(envelope));
         } catch(RuntimeException e) {
-            throw new IOException("REPORT_ENCRYPTED_PUT_FAILED",e);
+            throw new IOException("REPORT_IMMUTABLE_PUT_FAILED",e);
         }
+    }
+    @Override public String stagePlainReport(PlainReportReference ref,byte[] bytes)throws IOException {
+        ref.verify(bytes);
+        String key=ref.key(true,true);
+        putImmutable(key,bytes); // conditional create; no cryptography in provider write
+        return key;
+    }
+    @Override public String promotePlainReport(PlainReportReference ref,String stage)throws IOException {
+        ref.requireKey(stage,true,true);
+        byte[] bytes;
+        try(InputStream in=get(stage)){bytes=in.readNBytes(ref.size()+1);}
+        try{
+            ref.verify(bytes);
+            String key=ref.key(true,false);
+            putImmutable(key,bytes);
+            delete(stage);
+            return key;
+        }finally{Arrays.fill(bytes,(byte)0);}
+    }
+    @Override public InputStream openPlainReport(PlainReportReference ref,String key,boolean staged)throws IOException {
+        ref.requireKey(key,true,staged);
+        return get(key);
     }
     @Override public String stageEncrypted(Expected expected,byte[] envelope) throws IOException {
         if(envelope==null||envelope.length!=FileContentCryptoPort.envelopeSize(expected))
             throw new IOException("REPORT_ENVELOPE_SIZE");
         String ref=ReportStorageKey.of(true,true,expected);
-        putEncrypted(ref,envelope);
+        putImmutable(ref,envelope);
         return ref;
     }
     @Override public String promoteEncrypted(Expected expected,String stagingKey) throws IOException {
@@ -143,7 +165,7 @@ class RustFsFileStorage implements FileStoragePort {
         }
         if(bytes.length!=size)throw new IOException("REPORT_ENVELOPE_SIZE");
         String dest=ReportStorageKey.of(true,false,expected);
-        putEncrypted(dest,bytes);
+        putImmutable(dest,bytes);
         delete(stagingKey);
         return dest;
     }
