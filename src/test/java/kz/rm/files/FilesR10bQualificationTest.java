@@ -693,6 +693,14 @@ class FilesR10bQualificationTest {
                 .isInstanceOf(SecurityException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND detached_at IS NOT NULL",
                 Long.class,a.tenant(),customer.id())).isEqualTo(2);
+        roles.revoke(tenantOwner,a.tenant(),readerRole.id(),DomainPermission.FILES_READ);
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(management.member(tenantOwner,a.tenant(),a.uploader()).member().avatar()).isNull();
+        roles.grant(tenantOwner,a.tenant(),readerRole.id(),DomainPermission.FILES_READ);
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
         // Status guard regression (not a full separation/rehire workflow).
         jdbc.update("UPDATE public.iam_org_membership SET status='SUSPENDED' WHERE organization_id=? AND user_id=?",org,a.uploader());
         assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isInstanceOf(SecurityException.class);
@@ -705,6 +713,55 @@ class FilesR10bQualificationTest {
                 .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
         assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()))
                 .isInstanceOf(SecurityException.class);
+    }
+
+    @Test void concurrentAvatarReplacementAndRemovalPreserveSingleActiveReference() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Concurrent avatar",null);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        UUID first=uploadAvatarFixture(a,png.toByteArray());
+        UUID second=uploadAvatarFixture(a,png.toByteArray());
+        UUID third=uploadAvatarFixture(a,png.toByteArray());
+        var initial=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,0);
+        for(int round=0;round<2;round++){
+            var before=attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id());
+            UUID left=before.fileId().equals(second)?first:second;
+            UUID right=round==0?third:null;
+            CountDownLatch ready=new CountDownLatch(2);
+            CountDownLatch start=new CountDownLatch(1);
+            try(var pool=Executors.newFixedThreadPool(2)){
+                var one=pool.submit(()->raceAvatar(a,customer.id(),left,before.rowVersion(),ready,start));
+                var two=pool.submit(()->raceAvatar(a,customer.id(),right,before.rowVersion(),ready,start));
+                try{
+                    assertThat(ready.await(15,TimeUnit.SECONDS)).isTrue();
+                    start.countDown();
+                    var x=one.get(30,TimeUnit.SECONDS);
+                    var y=two.get(30,TimeUnit.SECONDS);
+                    assertThat((x==null?0:1)+(y==null?0:1)).isEqualTo(1);
+                    var winner=x==null?y:x;
+                    assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(winner);
+                    assertThat(winner.rowVersion()).isEqualTo(before.rowVersion()+(winner.attachmentId()==null?1:2));
+                    assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM crm.file_attachment
+                        WHERE tenant_id=? AND owner_id=? AND purpose='AVATAR' AND detached_at IS NULL
+                        """,Long.class,a.tenant(),customer.id())).isEqualTo(winner.attachmentId()==null?0L:1L);
+                    assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(a.actor(),a.tenant(),before.attachmentId(),null))
+                            .isInstanceOf(IllegalArgumentException.class);
+                }finally{start.countDown();}
+            }
+        }
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,initial.rowVersion()))
+                .isInstanceOf(GalleryConflict.class);
+    }
+
+    private AvatarReference raceAvatar(Setup a,UUID customer,UUID file,long version,
+                                       CountDownLatch ready,CountDownLatch start)throws InterruptedException{
+        ready.countDown();
+        if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Avatar race start timed out");
+        try{return attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer,file,version);}
+        catch(GalleryConflict expected){return null;}
     }
 
     private UUID uploadAvatarFixture(Setup setup,byte[] bytes)throws IOException{
