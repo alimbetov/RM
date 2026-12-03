@@ -1997,4 +1997,50 @@ class CrmR1aQualificationTest {
         assertThat(secureQueries.hasEmailConsent(actor,t.tenantId(),contact,"COMPANY_NEWS")).isFalse();
     }
 
+    @Test void crmFinalListUnsubscribeIndicatorsAreCurrentAndTenantScoped(){
+        var a=newTenant();var b=newTenant();var actor=verified(a.actorId());var foreign=verified(b.actorId());
+        UUID customer=secureCommands.createCompany(actor,a.tenantId(),"Opt-out card",null).id();
+        UUID first=secureCommands.addContact(actor,a.tenantId(),customer,"First","first@example.kz",null).id();
+        UUID second=secureCommands.addContact(actor,a.tenantId(),customer,"Second","second@example.kz",null).id();
+        UUID other=secureCommands.createCompany(foreign,b.tenantId(),"Opt-out card",null).id();
+        UUID foreignContact=secureCommands.addContact(foreign,b.tenantId(),other,"Other","other@example.kz",null).id();
+        secureCommands.recordEmailConsentOnce(foreign,b.tenantId(),foreignContact,false,"PRODUCT_UPDATES","v1","REQUEST",UUID.randomUUID().toString());
+        var filter=new CustomerSearch("COMPANY",null,null,"Opt-out card");
+        var contactFilter=new ContactSearch(customer,null,null);
+        assertThat(secureQueries.customers(actor,a.tenantId(),filter,0,10).getContent())
+                .singleElement().satisfies(row->{
+                    assertThat(row.hasEmailUnsubscriptions()).isFalse();
+                    assertThat(row.emailUnsubscribedCategories()).isEmpty();
+                });
+        String token=unsubscribe.issue(actor,a.tenantId(),first,CrmEmailUnsubscribeService.Category.MARKETING);
+        assertThat(unsubscribe.unsubscribe(token)).isTrue();
+        secureCommands.recordEmailConsentOnce(actor,a.tenantId(),first,false,"ORDER_NOTIFICATION","v1","REQUEST",UUID.randomUUID().toString());
+        secureCommands.recordEmailConsentOnce(actor,a.tenantId(),second,false,"COMPANY_NEWS","v1","REQUEST",UUID.randomUUID().toString());
+        secureCommands.recordEmailConsentOnce(actor,a.tenantId(),second,true,"PRODUCT_UPDATES","v1","WEB_FORM",UUID.randomUUID().toString());
+        secureCommands.updateContact(actor,a.tenantId(),second,"Second","changed@example.kz",null,0);
+        var cards=secureQueries.contacts(actor,a.tenantId(),contactFilter,0,10).getContent();
+        assertThat(cards.stream().filter(row->row.id().equals(first)).findFirst().orElseThrow()
+                .emailUnsubscribedCategories()).containsExactly("MARKETING");
+        assertThat(cards.stream().filter(row->row.id().equals(second)).findFirst().orElseThrow()
+                .emailUnsubscribedCategories()).containsExactly("COMPANY_NEWS");
+        assertThat(cards).allMatch(ContactSummary::hasEmailUnsubscriptions);
+        var asOfFilter=new CustomerSearch("COMPANY",null,null,"Opt-out card",null,null,null,
+                java.time.LocalDate.of(2026,12,3),null);
+        assertThat(secureQueries.customers(actor,a.tenantId(),asOfFilter,0,10).getContent())
+                .singleElement().satisfies(row->{
+                    assertThat(row.hasEmailUnsubscriptions()).isTrue();
+                    assertThat(row.emailUnsubscribedCategories()).containsExactly("COMPANY_NEWS","MARKETING");
+                    assertThat(row.contractExpiry()).isNotNull();
+                });
+        secureCommands.recordEmailConsentOnce(actor,a.tenantId(),first,true,"MARKETING","v2","WEB_FORM",UUID.randomUUID().toString());
+        assertThat(secureQueries.customers(actor,a.tenantId(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.emailUnsubscribedCategories()).containsExactly("COMPANY_NEWS"));
+        secureCommands.recordEmailConsentOnce(actor,a.tenantId(),second,true,"COMPANY_NEWS","v2","WEB_FORM",UUID.randomUUID().toString());
+        assertThat(secureQueries.customers(actor,a.tenantId(),filter,0,10).getContent())
+                .singleElement().satisfies(row->{
+                    assertThat(row.hasEmailUnsubscriptions()).isFalse();
+                    assertThat(row.emailUnsubscribedCategories()).isEmpty();
+                });
+    }
+
 }

@@ -103,7 +103,11 @@ class CrmSearchService {
                     rs.getTimestamp(6).toInstant(),rs.getLong(7),rs.getString(8),null),pageArgs.toArray());
         List<CustomerSummary> projected = f.asOfDate()==null || rows.isEmpty()
                 ? rows : enrichContractExpiry(tenant, f.asOfDate(), rows);
-        return new PageImpl<>(projected,PageRequest.of(page,size),count==null?0:count);
+        var optOuts=latestOptOuts(tenant,projected.stream().map(CustomerSummary::id).toList(),true);
+        var enriched=projected.stream().map(row->new CustomerSummary(row.id(),row.type(),
+                row.companyLabel(),row.regionZoneId(),row.status(),row.createdAt(),row.rowVersion(),
+                row.categoryCode(),row.contractExpiry(),false,optOuts.getOrDefault(row.id(),List.of()))).toList();
+        return new PageImpl<>(enriched,PageRequest.of(page,size),count==null?0:count);
     }
 
 
@@ -235,7 +239,52 @@ class CrmSearchService {
                             open(tenant,contact,"phone",rs.getBytes(9)),
                             rs.getTimestamp(5).toInstant(),rs.getLong(6));
                 },pageArgs.toArray());
-        return new PageImpl<>(rows,PageRequest.of(page,size),count==null?0:count);
+        var optOuts=latestOptOuts(tenant,rows.stream().map(ContactSummary::id).toList(),false);
+        var enriched=rows.stream().map(row->new ContactSummary(row.id(),row.customerId(),row.primary(),
+                row.status(),row.name(),row.email(),row.phone(),row.createdAt(),row.rowVersion(),
+                false,optOuts.getOrDefault(row.id(),List.of()))).toList();
+        return new PageImpl<>(enriched,PageRequest.of(page,size),count==null?0:count);
+    }
+
+    /** One page-bounded projection; no N+1 and no PII lookup.
+     * Latest explicit negative consent wins. No evidence and mailbox-change
+     * invalidation are not recipient opt-outs. Never use this indicator as
+     * positive dispatch authorization. Archived contacts retain their opt-outs.
+     */
+    private Map<UUID,List<String>> latestOptOuts(UUID tenant,List<UUID> ids,boolean byCustomer){
+        if(ids.isEmpty())return Map.of();
+        String owner=byCustomer?"c.customer_id":"c.id";
+        String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+        var categories=CrmEmailUnsubscribeService.Category.values();
+        String categorySlots=String.join(",",Collections.nCopies(categories.length,"?"));
+        var args=new ArrayList<Object>();
+        args.add(tenant);
+        args.addAll(ids);
+        for(var category:categories)args.add(category.name());
+        // owner is selected from two fixed server-side column names only.
+        String sql="""
+                SELECT DISTINCT owner_id,purpose FROM (
+                    SELECT
+                """+owner+"""
+                 AS owner_id,e.purpose,e.granted,e.source,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY e.tenant_id,e.contact_id,e.purpose
+                            ORDER BY e.occurred_at DESC,e.id DESC
+                        ) AS rn
+                    FROM crm.email_consent_event e
+                    JOIN crm.contact c ON c.tenant_id=e.tenant_id AND c.id=e.contact_id
+                    WHERE e.tenant_id=? AND
+                """+owner+" IN ("+placeholders+") AND e.purpose IN ("+categorySlots+"""
+                )
+                ) ranked WHERE rn=1 AND granted=FALSE AND source<>'CONTACT_EMAIL_CHANGED'
+                ORDER BY owner_id,purpose
+                """;
+        Map<UUID,List<String>> result=new HashMap<>();
+        jdbc.query(sql,rs->{
+            result.computeIfAbsent(rs.getObject("owner_id",UUID.class),ignored->new ArrayList<>())
+                    .add(rs.getString("purpose"));
+        },args.toArray());
+        return result;
     }
 
     private String open(UUID tenant,UUID contact,String field,byte[] bytes) {
