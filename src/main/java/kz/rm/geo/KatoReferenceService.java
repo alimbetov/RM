@@ -3,17 +3,37 @@ package kz.rm.geo;
 import kz.rm.validation.RmValidationRules;
 import kz.rm.validation.SafeTextValidator;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
+import com.github.benmanes.caffeine.cache.stats.CacheStats;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import java.time.Duration;
 import java.util.*;
 
 /** System reference read model. Only approved administrative chains are selectable.
  * Legacy entries remain stored for existing references, not offered for new placement.
  */
 @Service
-@Transactional(readOnly=true)
 public class KatoReferenceService {
+    private static final String SNAPSHOT="approved-kato";
     private final KatoTerritoryRepository repo;
-    public KatoReferenceService(KatoTerritoryRepository repo){this.repo=repo;}
+    private final Cache<String,List<Territory>> cache;
+
+    @Autowired
+    public KatoReferenceService(KatoTerritoryRepository repo){
+        this(repo,Ticker.systemTicker());
+    }
+
+    KatoReferenceService(KatoTerritoryRepository repo,Ticker ticker){
+        this.repo=repo;
+        this.cache=Caffeine.newBuilder().maximumSize(1)
+                .expireAfterWrite(Duration.ofHours(24)).ticker(ticker).recordStats().build();
+    }
+
+    // Local operational statistics; never expose reference data or cache keys.
+    CacheStats cacheStats(){return cache.stats();}
 
     public record Territory(String code,String parentCode,String regionCode,
             String nameKaz,String nameRus,String nameEng,KatoTerritoryType territoryType,
@@ -85,6 +105,16 @@ public class KatoReferenceService {
     }
 
     private List<Territory> snapshot() {
+        // A caller's transaction could see uncommitted reference changes. Never
+        // populate or reuse a process-wide snapshot from such a transaction.
+        if(TransactionSynchronizationManager.isActualTransactionActive())
+            return loadSnapshot();
+        return cache.get(SNAPSHOT,ignored->loadSnapshot());
+    }
+
+    private List<Territory> loadSnapshot() {
+        // Repository read owns its transaction on the cache-miss path. Entity
+        // fields are scalar; only detached immutable DTOs enter the cache.
         var rows=repo.findAll();
         var byId=new HashMap<Long,KatoTerritoryEntity>();
         rows.forEach(r->byId.put(r.getSourceId(),r));

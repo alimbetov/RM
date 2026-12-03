@@ -26,6 +26,7 @@ class KatoTerritoryQualificationTest {
     @Autowired UserAccountRepository users;
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.context.ApplicationContext applicationContext;
 
     private VerifiedActor verified(UUID id) {
         String subject=jdbc.queryForObject(
@@ -196,6 +197,46 @@ class KatoTerritoryQualificationTest {
         assertThatThrownBy(()->reference.get("000000000")).isInstanceOf(KatoReferenceNotFoundException.class);
         assertThatThrownBy(()->reference.get("123")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(()->reference.search(null,null,null,null,0,101)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void referenceCacheReusesSnapshotAndExpiresWithoutCachingFailures() {
+        var source=org.mockito.Mockito.mock(KatoTerritoryRepository.class);
+        var rows=kato.findAll();
+        org.mockito.Mockito.when(source.findAll()).thenReturn(rows);
+        var nanos=new java.util.concurrent.atomic.AtomicLong();
+        var cached=new KatoReferenceService(source,nanos::get);
+        assertThat(cached.regions()).hasSize(20);
+        assertThat(cached.get("751410000").regionCode()).isEqualTo("750000000");
+        assertThat(cached.search(null,null,null,null,0,100).totalElements()).isEqualTo(375);
+        assertThat(cached.ancestors("751410000")).hasSize(1);
+        org.mockito.Mockito.verify(source,org.mockito.Mockito.times(1)).findAll();
+        assertThat(cached.cacheStats().hitCount()).isEqualTo(3);
+        assertThat(cached.cacheStats().loadSuccessCount()).isEqualTo(1);
+        assertThatThrownBy(()->cached.regions().clear()).isInstanceOf(UnsupportedOperationException.class);
+        nanos.addAndGet(java.time.Duration.ofHours(24).toNanos());
+        org.mockito.Mockito.when(source.findAll()).thenThrow(new IllegalStateException("reference unavailable")).thenReturn(rows);
+        assertThatThrownBy(cached::regions).isInstanceOf(IllegalStateException.class);
+        assertThat(cached.regions()).hasSize(20);
+        assertThat(cached.cacheStats().loadFailureCount()).isEqualTo(1);
+        assertThat(cached.cacheStats().loadSuccessCount()).isEqualTo(2);
+        org.mockito.Mockito.verify(source,org.mockito.Mockito.times(3)).findAll();
+    }
+
+    @Test void referenceCacheDoesNotPublishTransactionLocalSnapshot(){
+        var source=org.mockito.Mockito.mock(KatoTerritoryRepository.class);
+        org.mockito.Mockito.when(source.findAll()).thenReturn(kato.findAll());
+        var cached=new KatoReferenceService(source);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+            applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        tx.executeWithoutResult(status->{
+            assertThat(cached.regions()).hasSize(20);
+            assertThat(cached.regions()).hasSize(20);
+            status.setRollbackOnly();
+        });
+        assertThat(cached.cacheStats().requestCount()).isZero();
+        assertThat(cached.regions()).hasSize(20);
+        assertThat(cached.regions()).hasSize(20);
+        org.mockito.Mockito.verify(source,org.mockito.Mockito.times(3)).findAll();
     }
 
     @Test void databaseRejectsUnknownTerritoryCode() {
