@@ -689,6 +689,78 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     @Autowired TenantEmployeeSeparationService separation;
 
+    @Autowired kz.rm.iam.ReportingHierarchyService hierarchy;
+    @Autowired kz.rm.tasks.TaskService tasks;
+    @Autowired kz.rm.tasks.TaskOverdueQueryService radar;
+
+    @Test void virtualShiftHandsOffAnOverdueTaskAfterNotificationRecipientLeavesPg() throws Exception {
+        pgOnly();
+        var x = inappFixture();
+        var f = x.f();
+        for (var permission : List.of(DomainPermission.TASK_READ, DomainPermission.TASK_EXECUTE)) {
+            roles.grant(f.owner(), f.tenant(), f.recipientRole(), permission);
+            roles.grant(f.owner(), f.tenant(), f.operatorRole(), permission);
+        }
+        var manager = roles.createRole(f.owner(), f.tenant(), "VE_TASK_MANAGER", "Simulation task management");
+        roles.grant(f.owner(), f.tenant(), manager.id(), DomainPermission.TASK_MANAGE);
+        roles.grant(f.owner(), f.tenant(), manager.id(), DomainPermission.TASK_READ);
+        roles.assignOwnWorkingRole(f.owner(), f.tenant(), manager.id());
+        hierarchy.setManager(f.owner(), f.tenant(), f.recipient(), f.owner().userId(), 0);
+        hierarchy.setManager(f.owner(), f.tenant(), f.operator().userId(), f.owner().userId(), 0);
+        var start = java.time.Instant.parse("2025-01-06T08:00:00Z");
+        var shift = new kz.rm.simulation.engine.SimulationEngine(start, java.time.ZoneOffset.UTC, 16_080_365L);
+        shift.schedule(start, "placed-fact-to-inbox", () -> {
+            dispatcher.open(f.tenant());
+            assertEquals(x.source().event(), dispatcher.step(f.tenant()).orElseThrow().key().sourceId());
+            UUID id = materialize(x).orElseThrow();
+            assertEquals(id, materialize(x).orElseThrow());
+            assertEquals(1L, notifications(x));
+        });
+        shift.runUntil(start, 1);
+        var message = inbox.list(x.recipient(), f.tenant(), 10).getFirst();
+        assertEquals("Order " + x.source().order(), message.plainText());
+
+        // Manager follows up the order identified in the inbox. Due time belongs to the TASK clock.
+        var due = java.time.Instant.now().minusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var task = tasks.create(f.owner(), f.tenant(), "Review order", f.recipient(), due, UUID.randomUUID().toString());
+        var running = tasks.start(x.recipient(), f.tenant(), task.id(), task.version());
+        shift.schedule(start.plusSeconds(3600), "radar-overdue", () -> {
+            var signal = radar.listMine(x.recipient(), f.tenant(), 10, null).items().getFirst();
+            assertEquals(task.id(), signal.taskId());
+            assertEquals(due, signal.dueAt());
+            assertEquals(running.version(), signal.sourceVersion());
+        });
+        shift.schedule(start.plusSeconds(7200), "offboard-and-reassign", () -> {
+            separation.offboard(f.owner(), f.tenant(), f.recipient(), membershipVersion(f.tenant(), f.recipient()));
+            assertThrows(SecurityException.class, () -> inbox.list(x.recipient(), f.tenant(), 10));
+            assertThrows(SecurityException.class, () -> materialize(x));
+            assertThrows(SecurityException.class, () -> radar.listMine(x.recipient(), f.tenant(), 10, null));
+            var stopped = tasks.stopUnavailableAssigneeWork(f.owner(), f.tenant(), task.id(),
+                    running.version(), UUID.randomUUID().toString());
+            var assigned = tasks.ownerAssignForRecovery(f.owner(), f.tenant(), task.id(), f.operator().userId(),
+                    stopped.version(), UUID.randomUUID().toString());
+            var signal = radar.listMine(f.operator(), f.tenant(), 10, null).items().getFirst();
+            assertEquals(task.id(), signal.taskId());
+            assertEquals(assigned.version(), signal.sourceVersion());
+            var resumed = tasks.resume(f.operator(), f.tenant(), task.id(), assigned.version());
+            assertEquals("COMPLETED", tasks.complete(f.operator(), f.tenant(), task.id(), resumed.version()).state().name());
+        });
+        shift.schedule(start.plusSeconds(10800), "reconcile", () -> {
+            assertTrue(radar.listMine(f.operator(), f.tenant(), 10, null).items().isEmpty());
+            assertEquals(1L, candidates(x));
+            assertEquals(1L, receipts(x));
+            assertEquals(1L, notifications(x));
+            assertEquals(List.of("CREATED", "STARTED", "BLOCKED", "ASSIGNED", "RESUMED", "COMPLETED"),
+                    jdbc.queryForList("""
+                            SELECT action_code FROM crm.task_event
+                            WHERE tenant_id = ? AND task_id = ? ORDER BY new_version
+                            """, String.class, f.tenant(), task.id()));
+        });
+        shift.runUntil(start.plusSeconds(10800), 3);
+        assertEquals(List.of("placed-fact-to-inbox", "radar-overdue", "offboard-and-reassign", "reconcile"),
+                shift.trace().stream().map(kz.rm.simulation.engine.SimulationEngine.Trace::id).toList());
+    }
+
     @Test void offboardedRecipientAndOperatorCannotUseEvtPg() throws Exception {
         pgOnly();
         var x=inappFixture();var f=x.f();

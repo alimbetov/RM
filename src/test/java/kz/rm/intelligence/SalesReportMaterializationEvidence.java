@@ -504,7 +504,7 @@ public final class SalesReportMaterializationEvidence {
         try{if(!latch.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("R02_START_TIMEOUT");}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
     }
-    private void historicalOrder(UUID tenant,UUID template,LocalDate month,String currency,String... amounts){
+    void historicalOrder(UUID tenant,UUID template,LocalDate month,String currency,String... amounts){
         UUID id=UUID.randomUUID();
         var at=month.atStartOfDay().plusHours(12).atOffset(java.time.ZoneOffset.UTC);
         var total=java.util.Arrays.stream(amounts).map(java.math.BigDecimal::new)
