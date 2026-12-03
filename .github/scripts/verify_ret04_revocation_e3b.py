@@ -9,7 +9,7 @@ import re
 import subprocess
 import uuid
 import xml.etree.ElementTree as ET
-from verify_ret04_evidence import snapshot, verify_identity, require, SUITE
+from verify_ret04_evidence import snapshot, verify_identity, require, SUITE, TARGET_METHODS, verify_target_methods
 from verify_ret04_identity_e3a import check_tenant
 
 METHODS = (
@@ -86,7 +86,7 @@ def verify(xml,evidence,sha):
     require(root.tag=="testsuite" and root.get("name")==SUITE and
             all(root.get(k)=="0" for k in ("failures","errors","skipped")),"E3B suite not green")
     all_cases=root.findall("testcase")
-    require(len(all_cases)==81 and root.get("tests")=="81","E3B requires 81 named suite tests")
+    verify_target_methods(root)
     cases=[x for x in all_cases if x.get("name","").startswith("qr07R25ConcurrentRet04E")]
     require(len(cases)==8 and {x.get("name") for x in cases}==set(METHODS),"E3B method set mismatch")
     business=evidence/"revocation-e3b"
@@ -126,7 +126,7 @@ def verify(xml,evidence,sha):
                         "revocation":"WAREHOUSE" if warehouse_revoke else "PERMISSION","lock":edge,
                         "identity":{"tenant":metadata["tenant"],"staff":metadata["staff"],"owner":metadata["owner"]},
                         "snapshots":[{"file":str(p.relative_to(evidence)),"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in files+iamfiles]})
-    return {"schema":"RET04-E3B/v1","sha":sha,"status":"PASS","cases":8,"totalCoreCases":56,"javaTests":81,
+    return {"schema":"RET04-E3B/v1","sha":sha,"status":"PASS","cases":8,"totalCoreCases":56,"javaTests":len(TARGET_METHODS),
             "surefireSha256":hashlib.sha256(xml.read_bytes()).hexdigest(),"evidence":entries,
             "mappingVerdict":"SUPPORTING_PARTIAL","productionAdmission":"HOLD"}
 
@@ -140,7 +140,7 @@ def main():
     require(sha==subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),"E3B checkout SHA mismatch")
     report=verify(a.xml,a.evidence,sha)
     (a.evidence/"ret04-e3b-manifest.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
-    print("RET04-E3B exact-SHA revocation evidence PASS: 8; CORE-RET-04 56/56; Java 81/81")
+    print(f"RET04-E3B exact-SHA revocation evidence PASS: 8; CORE-RET-04 56/56; Java {len(TARGET_METHODS)}/{len(TARGET_METHODS)}")
 
 if __name__=="__main__":
     main()

@@ -13,8 +13,8 @@ SHA="a"*40
 
 class GlobalRet04ArtifactTest(unittest.TestCase):
     def setUp(self):
-        root=ET.Element("testsuite",name=g.SUITE,tests="81",errors="0",failures="0",skipped="0")
-        for name in sorted(g.CORE)+["other"+str(i) for i in range(25)]:
+        root=ET.Element("testsuite",name=g.SUITE,tests=str(len(g.d.TARGET_METHODS)),errors="0",failures="0",skipped="0")
+        for name in sorted(g.CORE)+sorted(g.d.TARGET_METHODS-g.CORE):
             ET.SubElement(root,"testcase",name=name,classname=g.SUITE)
         self.raw=ET.tostring(root)
         self.files={g.XML:self.raw,g.TARGET+"exact-sha.txt":SHA.encode()}
@@ -56,6 +56,26 @@ class GlobalRet04ArtifactTest(unittest.TestCase):
         del self.files[g.TARGET+"ret04-e6c-manifest.json"]
         with self.mock_verifiers(),self.archive() as z,self.assertRaisesRegex(ValueError,"missing RET04 checkout lineage"):
             g.verify_target_archive(z,SHA)
+    def test_missing_org_method_with_same_count_rejected(self):
+        root=ET.fromstring(self.raw)
+        case=next(x for x in root if x.get("name").startswith("qr07R25OrgFinal"))
+        case.set("name","unreviewedReplacement")
+        for exact in (True,False):
+            with self.subTest(exact=exact),self.assertRaisesRegex(ValueError,"required named test missing"):
+                g.verify_suite(ET.tostring(root),exact)
+    def test_skipped_org_method_in_full_regression_rejected(self):
+        root=ET.fromstring(self.raw)
+        root.set("skipped","1")
+        case=next(x for x in root if x.get("name").startswith("qr07R25OrgFinal"))
+        ET.SubElement(case,"skipped")
+        with self.assertRaisesRegex(ValueError,"required testcase not clean"):
+            g.verify_suite(ET.tostring(root),False)
+    def test_duplicate_org_method_rejected(self):
+        root=ET.fromstring(self.raw)
+        cases=[x for x in root if x.get("name").startswith("qr07R25OrgFinal")]
+        cases[1].set("name",cases[0].get("name"))
+        with self.assertRaisesRegex(ValueError,"duplicate/unnamed"):
+            g.verify_suite(ET.tostring(root),True)
     def test_wrong_sha(self):
         with self.archive() as z,self.assertRaisesRegex(ValueError,"SHA mismatch"):
             g.verify_target_archive(z,"b"*40)

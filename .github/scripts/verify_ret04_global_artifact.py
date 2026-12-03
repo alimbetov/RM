@@ -68,10 +68,7 @@ def verify_suite(raw, exact):
             "RET04 missing or nonclean core testcase")
     require(root.get("skipped")==str(sum(c.find("skipped") is not None for c in cases)),
             "RET04 invalid skipped count")
-    if exact:
-        require(len(cases)==81 and root.get("skipped")=="0" and
-                all(c.get("classname")==SUITE and not any(x.tag in BAD for x in c) for c in cases),
-                "RET04 target must execute 81 clean tests")
+    d.verify_target_methods(root, exact=exact)
     return len(cases)
 
 def verify_target_archive(archive, sha):
@@ -130,7 +127,7 @@ def verify_target_archive(archive, sha):
                 lineage.get("sha")==sha and lineage.get("cases")==56 and
                 lineage.get("surefireSha256")==hashlib.sha256(raw).hexdigest() and
                 {x["method"] for x in lineage["evidence"]}==CORE,"RET04 checkout lineage provenance mismatch")
-        return {"status":"PASS","sha":sha,"cases":56,"javaTests":81,
+        return {"status":"PASS","sha":sha,"cases":56,"javaTests":len(d.TARGET_METHODS),
                 "surefireSha256":hashlib.sha256(raw).hexdigest(),"manifests":results,
                 "checkoutLineage":{"schema":c.SCHEMA,"cases":56,
                     "sha256":hashlib.sha256(lineage_path.read_bytes()).hexdigest()}}
@@ -141,6 +138,6 @@ def verify_full_archive(archive, sha):
     require(XML in files,"RET04 full regression suite missing")
     raw=archive.read(XML)
     count=verify_suite(raw,False)
-    require(count>=81,"RET04 full regression suite incomplete")
+    require(count>=len(d.TARGET_METHODS),"RET04 full regression suite incomplete")
     return {"status":"PASS","sha":sha,"coreCases":56,"suiteTests":count,
             "surefireSha256":hashlib.sha256(raw).hexdigest()}

@@ -315,7 +315,7 @@
     {
       "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
       "designBlob": "d6edc12766f22e937bf101dfc0262d11eb56ee4e",
-      "baselineBlob": "95a1e5eec26b74f7aaf02b74eba7bddf5750dd5f",
+      "baselineBlob": "b48bb8b9be9d7437413da2ade5ef82519f9bdfa0",
       "status": "DRIFT",
       "previousBaselineBlob": "d7dd0c75de77e66c7c65cd4666057fea51fe9237",
       "preXdR10C3QBaselineBlob": "e0ae0757e99d78aca7a083970f1d38f93572968c",
@@ -327,7 +327,8 @@
       "preFinal2ConcurrentRollbackBlob": "2dfa9e181c90b5f4f68fc48db20909f40a2a0334",
       "preFinal2Q21LockOrderReviewedBlob": "77dbd0a359809b441ee420a308e686e43b2c743a",
       "preFinal2Q22PickupReceiptReviewedBlob": "4ac524d158c15bf913b753370ee897690629ebc2",
-      "preOrganizationReturnLifecycleReviewedBlob": "6392e1a767961cbc9afa52176a542fc91cab18af"
+      "preOrganizationReturnLifecycleReviewedBlob": "6392e1a767961cbc9afa52176a542fc91cab18af",
+      "preOrgFinalBaselineBlob": "95a1e5eec26b74f7aaf02b74eba7bddf5750dd5f"
     },
     {
       "path": "src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java",

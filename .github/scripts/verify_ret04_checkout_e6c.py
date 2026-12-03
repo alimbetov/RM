@@ -197,10 +197,10 @@ def verify(xml,evidence,sha):
     require((evidence/"exact-sha.txt").read_text().strip()==sha,"checkout evidence SHA mismatch")
     raw=xml.read_bytes()
     root=ET.fromstring(raw)
-    require(root.tag=="testsuite" and root.get("name")==SUITE and root.get("tests")=="81" and
+    require(root.tag=="testsuite" and root.get("name")==SUITE and root.get("tests")==str(len(d.TARGET_METHODS)) and
             all(root.get(k)=="0" for k in ("failures","errors","skipped")),"checkout suite not clean")
     cases={x.get("name"):x for x in root.findall("testcase")}
-    require(len(cases)==81,"checkout suite count mismatch")
+    d.verify_target_methods(root)
     expected={m for _,ms in GROUPS for m in ms}
     base=evidence/"checkout-e6c"
     require(base.is_dir() and {p.name for p in base.iterdir()}==expected,"checkout method set mismatch")
