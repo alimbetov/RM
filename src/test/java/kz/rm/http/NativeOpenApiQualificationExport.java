@@ -163,6 +163,7 @@ public final class NativeOpenApiQualificationExport {
         statusInventory.addAll(EMPTY_204);statusInventory.addAll(NO_STORE_200);statusInventory.addAll(EMPTY_404);
         statusInventory.addAll(AUTH_STATUSES.keySet());
         statusInventory.addAll(IAM_RATE_LIMITED);statusInventory.addAll(IAM_LIFECYCLE_CONFLICT);
+        require(frozen.keySet().containsAll(COMMERCE_EVIDENCE.keySet()),"Stale commerce evidence routes");
         require(frozen.keySet().containsAll(statusInventory),"Stale explicit status inventory");
         var paths=new TreeMap<String,Object>();
         var ids=new HashSet<String>();
@@ -264,6 +265,7 @@ public final class NativeOpenApiQualificationExport {
                 "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
                 "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
             var evidence=IAM_SELF_EVIDENCE.get(key);
+            if(evidence==null)evidence=COMMERCE_EVIDENCE.get(key);
             if(evidence!=null){
                 var row=map(reconciliation.get(key));
                 row.put("businessOperationEvidence",evidence.operation());
@@ -371,6 +373,38 @@ public final class NativeOpenApiQualificationExport {
     }
 
     private record SelfEvidence(String operation,String service,String admission,String test){}
+    private static final Map<String,SelfEvidence> COMMERCE_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders",new SelfEvidence("Search orders","AuthenticatedSalesQueries#search -> SalesOrderQueryService#search","SALES_ORDER_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}",new SelfEvidence("Read order","AuthenticatedSalesQueries#detail -> SalesOrderQueryService#detail","SALES_ORDER_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",new SelfEvidence("Read order history","AuthenticatedSalesQueries#history -> SalesOrderQueryService#history","SALES_ORDER_READ; tenant","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",new SelfEvidence("Confirm and reserve","AuthenticatedSalesCommands#confirm -> SalesInventoryCommandService#confirm","SALES_ORDER_CONFIRM + INVENTORY_RESERVE; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",new SelfEvidence("Cancel and release","AuthenticatedSalesCommands#cancel -> SalesInventoryCommandService#cancel","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse scope where required; reverse-pick guard","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",new SelfEvidence("Fulfill non-proof order","AuthenticatedSalesCommands#fulfill -> SalesInventoryCommandService#fulfill","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse scope where required; pickup proof guard","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/positions",new SelfEvidence("search","AuthenticatedInventoryQueries#search -> StockBalanceQueryService#search","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",new SelfEvidence("getPosition","AuthenticatedInventoryQueries#getPosition -> InventoryHistoryQueryService#getPosition","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/movements",new SelfEvidence("searchMovements","AuthenticatedInventoryQueries#searchMovements -> InventoryHistoryQueryService#searchMovements","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",new SelfEvidence("reservationHistory","AuthenticatedInventoryQueries#reservationHistory -> InventoryHistoryQueryService#reservationHistory","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/receipts",new SelfEvidence("receive","AuthenticatedInventoryCommands#receive -> InventoryAuthorizedCommandService#receive","INVENTORY_RECEIVE; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/corrections",new SelfEvidence("correct","AuthenticatedInventoryCommands#correct -> InventoryAuthorizedCommandService#correct","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/write-offs",new SelfEvidence("writeOff","AuthenticatedInventoryCommands#writeOff -> InventoryAuthorizedCommandService#writeOff","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/transfers",new SelfEvidence("transfer","AuthenticatedInventoryCommands#transfer -> InventoryAuthorizedCommandService#transfer","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy",new SelfEvidence("configure","SkuFxSellerApprovalService#configure","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails",new SelfEvidence("configureGuardrails","SkuFxSellerApprovalService#configureGuardrails","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/fx/calculations",new SelfEvidence("calculate","SkuFxSellerApprovalService#calculate","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision",new SelfEvidence("decide","SkuFxSellerApprovalService#decide","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",new SelfEvidence("progress","SalesOrderPreparationService#progress","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee",new SelfEvidence("assignPicker","SalesOrderPreparationService#assignPicker","Picking assignment authority; both warehouse scopes; participant fence","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",new SelfEvidence("startPreparing","SalesOrderPreparationService#startPreparing","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",new SelfEvidence("confirmPicked","SalesOrderPreparationService#confirmPicked","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",new SelfEvidence("markReadyForPickup","SalesOrderPreparationService#markReadyForPickup","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",new SelfEvidence("Preview pickup proof","SalesPickupHandoverService#preview","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse; proof","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",new SelfEvidence("Complete pickup once","SalesPickupHandoverService#complete","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse; proof; explicit confirmation","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",new SelfEvidence("warehouseList","SalesReturnQueryService#warehouseList","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",new SelfEvidence("warehouseDetail","SalesReturnQueryService#warehouseDetail","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",new SelfEvidence("receive","SalesReturnPhysicalService#receive","SALES_RETURN_RECEIVE; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/inspect",new SelfEvidence("inspect","SalesReturnPhysicalService#inspect","SALES_RETURN_INSPECT; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/post",new SelfEvidence("post","SalesReturnPhysicalService#post","SALES_RETURN_POST; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve",new SelfEvidence("resolve","SalesReturnQuarantineResolutionService#resolve","SALES_RETURN_POST + INVENTORY_RECEIVE or INVENTORY_ADJUST by action; assigned warehouse","OPEN")));
     private static final Map<String,SelfEvidence> IAM_SELF_EVIDENCE=Map.ofEntries(
         Map.entry("GET /api/v1/iam/auth/csrf",new SelfEvidence("CSRF bootstrap","IamAuthController#csrf / CookieCsrfTokenRepository","CSRF_ONLY; no actor","loginCookieTenantReadAndLogout")),
         Map.entry("POST /api/v1/iam/auth/registrations",new SelfEvidence("Request registration","NativeAuthHttpAdmission#register -> EmailIdentityService#registerNativeEmail","CSRF_ONLY; rate budget; mailbox proof required","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
@@ -587,6 +621,10 @@ public final class NativeOpenApiQualificationExport {
                 if(schema.containsKey("pattern"))schema.put("allOf",List.of(obj("pattern",portable)));
                 else schema.put("pattern",portable);
             }else gaps.add("Java regex requires ECMA-262 compatibility review");
+        }
+        if(type.equals("boolean")){
+            if(element.isAnnotationPresent(AssertTrue.class))schema.put("const",true);
+            if(element.isAnnotationPresent(AssertFalse.class))schema.put("const",false);
         }
         var min=element.getAnnotation(Min.class);if(min!=null)schema.put("minimum",min.value());
         var max=element.getAnnotation(Max.class);if(max!=null)schema.put("maximum",max.value());
