@@ -2043,4 +2043,56 @@ class CrmR1aQualificationTest {
                 });
     }
 
+    @Test void crmFinalProfileVersionsAndMetadataSupportEditWithoutListReload(){
+        var a=newTenant();var b=newTenant();var actor=verified(a.actorId());
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        var person=secureCommands.createPerson(actor,a.tenantId(),"Private person",kato);
+        var company=secureCommands.createCompany(actor,a.tenantId(),"Company",kato);
+        assertThat(person.name()).isNull();
+        assertThat(person.rowVersion()).isZero();
+        assertThat(person.katoCode()).isEqualTo(kato);
+        assertThat(company.rowVersion()).isZero();
+        assertThat(company.status()).isEqualTo("ACTIVE");
+        var category=categoryService.create(actor,a.tenantId(),"PROFILE_EDIT","Profile edit");
+        categoryService.assignPrimary(actor,a.tenantId(),company.id(),category.id(),company.rowVersion());
+        var observed=secureQueries.getCustomer(actor,a.tenantId(),company.id());
+        assertThat(observed.rowVersion()).isEqualTo(1);
+        assertThat(observed.primaryCategoryId()).isEqualTo(category.id());
+        assertThat(observed.katoCode()).isEqualTo(kato);
+        var changed=secureCommands.updateCompany(actor,a.tenantId(),company.id(),"Updated company",null,observed.rowVersion());
+        assertThat(changed.rowVersion()).isEqualTo(2);
+        assertThat(changed.primaryCategoryId()).isEqualTo(category.id());
+        assertThat(changed.katoCode()).isNull();
+        assertThat(secureQueries.getCustomer(actor,a.tenantId(),company.id())).isEqualTo(changed);
+        assertThatThrownBy(()->secureCommands.updateCompany(actor,a.tenantId(),company.id(),"Stale",kato,observed.rowVersion()))
+                .isInstanceOf(CrmConflictException.class);
+        var detail=secureQueries.getCustomer(actor,a.tenantId(),person.id());
+        assertThat(detail.name()).isEqualTo("Private person");
+        assertThat(detail.rowVersion()).isZero();
+        var revised=secureCommands.updatePerson(actor,a.tenantId(),person.id(),"Revised private person",null,detail.rowVersion());
+        assertThat(revised.name()).isNull();
+        assertThat(revised.rowVersion()).isEqualTo(1);
+        assertThat(secureQueries.getCustomer(actor,a.tenantId(),person.id()).name()).isEqualTo("Revised private person");
+        var contact=secureCommands.addContact(actor,a.tenantId(),company.id(),"Private contact","edit@example.kz",null);
+        assertThat(contact.rowVersion()).isZero();
+        assertThat(contact.primary()).isFalse();
+        assertThat(contact.name()).isNull();
+        var contactDetail=secureQueries.getContact(actor,a.tenantId(),contact.id());
+        assertThat(contactDetail.email()).isEqualTo("edit@example.kz");
+        assertThat(contactDetail.rowVersion()).isZero();
+        var updated=secureCommands.updateContact(actor,a.tenantId(),contact.id(),"New contact","edit@example.kz",null,contactDetail.rowVersion());
+        assertThat(updated.rowVersion()).isEqualTo(1);
+        assertThat(updated.email()).isNull();
+        assertThat(updated.status()).isEqualTo("ACTIVE");
+        assertThat(secureQueries.getContact(actor,a.tenantId(),contact.id()).rowVersion()).isEqualTo(1);
+        secureCommands.archiveContact(actor,a.tenantId(),contact.id(),updated.rowVersion());
+        assertThatThrownBy(()->secureQueries.getContact(actor,a.tenantId(),contact.id())).isInstanceOf(CrmNotFoundException.class);
+        secureCommands.restoreContact(actor,a.tenantId(),contact.id(),2);
+        assertThat(secureQueries.getContact(actor,a.tenantId(),contact.id()).rowVersion()).isEqualTo(3);
+        assertThatThrownBy(()->secureQueries.getCustomer(verified(b.actorId()),b.tenantId(),company.id()))
+                .isInstanceOf(CrmNotFoundException.class);
+    }
+
 }

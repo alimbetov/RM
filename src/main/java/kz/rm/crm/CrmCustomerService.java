@@ -37,9 +37,10 @@ public class CrmCustomerService {
         this.crypto=crypto; this.keys=keys; this.history=history;
     }
 
-    public record Customer(UUID tenantId, UUID id, String type, String name, String regionZoneId) {}
+    public record Customer(UUID tenantId, UUID id, String type, String name, String regionZoneId,
+                           String katoCode, String status, long rowVersion, UUID primaryCategoryId) {}
     public record Contact(UUID tenantId, UUID id, UUID customerId, String name,
-                          String email, String phone) {}
+                          String email, String phone, String status, long rowVersion, boolean primary) {}
 
     @Transactional
     Customer createPerson(UUID actorId, UUID tenantId, String fullName, String katoCode) {
@@ -57,7 +58,7 @@ public class CrmCustomerService {
             """,tenantId,id,zone,katoCode,Timestamp.from(Instant.now()));
         jdbc.update("INSERT INTO crm_pii.customer_secret(tenant_id,customer_id,name_envelope) VALUES (?,?,?)",
                 tenantId,id,secret);
-        return new Customer(tenantId,id,"PERSON",fullName,zone);
+        return new Customer(tenantId,id,"PERSON",fullName,zone,katoCode,"ACTIVE",0,null);
     }
 
     @Transactional
@@ -70,15 +71,18 @@ public class CrmCustomerService {
             INSERT INTO crm.customer(tenant_id,id,customer_type,organization_label,region_zone_id,kato_code,status,created_at)
             VALUES (?,?,'COMPANY',?, ?,?,'ACTIVE',?)
             """,tenantId,id,name,zone,katoCode,Timestamp.from(Instant.now()));
-        return new Customer(tenantId,id,"COMPANY",name,zone);
+        return new Customer(tenantId,id,"COMPANY",name,zone,katoCode,"ACTIVE",0,null);
     }
 
     @Transactional
     Customer getCustomer(UUID actorId, UUID tenantId, UUID id) {
         requireOrganizationMember(actorId,tenantId,false);
         return jdbc.query("""
-            SELECT customer_type,organization_label,region_zone_id FROM crm.customer
-            WHERE tenant_id=? AND id=? AND status='ACTIVE'
+            SELECT c.customer_type,c.organization_label,c.region_zone_id,c.kato_code,
+                   c.status,c.row_version,c.primary_category_id,s.name_envelope
+            FROM crm.customer c LEFT JOIN crm_pii.customer_secret s
+              ON s.tenant_id=c.tenant_id AND s.customer_id=c.id
+            WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE'
             """,rs->{
                 if (!rs.next()) throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
                 String type=rs.getString(1);
@@ -86,14 +90,12 @@ public class CrmCustomerService {
                 String zone=rs.getString(3);
                 if ("PERSON".equals(type)) {
                     authorization.requireForCommand(actorId,tenantId,DomainPermission.CRM_PII_READ);
-                    byte[] envelope=jdbc.queryForObject("""
-                        SELECT name_envelope FROM crm_pii.customer_secret
-                        WHERE tenant_id=? AND customer_id=?
-                        """,byte[].class,tenantId,id);
+                    byte[] envelope=rs.getBytes(8);
+                    if(envelope==null)throw new IllegalStateException("Customer secret missing");
                     name=crypto.decrypt(new CryptoContext(tenantId,"crm_customer",id,"name"),
                             EncryptedValueCodec.decode(envelope));
                 }
-                return new Customer(tenantId,id,type,name,zone);
+                return new Customer(tenantId,id,type,name,zone,rs.getString(4),rs.getString(5),rs.getLong(6),rs.getObject(7,UUID.class));
             },tenantId,id);
     }
 
@@ -123,14 +125,14 @@ public class CrmCustomerService {
             VALUES (?,?,?,?,?)
             """,tenantId,id,nameCipher,emailCipher,phoneCipher);
         history.contact(tenantId,id,customerId,actorId,"CREATED",null,0);
-        return new Contact(tenantId,id,customerId,name,email,phone);
+        return new Contact(tenantId,id,customerId,name,email,phone,"ACTIVE",0,false);
     }
 
     @Transactional
     Contact getContact(UUID actorId, UUID tenantId, UUID contactId) {
         authorization.requireForCommand(actorId,tenantId,DomainPermission.CRM_PII_READ);
         return jdbc.query("""
-            SELECT c.customer_id,s.name_envelope,s.email_envelope,s.phone_envelope
+            SELECT c.customer_id,s.name_envelope,s.email_envelope,s.phone_envelope,c.status,c.row_version,c.is_primary
               FROM crm.contact c JOIN crm_pii.contact_secret s
                 ON c.tenant_id=s.tenant_id AND c.id=s.contact_id
                 JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
@@ -141,7 +143,7 @@ public class CrmCustomerService {
                 return new Contact(tenantId,contactId,customerId,
                         open(tenantId,contactId,"name",rs.getBytes(2)),
                         open(tenantId,contactId,"email",rs.getBytes(3)),
-                        open(tenantId,contactId,"phone",rs.getBytes(4)));
+                        open(tenantId,contactId,"phone",rs.getBytes(4)),rs.getString(5),rs.getLong(6),rs.getBoolean(7));
             },tenantId,contactId);
     }
 
@@ -299,7 +301,7 @@ public class CrmCustomerService {
           """,newName.strip(),katoCode,zone,tenantId,customerId,expectedVersion);
         if(n!=1) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_STATE_OR_VERSION_CONFLICT,"Customer not found, archived or stale");
         history.customer(tenantId,customerId,actorId,"METADATA_UPDATED",expectedVersion,expectedVersion+1);
-        return new Customer(tenantId,customerId,"COMPANY",newName.strip(),zone);
+        return changedCustomer(tenantId,customerId,"COMPANY",newName.strip(),zone,katoCode,expectedVersion+1);
     }
 
     /** Re-encrypt same stable AAD identity and change metadata atomically. No plaintext audit payloads. */
@@ -324,7 +326,16 @@ public class CrmCustomerService {
           """,envelope,tenantId,customerId);
         if(changed!=1) throw new IllegalStateException("Customer secret missing");
         history.customer(tenantId,customerId,actorId,"NAME_UPDATED",expectedVersion,expectedVersion+1);
-        return new Customer(tenantId,customerId,"PERSON",fullName.strip(),zone);
+        return changedCustomer(tenantId,customerId,"PERSON",fullName.strip(),zone,katoCode,expectedVersion+1);
+    }
+
+    /** Called only after successful CAS, while the customer row is locked. */
+    private Customer changedCustomer(UUID tenant,UUID id,String type,String name,String zone,
+                                     String kato,long version){
+        UUID category=jdbc.queryForObject("""
+            SELECT primary_category_id FROM crm.customer WHERE tenant_id=? AND id=?
+            """,UUID.class,tenant,id);
+        return new Customer(tenant,id,type,name,zone,kato,"ACTIVE",version,category);
     }
 
     /** Soft archive retains contacts, consent, contracts and historic evidence. */
@@ -384,7 +395,10 @@ public class CrmCustomerService {
         if(secrets!=1) throw new IllegalStateException("Contact secret missing");
         if(mailboxChanged)invalidateEmailConsents(tenant,id);
         history.contact(tenant,id,customer,actor,"UPDATED",expectedVersion,expectedVersion+1);
-        return new Contact(tenant,id,customer,trimmedName,email,phone);
+        Boolean primary=jdbc.queryForObject("""
+            SELECT is_primary FROM crm.contact WHERE tenant_id=? AND id=?
+            """,Boolean.class,tenant,id);
+        return new Contact(tenant,id,customer,trimmedName,email,phone,"ACTIVE",expectedVersion+1,Boolean.TRUE.equals(primary));
     }
 
     /** Invalidate existing grants for the old mailbox without erasing evidence.
