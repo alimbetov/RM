@@ -1,5 +1,6 @@
 package kz.rm.sales;
 
+import kz.rm.time.BusinessEventTime;
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.WarehouseStaffScopeService;
@@ -33,6 +34,7 @@ public class SalesInventoryCommandService {
     private final JdbcTemplate jdbc;
     private final WarehouseStaffScopeService warehouseStaff;
     private final CanonicalFactAppender canonicalFacts;
+    private final BusinessEventTime businessTime;
 
     @Value("${rm.mvp.service-mode.enabled:false}")
     private boolean strictMvpServiceMode;
@@ -40,12 +42,13 @@ public class SalesInventoryCommandService {
     public SalesInventoryCommandService(TenantAuthorization authorization,
                                         OrderInventoryPort inventory,JdbcTemplate jdbc,
                                         WarehouseStaffScopeService warehouseStaff,
-                                        CanonicalFactAppender canonicalFacts) {
+                                        CanonicalFactAppender canonicalFacts, BusinessEventTime businessTime) {
         this.authorization=authorization;
         this.inventory=inventory;
         this.jdbc=jdbc;
         this.warehouseStaff=warehouseStaff;
         this.canonicalFacts=java.util.Objects.requireNonNull(canonicalFacts);
+        this.businessTime=businessTime;
     }
 
     public record CommandResult(UUID orderId,String status,int affectedLines) {}
@@ -246,7 +249,7 @@ public class SalesInventoryCommandService {
             INSERT INTO crm.sales_order_status_event
               (tenant_id,id,order_id,event_type,occurred_at)
             VALUES (?,?,?,?,?)
-            """,tenant,eventId,order,event,Timestamp.from(Instant.now()));
+            """,tenant,eventId,order,event,Timestamp.from(businessTime.occurrence(Instant::now)));
         if(canonicalFacts.append(new CanonicalFactKey(tenant,CanonicalFactKey.Owner.SALES,kind,eventId))
                 !=CanonicalFactAppender.Outcome.INSERTED)
             throw new IllegalStateException("CANONICAL_NEW_SOURCE_ALREADY_PRESENT");

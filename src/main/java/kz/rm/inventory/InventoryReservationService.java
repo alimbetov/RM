@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.time.BusinessEventTime;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
 import kz.rm.intelligence.CanonicalFactKey;
@@ -29,9 +30,11 @@ import java.util.UUID;
 public class InventoryReservationService {
     private final JdbcTemplate jdbc;
     private final CanonicalFactAppender canonicalFacts;
+    private final BusinessEventTime businessTime;
     private final StockEligibility stockEligibility;
-    public InventoryReservationService(JdbcTemplate jdbc,StockEligibility stockEligibility,CanonicalFactAppender canonicalFacts) {
+    public InventoryReservationService(JdbcTemplate jdbc,StockEligibility stockEligibility,CanonicalFactAppender canonicalFacts, BusinessEventTime businessTime) {
         this.canonicalFacts=java.util.Objects.requireNonNull(canonicalFacts);
+        this.businessTime=businessTime;
         this.jdbc=jdbc;this.stockEligibility=stockEligibility;
     }
 
@@ -88,7 +91,7 @@ public class InventoryReservationService {
             """,quantity,tenantId,locationId,itemId);
         if(updated!=1) throw new IllegalStateException("Stock balance disappeared");
         UUID id=UUID.randomUUID();
-        Timestamp now=Timestamp.from(Instant.now());
+        Timestamp now=Timestamp.from(businessTime.occurrence(Instant::now));
         jdbc.update("""
             INSERT INTO crm.inv_stock_reservation
               (tenant_id,id,order_id,order_line_id,location_id,item_id,quantity,state,created_at,updated_at)
@@ -144,7 +147,8 @@ public class InventoryReservationService {
             WHERE tenant_id=? AND location_id=? AND item_id=?
             """,afterOnHand,current.quantity(),tenantId,current.locationId(),current.itemId());
         if(count!=1)throw new IllegalStateException("Stock balance disappeared");
-        Timestamp now=Timestamp.from(Instant.now());
+        Instant recorded = Instant.now();
+        Timestamp now = Timestamp.from(businessTime.occurrence(() -> recorded));
         count=jdbc.update("""
             UPDATE crm.inv_stock_reservation
             SET state=?,updated_at=?,row_version=row_version+1
@@ -162,7 +166,7 @@ public class InventoryReservationService {
                 VALUES (?,?,?,?,?,?,?,?,?,?,'FULFILLMENT','ORDER_FULFILLMENT',?,?,?,?,?)
                 """,tenantId,movementId,current.locationId(),current.itemId(),
                     "fulfill-"+reservationId,current.quantity().negate(),
-                    stock.onHand(),afterOnHand,now,now,reservationId,
+                    stock.onHand(),afterOnHand,now,Timestamp.from(recorded),reservationId,
                     actorId,"SALES_ORDER",current.orderId(),
                     InventoryPostingVersion.afterBalanceUpdate(jdbc,tenantId,current.locationId(),current.itemId()));
             if(canonicalFacts.appendLive(new CanonicalFactKey(tenantId,CanonicalFactKey.Owner.INVENTORY,CanonicalFactKey.Kind.STOCK_MOVEMENT,movementId))

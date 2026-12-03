@@ -1,5 +1,6 @@
 package kz.rm.autoorder;
 
+import kz.rm.time.BusinessEventTime;
 import kz.rm.iam.EmailIdentityService;
 import kz.rm.intelligence.CanonicalFactAppender;
 import kz.rm.intelligence.CanonicalFactKey;
@@ -34,23 +35,26 @@ public class AutoOrderService {
     private final SalesOrderQrReferenceService orderQrReferences;
     private final CommerceCurrencyAdmission currencyAdmission;
     private final CanonicalFactAppender canonicalFacts;
+    private final BusinessEventTime businessTime;
     private String verifiedBuyerIdentityLockSql;
     private boolean postgresOrderClock;
     private Timestamp orderTimestamp(){
         // The existing seller workspace lock precedes the shared database clock.
-        return postgresOrderClock?Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()",Timestamp.class)):
-            Timestamp.from(Instant.now());
+        return Timestamp.from(businessTime.occurrence(() -> postgresOrderClock
+                ? Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()",Timestamp.class)).toInstant()
+                : Instant.now()));
     }
 
     public AutoOrderService(JdbcTemplate jdbc, EmailIdentityService emailIdentities,
                             SalesOrderQrReferenceService orderQrReferences,
                             CommerceCurrencyAdmission currencyAdmission,
-                            CanonicalFactAppender canonicalFacts) {
+                            CanonicalFactAppender canonicalFacts, BusinessEventTime businessTime) {
         this.jdbc=jdbc;
         this.emailIdentities=emailIdentities;
         this.orderQrReferences=orderQrReferences;
         this.currencyAdmission=currencyAdmission;
         this.canonicalFacts=Objects.requireNonNull(canonicalFacts);
+        this.businessTime=businessTime;
     }
 
     // The owner source is already persisted and sealed inside the caller transaction.

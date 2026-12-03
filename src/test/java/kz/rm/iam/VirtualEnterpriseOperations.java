@@ -41,6 +41,7 @@ final class VirtualEnterpriseOperations {
     }
 
     private final NativeSessionService sessions;
+    private final VirtualEnterpriseBusinessTime businessTime;
     private final VerifiedTenantRoleCommands roles;
     private final WarehouseStaffScopeService scope;
     private final CatalogItemService catalog;
@@ -51,11 +52,13 @@ final class VirtualEnterpriseOperations {
     private final AuthenticatedSalesCommands sales;
     private final CrmInteractionService interactions;
 
-    VirtualEnterpriseOperations(NativeSessionService sessions, VerifiedTenantRoleCommands roles,
+    VirtualEnterpriseOperations(NativeSessionService sessions, VirtualEnterpriseBusinessTime businessTime,
+            VerifiedTenantRoleCommands roles,
             WarehouseStaffScopeService scope, CatalogItemService catalog, StorefrontManagementService storefronts,
             StorefrontOfferService offers, AuthenticatedInventoryCommands inventory, AutoOrderService checkout,
             AuthenticatedSalesCommands sales, CrmInteractionService interactions) {
         this.sessions = sessions;
+        this.businessTime = businessTime;
         this.roles = roles;
         this.scope = scope;
         this.catalog = catalog;
@@ -67,7 +70,7 @@ final class VirtualEnterpriseOperations {
         this.interactions = interactions;
     }
 
-    Market open(Enterprise enterprise, int openingStock) {
+    Market open(Enterprise enterprise, int openingStock, Instant openingTime) {
         boolean sellsProducts = enterprise.profile().hasMerchandise();
         UUID tenant = enterprise.tenant();
         var operator = enterprise.employees().get(1).account();
@@ -87,7 +90,7 @@ final class VirtualEnterpriseOperations {
             var kind = sellsProducts ? CatalogItem.Kind.PRODUCT : CatalogItem.Kind.SERVICE;
             var draft = catalog.createDraft(actor, tenant, "VE-SKU", kind, "ru", title, null);
             var priced = catalog.addPriceRevision(actor, tenant, draft.id(),
-                    OFFER_PRICE, "KZT", Instant.now().minusSeconds(60), draft.rowVersion());
+                    OFFER_PRICE, "KZT", openingTime, draft.rowVersion());
             var item = catalog.publish(actor, tenant, priced.id(), priced.rowVersion());
             var storeDraft = storefronts.createDraft(actor, tenant, "ve-" + tenant);
             var store = storefronts.publish(actor, tenant, storeDraft.id(), storeDraft.rowVersion());
@@ -98,8 +101,9 @@ final class VirtualEnterpriseOperations {
             return new Market(enterprise, store.slug(), item.id(), offer.id(), warehouse);
         });
         if (sellsProducts) {
-            sessions.withActor(market.token(), actor -> inventory.receive(actor, tenant, warehouse,
-                    market.item(), "ve-opening-stock", BigDecimal.valueOf(openingStock)));
+            businessTime.at(openingTime, () -> sessions.withActor(market.token(),
+                    actor -> inventory.receive(actor, tenant, warehouse,
+                            market.item(), "ve-opening-stock", BigDecimal.valueOf(openingStock))));
         }
         return market;
     }
@@ -116,11 +120,14 @@ final class VirtualEnterpriseOperations {
         }
 
         String email = "ve-buyer-" + market.tenant() + "-" + (order.ordinal() % 7) + "@example.test";
-        UUID id = checkout.checkout(market.slug(), email, "ve-order-" + order.ordinal(),
-                List.of(new AutoOrderService.Line(market.offer(), quantity(order)))).order().orderId();
-        sessions.withActor(market.token(), actor -> sales.confirm(actor, market.tenant(), id, market.warehouse()));
-        sessions.withActor(market.token(), actor -> cancelled(order)
-                ? sales.cancel(actor, market.tenant(), id) : sales.fulfill(actor, market.tenant(), id));
+        UUID id = businessTime.at(scheduledAt, () -> checkout.checkout(market.slug(), email,
+                "ve-order-" + order.ordinal(), List.of(new AutoOrderService.Line(market.offer(), quantity(order))))
+                .order().orderId());
+        businessTime.at(scheduledAt.plusSeconds(1), () -> sessions.withActor(market.token(),
+                actor -> sales.confirm(actor, market.tenant(), id, market.warehouse())));
+        businessTime.at(scheduledAt.plusSeconds(2), () -> sessions.withActor(market.token(),
+                actor -> cancelled(order)
+                        ? sales.cancel(actor, market.tenant(), id) : sales.fulfill(actor, market.tenant(), id)));
     }
 
     static int quantity(Order order) {

@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.time.BusinessEventTime;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
 import kz.rm.intelligence.CanonicalFactKey;
@@ -26,10 +27,12 @@ import java.util.UUID;
 public class InventoryMovementService {
     private final JdbcTemplate jdbc;
     private final CanonicalFactAppender canonicalFacts;
+    private final BusinessEventTime businessTime;
     private final StockEligibility stockEligibility;
 
-    public InventoryMovementService(JdbcTemplate jdbc,StockEligibility stockEligibility,CanonicalFactAppender canonicalFacts) {
+    public InventoryMovementService(JdbcTemplate jdbc,StockEligibility stockEligibility,CanonicalFactAppender canonicalFacts, BusinessEventTime businessTime) {
         this.canonicalFacts=java.util.Objects.requireNonNull(canonicalFacts);
+        this.businessTime=businessTime;
         this.jdbc=jdbc;this.stockEligibility=stockEligibility;
     }
 
@@ -135,7 +138,8 @@ public class InventoryMovementService {
             throw new IllegalArgumentException("Adjustment violates stock or reservations");
 
         UUID id=UUID.randomUUID();
-        Timestamp now=Timestamp.from(Instant.now());
+        Instant recordedAt = Instant.now();
+        Timestamp now = Timestamp.from(businessTime.occurrence(() -> recordedAt));
         jdbc.update("""
             UPDATE crm.inv_stock_balance SET on_hand=?,row_version=row_version+1
             WHERE tenant_id=? AND location_id=? AND item_id=?
@@ -146,7 +150,7 @@ public class InventoryMovementService {
              balance_before,balance_after,occurred_at,recorded_at,reason_code,
              actor_user_id,source_type,source_id,business_reason_code,posting_version)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,tenantId,id,locationId,itemId,requestKey,delta,before,after,now,now,reason.name(),
+            """,tenantId,id,locationId,itemId,requestKey,delta,before,after,now,Timestamp.from(recordedAt),reason.name(),
                 actorId,actorId==null?null:"STAFF",null,cause==null?null:cause.name(),
                 InventoryPostingVersion.afterBalanceUpdate(jdbc,tenantId,locationId,itemId));
         if(canonicalFacts.appendLive(new CanonicalFactKey(tenantId,CanonicalFactKey.Owner.INVENTORY,CanonicalFactKey.Kind.STOCK_MOVEMENT,id))

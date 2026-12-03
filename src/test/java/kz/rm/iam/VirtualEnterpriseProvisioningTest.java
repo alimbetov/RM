@@ -3,6 +3,10 @@ package kz.rm.iam;
 import kz.rm.crm.AuthenticatedCrmQueries;
 import kz.rm.crm.dto.CustomerSearch;
 import kz.rm.iam.VirtualEnterpriseOperations.Market;
+import kz.rm.intelligence.CalendarPolicyService;
+import kz.rm.intelligence.GenerationRebuildService;
+import kz.rm.intelligence.L1ProjectionService;
+import kz.rm.intelligence.MetricRegistry;
 import kz.rm.iam.VirtualEnterpriseProvisioningFixture.Enterprise;
 import kz.rm.organization.AuthenticatedOrganizationLocations;
 import kz.rm.organization.OrganizationLocationEntity.Type;
@@ -14,11 +18,17 @@ import kz.rm.simulation.enterprise.VirtualEnterpriseOrderPlan.Order;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,6 +51,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Import({VirtualEnterpriseProvisioningFixture.class, VirtualEnterpriseOperations.class})
 class VirtualEnterpriseProvisioningTest {
 
+    @TestConfiguration(proxyBeanMethods = false)
+    static class BusinessTimeConfig {
+        @Bean
+        @Primary
+        VirtualEnterpriseBusinessTime virtualEnterpriseBusinessTime() {
+            return new VirtualEnterpriseBusinessTime();
+        }
+    }
+
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Almaty");
+
     @Autowired VirtualEnterpriseProvisioningFixture fixture;
     @Autowired VirtualEnterpriseOperations operations;
     @Autowired NativeSessionService sessions;
@@ -48,6 +69,9 @@ class VirtualEnterpriseProvisioningTest {
     @Autowired AuthenticatedOrganizationLocations locations;
     @Autowired AuthenticatedCrmQueries crm;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CalendarPolicyService calendar;
+    @Autowired GenerationRebuildService rebuild;
+    @Autowired L1ProjectionService l1;
 
     @Test
     void provisionsAndRunsTheSmokeScheduleForAllVirtualEnterprises() {
@@ -82,31 +106,161 @@ class VirtualEnterpriseProvisioningTest {
     private void runSchedule(List<Enterprise> enterprises) {
         var plan = new VirtualEnterpriseOrderPlan(VirtualEnterpriseOrderPlan.Mode.SMOKE,
                 LocalDate.of(2025, 1, 1), VirtualEnterpriseOrderPlan.DEFAULT_SEED);
-        Map<String, List<Order>> byEnterprise = plan.orders().stream()
+        List<Order> scheduledOrders = plan.orders();
+        Map<String, List<Order>> byEnterprise = scheduledOrders.stream()
                 .collect(Collectors.groupingBy(Order::enterpriseId));
+        Instant start = plan.start().atStartOfDay(BUSINESS_ZONE).toInstant();
+        Instant openingTime = start.minusSeconds(1);
         Map<String, Market> markets = new HashMap<>();
         for (Enterprise enterprise : enterprises) {
             String profile = enterprise.profile().id();
             int openingStock = byEnterprise.get(profile).stream()
                     .mapToInt(VirtualEnterpriseOperations::quantity).sum();
-            markets.put(profile, operations.open(enterprise, openingStock));
+            markets.put(profile, operations.open(enterprise, openingStock, openingTime));
         }
 
-        var zone = ZoneId.of("Asia/Almaty");
-        var engine = new SimulationEngine(plan.start().atStartOfDay(zone).toInstant(), zone, plan.seed());
-        plan.schedule(engine, order -> {
-            try {
-                operations.execute(markets.get(order.enterpriseId()), order, engine.clock().instant());
-            } catch (RuntimeException ex) {
-                throw new IllegalStateException("Simulation operation failed for " + order, ex);
+        var engine = new SimulationEngine(start, BUSINESS_ZONE, plan.seed());
+        Map<Order, Instant> placementTimes = new HashMap<>();
+        Map<LocalDate, Integer> slots = new HashMap<>();
+        for (Order order : scheduledOrders) {
+            int slot = slots.merge(order.date(), 1, Integer::sum) - 1;
+            Instant placed = order.date().atStartOfDay(BUSINESS_ZONE).plusSeconds(3L * slot).toInstant();
+            if (!placed.plusSeconds(2).isBefore(order.date().plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant())) {
+                throw new IllegalStateException("Business day exhausted: " + order.date());
             }
-        });
-        engine.runUntil(plan.start().plusDays(plan.mode().days()).atStartOfDay(zone).toInstant(),
+            placementTimes.put(order, placed);
+            engine.schedule(placed, order.enterpriseId() + "/order/" + order.ordinal(), () -> {
+                try {
+                    operations.execute(markets.get(order.enterpriseId()), order, engine.clock().instant());
+                } catch (RuntimeException ex) {
+                    throw new IllegalStateException("Simulation operation failed for " + order, ex);
+                }
+            });
+        }
+        engine.runUntil(plan.start().plusDays(plan.mode().days()).atStartOfDay(BUSINESS_ZONE).toInstant(),
                 plan.mode().orders());
         assertThat(engine.trace()).hasSize(800)
                 .allMatch(event -> event.outcome() == SimulationEngine.Outcome.SUCCESS);
 
-        markets.forEach((profile, market) -> verifyOperations(market, byEnterprise.get(profile)));
+        markets.forEach((profile, market) -> {
+            List<Order> scheduled = byEnterprise.get(profile);
+            verifyOperations(market, scheduled);
+            verifyBusinessTime(market, scheduled, placementTimes, openingTime);
+        });
+        if ("PostgreSQL".equals(jdbc.execute((ConnectionCallback<String>) connection ->
+                connection.getMetaData().getDatabaseProductName()))) {
+            verifyHistoricalProjection(markets.get("VE-01"), byEnterprise.get("VE-01"),
+                    plan.start(), plan.start().plusDays(plan.mode().days()));
+        }
+    }
+
+    private void verifyHistoricalProjection(Market market, List<Order> orders, LocalDate from, LocalDate until) {
+        UUID tenant = market.tenant();
+        long version = sessions.withActor(market.enterprise().owner().session().token(),
+                actor -> calendar.append(actor, tenant, BUSINESS_ZONE.getId(), 0)).version();
+        UUID generation = UUID.randomUUID();
+        var request = new GenerationRebuildService.Request(tenant, generation, version, from.minusDays(1), until);
+        GenerationRebuildService.Progress progress = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            progress = rebuild.step(request, 500, 32);
+            if (progress.state() == GenerationRebuildService.State.READY) break;
+            assertThat(progress.state()).as("projection rebuild: %s", progress.reason())
+                    .isIn(GenerationRebuildService.State.REPLAY_PENDING, GenerationRebuildService.State.ROLLUP_PENDING);
+        }
+        assertThat(progress).isNotNull();
+        assertThat(progress.state()).isEqualTo(GenerationRebuildService.State.READY);
+
+        for (LocalDate day : from.datesUntil(until).toList()) {
+            var expected = orders.stream().filter(order -> order.date().equals(day)).toList();
+            BigDecimal placed = l1.buckets(tenant, generation, day).stream()
+                    .filter(bucket -> bucket.metric() == MetricRegistry.Code.PLACED_ORDERS)
+                    .map(L1ProjectionService.Bucket::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            assertThat(placed).as("L1 placed orders on %s", day).isEqualByComparingTo(BigDecimal.valueOf(expected.size()));
+            BigDecimal booked = VirtualEnterpriseOperations.OFFER_PRICE.multiply(BigDecimal.valueOf(expected.stream()
+                    .mapToInt(VirtualEnterpriseOperations::quantity).sum()));
+            assertThat(jdbc.queryForObject("""
+                    SELECT COALESCE(SUM(amount), 0) FROM crm.int_l2_contribution
+                    WHERE tenant_id = ? AND generation_id = ? AND stream_code = 'BOOKED' AND local_day = ?
+                    """, BigDecimal.class, tenant, generation, day)).as("L2 booked amount on %s", day)
+                    .isEqualByComparingTo(booked);
+            assertThat(jdbc.queryForObject("""
+                    SELECT COALESCE(SUM(amount), 0) FROM crm.int_l3_cell
+                    WHERE tenant_id = ? AND generation_id = ? AND stream_code = 'BOOKED'
+                      AND period_code = 'D' AND from_day = ?
+                    """, BigDecimal.class, tenant, generation, day)).as("L3 booked amount on %s", day)
+                    .isEqualByComparingTo(booked);
+        }
+    }
+
+    private record TimedEvent(String key, String kind, Instant occurredAt) {}
+
+    private void verifyBusinessTime(Market market, List<Order> plan, Map<Order, Instant> placementTimes,
+                                    Instant openingTime) {
+        UUID tenant = market.tenant();
+        if (market.warehouse() == null) {
+            var recorded = jdbc.query("""
+                    SELECT request_key, kind, occurred_at FROM crm.customer_interaction WHERE tenant_id = ?
+                    """, (rs, row) -> new TimedEvent(rs.getString(1), rs.getString(2),
+                    rs.getObject(3, OffsetDateTime.class).toInstant()), tenant);
+            assertThat(recorded).containsExactlyInAnyOrderElementsOf(plan.stream()
+                    .map(order -> new TimedEvent("ve-service-" + order.ordinal(), "CALL", placementTimes.get(order))).toList());
+            return;
+        }
+
+        List<TimedEvent> expectedSales = new ArrayList<>();
+        List<TimedEvent> expectedReservations = new ArrayList<>();
+        List<TimedEvent> expectedStock = new ArrayList<>();
+        expectedStock.add(new TimedEvent("ve-opening-stock", "RECEIPT", openingTime));
+        for (Order order : plan) {
+            String key = "ve-order-" + order.ordinal();
+            Instant placed = placementTimes.get(order);
+            expectedSales.add(new TimedEvent(key, "PLACED", placed));
+            expectedSales.add(new TimedEvent(key, "CONFIRMED", placed.plusSeconds(1)));
+            String terminal = VirtualEnterpriseOperations.cancelled(order) ? "CANCELLED" : "COMPLETED";
+            expectedSales.add(new TimedEvent(key, terminal, placed.plusSeconds(2)));
+            expectedReservations.add(new TimedEvent(key, "RESERVED", placed.plusSeconds(1)));
+            expectedReservations.add(new TimedEvent(key,
+                    "COMPLETED".equals(terminal) ? "FULFILLED" : "RELEASED", placed.plusSeconds(2)));
+            if ("COMPLETED".equals(terminal)) {
+                expectedStock.add(new TimedEvent(key, "ORDER_FULFILLMENT", placed.plusSeconds(2)));
+            }
+        }
+        var sales = jdbc.query("""
+                SELECT r.idempotency_key, e.event_type, e.occurred_at
+                FROM crm.sales_order_status_event e
+                JOIN crm.sales_checkout_receipt r ON r.tenant_id = e.tenant_id AND r.order_id = e.order_id
+                JOIN crm.sales_order o ON o.tenant_id = e.tenant_id AND o.id = e.order_id
+                JOIN crm.int_canonical_fact f ON f.tenant_id = e.tenant_id AND f.source_id = e.id
+                    AND f.owner_module = 'SALES' AND f.source_kind = CONCAT('ORDER_', e.event_type)
+                    AND f.occurred_at = e.occurred_at
+                WHERE e.tenant_id = ? AND (e.event_type <> 'PLACED' OR o.created_at = e.occurred_at)
+                """, (rs, row) -> new TimedEvent(rs.getString(1), rs.getString(2),
+                rs.getObject(3, OffsetDateTime.class).toInstant()), tenant);
+        assertThat(sales).containsExactlyInAnyOrderElementsOf(expectedSales);
+        var reservations = jdbc.query("""
+                SELECT r.idempotency_key, e.event_type, e.occurred_at
+                FROM crm.inv_reservation_event e
+                JOIN crm.inv_stock_reservation i ON i.tenant_id = e.tenant_id AND i.id = e.reservation_id
+                JOIN crm.sales_checkout_receipt r ON r.tenant_id = i.tenant_id AND r.order_id = i.order_id
+                WHERE e.tenant_id = ? AND (
+                    (e.event_type = 'RESERVED' AND i.created_at = e.occurred_at)
+                    OR (e.event_type IN ('FULFILLED', 'RELEASED') AND i.updated_at = e.occurred_at)
+                )
+                """, (rs, row) -> new TimedEvent(rs.getString(1), rs.getString(2),
+                rs.getObject(3, OffsetDateTime.class).toInstant()), tenant);
+        assertThat(reservations).containsExactlyInAnyOrderElementsOf(expectedReservations);
+        var stock = jdbc.query("""
+                SELECT COALESCE(r.idempotency_key, m.request_key), m.reason_code, m.occurred_at
+                FROM crm.inv_stock_movement m
+                LEFT JOIN crm.sales_checkout_receipt r ON r.tenant_id = m.tenant_id
+                    AND m.source_type = 'SALES_ORDER' AND r.order_id = m.source_id
+                JOIN crm.int_canonical_fact f ON f.tenant_id = m.tenant_id AND f.source_id = m.id
+                    AND f.owner_module = 'INVENTORY' AND f.source_kind = 'STOCK_MOVEMENT'
+                    AND f.occurred_at = m.occurred_at AND f.recorded_at = m.recorded_at
+                WHERE m.tenant_id = ? AND m.recorded_at > m.occurred_at
+                """, (rs, row) -> new TimedEvent(rs.getString(1), rs.getString(2),
+                rs.getObject(3, OffsetDateTime.class).toInstant()), tenant);
+        assertThat(stock).containsExactlyInAnyOrderElementsOf(expectedStock);
     }
 
     private void verifyOperations(Market market, List<Order> planned) {
