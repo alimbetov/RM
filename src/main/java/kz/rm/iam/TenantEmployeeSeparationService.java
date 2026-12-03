@@ -64,8 +64,8 @@ public class TenantEmployeeSeparationService {
             """,now,tenant,target);
         int transfer=jdbc.update("""
             UPDATE public.iam_owner_transfer_request SET state='CANCELLED',decided_at=?,row_version=row_version+1
-            WHERE tenant_id=? AND to_user_id=? AND state='PENDING'
-            """,now,tenant,target);
+            WHERE tenant_id=? AND (to_user_id=? OR from_user_id=?) AND state='PENDING'
+            """,now,tenant,target,target);
         if(transfer!=0)audit(tenant,actor,target,"OWNER_TRANSFER_CANCELLED",now);
         if(jdbc.update("""
             UPDATE public.iam_org_membership SET status='LEFT',row_version=row_version+1
