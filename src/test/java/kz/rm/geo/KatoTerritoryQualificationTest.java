@@ -222,6 +222,32 @@ class KatoTerritoryQualificationTest {
         org.mockito.Mockito.verify(source,org.mockito.Mockito.times(3)).findAll();
     }
 
+    @Test void bothReferenceSurfacesShareOneSnapshotAndConcurrentColdLoad() throws Exception{
+        var source=org.mockito.Mockito.mock(KatoTerritoryRepository.class);
+        var rows=kato.findAll();
+        org.mockito.Mockito.when(source.findAll()).thenReturn(rows);
+        var cached=new KatoReferenceService(source);
+        var directory=new KatoTerritoryDirectory(cached);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(8)){
+            var futures=new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for(int i=0;i<16;i++){
+                boolean legacy=i%2==0;
+                futures.add(pool.submit(()->{
+                    if(!start.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                    return legacy?directory.eligibleForOrganizationLocation().size():
+                        (int)cached.search(null,null,null,null,0,100).totalElements();
+                }));
+            }
+            start.countDown();
+            for(var future:futures)assertThat(future.get(20,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(375);
+        }
+        org.mockito.Mockito.verify(source,org.mockito.Mockito.times(1)).findAll();
+        assertThat(cached.cacheStats().loadSuccessCount()).isEqualTo(1);
+        assertThat(directory.eligibleForOrganizationLocation()).extracting(KatoTerritoryView::code)
+            .containsExactlyElementsOf(cached.snapshot().stream().map(KatoReferenceService.Territory::code).toList());
+    }
+
     @Test void referenceCacheDoesNotPublishTransactionLocalSnapshot(){
         var source=org.mockito.Mockito.mock(KatoTerritoryRepository.class);
         org.mockito.Mockito.when(source.findAll()).thenReturn(kato.findAll());

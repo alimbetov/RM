@@ -102,7 +102,7 @@ public class KatoReferenceService {
                 .filter(Objects::nonNull).anyMatch(v->v.toLowerCase(Locale.ROOT).contains(needle));
     }
 
-    private List<Territory> snapshot() {
+    List<Territory> snapshot() {
         // A caller's transaction could see uncommitted reference changes. Never
         // populate or reuse a process-wide snapshot from such a transaction.
         return cache.get(this::loadSnapshot);
