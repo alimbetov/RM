@@ -157,12 +157,12 @@ class FileAttachmentService {
     }
 
     @Transactional
-    AvatarReference changeAvatar(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId,UUID fileId,UUID expected){
+    AvatarReference changeAvatar(UUID actor,UUID tenant,AvatarOwner type,UUID ownerId,UUID fileId,long expectedVersion){
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_ATTACH);
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_DETACH);
         avatarAccess(actor,tenant,type,ownerId,true);
         var old=currentAvatar(tenant,type,ownerId);
-        if(!java.util.Objects.equals(expected,old.attachmentId()))throw new GalleryConflict("AVATAR_STALE_ATTACHMENT");
+        if(expectedVersion<0 || expectedVersion!=old.rowVersion())throw new GalleryConflict("AVATAR_STALE_ATTACHMENT");
         var ids=new java.util.TreeSet<UUID>();
         if(old.fileId()!=null)ids.add(old.fileId());
         if(fileId!=null)ids.add(fileId);
@@ -191,7 +191,7 @@ class FileAttachmentService {
             WHERE tenant_id=? AND id=? AND detached_at IS NULL
             """,Timestamp.from(Instant.now()),actor,tenant,old.attachmentId())!=1)
             throw new GalleryConflict("AVATAR_STALE_ATTACHMENT");
-        if(fileId==null)return AvatarReference.empty();
+        if(fileId==null)return currentAvatar(tenant,type,ownerId);
         jdbc.update("""
             INSERT INTO crm.file_attachment
                 (tenant_id,id,file_id,owner_type,owner_id,purpose,created_at,created_by)
@@ -201,15 +201,21 @@ class FileAttachmentService {
     }
 
     private AvatarReference currentAvatar(UUID tenant,AvatarOwner type,UUID ownerId){
+        // Owner fence protects the entire history. Attach and detach are durable
+        // transitions; timestamps and random UUID ordering cannot reset revision.
+        long version=jdbc.queryForObject("""
+            SELECT COUNT(*)+COUNT(detached_at) FROM crm.file_attachment
+            WHERE tenant_id=? AND owner_type=? AND owner_id=? AND purpose='AVATAR'
+            """,Long.class,tenant,type.storageType(),ownerId);
         var rows=jdbc.query("""
             SELECT a.id,a.file_id,f.mime_type FROM crm.file_attachment a
             JOIN crm.file_object f ON f.tenant_id=a.tenant_id AND f.id=a.file_id
             WHERE a.tenant_id=? AND a.owner_type=? AND a.owner_id=? AND a.purpose='AVATAR'
               AND a.detached_at IS NULL
-            """,(rs,n)->new AvatarReference(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3)),
+            """,(rs,n)->new AvatarReference(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),version),
             tenant,type.storageType(),ownerId);
         if(rows.size()>1)throw new IllegalStateException("Multiple active avatars");
-        return rows.isEmpty()?AvatarReference.empty():rows.getFirst();
+        return rows.isEmpty()?AvatarReference.empty(version):rows.getFirst();
     }
 
     private boolean avatarAvailable(UUID tenant,UUID file){

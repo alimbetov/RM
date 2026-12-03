@@ -9777,3 +9777,11 @@ CREATE TRIGGER trg_email_preference_token_no_truncate BEFORE TRUNCATE ON crm.ema
 FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_email_consent_mutation();
 --rollback DROP TRIGGER trg_email_preference_token_no_truncate ON crm.email_preference_token;
 --rollback DROP TRIGGER trg_email_preference_token_immutable ON crm.email_preference_token;
+
+--changeset rm:0293-files-single-active-avatar dbms:postgresql
+-- Fail closed on pre-existing duplicates. Never silently choose a winner.
+CREATE UNIQUE INDEX uk_file_active_avatar
+ ON crm.file_attachment(tenant_id,owner_type,owner_id)
+ WHERE detached_at IS NULL AND purpose='AVATAR'
+ AND owner_type IN ('CRM_CUSTOMER_AVATAR','CRM_CONTACT_AVATAR','IAM_EMPLOYEE_AVATAR');
+--rollback DROP INDEX crm.uk_file_active_avatar;

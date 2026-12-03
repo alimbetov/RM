@@ -56,7 +56,7 @@ public class FileMetadataController {
         }
     }
 
-    public record AvatarChange(UUID fileId,UUID expectedAttachmentId,@NotNull Boolean remove) {}
+    public record AvatarChange(UUID fileId,@NotNull @PositiveOrZero Long expectedVersion,@NotNull Boolean remove) {}
     @GetMapping("/avatars/{ownerType}/{ownerId}")
     public AvatarReference avatar(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId){
@@ -67,7 +67,7 @@ public class FileMetadataController {
             @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId,@Valid @RequestBody AvatarChange body){
         if(body.remove()!=(body.fileId()==null))throw new IllegalArgumentException("Invalid avatar command");
         return sessions.withActor(NativeSessionCookie.require(request),a->attachments.changeAvatar(
-                a,tenantId,ownerType,ownerId,body.fileId(),body.expectedAttachmentId()));
+                a,tenantId,ownerType,ownerId,body.fileId(),body.expectedVersion()));
     }
 
     @PostMapping("/customer-attachments")

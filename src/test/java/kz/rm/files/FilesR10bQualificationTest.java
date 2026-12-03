@@ -641,28 +641,36 @@ class FilesR10bQualificationTest {
         UUID first=uploadAvatarFixture(a,bytes);
         UUID second=uploadAvatarFixture(a,bytes);
         UUID third=uploadAvatarFixture(a,bytes);
-        var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,null);
+        var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,0);
         assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
         assertThat(attachmentService.authorizeNativeAttachmentRead(reader.getId(),a.tenant(),employee.attachmentId()).fileId()).isEqualTo(first);
         assertThatThrownBy(()->attachments.avatar(b.actor(),b.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(()->attachments.changeAvatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,employee.attachmentId()))
+        assertThatThrownBy(()->attachments.changeAvatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,employee.rowVersion()))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,null))
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,0))
                 .isInstanceOf(SecurityException.class);
-        var logo=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,null);
+        var logo=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,0);
         assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id()))
                 .isInstanceOf(SecurityException.class);
         roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_READ);
         roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_PII_READ);
         assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(logo);
-        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,null))
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,0))
                 .isInstanceOf(GalleryConflict.class);
-        var replaced=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,logo.attachmentId());
+        var replaced=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,logo.rowVersion());
+        assertThat(logo.rowVersion()).isEqualTo(1);
+        assertThat(replaced.rowVersion()).isEqualTo(3);
         assertThat(replaced.attachmentId()).isNotEqualTo(logo.attachmentId());
         assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(reader.getId(),a.tenant(),logo.attachmentId()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,replaced.attachmentId()).attachmentId()).isNull();
+        var removed=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,replaced.rowVersion());
+        assertThat(removed.attachmentId()).isNull();
+        assertThat(removed.rowVersion()).isEqualTo(4);
+        assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(removed);
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,0))
+                .isInstanceOf(GalleryConflict.class);
+        assertThat(attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,removed.rowVersion())).isEqualTo(removed);
         assertThatThrownBy(()->attachments.attachCustomer(a.actor(),a.tenant(),second,customer.id(),"DOCUMENT"))
                 .isInstanceOf(SecurityException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND detached_at IS NOT NULL",
