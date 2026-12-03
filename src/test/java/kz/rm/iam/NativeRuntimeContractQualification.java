@@ -139,7 +139,7 @@ final class NativeRuntimeContractQualification {
         fields(mapper,new GlobalUserProfileService.Profile(id,"Synthetic", "+77000000000",3),
             "userId","displayName","phoneE164","rowVersion");
         fields(mapper,new TenantEmployeeDirectory.Employee(id,"EMP01","Synthetic","Employee","Middle","MEMBER","ACTIVE",3),
-            "userId","employeeNumber","lastName","firstName","middleName","membershipRole","status","rowVersion");
+            "userId","employeeNumber","lastName","firstName","middleName","membershipRole","status","rowVersion","avatar");
         fields(mapper,new EmailIdentityService.EmailVerificationStatus(true),"emailVerified");
         fields(mapper,new EmailIdentityService.EmailChangeStatus(true,false),"currentEmailVerified","pendingEmailVerified");
         fields(mapper,new TenantInvitationCodeService.ShareCode(proof,time),"token","expiresAt");

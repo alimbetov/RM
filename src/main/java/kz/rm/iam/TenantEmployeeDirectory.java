@@ -20,11 +20,19 @@ public class TenantEmployeeDirectory {
     private final JdbcTemplate jdbc;
     private final TenantRoleService roles;
     private final TenantCryptoService crypto;
-    public TenantEmployeeDirectory(JdbcTemplate jdbc,TenantRoleService roles,TenantCryptoService crypto){
-        this.jdbc=jdbc;this.roles=roles;this.crypto=crypto;
+    private final kz.rm.files.AvatarProjection avatars;
+    public TenantEmployeeDirectory(JdbcTemplate jdbc,TenantRoleService roles,TenantCryptoService crypto,kz.rm.files.AvatarProjection avatars){
+        this.jdbc=jdbc;this.roles=roles;this.crypto=crypto;this.avatars=avatars;
     }
     public record Employee(UUID userId,String employeeNumber,String lastName,String firstName,String middleName,
-                           String membershipRole,String status,long rowVersion){
+                           String membershipRole,String status,long rowVersion,kz.rm.files.AvatarReference avatar){
+        public Employee(UUID userId,String employeeNumber,String lastName,String firstName,String middleName,
+                        String membershipRole,String status,long rowVersion){
+            this(userId,employeeNumber,lastName,firstName,middleName,membershipRole,status,rowVersion,null);
+        }
+        Employee withAvatar(kz.rm.files.AvatarReference picture){
+            return new Employee(userId,employeeNumber,lastName,firstName,middleName,membershipRole,status,rowVersion,picture);
+        }
         @Override public String toString(){return "Employee[REDACTED]";}
     }
     private record Stored(UUID userId,byte[] number,byte[] last,byte[] first,byte[] middle,
@@ -71,7 +79,7 @@ public class TenantEmployeeDirectory {
         owner(actor,tenant);
         var row=stored(tenant,user);
         if(row==null)throw new IamManagementNotFoundException("IAM_EMPLOYEE_PROFILE_NOT_FOUND");
-        return view(tenant,row);
+        return view(tenant,row).withAvatar(avatars.employees(actor,tenant,List.of(user)).get(user));
     }
     public Employee save(VerifiedActor actor,UUID tenant,UUID user,String employeeNumber,
                          String lastName,String firstName,String middleName,long expectedVersion){
@@ -114,7 +122,7 @@ public class TenantEmployeeDirectory {
             INSERT INTO iam_pii.tenant_employee_event(tenant_id,id,user_id,actor_user_id,action_code,row_version,occurred_at)
             VALUES (?,?,?,?,?,?,?)
             """,tenant,UUID.randomUUID(),user,actor.userId(),old==null?"CREATED":"UPDATED",next,now);
-        return view(tenant,Objects.requireNonNull(stored(tenant,user)));
+        return view(tenant,Objects.requireNonNull(stored(tenant,user))).withAvatar(avatars.employees(actor,tenant,List.of(user)).get(user));
     }
     /** Exact number, exact normalized FIO or individual name component. No fuzzy
      * or prefix indexes and no scan/decryption of nonmatching personnel rows. */
@@ -137,6 +145,8 @@ public class TenantEmployeeDirectory {
         args.add(size);args.add(offset);
         var result=jdbc.query(SELECT+from+" ORDER BY p.user_id LIMIT ? OFFSET ?",MAPPER,args.toArray())
                 .stream().map(row->view(tenant,row)).toList();
-        return new IamManagementQueryService.Page<>(result,page,size,total,pages);
+        var pictures=avatars.employees(actor,tenant,result.stream().map(Employee::userId).toList());
+        var enriched=result.stream().map(row->row.withAvatar(pictures.get(row.userId()))).toList();
+        return new IamManagementQueryService.Page<>(enriched,page,size,total,pages);
     }
 }

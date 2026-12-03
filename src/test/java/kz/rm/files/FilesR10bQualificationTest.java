@@ -58,6 +58,7 @@ class FilesR10bQualificationTest {
     @Autowired FileRecoveryService recovery;
     @Autowired AuthenticatedCrmCommands crm;
     @Autowired kz.rm.crm.AuthenticatedCrmQueries crmQueries;
+    @Autowired IamManagementQueryService management;
     @Autowired AuthenticatedFilesAttachments attachments;
     @Autowired FileAttachmentService attachmentService;
     @Autowired FileMetadataService metadata;
@@ -643,6 +644,14 @@ class FilesR10bQualificationTest {
         UUID second=uploadAvatarFixture(a,bytes);
         UUID third=uploadAvatarFixture(a,bytes);
         var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,0);
+        var tenantOwner=verified(a.owner());
+        assertThat(management.members(tenantOwner,a.tenant(),a.uploader(),null,null,0,10).items())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
+        roles.assignOwnWorkingRole(tenantOwner,a.tenant(),readerRole.id());
+        assertThat(management.members(tenantOwner,a.tenant(),a.uploader(),null,null,0,10).items())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isEqualTo(employee));
+        assertThat(management.member(tenantOwner,a.tenant(),a.uploader()).member().avatar()).isEqualTo(employee);
+        assertThat(management.members(verified(b.owner()),b.tenant(),a.uploader(),null,null,0,10).items()).isEmpty();
         assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
         assertThat(attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()).fileId()).isEqualTo(first);
         assertThatThrownBy(()->attachments.avatar(b.actor(),b.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
@@ -692,6 +701,8 @@ class FilesR10bQualificationTest {
         jdbc.update("UPDATE public.iam_org_membership SET status='ACTIVE' WHERE organization_id=? AND user_id=?",org,a.uploader());
         assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
         jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",a.uploader());
+        assertThat(management.members(tenantOwner,a.tenant(),a.uploader(),null,null,0,10).items())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
         assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()))
                 .isInstanceOf(SecurityException.class);
     }
