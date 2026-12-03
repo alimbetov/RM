@@ -127,6 +127,22 @@ class InventoryQ123QualificationTest {
                 System.out.printf("PERF-R53 inventory size=%d total=%d business=2%n",size,total);
             }
         }
+        total=-1;
+        for(int size:new int[]{1,10,25,50,100}){
+            try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                var page=queries.searchMovements(actor,t.tenant(),null,0,size);
+                assertThat(page.getTotalElements()).isEqualTo(100);
+                assertThat(page.getContent()).hasSize(size);
+                assertThat(trace.relationStatements("crm.inv_stock_movement")).isEqualTo(2);
+                if(total<0)total=trace.executions();
+                assertThat(trace.executions()).isEqualTo(total);
+                System.out.printf("PERF-R53D movements size=%d total=%d business=2%n",size,total);
+            }
+        }
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(queries.reservationHistory(actor,t.tenant(),UUID.randomUUID(),0,100).getTotalElements()).isZero();
+            assertThat(trace.relationStatements("crm.inv_reservation_event")).isEqualTo(2);
+        }
     }
 
     @Test void firstReceiptCreatesExactlyOnePositionAndOldReceiptReplaysAfterArchive() {

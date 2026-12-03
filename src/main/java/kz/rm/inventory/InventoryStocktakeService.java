@@ -61,8 +61,9 @@ class InventoryStocktakeService {
         }
         // Owner records and physical rows are locked in ascending SKU order.
         var snapshots=new ArrayList<Snapshot>(ordered.size());
+        eligibility.requireWarehouse(tenant,location);
         for(UUID item:ordered){
-            eligibility.requireReceivable(tenant,location,item);
+            eligibility.requireProduct(tenant,item,false);
             snapshots.add(stock(tenant,location,item));
         }
         UUID id=UUID.randomUUID();
@@ -73,14 +74,23 @@ class InventoryStocktakeService {
                    status,started_by,started_at,row_version)
                 VALUES (?,?,?,?,?,'OPEN',?,?,0)
                 """,tenant,id,location,requestKey,hash,actor,now);
-        for(Snapshot row:snapshots){
-            jdbc.update("""
-                    INSERT INTO crm.inv_stocktake_line
-                      (tenant_id,stocktake_id,item_id,book_on_hand,book_reserved,
-                       expected_stock_version,row_version)
-                    VALUES (?,?,?,?,?,?,0)
-                    """,tenant,id,row.item(),row.onHand(),row.reserved(),row.version());
+        int[][] inserted=jdbc.batchUpdate("""
+                INSERT INTO crm.inv_stocktake_line
+                  (tenant_id,stocktake_id,item_id,book_on_hand,book_reserved,
+                   expected_stock_version,row_version)
+                VALUES (?,?,?,?,?,?,0)
+                """,snapshots,100,(ps,row)->{
+                    ps.setObject(1,tenant);ps.setObject(2,id);ps.setObject(3,row.item());
+                    ps.setBigDecimal(4,row.onHand());ps.setBigDecimal(5,row.reserved());
+                    ps.setLong(6,row.version());
+                });
+        int confirmed=0;
+        for(int[] batch:inserted)for(int result:batch){
+            if(result!=1&&result!=java.sql.Statement.SUCCESS_NO_INFO)
+                throw new IllegalStateException("Stocktake line insertion failed");
+            confirmed++;
         }
+        if(confirmed!=snapshots.size())throw new IllegalStateException("Incomplete stocktake lines");
         return details(tenant,id);
     }
 

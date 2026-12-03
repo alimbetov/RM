@@ -63,6 +63,33 @@ class CatalogQualificationTest {
 
     @Autowired CatalogGroupService groups;
 
+    @Test void perfCatalogPopulatedPageBudget(){
+        var a=tenant();var b=tenant();UUID staff=user();
+        member(a,staff);member(b,staff);
+        grant(a,staff,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE);
+        grant(b,staff,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE);
+        var actor=verified(staff);
+        var ids=new java.util.HashSet<UUID>();
+        for(int i=0;i<100;i++)ids.add(commands.createDraft(actor,a.tenant(),"PERF-"+i,
+            CatalogItem.Kind.PRODUCT,"ru","Product "+i,null).id());
+        commands.createDraft(actor,b.tenant(),"PERF-0",CatalogItem.Kind.PRODUCT,"ru","Foreign",null);
+        long total=-1;
+        for(int size:new int[]{1,10,25,50,100}){
+            try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                var page=queries.search(actor,a.tenant(),CatalogItem.Kind.PRODUCT,CatalogItem.State.DRAFT,null,null,0,size);
+                assertThat(page.getTotalElements()).isEqualTo(100);
+                assertThat(page.getContent()).hasSize(size);
+                for(var row:page.getContent())assertThat(ids).contains(row.id());
+                assertThat(trace.relationStatements("crm.cat_item")).isEqualTo(2);
+                assertThat(trace.relationStatements("crm.cat_item_i18n")).isZero();
+                assertThat(trace.relationStatements("crm.cat_price")).isZero();
+                if(total<0)total=trace.executions();
+                assertThat(trace.executions()).isEqualTo(total);
+                System.out.printf("PERF-R53D catalog size=%d total=%d business=2%n",size,total);
+            }
+        }
+    }
+
     @Test void perfCatalogAncestorDepthBoundAndConstantSql(){
         var a=tenant();var b=tenant();UUID staff=user();
         member(a,staff);member(b,staff);

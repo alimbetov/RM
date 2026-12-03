@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 /** QR-02A: real local FILES storage with a synthetic AV verdict; this suite
  * alone does NOT qualify real ClamAV, RustFS, web transport or actual phones. */
 @SpringBootTest
-@Import(CatalogPublicProductMediaQualificationTest.MockScannerConfiguration.class)
+@Import({CatalogPublicProductMediaQualificationTest.MockScannerConfiguration.class,kz.rm.tasks.PerfSqlProbeConfig.class})
 @TestPropertySource(properties={
     "rm.security.public-storefront.qualification-enabled=true",
     "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -184,6 +184,21 @@ class CatalogPublicProductMediaQualificationTest {
         }
         assertThat(blocked).as("actual PostgreSQL blocking edge").isTrue();
         System.out.printf("W3-Q1 blocking holder=%d waiter=%d%n",holder,waiter);
+    }
+
+    @Test void perfPublicCardGalleryUsesOneProjection()throws Exception{
+        var f=setup();
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+            assertThat(trace.relationStatements("crm.store_offer")).isEqualTo(1);
+        }
+        twoImages(f);
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(cards.findPublished(f.offerRef(),"ru").images()).hasSize(2);
+            assertThat(trace.relationStatements("crm.store_offer")).isEqualTo(1);
+            assertThat(trace.relationStatements("crm.cat_item")).isEqualTo(1);
+            System.out.printf("PERF-R53D public-card images=2 total=%d%n",trace.executions());
+        }
     }
 
     @Test void w3q1ConcurrentIdenticalReorderCommitsOneReceipt()throws Exception{
