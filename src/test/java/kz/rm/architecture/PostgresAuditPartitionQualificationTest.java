@@ -33,6 +33,62 @@ class PostgresAuditPartitionQualificationTest {
         }
     }
 
+
+    @Test void perfR54CompareMovementIndexShapesOnIdenticalData() throws Exception {
+        onlyPostgres();
+        try(var c=dataSource.getConnection()){
+            c.setAutoCommit(false);
+            try(var st=c.createStatement()){
+                st.execute("""
+                    CREATE TEMP TABLE rm_perf_movement_idx (
+                      tenant_id uuid NOT NULL,location_id uuid NOT NULL,id bigint NOT NULL,
+                      recorded_at timestamptz NOT NULL,reason_code varchar(32) NOT NULL,
+                      PRIMARY KEY(tenant_id,id))
+                    """);
+                st.execute("""
+                    INSERT INTO rm_perf_movement_idx
+                    SELECT md5('tenant-'||(g%20))::uuid,md5('location-'||((g/20)%10))::uuid,g,
+                           TIMESTAMPTZ '2026-01-01 00:00:00+00'+(g/5)*INTERVAL '1 second',
+                           CASE WHEN (g/200)%10=0 THEN 'RECEIPT' ELSE 'CORRECTION' END
+                    FROM generate_series(1,100000) g
+                    """);
+                st.execute("ANALYZE rm_perf_movement_idx");
+                String base="SELECT id FROM rm_perf_movement_idx WHERE tenant_id=md5('tenant-0')::uuid AND location_id=md5('location-0')::uuid";
+                String order=" ORDER BY recorded_at DESC,id DESC LIMIT 100";
+                var expected=indexIds(st,base+order);
+                var receipts=indexIds(st,base+" AND reason_code='RECEIPT'"+order);
+                assertThat(expected).hasSize(100);assertThat(receipts).isNotEmpty();
+                String[] shapes={
+                    "(tenant_id,location_id,recorded_at DESC)",
+                    "(tenant_id,location_id,recorded_at DESC,id DESC)",
+                    "(tenant_id,location_id,recorded_at DESC,id DESC) WHERE reason_code='RECEIPT'"
+                };
+                for(int i=0;i<shapes.length;i++){
+                    st.execute("CREATE INDEX rm_perf_movement_candidate ON rm_perf_movement_idx"+shapes[i]);
+                    for(boolean filtered:new boolean[]{false,true}){
+                        String sql=base+(filtered?" AND reason_code='RECEIPT'":"")+order;
+                        var times=new java.util.ArrayList<Long>();
+                        for(int n=0;n<35;n++){
+                            long begin=System.nanoTime();
+                            assertThat(indexIds(st,sql)).isEqualTo(filtered?receipts:expected);
+                            if(n>=5)times.add(System.nanoTime()-begin);
+                        }
+                        times.sort(Long::compareTo);
+                        System.out.printf(java.util.Locale.ROOT,
+                            "PERF-R54-INDEX shape=%d filtered=%s p50Ms=%.3f p95Ms=%.3f%n",i,filtered,times.get(14)/1e6,times.get(28)/1e6);
+                        System.out.println(explain(st,"EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+sql));
+                    }
+                    st.execute("DROP INDEX rm_perf_movement_candidate");
+                }
+            }finally{c.rollback();}
+        }
+    }
+    private static java.util.List<Long> indexIds(java.sql.Statement st,String sql)throws java.sql.SQLException{
+        var ids=new java.util.ArrayList<Long>();
+        try(var rs=st.executeQuery(sql)){while(rs.next())ids.add(rs.getLong(1));}
+        return ids;
+    }
+
     @Test void rangeAndHashPartitionsRouteEventsToCorrectYearAndTenant() throws Exception {
         onlyPostgres();
         var actor=users.saveAndFlush(new UserAccountEntity(
