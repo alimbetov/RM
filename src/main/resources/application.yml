@@ -17,6 +17,9 @@ server:
 # Nightly audit history retention: deliberately opt-in until tenant approvals and
 # PostgreSQL upgrade/backup qualification are complete.
 rm:
+  cache:
+    reference:
+      ttl: ${RM_CACHE_REFERENCE_TTL:24h}
   kms:
     rotation:
       enabled: ${RM_KMS_ROTATION_ENABLED:true}

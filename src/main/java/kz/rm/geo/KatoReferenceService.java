@@ -3,12 +3,10 @@ package kz.rm.geo;
 import kz.rm.validation.RmValidationRules;
 import kz.rm.validation.SafeTextValidator;
 import org.springframework.stereotype.Service;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
+import kz.rm.cache.LocalReferenceCacheFactory;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.time.Duration;
 import java.util.*;
 
@@ -17,19 +15,19 @@ import java.util.*;
  */
 @Service
 public class KatoReferenceService {
-    private static final String SNAPSHOT="approved-kato";
     private final KatoTerritoryRepository repo;
-    private final Cache<String,List<Territory>> cache;
+    private final LocalReferenceCacheFactory.Snapshot<List<Territory>> cache;
 
     @Autowired
-    public KatoReferenceService(KatoTerritoryRepository repo){
-        this(repo,Ticker.systemTicker());
+    public KatoReferenceService(KatoTerritoryRepository repo,LocalReferenceCacheFactory factory){
+        this.repo=repo;
+        this.cache=factory.snapshot();
     }
 
+    public KatoReferenceService(KatoTerritoryRepository repo){this(repo,Ticker.systemTicker());}
     KatoReferenceService(KatoTerritoryRepository repo,Ticker ticker){
         this.repo=repo;
-        this.cache=Caffeine.newBuilder().maximumSize(1)
-                .expireAfterWrite(Duration.ofHours(24)).ticker(ticker).recordStats().build();
+        this.cache=new LocalReferenceCacheFactory(Duration.ofHours(24)).snapshot(ticker);
     }
 
     // Local operational statistics; never expose reference data or cache keys.
@@ -107,9 +105,7 @@ public class KatoReferenceService {
     private List<Territory> snapshot() {
         // A caller's transaction could see uncommitted reference changes. Never
         // populate or reuse a process-wide snapshot from such a transaction.
-        if(TransactionSynchronizationManager.isActualTransactionActive())
-            return loadSnapshot();
-        return cache.get(SNAPSHOT,ignored->loadSnapshot());
+        return cache.get(this::loadSnapshot);
     }
 
     private List<Territory> loadSnapshot() {

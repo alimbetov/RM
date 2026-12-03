@@ -97,15 +97,12 @@ class PostgresAuditPartitionQualificationTest {
                 st.execute("ANALYZE rm_perf_group");
                 st.execute("SET LOCAL plan_cache_mode=force_generic_plan");
                 st.execute("SET LOCAL enable_partition_pruning=on");
-                try(var q=c.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT id FROM rm_perf_group WHERE tenant_id=? AND region_zone_id=? ORDER BY id DESC LIMIT 25")){
-                    try(var sample=st.executeQuery("SELECT tenant_id,region_zone_id FROM rm_perf_group LIMIT 1")){
-                        assertThat(sample.next()).isTrue();q.setObject(1,sample.getObject(1,UUID.class));q.setString(2,sample.getString(2));
-                    }
-                    var plan=new StringBuilder();
-                    try(var rs=q.executeQuery()){while(rs.next())plan.append(rs.getString(1)).append('\n');}
-                    assertThat(plan.toString()).contains("Subplans Removed: 15");
+                st.execute("PREPARE rm_perf_group_query(uuid,varchar) AS SELECT id FROM rm_perf_group WHERE tenant_id=$1 AND region_zone_id=$2 ORDER BY id DESC LIMIT 25");
+                try{
+                    String plan=explain(st,"EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE rm_perf_group_query(md5('tenant-0')::uuid,'00')");
+                    assertThat(plan).contains("Subplans Removed: 15");
                     System.out.println("PERF-HASH16 composite prepared plan:\n"+plan);
-                }
+                }finally{st.execute("DEALLOCATE rm_perf_group_query");}
                 try(var rs=st.executeQuery("SELECT count(*),count(DISTINCT tableoid) FROM rm_perf_group")){
                     assertThat(rs.next()).isTrue();assertThat(rs.getLong(1)).isEqualTo(100000);assertThat(rs.getInt(2)).isEqualTo(16);
                 }
@@ -116,6 +113,62 @@ class PostgresAuditPartitionQualificationTest {
                 assertThatThrownBy(()->st.execute("INSERT INTO rm_perf_group SELECT * FROM rm_perf_group LIMIT 1"))
                     .isInstanceOf(java.sql.SQLException.class);
                 c.rollback(save);
+            }finally{c.rollback();}
+        }
+    }
+
+    private static String explain(java.sql.Statement st,String sql)throws java.sql.SQLException{
+        var plan=new StringBuilder();
+        try(var rs=st.executeQuery(sql)){while(rs.next())plan.append(rs.getString(1)).append('\n');}
+        return plan.toString();
+    }
+
+    @Test void hashLayoutsCompareSameSkewedDatasetAndIndexedQueryResults() throws Exception {
+        onlyPostgres();
+        try(var c=dataSource.getConnection()){
+            c.setAutoCommit(false);
+            try(var st=c.createStatement()){
+                st.execute("CREATE TEMP TABLE rm_perf_source (tenant_id uuid NOT NULL, region_zone_id varchar(2) NOT NULL, id bigint NOT NULL, payload text NOT NULL)");
+                st.execute("""
+                    INSERT INTO rm_perf_source
+                    SELECT md5('tenant-'||(CASE WHEN g<=50000 THEN 0 ELSE 1+g%63 END)::text)::uuid,
+                           lpad((g%20)::text,2,'0'),g,repeat('x',64)
+                    FROM generate_series(1,100000) g
+                    """);
+                java.util.Map<String,java.util.List<Long>> expected=new java.util.HashMap<>();
+                for(int modulus:new int[]{0,4,8,16,32}){
+                    String table="rm_perf_b"+modulus;
+                    st.execute("CREATE TEMP TABLE "+table+" (LIKE rm_perf_source INCLUDING ALL, PRIMARY KEY(tenant_id,region_zone_id,id))"+
+                            (modulus==0?"":" PARTITION BY HASH(tenant_id,region_zone_id)"));
+                    for(int i=0;i<modulus;i++)st.execute("CREATE TEMP TABLE "+table+"_p"+i+" PARTITION OF "+table+
+                            " FOR VALUES WITH (MODULUS "+modulus+", REMAINDER "+i+")");
+                    st.execute("CREATE INDEX ON "+table+"(tenant_id,id DESC)");
+                    st.execute("INSERT INTO "+table+" SELECT * FROM rm_perf_source");
+                    st.execute("ANALYZE "+table);
+                    try(var rs=st.executeQuery("SELECT count(*) FROM "+table)){
+                        assertThat(rs.next()).isTrue();assertThat(rs.getLong(1)).isEqualTo(100000);
+                    }
+                    for(int tenant:new int[]{0,1,31})for(boolean regional:new boolean[]{false,true}){
+                        String key=tenant+":"+regional;
+                        String sql="SELECT id FROM "+table+" WHERE tenant_id=md5('tenant-"+tenant+"')::uuid"+
+                            (regional?" AND region_zone_id='00'":"")+" ORDER BY id DESC LIMIT 25";
+                        var times=new java.util.ArrayList<Long>();
+                        for(int iteration=0;iteration<35;iteration++){
+                            long start=System.nanoTime();
+                            var ids=new java.util.ArrayList<Long>();
+                            try(var rs=st.executeQuery(sql)){while(rs.next())ids.add(rs.getLong(1));}
+                            if(modulus==0)expected.putIfAbsent(key,java.util.List.copyOf(ids));
+                            assertThat(ids).containsExactlyElementsOf(expected.get(key));
+                            if(iteration>=5)times.add(System.nanoTime()-start);
+                        }
+                        times.sort(Long::compare);
+                        System.out.printf(java.util.Locale.ROOT,"PERF-HASH-BENCH modulus=%d tenant=%d regional=%s rows=%d p50Ms=%.3f p95Ms=%.3f%n",
+                            modulus,tenant,regional,expected.get(key).size(),times.get(14)/1e6,times.get(28)/1e6);
+                        System.out.println("PERF-HASH-PLAN modulus="+modulus+" tenant="+tenant+" regional="+regional+"\\n"+
+                            explain(st,"EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+sql));
+                    }
+                    st.execute("DROP TABLE "+table);
+                }
             }finally{c.rollback();}
         }
     }

@@ -1555,7 +1555,7 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText();
         mvc.perform(write(put(intents+"/"+file+"/content"),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AVAILABLE"));
-        for(int n=0;n<10;n++){
+        for(int n=0;n<100;n++){
             String customer=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
                 .content(mapper.writeValueAsString(java.util.Map.of("name","Avatar budget "+n,"katoCode",kato))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
@@ -1589,14 +1589,17 @@ class IamNativeHttpQualificationTest {
         }
         for(String resource:java.util.List.of("customers","contacts","members","personnel")){
             long baseline=-1;
-            for(int size:new int[]{1,10}){
+            for(int size:new int[]{1,10,25,50,100}){
                 var request=switch(resource){
                     case "customers","contacts" -> get(t.root()+"/crm/"+resource).secure(true).cookie(t.session()).param("size",Integer.toString(size));
                     case "members" -> get(iam+"/members/search").secure(true).cookie(t.session()).param("size",Integer.toString(size));
                     default -> write(post(iam+"/members/search"),t.session(),t.csrf()).content(mapper.writeValueAsString(java.util.Map.of("page",0,"size",size)));
                 };
                 try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
-                    mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(size));
+                    var pageResponse=mvc.perform(request).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.items.length()").value(size)).andReturn().getResponse().getContentAsString();
+                    for(var item:mapper.readTree(pageResponse).get("items"))
+                        assertThat(item.get("avatar").get("attachmentId").asText()).isNotBlank().isNotEqualTo("null");
                     assertThat(trace.avatarQueries()).as(resource+" avatar SQL").isEqualTo(1);
                     long expectedKms=resource.equals("contacts")||resource.equals("personnel")?1:0;
                     assertThat(trace.kmsQueries()).as(resource+" bounded KMS SQL").isEqualTo(expectedKms);
