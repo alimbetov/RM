@@ -61,3 +61,6 @@ Concurrent replacement/removal and role revocation tests from Q4 are extended wi
 
 ### A.1-Q4 follow-up — rollback and contact/employee HTTP
 Added transactional rollback after successful tentative replacement (history and previous binary reference must survive, then retry), native CONTACT and EMPLOYEE avatar assignment/download, contact list and IAM member detail projection, actual HTTP offboard and subsequent denial. Runtime pending. Upload completion still uses CLEAN service fixture; total populated list SQL budget remains unqualified.
+
+### A.1-Q4-FINAL — populated JDBC and HTTP upload evidence
+Dedicated existing W3 PostgreSQL workflow now explicitly selects all avatar tests, checks exact SHA and eight SQL evidence lines. Test-only JDBC probe counts total, KMS and avatar queries for 1/10 populated HTTP list rows; non-KMS growth is forbidden. KMS per-field key reads are measured separately and remain a known pre-existing N+1, not claimed closed. Native upload PUT uses an opt-in synthetic CLEAN scanner bean only for the dedicated run. Runtime pending; no production change.

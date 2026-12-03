@@ -27,7 +27,21 @@ import static org.assertj.core.api.Assertions.assertThat;
     "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
     "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="
 })
+@org.springframework.context.annotation.Import({IamNativeHttpQualificationTest.AvatarProbeConfig.class,
+    kz.rm.files.NativeUploadQualificationFixture.CleanScannerConfig.class})
 class IamNativeHttpQualificationTest {
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
+    static class AvatarProbeConfig {
+        @org.springframework.context.annotation.Bean static org.springframework.beans.factory.config.BeanPostProcessor avatarProbeDataSource(){
+            return new org.springframework.beans.factory.config.BeanPostProcessor(){
+                @Override public Object postProcessAfterInitialization(Object bean,String name){
+                    if("dataSource".equals(name)&&bean instanceof javax.sql.DataSource ds)
+                        return new kz.rm.tasks.RadarSqlProbe.Wrapped(ds);
+                    return bean;
+                }
+            };
+        }
+    }
     @Autowired WebApplicationContext context;
     @Autowired @Qualifier("springSecurityFilterChain") Filter securityFilter;
     @Autowired EmailIdentityService emails;
@@ -1522,6 +1536,74 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(iam+"/members/"+member).secure(true).cookie(t.session()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.member.status").value("LEFT"))
             .andExpect(jsonPath("$.member.avatar").doesNotExist());
+    }
+
+    @Test void avatarFinalPopulatedHttpSqlBudgetAndBinaryUpload()throws Exception{
+        w3Postgres17();
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("rm.avatar.final.required"),"dedicated avatar final qualification");
+        assertThat(context.getBean(javax.sql.DataSource.class)).isInstanceOf(kz.rm.tasks.RadarSqlProbe.Wrapped.class);
+        var t=w3RaceTenant("192.0.2.158");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String iam=t.root()+"/iam";
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String owner=mapper.readTree(mvc.perform(get(iam+"/members/search").secure(true).cookie(t.session()).param("role","OWNER"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("items").get(0).get("userId").asText();
+        byte[] bytes=w3Picture();
+        String intents=t.root()+"/files/upload-intents";
+        String file=mapper.readTree(mvc.perform(write(post(intents),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("mimeType","image/png","declaredSizeBytes",bytes.length,"requestKey","AVATAR_FINAL_"+UUID.randomUUID()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText();
+        mvc.perform(write(put(intents+"/"+file+"/content"),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AVAILABLE"));
+        for(int n=0;n<10;n++){
+            String customer=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","Avatar budget "+n,"katoCode",kato))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+            String contact=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/contacts"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("customerId",customer,"name","Budget contact "+n))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+            UUID image=n==0?UUID.fromString(file):w3Upload(t,bytes,false);
+            for(String[] pair:new String[][]{{"CUSTOMER",customer},{"CONTACT",contact}}){
+                UUID source=pair[0].equals("CUSTOMER")?image:w3Upload(t,bytes,false);
+                String attachment=mapper.readTree(mvc.perform(write(put(t.root()+"/files/avatars/"+pair[0]+"/"+pair[1]),t.session(),t.csrf())
+                    .content(mapper.writeValueAsString(java.util.Map.of("fileId",source,"expectedVersion",0,"remove",false))))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+                if(n==0)mvc.perform(get(t.root()+"/files/customer-attachments/"+attachment+"/content").secure(true).cookie(t.session()))
+                    .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+            }
+            UUID user;
+            if(n==0)user=UUID.fromString(owner);
+            else{
+                var account=context.getBean(UserAccountRepository.class).saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"avatar-budget-"+UUID.randomUUID(),"Budget employee"));
+                user=account.getId();
+                UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,t.id());
+                context.getBean(OrganizationMembershipRepository.class).saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,user,OrganizationMembershipEntity.Role.MEMBER));
+            }
+            mvc.perform(write(put(iam+"/members/"+user+"/personnel"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("employeeNumber","AV"+n,"lastName","Budget","firstName","Employee","expectedVersion",0))))
+                .andExpect(status().isOk());
+            UUID employeeFile=w3Upload(t,bytes,false);
+            mvc.perform(write(put(t.root()+"/files/avatars/EMPLOYEE/"+user),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("fileId",employeeFile,"expectedVersion",0,"remove",false))))
+                .andExpect(status().isOk());
+        }
+        for(String resource:java.util.List.of("customers","contacts","members","personnel")){
+            long baseline=-1;
+            for(int size:new int[]{1,10}){
+                var request=switch(resource){
+                    case "customers","contacts" -> get(t.root()+"/crm/"+resource).secure(true).cookie(t.session()).param("size",Integer.toString(size));
+                    case "members" -> get(iam+"/members/search").secure(true).cookie(t.session()).param("size",Integer.toString(size));
+                    default -> write(post(iam+"/members/search"),t.session(),t.csrf()).content(mapper.writeValueAsString(java.util.Map.of("page",0,"size",size)));
+                };
+                try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                    mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(size));
+                    assertThat(trace.avatarQueries()).as(resource+" avatar SQL").isEqualTo(1);
+                    long nonKms=trace.executions()-trace.kmsQueries();
+                    System.out.printf("AVATAR-FINAL resource=%s size=%d total=%d kms=%d avatar=%d%n",resource,size,trace.executions(),trace.kmsQueries(),trace.avatarQueries());
+                    if(size==1)baseline=nonKms;else assertThat(nonKms).as(resource+" non-KMS SQL growth").isLessThanOrEqualTo(baseline);
+                }
+            }
+        }
     }
 
     @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{

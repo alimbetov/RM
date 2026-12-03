@@ -100,6 +100,12 @@ jobs:
               assert f"W3-Q1.4 process mode={mode} exit={code}" in log, mode
           assert log.count("W3-Q1.4 process mode=RECOVER exit=0") >= 2
           PY
+      - name: Avatar final exact-SHA qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Drm.w3.q1.required=true -Drm.avatar.final.required=true -Drm.avatar.http.clean-fixture=true '-Dtest=FilesR10bQualificationTest#concurrentAvatarReplacementAndRemovalPreserveSingleActiveReference+avatarOffboardRacesWithReplacementAndRevokesAccess+avatarProjectionExecutesOneHistoryQueryForEveryBoundedNonemptyPage+avatarReplacementRollbackPreservesReferenceAndHistory+crmAvatarVisibilityAndReplacementReusePrivateFileLifecycle,IamNativeHttpQualificationTest#avatarNativeHttpReturnsExactBytesAndRejectsDetachedOrRevokedReferences+avatarContactAndEmployeeNativeHttpRespectOwnerLifecycle+avatarFinalPopulatedHttpSqlBudgetAndBinaryUpload' test 2>&1 | tee target/w3-q1/avatar-final.log
+          test "$(grep -c 'AVATAR-FINAL resource=' target/w3-q1/avatar-final.log)" -eq 8
       - name: Preserve exact-SHA W3-Q1 evidence
         if: always()
         uses: actions/upload-artifact@v4

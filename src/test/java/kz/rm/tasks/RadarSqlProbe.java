@@ -8,21 +8,25 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /** Test-only JDBC boundary. Capture executions (not prepare calls), never bind values. */
-final class RadarSqlProbe {
+public final class RadarSqlProbe {
     private static final ThreadLocal<Trace> ACTIVE=new ThreadLocal<>();
     private static final Pattern BUSINESS=Pattern.compile("\\bcrm\\s*\\.");
     private static final Pattern TASK=Pattern.compile("\\bcrm\\s*\\.\\s*task_item\\b");
     record Entry(boolean select,boolean business,boolean task,boolean batch,boolean injected) {}
-    static final class Trace implements AutoCloseable {
+    public static final class Trace implements AutoCloseable {
         final List<Entry> entries=new ArrayList<>();
         int failuresRemaining;
+        long executions, avatarQueries, kmsQueries;
+        public long executions(){return executions;}
+        public long avatarQueries(){return avatarQueries;}
+        public long kmsQueries(){return kmsQueries;}
         Trace(boolean fail){failuresRemaining=fail?1:0;}
         List<Entry> entries(){return List.copyOf(entries);}
         long taskSelects(){return entries.stream().filter(e->e.select()&&e.task()).count();}
         long businessStatements(){return entries.stream().filter(Entry::business).count();}
         @Override public void close(){ACTIVE.remove();}
     }
-    static Trace capture(boolean fail){
+    public static Trace capture(boolean fail){
         if(ACTIVE.get()!=null)throw new IllegalStateException("nested capture");
         Trace t=new Trace(fail);ACTIVE.set(t);return t;
     }
@@ -35,14 +39,17 @@ final class RadarSqlProbe {
     private static void executed(String sql,boolean batch)throws SQLException{
         Trace t=ACTIVE.get();if(t==null)return;
         String n=normalize(sql==null?"":sql);
+        t.executions++;
+        if(n.contains("with history as") && n.contains("crm.file_attachment"))t.avatarQueries++;
+        if(n.contains("security.kms_tenant_key"))t.kmsQueries++;
         boolean select=n.startsWith("select ")||n.startsWith("select\n")||n.startsWith("select\t");
         boolean business=BUSINESS.matcher(n).find(),task=TASK.matcher(n).find();
         boolean inject=select&&task&&t.failuresRemaining>0;
         t.entries.add(new Entry(select,business,task,batch,inject));
         if(inject){t.failuresRemaining--;throw new SQLException("RADAR_TEST_SQL_FAILURE","08006");}
     }
-    static final class Wrapped extends DelegatingDataSource implements AutoCloseable {
-        Wrapped(DataSource delegate){super(delegate);}
+    public static final class Wrapped extends DelegatingDataSource implements AutoCloseable {
+        public Wrapped(DataSource delegate){super(delegate);}
         @Override public Connection getConnection()throws SQLException{return connection(super.getConnection());}
         @Override public Connection getConnection(String u,String p)throws SQLException{return connection(super.getConnection(u,p));}
         @Override public void close()throws Exception{

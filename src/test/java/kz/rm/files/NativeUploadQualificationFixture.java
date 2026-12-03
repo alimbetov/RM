@@ -8,6 +8,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Test-only CLEAN scanner, never installed as an application bean. */
 public final class NativeUploadQualificationFixture {
     private NativeUploadQualificationFixture(){}
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
+    public static class CleanScannerConfig {
+        @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+        @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="rm.avatar.http.clean-fixture",havingValue="true")
+        FileScanPort avatarQualificationScanner(){return key->FileScanPort.Verdict.CLEAN;}
+    }
     public static FileUploadCompletionService withCleanScanner(ApplicationContext context,Runnable duringScan){
         FileScanPort scanner=key->{
             if(TransactionSynchronizationManager.isActualTransactionActive())
