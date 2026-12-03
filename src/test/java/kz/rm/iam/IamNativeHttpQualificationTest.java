@@ -1469,6 +1469,61 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(download+next+"/content").secure(true).cookie(t.session())).andExpect(status().isForbidden());
     }
 
+    @Test void avatarContactAndEmployeeNativeHttpRespectOwnerLifecycle()throws Exception{
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.156");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        String customer=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("name","Avatar contact company","katoCode",kato))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String contact=mapper.readTree(mvc.perform(write(post(t.root()+"/crm/contacts"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("customerId",customer,"name","Avatar contact"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        byte[] bytes=w3Picture();
+        UUID contactFile=w3Upload(t,bytes,false);
+        String contactPath=t.root()+"/files/avatars/CONTACT/"+contact;
+        String contactAttachment=mapper.readTree(mvc.perform(write(put(contactPath),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("fileId",contactFile,"expectedVersion",0,"remove",false))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+        String downloads=t.root()+"/files/customer-attachments/";
+        mvc.perform(get(downloads+contactAttachment+"/content").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        mvc.perform(get(t.root()+"/crm/contacts").secure(true).cookie(t.session()).param("customerId",customer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].avatar.attachmentId").value(contactAttachment));
+        Cookie employee=registeredSession("192.0.2.157"),ec=csrfCookie();
+        String iam=t.root()+"/iam";
+        String share=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,ec)
+            .content(mapper.writeValueAsString(java.util.Map.of("tenantId",t.id()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("token").asText();
+        String member=mapper.readTree(mvc.perform(write(post(iam+"/invitations/redeem-code"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("token",share))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("userId").asText();
+        mvc.perform(write(post(iam+"/invitations/accept"),employee,ec)).andExpect(status().isOk());
+        String role=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='W3_RACE'",UUID.class,t.id()).toString();
+        mvc.perform(write(put(iam+"/roles/"+role+"/members/"+member),t.session(),t.csrf())).andExpect(status().isNoContent());
+        var employeeTenant=new W3RaceTenant(t.id(),employee,ec,t.root());
+        UUID file=w3Upload(employeeTenant,bytes,false);
+        String employeePath=t.root()+"/files/avatars/EMPLOYEE/"+member;
+        String attachment=mapper.readTree(mvc.perform(write(put(employeePath),employee,ec)
+            .content(mapper.writeValueAsString(java.util.Map.of("fileId",file,"expectedVersion",0,"remove",false))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+        mvc.perform(get(downloads+attachment+"/content").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        mvc.perform(get(iam+"/members/"+member).secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.member.avatar.attachmentId").value(attachment));
+        long version=jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+            WHERE w.id=? AND m.user_id=?
+            """,Long.class,t.id(),UUID.fromString(member));
+        mvc.perform(write(post(iam+"/members/"+member+"/offboard"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",version)))).andExpect(status().isOk());
+        mvc.perform(get(downloads+attachment+"/content").secure(true).cookie(t.session())).andExpect(status().isForbidden());
+        mvc.perform(get(iam+"/members/"+member).secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.member.status").value("LEFT"))
+            .andExpect(jsonPath("$.member.avatar").doesNotExist());
+    }
+
     @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{
         w3Postgres17();
         var t=w3RaceTenant("192.0.2.141");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);

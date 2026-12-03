@@ -846,6 +846,29 @@ class FilesR10bQualificationTest {
         }
     }
 
+    @Test void avatarReplacementRollbackPreservesReferenceAndHistory() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Avatar rollback",null);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        UUID first=uploadAvatarFixture(a,png.toByteArray()),second=uploadAvatarFixture(a,png.toByteArray());
+        var before=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,0);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        tx.executeWithoutResult(status->{
+            var tentative=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,before.rowVersion());
+            assertThat(tentative.rowVersion()).isEqualTo(3);
+            assertThat(tentative.fileId()).isEqualTo(second);
+            status.setRollbackOnly();
+        });
+        assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND purpose='AVATAR'",
+                Long.class,a.tenant(),customer.id())).isEqualTo(1);
+        assertThat(attachmentService.authorizeNativeAttachmentRead(a.actor(),a.tenant(),before.attachmentId(),null).fileId()).isEqualTo(first);
+        assertThat(attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,before.rowVersion()).rowVersion()).isEqualTo(3);
+    }
+
     private UUID uploadAvatarFixture(Setup setup,byte[] bytes)throws IOException{
         var draft=files.begin(setup.actor(),setup.tenant(),"image/png",bytes.length,"avatar-"+UUID.randomUUID());
         return completion.acceptAndComplete(setup.actor(),setup.tenant(),draft.fileId(),new ByteArrayInputStream(bytes)).fileId();

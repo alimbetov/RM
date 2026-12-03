@@ -58,3 +58,6 @@ Existing owner-admitted member list/detail and personnel search/get/save now reu
 
 ## A.1-Q4 — integrated avatar qualification (pending runtime)
 Concurrent replacement/removal and role revocation tests from Q4 are extended with a real IAM offboard race, native cookie-authenticated HTTP download and post-storage revocation, cross-tenant and detached reference rejection, and a bounded JDBC history-query budget for all owner kinds at 0/1/10/25/50/100 IDs. HTTP uses existing octet-stream transport with image MIME in metadata; upload fixture uses synthetic CLEAN scanner and service completion. Query probe covers projection only, not total list SQL; CONTACT budget uses absent owners. Runtime NOT_EXECUTED; full populated list budget, actual HTTP upload, contact/employee HTTP binary coverage and rollback remain open. Production HOLD.
+
+### A.1-Q4 follow-up — rollback and contact/employee HTTP
+Added transactional rollback after successful tentative replacement (history and previous binary reference must survive, then retry), native CONTACT and EMPLOYEE avatar assignment/download, contact list and IAM member detail projection, actual HTTP offboard and subsequent denial. Runtime pending. Upload completion still uses CLEAN service fixture; total populated list SQL budget remains unqualified.
