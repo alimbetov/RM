@@ -213,7 +213,8 @@ class TaskCalendarQualificationTest {
         var earlyPlan=TaskCalendarQueryService.prepareQuery(true,checkedEarly.appliedFilter(),
             checkedEarly.evaluatedAt(),t.id(),t.staff().userId(),100,null);
         assertThat(earlyPlan.sql()).contains("ce.occurred_at>=?", "ce.occurred_at<=?", "ce.action_code='COMPLETED'",
-            "t.due_at>t.created_at", "JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id");
+            "t.due_at>t.created_at", "JOIN LATERAL", "e.tenant_id=ce.tenant_id AND e.task_id=ce.task_id",
+            "ORDER BY ce.occurred_at,ce.task_id LIMIT ?", "ev.completion_time=ce.occurred_at");
 
         // The optimized PostgreSQL path scopes terminal aggregation without
         // restricting terminal evidence by calendar date (conflict above).

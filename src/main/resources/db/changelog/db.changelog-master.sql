@@ -9727,3 +9727,9 @@ BEGIN
  RETURN NEW;
 END $$;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PLAIN_POINTER_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0288-task-calendar-completion-order-index dbms:postgresql
+-- Ordered tenant/date/keyset scan; full terminal validation uses 0286.
+CREATE INDEX idx_task_event_completed_calendar_order ON crm.task_event(tenant_id,occurred_at,task_id)
+ WHERE action_code='COMPLETED';
+--rollback DROP INDEX crm.idx_task_event_completed_calendar_order;
