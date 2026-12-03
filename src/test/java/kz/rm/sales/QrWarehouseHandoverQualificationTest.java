@@ -44,6 +44,7 @@ class QrWarehouseHandoverQualificationTest {
     @Autowired SalesReturnRequestService returns;
     @Autowired SalesReturnReviewService returnReview;
     @Autowired SalesReturnPhysicalService returnPhysical;
+    @Autowired kz.rm.organization.AuthenticatedOrganizationLocations orgLocations;
     @Autowired SalesReturnReceptionProofService returnProof;
     @Autowired SalesReturnQuarantineResolutionService quarantineResolution;
     @Autowired SalesInventoryCommandService sales;
@@ -3808,6 +3809,19 @@ class QrWarehouseHandoverQualificationTest {
         return returnProof.issue(c.buyer(),c.tenant(),requestId,key()).rawProof();
     }
 
+    private void assertOrganizationReturnBlocksPause(Context c){
+        // Explicit owner assignment; no implicit ORG permissions from SALES grants.
+        var role=roles.createRole(c.owner(),c.tenant(),"ORG_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),"Return lifecycle qualification");
+        roles.grant(c.owner(),c.tenant(),role.id(),DomainPermission.ORGANIZATION_LOCATION_READ);
+        roles.grant(c.owner(),c.tenant(),role.id(),DomainPermission.ORGANIZATION_LOCATION_WRITE);
+        roles.assign(c.owner(),c.tenant(),c.staff().userId(),role.id());
+        var before=orgLocations.get(c.staff(),c.tenant(),c.warehouse());
+        assertThatThrownBy(()->orgLocations.deactivate(c.staff(),c.tenant(),c.warehouse(),before.rowVersion()))
+            .isInstanceOf(kz.rm.organization.OrganizationConflictException.class)
+            .hasMessageContaining("active inventory commitments");
+        assertThat(orgLocations.get(c.staff(),c.tenant(),c.warehouse()).rowVersion()).isEqualTo(before.rowVersion());
+    }
+
     @Test void qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection() throws Exception {
         requirePostgres();
         var c=context();var o=ready(c,false);
@@ -3821,6 +3835,7 @@ class QrWarehouseHandoverQualificationTest {
                 claim.requestId(),2,qr07PhysicalProof(c,claim.requestId()),key());
         assertThat(received.state()).isEqualTo("RECEIVED");
         assertThat(received.version()).isEqualTo(4);
+        assertOrganizationReturnBlocksPause(c);
         assertThat(stock(c,item,"on_hand")).isEqualByComparingTo(start);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_return_event
@@ -3830,6 +3845,7 @@ class QrWarehouseHandoverQualificationTest {
                 claim.requestId(),4,SalesReturnPhysicalService.Disposition.RESTOCK,
                 "INSPECT_001",key());
         assertThat(inspected.state()).isEqualTo("INSPECTED");
+        assertOrganizationReturnBlocksPause(c);
         assertThat(stock(c,item,"on_hand")).isEqualByComparingTo(start);
         String postingKey=key();
         var posted=returnPhysical.post(c.staff(),c.tenant(),c.warehouse(),
@@ -3882,6 +3898,7 @@ class QrWarehouseHandoverQualificationTest {
         var quarantine=returnPhysical.post(c.staff(),c.tenant(),c.warehouse(),
                 other.requestId(),5,key());
         assertThat(quarantine.state()).isEqualTo("QUARANTINED");
+        assertOrganizationReturnBlocksPause(c);
         assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo(stockBefore);
         assertThat(stock(c,c.itemTwo(),"on_hand")).isEqualByComparingTo(stockBeforeTwo);
         assertThat(jdbc.queryForObject("""

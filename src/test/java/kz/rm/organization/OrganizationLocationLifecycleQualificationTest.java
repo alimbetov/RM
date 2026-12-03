@@ -184,6 +184,29 @@ class OrganizationLocationLifecycleQualificationTest {
     }
 
     @Test
+    void branchAndPointOfSaleHaveCompleteLifecycleButNeverAdmitWarehouseStock(){
+        var t=tenant();var who=actor(t.employee());UUID item=product(t);
+        for(var type:List.of(OrganizationLocationEntity.Type.BRANCH,OrganizationLocationEntity.Type.POINT_OF_SALE)){
+            var loc=locations.create(who,t.id(),new LocationCreateRequest(type,"Office "+type,kato(),null));
+            assertThatThrownBy(()->inventory.receive(who,t.id(),loc.id(),item,"wrongType"+type,BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->locations.close(who,t.id(),loc.id(),0)).isInstanceOf(IllegalStateException.class);
+            var paused=locations.deactivate(who,t.id(),loc.id(),0);
+            var active=locations.reactivate(who,t.id(),loc.id(),paused.rowVersion());
+            var secondPause=locations.deactivate(who,t.id(),loc.id(),active.rowVersion());
+            var closed=locations.close(who,t.id(),loc.id(),secondPause.rowVersion());
+            assertThat(closed.status()).isEqualTo(OrganizationLocationEntity.Status.CLOSED);
+            assertThat(closed.type()).isEqualTo(type);
+            assertThat(closed.rowVersion()).isEqualTo(4);
+            assertThatThrownBy(()->locations.reactivate(who,t.id(),loc.id(),closed.rowVersion())).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(()->locations.update(who,t.id(),loc.id(),new LocationUpdateRequest("Closed rename",kato(),null,closed.rowVersion())))
+                .isInstanceOf(IllegalStateException.class);
+            assertThat(audit(t,loc.id())).isEqualTo(5);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=?",Long.class,t.id(),loc.id())).isZero();
+        }
+    }
+
+    @Test
     void stockBearingWarehouseCanPauseButCannotCloseUntilLawfulWriteOff() {
         var t=tenant();
         var who=actor(t.employee());

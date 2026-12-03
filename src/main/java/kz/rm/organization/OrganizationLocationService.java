@@ -63,6 +63,7 @@ class OrganizationLocationService {
             var blockers=inventoryUsage.blockers(tenantId,id);
             if(blockers.hasOnHand() || blockers.hasReservedBalance()
                     || blockers.hasActiveReservation() || blockers.hasOpenStocktake()
+                    || inventoryUsage.hasPhysicalReturnCommitments(tenantId,id)
                     || inventoryUsage.hasMovementOrReservationHistory(tenantId,id))
                 throw new OrganizationConflictException(OrganizationConflictException.Code.KATO_CHANGE_BLOCKED_BY_HISTORY,"KATO_CHANGE_BLOCKED_BY_HISTORY");
             kato.requireOrganizationLocationEligible(fields.katoCode());
@@ -108,7 +109,8 @@ class OrganizationLocationService {
         if(deactivation || closure) {
             var blockers=inventoryUsage.blockers(tenantId,id);
             if(blockers.hasReservedBalance() || blockers.hasActiveReservation()
-                    || blockers.hasOpenStocktake())
+                    || blockers.hasOpenStocktake()
+                    || inventoryUsage.hasPhysicalReturnCommitments(tenantId,id))
                 throw new OrganizationConflictException(OrganizationConflictException.Code.LOCATION_ACTIVE_COMMITMENTS,"Location has active inventory commitments");
             if(closure && blockers.hasOnHand())
                 throw new OrganizationConflictException(OrganizationConflictException.Code.LOCATION_STOCK_REMAINS,"Cannot close location with stock");
