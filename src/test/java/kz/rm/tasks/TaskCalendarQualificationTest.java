@@ -207,6 +207,14 @@ class TaskCalendarQualificationTest {
         var checked=page(t,f,100,null);
         assertThat(pageIds(checked)).containsExactly(done).doesNotContain(conflict,outside);
         assertSameAsFullPg(t,checked,100,null);
+        var checkedEarly=page(t,early,100,null);
+        assertThat(pageIds(checkedEarly)).containsExactly(done).doesNotContain(conflict,outside);
+        assertSameAsFullPg(t,checkedEarly,100,null);
+        var earlyPlan=TaskCalendarQueryService.prepareQuery(true,checkedEarly.appliedFilter(),
+            checkedEarly.evaluatedAt(),t.id(),t.staff().userId(),100,null);
+        assertThat(earlyPlan.sql()).contains("ce.occurred_at>=?", "ce.occurred_at<=?", "ce.action_code='COMPLETED'",
+            "t.due_at>t.created_at", "JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id");
+
         // The optimized PostgreSQL path scopes terminal aggregation without
         // restricting terminal evidence by calendar date (conflict above).
         var scopedPlan=TaskCalendarQueryService.prepareQuery(true,checked.appliedFilter(),

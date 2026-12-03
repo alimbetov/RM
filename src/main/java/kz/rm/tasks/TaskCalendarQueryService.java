@@ -230,9 +230,20 @@ public class TaskCalendarQueryService {
         // COMPLETED requires a valid terminal history. Limit aggregation to
         // visible terminal task IDs, never to individual events or dates.
         boolean scopedTerminal=optimize&&!projected&&f.dateBasis()==DateBasis.COMPLETED;
+        // A valid COMPLETED page must have a COMPLETED event in its date range.
+        // This is only a necessary-condition semijoin: do not filter the events
+        // used by terminalSummary, because conflicts outside the range matter.
+        boolean earlyOnly=scopedTerminal&&timing.equals(List.of(TaskTimingSnapshot.Timeliness.EARLY_50));
+        String completionCandidate=" AND EXISTS (SELECT 1 FROM crm.task_event ce WHERE ce.tenant_id=t.tenant_id AND ce.task_id=t.id"+
+            " AND ce.action_code='COMPLETED' AND ce.occurred_at>=? AND ce.occurred_at<? AND ce.occurred_at<=?"+
+            (earlyOnly?" AND t.due_at>t.created_at AND ce.occurred_at>=t.created_at AND 2*("+
+                TaskTimingEngine.signedMicros(true,"t.created_at","ce.occurred_at")+")<=("+
+                TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at")+")":"")+
+            (after==null?"":" AND (ce.occurred_at>? OR (ce.occurred_at=? AND t.id>?))")+")";
         String candidates=scopedTerminal?"calendar_candidates AS (SELECT t.tenant_id,t.id FROM crm.task_item t WHERE t.tenant_id=? AND "+
             TaskTimingEngine.calendarVisibility(managed)+" AND t.status IN ('COMPLETED','ARCHIVED') AND t.status IN ("+marks(states.size())+")"+
-            (f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")+"), ":"";
+            (f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")+
+            completionCandidate+"), ":"";
         String relation=projected?TaskTimingEngine.projectedRelation(managed):optimize?(simple?
             "SELECT t.id,t.status,t.due_at,t.created_by,t.assignee_user_id FROM crm.task_item t WHERE tenant_id=? AND "+TaskTimingEngine.calendarVisibility(managed):
             TaskTimingEngine.calendarMembershipRelation(managed,scopedTerminal)):TaskTimingEngine.fullRelation(pg,false,false,managed);
@@ -269,6 +280,10 @@ public class TaskCalendarQueryService {
                 if(managed)ps.setObject(i++,user);
                 for(var state:states)ps.setString(i++,state.name());
                 if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
+                timestamp(ps,i++,f.fromInclusive());timestamp(ps,i++,f.toExclusive());timestamp(ps,i++,cutoff);
+                if(after!=null){
+                    timestamp(ps,i++,after.lastDate());timestamp(ps,i++,after.lastDate());ps.setObject(i++,after.lastTaskId());
+                }
             }
             if(!simple){timestamp(ps,i++,cutoff);if(!projected)ps.setObject(i++,tenant);}
             ps.setObject(i++,tenant);ps.setObject(i++,user);ps.setObject(i++,user);
