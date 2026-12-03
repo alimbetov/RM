@@ -56,7 +56,14 @@ public class TenantCryptoService implements TenantCryptoPort {
         if (context == null || encrypted == null) throw new IllegalArgumentException("Context and envelope required");
         try {
             var generation = encrypted.keyGeneration();
-            var dek=resolve(context.tenantId(),keys.forDecrypt(context.tenantId(),generation));
+            TenantKeyEntity.Slot slot;
+            try{slot=keys.forDecrypt(context.tenantId(),generation);}
+            catch(TenantKeyService.GenerationUnavailable retired){
+                // A reader may have selected G1 ciphertext before G1 was drained.
+                // Archive lookup is read-only and AEAD still verifies tenant/field.
+                slot=keys.archivedForDecrypt(context.tenantId(),generation);
+            }
+            var dek=resolve(context.tenantId(),slot);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, dek, new GCMParameterSpec(128, encrypted.nonce()));
             cipher.updateAAD(aad(context, generation));

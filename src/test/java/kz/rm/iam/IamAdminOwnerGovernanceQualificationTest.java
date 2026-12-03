@@ -141,6 +141,9 @@ class IamAdminOwnerGovernanceQualificationTest {
 
         var accepted=transfers.acceptTransfer(actor(f.staff()),f.tenant(),pending.id());
         assertThat(accepted.state()).isEqualTo("ACCEPTED");
+        var decision=jdbc.queryForObject("SELECT decided_at FROM public.iam_owner_transfer_request WHERE tenant_id=?",Timestamp.class,f.tenant());
+        var expiry=jdbc.queryForObject("SELECT expires_at FROM public.iam_owner_transfer_request WHERE tenant_id=?",Timestamp.class,f.tenant());
+        assertThat(decision).isNotNull().isBefore(expiry);
         assertThat(transfers.acceptTransfer(actor(f.staff()),f.tenant(),pending.id()).state())
                 .isEqualTo("ACCEPTED");
         authorization.require(f.staff(),f.tenant(),DomainPermission.TENANT_RBAC_MANAGE);
@@ -677,4 +680,14 @@ class IamAdminOwnerGovernanceQualificationTest {
                 """,Integer.class,tenant)).isZero();
     }
 
+
+    @Test void reciprocalAdminRevocationSerializesWithoutDeadlock() throws Exception {
+        xdRequirePostgres();
+        UUID a=admin(),b=admin();
+        xdOwnershipRace(()->governance.revokeAdmin(actor(a),b),
+            ()->governance.revokeAdmin(actor(b),a));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_global_role_assignment WHERE user_id=? AND revoked_at IS NULL",Long.class,a)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_global_role_assignment WHERE user_id=? AND revoked_at IS NULL",Long.class,b)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_global_role_event WHERE actor_user_id=? AND target_user_id=? AND action_code='ADMIN_REVOKED'",Long.class,a,b)).isEqualTo(1L);
+    }
 }

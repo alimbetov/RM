@@ -1,0 +1,3 @@
+# Plain report cutover candidate
+
+Trusted upload and publication now use original XLSX bytes, exact SHA-256 and attempt-bound V0 pointers. Append-only 0287 replaces report pointer guard while retaining immutable pointers and terminal states. Update integration evidence for new storage. Legacy V1 paths are not admitted by upload/publication; old data not deleted. Generic recovery still has legacy V1 dependency and requires removal; old crypto utilities and format enum remain. Corruption injection now verifies bad write rejection, not direct out-of-band corruption. Runtime NOT_EXECUTED. No production admission.

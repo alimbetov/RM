@@ -228,6 +228,9 @@ class IamNativeRegistrationQualificationTest {
         assertThat(generation(p.userId())).isEqualTo(1);
         assertThat(resetProof(email).challengeId()).isEqualTo(reset.challengeId());
         emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD);
+        Timestamp consumed=jdbc.queryForObject("SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?",Timestamp.class,reset.challengeId());
+        Timestamp expires=jdbc.queryForObject("SELECT expires_at FROM public.iam_email_verification_challenge WHERE id=?",Timestamp.class,reset.challengeId());
+        assertThat(consumed).isNotNull().isBefore(expires);
         assertThat(generation(p.userId())).isEqualTo(2);
         assertThat(emails.matchesNativePassword(email,NEW_PASSWORD)).isTrue();
         assertThat(emails.matchesNativePassword(email,PASSWORD)).isFalse();
@@ -263,8 +266,13 @@ class IamNativeRegistrationQualificationTest {
     @Test void expiredOrSuspendedResetCannotChangePassword(){
         String email=email();Proof p=activate(email);
         emails.requestNativePasswordReset(email);Proof reset=resetProof(email);
+        var login=sessions.login(email,PASSWORD);
         jdbc.update("UPDATE public.iam_email_verification_challenge SET expires_at=? WHERE id=?",Timestamp.from(java.time.Instant.now().minusSeconds(1)),reset.challengeId());
         assertThatThrownBy(()->emails.confirmNativePasswordReset(reset.challengeId(),reset.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
+        assertThat(generation(p.userId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?",Timestamp.class,reset.challengeId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_verification_event WHERE challenge_id=? AND purpose='PASSWORD_RESET'",Long.class,reset.challengeId())).isZero();
+        assertThat(sessions.withActor(login.token(),VerifiedActor::userId)).isEqualTo(p.userId());
         emails.requestNativePasswordReset(email);Proof next=resetProof(email);
         jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",p.userId());
         assertThatThrownBy(()->emails.confirmNativePasswordReset(next.challengeId(),next.token(),NEW_PASSWORD)).isInstanceOf(SecurityException.class);
@@ -514,6 +522,30 @@ class IamNativeRegistrationQualificationTest {
         assertThatThrownBy(()->accountStatus.restoreAccount(admin,p.userId())).isInstanceOf(IamLifecycleException.class);
         assertThatThrownBy(()->deletion.deleteAccount(admin,p.userId(),"different-"+UUID.randomUUID())).isInstanceOf(IamLifecycleException.class);
         assertThatThrownBy(()->sessions.login(email,PASSWORD)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test void deletionRequestKeyCannotEraseAnotherAccount(){
+        String firstEmail=email(),secondEmail=email();
+        Proof first=activate(firstEmail),second=activate(secondEmail);
+        VerifiedActor admin=lifecycleAdmin();
+        var session=sessions.login(secondEmail,PASSWORD);
+        emails.requestNativePasswordReset(secondEmail);
+        Proof reset=resetProof(secondEmail);
+        String key="delete-bound-"+UUID.randomUUID();
+        deletion.deleteAccount(admin,first.userId(),key);
+        deletion.deleteAccount(admin,first.userId(),key);
+        assertThatThrownBy(()->deletion.deleteAccount(admin,second.userId(),key))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->assertThat(e.code())
+                .isEqualTo(IamLifecycleException.Code.DELETION_REQUEST_CONFLICT));
+        assertThat(status(second.userId())).isEqualTo("ACTIVE");
+        assertThat(generation(second.userId())).isEqualTo(1);
+        assertThat(sessions.withActor(session.token(),VerifiedActor::userId)).isEqualTo(second.userId());
+        assertThat(jdbc.queryForObject("SELECT consumed_at FROM public.iam_email_verification_challenge WHERE id=?",
+            Timestamp.class,reset.challengeId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT lifecycle_state FROM public.iam_email_identity WHERE id=?",
+            String.class,second.identityId())).isEqualTo("CURRENT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_account_deletion_event WHERE target_user_id=?",
+            Long.class,second.userId())).isZero();
     }
 
     @Test void nativeOwnerMustTransferBeforeGlobalSuspensionOrDeletion(){

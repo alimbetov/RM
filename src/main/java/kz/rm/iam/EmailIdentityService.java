@@ -262,8 +262,8 @@ public class EmailIdentityService {
         Timestamp now=Timestamp.from(Instant.now());
         int consumed=jdbc.update("""
             UPDATE public.iam_email_verification_challenge SET consumed_at=?
-            WHERE id=? AND consumed_at IS NULL
-            """,now,challengeId);
+            WHERE id=? AND consumed_at IS NULL AND expires_at>?
+            """,now,challengeId,now);
         if(consumed!=1)throw new IamAccessException(IamAccessException.Code.INVALID_PROOF,"Invalid reset proof");
         replaceNativePassword(userId,generation,replacement,now);
         proofEvent(challengeId,identityId,userId,"PASSWORD_RESET",now);

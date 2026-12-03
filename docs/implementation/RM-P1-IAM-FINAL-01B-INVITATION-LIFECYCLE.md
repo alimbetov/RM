@@ -1,0 +1,3 @@
+# P1.01B Invitation lifecycle candidate
+
+Historical INVITED membership without an invitation row cannot prove an expiry or generation: fail closed on acceptance, require existing owner-authorized reissue to materialize G1. Existing ACTIVE compatibility replay remains unchanged. Legacy LEFT rehire remains G2+. Add real service transaction acceptance/cancellation race with exactly one successful decision and matching membership, version and audit; add historical reissue scenario. Existing renewal and concurrent same-request rehire tests retained. Native/OIDC common acceptance path unchanged except fail-closed historical case; paired HTTP and deterministic commit-order evidence pending. No schema/API/gate change. Runtime NOT_EXECUTED; production HOLD.

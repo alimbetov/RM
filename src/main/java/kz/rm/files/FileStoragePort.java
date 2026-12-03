@@ -10,6 +10,16 @@ interface FileStoragePort {
     record Staged(String key,long sizeBytes,String sha256,String detectedMime,int cryptoVersion) {}
     Staged stage(UUID tenant,UUID fileId,InputStream bytes,long declaredSize,String mime) throws IOException;
     String promote(UUID tenant,UUID fileId,Staged staged) throws IOException;
+    /** Trusted report-only immutable attempt path, independent of KMS. */
+    default String stagePlainReport(PlainReportReference ref,byte[] bytes)throws IOException {
+        throw new IOException("REPORT_PLAIN_STORAGE_UNSUPPORTED");
+    }
+    default String promotePlainReport(PlainReportReference ref,String stage)throws IOException {
+        throw new IOException("REPORT_PLAIN_STORAGE_UNSUPPORTED");
+    }
+    default InputStream openPlainReport(PlainReportReference ref,String key,boolean staged)throws IOException {
+        throw new IOException("REPORT_PLAIN_STORAGE_UNSUPPORTED");
+    }
     /** Raw authenticated envelope only. Legacy implementations fail closed. */
     default String stageEncrypted(Expected expected,byte[] envelope) throws IOException {
         throw new IOException("REPORT_ENCRYPTED_STORAGE_UNSUPPORTED");

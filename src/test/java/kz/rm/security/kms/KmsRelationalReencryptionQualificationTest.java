@@ -152,4 +152,39 @@ class KmsRelationalReencryptionQualificationTest {
         assertThat(stored(tenant,id)).containsExactly(original);
         assertThat(batch(tenant,1).migrated()).isEqualTo(1);
     }
+
+    @Test void completeMaintenanceResumesFromDatabasePg(){
+        postgres();
+        UUID tenant=tenant(),id=customer(tenant,"Synthetic automatic cycle");
+        jdbc.update("UPDATE security.kms_tenant_key SET rotate_after=? WHERE tenant_id=?",
+            Timestamp.from(Instant.now().minusSeconds(120)),tenant);
+        assertThat(lifecycle.advanceMaintenance(tenant).rotation().promotion()).isEqualTo(KmsKeyPromotionService.Outcome.PROMOTED);
+        assertThat(lifecycle.advanceMaintenance(tenant).migrated()).isEqualTo(1);
+        var restarted=new KmsRotationLifecycleService(
+            preparation,promotion,jdbc,migration,archival);
+        assertThat(restarted.advanceMaintenance(tenant).archival()).isEqualTo(KmsKeyArchivalService.Outcome.ARCHIVED);
+        assertThat(crypto.decrypt(context(tenant,id),EncryptedValueCodec.decode(stored(tenant,id)))).isEqualTo("Synthetic automatic cycle");
+        assertThat(restarted.advanceMaintenance(tenant).rotation().preparation()).isEqualTo(KmsRotationPreparationService.Outcome.NOT_DUE);
+    }
+    @Autowired KmsRotationPreparationService preparation;
+    @Autowired KmsKeyPromotionService promotion;
+    @Autowired KmsKeyArchivalService archival;
+    @Test void archiveOnlyAfterMigrationAndReuseSlotPg(){
+        postgres();
+        UUID tenant=tenant(),id=customer(tenant,"Synthetic archive");
+        var beforeRotation=EncryptedValueCodec.decode(stored(tenant,id));
+        promote(tenant);
+        assertThat(archival.archiveDrained(tenant)).isEqualTo(KmsKeyArchivalService.Outcome.REFERENCES_REMAIN);
+        assertThat(batch(tenant,100).migrated()).isEqualTo(1);
+        assertThat(archival.archiveDrained(tenant)).isEqualTo(KmsKeyArchivalService.Outcome.ARCHIVED);
+        assertThat(archival.archiveDrained(tenant)).isEqualTo(KmsKeyArchivalService.Outcome.NO_PREVIOUS);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM security.kms_tenant_key_archive WHERE tenant_id=? AND key_generation=1",Long.class,tenant)).isEqualTo(1L);
+        assertThatThrownBy(()->keys.forDecrypt(tenant,1)).isInstanceOf(IllegalStateException.class);
+        assertThat(crypto.decrypt(context(tenant,id),beforeRotation)).isEqualTo("Synthetic archive");
+        assertThatThrownBy(()->crypto.decrypt(context(tenant,UUID.randomUUID()),beforeRotation)).isInstanceOf(IllegalStateException.class);
+        assertThat(crypto.decrypt(context(tenant,id),EncryptedValueCodec.decode(stored(tenant,id)))).isEqualTo("Synthetic archive");
+        jdbc.update("UPDATE security.kms_tenant_key SET rotate_after=? WHERE tenant_id=?",Timestamp.from(Instant.now().minusSeconds(120)),tenant);
+        assertThat(lifecycle.advanceDue(tenant).promotion()).isEqualTo(KmsKeyPromotionService.Outcome.PROMOTED);
+        assertThat(keys.active(tenant).generation()).isEqualTo(3L);
+    }
 }

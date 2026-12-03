@@ -133,7 +133,7 @@ public class TenantMemberEnrollmentService {
                 else if(expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
                 return existing;
             }
-            throw new IllegalStateException("Employee already has a tenant membership");
+            throw conflict(IamLifecycleException.Code.IAM_INVITATION_STATUS);
         }
         jdbc.update("""
                 INSERT INTO public.iam_org_membership
@@ -202,13 +202,24 @@ public class TenantMemberEnrollmentService {
             if(invitationId!=null)throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_STATUS,"Invitation state conflict");
             return membership;
         }
-        if(current!=null&&!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
+        // Historical INVITED memberships without an invitation ledger have no
+        // provable expiry or generation. Only an authorized owner reissue may
+        // materialize G1; a recipient cannot activate an unversioned record.
+        if(current==null)throw new SecurityException("IAM_VERSIONED_INVITATION_REQUIRED");
+        if(!"PENDING".equals(current.status()))throw new SecurityException("Invitation no longer valid");
         if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
-        if(current!=null&&current.generation()>1)requireRecoveryClear(tenantId,userId);
         if (!"INVITED".equals(membership.status()))
             throw new SecurityException("Invitation no longer valid");
+        // G1 may be a materialized historical membership. Never infer clean
+        // responsibility from a generation number. Every actual activation
+        // must recheck live domain and grant state under the existing fence.
+        requireRecoveryClear(tenantId,userId);
 
-        if(current!=null&&expired(current,decisionTime()))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
+        // One decision instant after all admission checks, under the account
+        // and workspace fences. The recorded acceptance must be the same
+        // instant that passed the expiry check, even across the deadline.
+        Instant acceptedAt=current==null?null:decisionTime();
+        if(current!=null&&expired(current,acceptedAt))throw conflict(IamLifecycleException.Code.IAM_INVITATION_EXPIRED);
         int updated = jdbc.update("""
                 UPDATE public.iam_org_membership
                 SET status='ACTIVE',row_version=row_version+1
@@ -218,7 +229,7 @@ public class TenantMemberEnrollmentService {
         if(current!=null && jdbc.update("""
             UPDATE public.iam_member_invitation SET status='ACCEPTED',decided_at=?,row_version=row_version+1
             WHERE invitation_id=? AND status='PENDING' AND row_version=?
-            """,Timestamp.from(decisionTime()),current.invitationId(),current.rowVersion())!=1)
+            """,Timestamp.from(acceptedAt),current.invitationId(),current.rowVersion())!=1)
             throw new IamLifecycleException(IamLifecycleException.Code.IAM_INVITATION_VERSION_CONFLICT,"Invitation version conflict");
         audit(tenantId,userId,userId,"MEMBER_JOINED");
         return new Member(userId,"MEMBER","ACTIVE");

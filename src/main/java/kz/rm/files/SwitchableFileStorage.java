@@ -46,6 +46,15 @@ class SwitchableFileStorage implements FileStoragePort {
                                   long size,String mime) throws IOException {
         return (useRust?rust:local).stage(tenant,file,data,size,mime);
     }
+    @Override public String stagePlainReport(PlainReportReference ref,byte[] bytes)throws IOException {
+        return (useRust?rust:local).stagePlainReport(ref,bytes);
+    }
+    @Override public String promotePlainReport(PlainReportReference ref,String stage)throws IOException {
+        return existing(stage).promotePlainReport(ref,stage);
+    }
+    @Override public InputStream openPlainReport(PlainReportReference ref,String key,boolean staged)throws IOException {
+        return existing(key).openPlainReport(ref,key,staged);
+    }
     @Override public String stageEncrypted(Expected expected,byte[] envelope) throws IOException {
         return (useRust?rust:local).stageEncrypted(expected,envelope);
     }

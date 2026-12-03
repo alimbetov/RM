@@ -39,6 +39,9 @@ public class GlobalAccountStatusService {
         if (adminId.equals(targetUserId))
             throw new SecurityException("Platform administrator cannot change own account status");
 
+        GlobalAdminAccountFence.lockParticipants(jdbc,adminId,targetUserId);
+        GlobalAdminAccountFence.lockGuard(jdbc);
+        admin.userId();
         String adminStatus = jdbc.query("""
                 SELECT status FROM public.iam_user_account WHERE id=? FOR UPDATE
                 """,rs -> rs.next() ? rs.getString(1) : null,adminId);

@@ -20,15 +20,13 @@ class FileRecoveryService {
     private static final Duration STALE_AFTER=Duration.ofMinutes(15);
     private final JdbcTemplate jdbc;
     private final FileStoragePort storage;
-    private final ReportEncryptedStorage encrypted;
     private final TransactionTemplate transactions;
     private final MediaFileLifecycle lifecycle;
 
     FileRecoveryService(JdbcTemplate jdbc,FileStoragePort storage,
-                        PlatformTransactionManager transactionManager,ReportEncryptedStorage encrypted,MediaFileLifecycle lifecycle) {
+                        PlatformTransactionManager transactionManager,MediaFileLifecycle lifecycle) {
         this.jdbc=jdbc;
         this.storage=storage;
-        this.encrypted=encrypted;
         this.lifecycle=lifecycle;
         this.transactions=new TransactionTemplate(transactionManager);
     }
@@ -108,7 +106,7 @@ class FileRecoveryService {
             if("DELETING".equals(snap.state()))return new Claim("DELETE",null,null,0,null,null,null,null);
             if("AVAILABLE".equals(snap.state()))
                 return new Claim("VERIFY",null,snap.storageKey(),snap.size(),snap.sha256(),snap.mime(),snap.version(),snap.classification());
-            // V1 STAGED holds the only potentially recoverable ciphertext.
+            // Trusted report STAGED requires authorized replay.
             // Never sweep it before an authorized replay or terminal rejection.
             if("STAGED".equals(snap.state())&&"CONFIDENTIAL".equals(snap.classification())
                &&snap.requestKey()!=null&&snap.requestKey().matches("report-[0-9a-f-]{36}-XLSX"))
@@ -145,11 +143,9 @@ class FileRecoveryService {
                 boolean valid;
                 if(claim.activeKey()==null)valid=false;
                 else if(Integer.valueOf(1).equals(claim.version())) {
-                    if(!"CONFIDENTIAL".equals(claim.classification()))
-                        throw new IOException("REPORT_STORAGE_CLASSIFICATION");
-                    var expected=ReportEncryptedStorage.persisted(tenant,fileId,claim.activeKey(),
-                        claim.mime(),claim.size(),claim.sha256());
-                    valid=encrypted.matches(expected,claim.activeKey(),false);
+                    // Retired format is not supported. Do not misclassify it
+                    // as corrupt or decrypt it, and do not delete its pointer.
+                    return new Result("LEGACY_UNSUPPORTED",0);
                 } else if(Integer.valueOf(0).equals(claim.version())&&!ReportStorageKey.encrypted(claim.activeKey()))
                     valid=storage.matches(claim.activeKey(),claim.size(),claim.sha256());
                 else throw new IOException("REPORT_STORAGE_VERSION_UNSUPPORTED");
@@ -169,7 +165,7 @@ class FileRecoveryService {
             // files are cleaned only after stale processing has been fenced.
             for(String key:storage.listKeys(tenant,fileId)) {
                 if(key.equals(claim.activeKey()))continue;
-                if(ReportStorageKey.encrypted(key)&&!terminalV1Orphan(tenant,fileId,key))continue;
+                if(ReportStorageKey.encrypted(key))continue;
                 storage.delete(key);
                 removed++;
             }
@@ -185,34 +181,6 @@ class FileRecoveryService {
                     """,tenant,fileId,claim.token()));
             }
         }
-    }
-
-    /** A V1 key can be removed only in a terminal, immutable report namespace.
-     * The SQL guard prevents terminal -> STAGED and mutation/deletion of the
-     * referenced V1 pointer. This makes the check valid after lock release;
-     * no transaction is held over object-store IO. Repeated delete is safe.
-     * STAGED or quarantined-with-pointer remain fail closed until retention.
-     */
-    private boolean terminalV1Orphan(UUID tenant,UUID file,String key)throws IOException{
-        boolean staged=key.contains("/stage-v1-");
-        ReportStorageKey.attempt(key,tenant,file,staged);
-        return Boolean.TRUE.equals(transactions.execute(status->jdbc.query("""
-            SELECT f.state,f.scan_status,f.processing_token,
-                   s.storage_key,s.state,s.encrypted_format_version
-              FROM crm.file_object f
-              JOIN reporting.int_report_file_intent i ON i.tenant_id=f.tenant_id AND i.file_id=f.id
-              LEFT JOIN crm.file_storage s ON s.tenant_id=f.tenant_id AND s.file_id=f.id
-             WHERE f.tenant_id=? AND f.id=? AND f.content_class='CONFIDENTIAL'
-             FOR UPDATE OF f
-            """,rs->{
-                if(!rs.next()||rs.getObject(3)!=null)return false;
-                String state=rs.getString(1),pointer=rs.getString(4);
-                if(key.equals(pointer))return false;
-                return ("AVAILABLE".equals(state)&&"CLEAN".equals(rs.getString(2))&&pointer!=null
-                    &&ReportStorageKey.encrypted(pointer)&&"ACTIVE".equals(rs.getString(5))
-                    &&rs.getInt(6)==1)
-                    ||("REJECTED".equals(state)&&"INFECTED".equals(rs.getString(2))&&pointer==null);
-            },tenant,file)));
     }
 
 }

@@ -341,6 +341,18 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.eligible").value(false));
         mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("ACTIVE"));
+        var inviteBefore=jdbc.queryForList("SELECT invitation_id,status,row_version,decided_at FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?",
+            tenant,UUID.fromString(employeeId));
+        for(String endpoint:java.util.List.of("/invitations","/invitations/versioned")){
+            mvc.perform(write(post(root+endpoint),owner,ownerCsrf)
+                .content("{\"userId\":\""+employeeId+"\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.code").value("IAM_INVITATION_STATUS"));
+        }
+        assertThat(jdbc.queryForList("SELECT invitation_id,status,row_version,decided_at FROM public.iam_member_invitation WHERE tenant_id=? AND user_id=?",
+            tenant,UUID.fromString(employeeId))).isEqualTo(inviteBefore);
         mvc.perform(get(root+"/management-audit").secure(true).cookie(employee)).andExpect(status().isForbidden());
         String roleId=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
             .content("{\"code\":\"FC_READER\",\"displayName\":\"FC reader\"}"))
@@ -570,6 +582,29 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
             .andExpect(status().isOk()).andExpect(jsonPath("$.invitationId").value(invitationId))
             .andExpect(jsonPath("$.generation").value(generation));
+        // Simulate historical source drift after issuance, not an authorized
+        // domain command: public writers already deny assignment to INVITED.
+        // Acceptance must still independently recheck each live source.
+        String acceptance="{\"generation\":"+generation+",\"expectedVersion\":0}";
+        UUID interactionUuid=UUID.fromString(interactionId);
+        assertThat(jdbc.update("UPDATE crm.customer_interaction SET responsible_user_id=? WHERE tenant_id=? AND id=?",
+            employeeId,tenant,interactionUuid)).isEqualTo(1);
+        try {
+            mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
+                .content(acceptance)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+            assertThat(jdbc.queryForObject("SELECT status FROM public.iam_member_invitation WHERE invitation_id=?",String.class,
+                UUID.fromString(invitationId))).isEqualTo("PENDING");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM public.iam_member_invitation WHERE invitation_id=?",Long.class,
+                UUID.fromString(invitationId))).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT m.status FROM public.iam_org_membership m JOIN public.iam_workspace w
+                  ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
+                """,String.class,tenant,employeeId)).isEqualTo("INVITED");
+        } finally {
+            jdbc.update("UPDATE crm.customer_interaction SET responsible_user_id=? WHERE tenant_id=? AND id=?",
+                ownerId,tenant,interactionUuid);
+        }
         mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
             .content("{\"generation\":"+generation+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk())
@@ -1785,8 +1820,25 @@ class IamNativeHttpQualificationTest {
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
-        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,
-            java.nio.file.Path.of("target/qr07-full-pg/native-openapi"));
+        var output=java.nio.file.Path.of("target/qr07-full-pg/native-openapi");
+        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output);
+        var spec=new tools.jackson.databind.ObjectMapper().readTree(
+            java.nio.file.Files.readString(output.resolve("rm-native-v1.openapi.json")));
+        var paths=spec.get("paths");
+        var login=paths.get("/api/v1/iam/auth/login").get("post");
+        assertThat(login.get("security").size()).isZero();
+        assertThat(login.get("responses").get("204").has("content")).isFalse();
+        for(String status:java.util.List.of("429","503")){
+            var response=login.get("responses").get(status);
+            assertThat(response.get("headers").get("Retry-After").get("schema").get("const").asText()).isEqualTo("60");
+            assertThat(response.get("content").has("application/problem+json")).isTrue();
+        }
+        for(String path:java.util.List.of("/api/v1/tenants/{tenantId}/iam/invitations","/api/v1/tenants/{tenantId}/iam/invitations/versioned"))
+            assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
+        var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
+        assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
+        assertThat(rehire.get("x-rm-admission").asText()).isEqualTo("SESSION");
+        assertThat(rehire.get("x-rm-contract-status").asText()).isEqualTo("STRUCTURAL_DRAFT");
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {

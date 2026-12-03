@@ -89,6 +89,30 @@ class LocalFileStorage implements FileStoragePort {
         }
         return new Staged(key,bytes,HexFormat.of().formatHex(sha.digest()),mime,0);
     }
+    @Override public String stagePlainReport(PlainReportReference ref,byte[] bytes)throws IOException {
+        ref.verify(bytes);
+        bucket(ref.tenant(),ref.file());
+        String key=ref.key(false,true);
+        try(OutputStream out=Files.newOutputStream(resolve(key),StandardOpenOption.CREATE_NEW,
+                StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)){out.write(bytes);}
+        return key;
+    }
+    @Override public String promotePlainReport(PlainReportReference ref,String stage)throws IOException {
+        ref.requireKey(stage,false,true);
+        bucket(ref.tenant(),ref.file());
+        if(!matches(stage,ref.size(),ref.sha256()))throw new IOException("REPORT_PLAIN_INTEGRITY");
+        String key=ref.key(false,false);
+        Files.createLink(resolve(key),resolve(stage));
+        Files.delete(resolve(stage));
+        return key;
+    }
+    @Override public InputStream openPlainReport(PlainReportReference ref,String key,boolean staged)throws IOException {
+        ref.requireKey(key,false,staged);
+        Path path=resolve(key);
+        if(Files.isSymbolicLink(path.getParent())||Files.isSymbolicLink(path.getParent().getParent())
+                ||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))throw new IOException("REPORT_PLAIN_UNAVAILABLE");
+        return Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS);
+    }
     @Override public String stageEncrypted(Expected expected,byte[] envelope) throws IOException {
         if(envelope==null||envelope.length!=FileContentCryptoPort.envelopeSize(expected))
             throw new IOException("REPORT_ENVELOPE_SIZE");

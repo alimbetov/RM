@@ -7,14 +7,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /** Internal bounded diagnostic, never an archival permit or a consistent tenant snapshot.
- * Legacy V1 file pointers conservatively block retirement: their actual generations
- * and unreferenced staged objects are not proven by relational metadata. */
+ * Scope is relational ciphertext only; historical file formats are retired. */
 @Service
 class KmsReferenceInventory {
     private final JdbcTemplate jdbc;
     KmsReferenceInventory(JdbcTemplate jdbc){this.jdbc=jdbc;}
     record Page(Map<Long,Integer> generations,int malformed,int nullValues,UUID lastId,boolean exhausted){}
-    record FileReferences(long persistedV1,long confidentialStaged){}
     private record Row(UUID id,byte[] bytes){}
 
     Page scan(UUID tenant,KmsRelationalReencryptionService.Field field,UUID after,int limit){
@@ -39,14 +37,4 @@ class KmsReferenceInventory {
         return new Page(Map.copyOf(generations),malformed,nulls,last,rows.size()<limit);
     }
 
-    FileReferences fileReferences(UUID tenant){
-        if(tenant==null)throw new IllegalArgumentException("Tenant required");
-        long persisted=jdbc.queryForObject(
-            "SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND encrypted_format_version=1",
-            Long.class,tenant);
-        long staged=jdbc.queryForObject(
-            "SELECT count(*) FROM crm.file_object WHERE tenant_id=? AND content_class='CONFIDENTIAL' AND state='STAGED'",
-            Long.class,tenant);
-        return new FileReferences(persisted,staged);
-    }
 }

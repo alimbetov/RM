@@ -17,6 +17,15 @@ server:
 # Nightly audit history retention: deliberately opt-in until tenant approvals and
 # PostgreSQL upgrade/backup qualification are complete.
 rm:
+  kms:
+    rotation:
+      enabled: ${RM_KMS_ROTATION_ENABLED:true}
+    migration:
+      enabled: ${RM_KMS_MIGRATION_ENABLED:true}
+    rotation-prepare:
+      enabled: ${RM_KMS_ROTATION_PREPARE_ENABLED:true}
+      initial-delay-ms: ${RM_KMS_ROTATION_INITIAL_DELAY_MS:60000}
+      interval-ms: ${RM_KMS_ROTATION_INTERVAL_MS:300000}
   files:
     # Deployment-time switch: false = LOCAL writes; true = RustFS writes.
     # Existing blobs keep their provider; never silently migrate on flip.

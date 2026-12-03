@@ -23,6 +23,8 @@ class KmsKeyPromotionQualificationTest {
     @Autowired KmsRotationLifecycleService lifecycle;
     @Autowired KmsFencedJobService fenced;
     @Autowired JdbcTemplate jdbc;
+    @Autowired KmsRelationalReencryptionService migration;
+    @Autowired KmsKeyArchivalService archival;
     @Autowired PlatformTransactionManager transactions;
 
     private UUID due(){
@@ -50,7 +52,7 @@ class KmsKeyPromotionQualificationTest {
         byte[] oldFile=binary.seal(expected,plain);
         assertThat(prepare.prepareDue(tenant)).isEqualTo(KmsRotationPreparationService.Outcome.PREPARED);
         // A reconstructed lifecycle service recovers the persisted READY slot.
-        var restarted=new KmsRotationLifecycleService(prepare,promotion);
+        var restarted=new KmsRotationLifecycleService(prepare,promotion,jdbc,migration,archival);
         var result=restarted.advanceDue(tenant);
         assertThat(result.preparation()).isEqualTo(KmsRotationPreparationService.Outcome.ALREADY_READY);
         assertThat(result.promotion()).isEqualTo(KmsKeyPromotionService.Outcome.PROMOTED);

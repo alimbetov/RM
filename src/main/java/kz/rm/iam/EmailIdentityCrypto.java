@@ -19,14 +19,21 @@ import java.util.Base64;
  */
 @Component
 public class EmailIdentityCrypto {
-    private final String encryptionB64;
+    private final IamEncryptionKeyring encryption;
     private final String lookupB64;
     private final SecureRandom random = new SecureRandom();
 
+    public EmailIdentityCrypto(String encryptionB64,String lookupB64){
+        this(encryptionB64,lookupB64,"",1);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public EmailIdentityCrypto(
             @Value("${RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64:}") String encryptionB64,
-            @Value("${RM_IAM_EMAIL_LOOKUP_KEY_BASE64:}") String lookupB64) {
-        this.encryptionB64=encryptionB64;
+            @Value("${RM_IAM_EMAIL_LOOKUP_KEY_BASE64:}") String lookupB64,
+            @Value("${RM_IAM_EMAIL_ENCRYPTION_KEYRING:}") String additionalKeys,
+            @Value("${RM_IAM_EMAIL_ENCRYPTION_GENERATION:1}") int activeGeneration) {
+        this.encryption=new IamEncryptionKeyring(encryptionB64,additionalKeys,activeGeneration);
         this.lookupB64=lookupB64;
     }
 
@@ -60,10 +67,11 @@ public class EmailIdentityCrypto {
         try {
             byte[] nonce=new byte[12];random.nextBytes(nonce);
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(secret(encryptionB64),"AES"),new GCMParameterSpec(128,nonce));
-            c.updateAAD(context.getBytes(StandardCharsets.UTF_8));
+            int generation=encryption.active();
+            c.init(Cipher.ENCRYPT_MODE,encryption.key(generation),new GCMParameterSpec(128,nonce));
+            c.updateAAD(encryption.context(context.getBytes(StandardCharsets.UTF_8),generation));
             byte[] encrypted=c.doFinal(cleartext.getBytes(StandardCharsets.UTF_8));
-            return ByteBuffer.allocate(1+nonce.length+encrypted.length).put((byte)1).put(nonce).put(encrypted).array();
+            return ByteBuffer.allocate(1+nonce.length+encrypted.length).put((byte)generation).put(nonce).put(encrypted).array();
         } catch(Exception e){throw new IllegalStateException("Identity encryption unavailable",e);}
     }
 
@@ -74,12 +82,13 @@ public class EmailIdentityCrypto {
     private String decryptWithContext(byte[] encrypted,String context) {
         try {
             ByteBuffer b=ByteBuffer.wrap(encrypted);
-            if(b.remaining()<30 || b.get()!=1)throw new IllegalArgumentException("Unknown identity envelope");
+            if(b.remaining()<30)throw new IllegalArgumentException("Unknown identity envelope");
+            int generation=Byte.toUnsignedInt(b.get());
             byte[] nonce=new byte[12];b.get(nonce);
             byte[] body=new byte[b.remaining()];b.get(body);
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE,new SecretKeySpec(secret(encryptionB64),"AES"),new GCMParameterSpec(128,nonce));
-            c.updateAAD(context.getBytes(StandardCharsets.UTF_8));
+            c.init(Cipher.DECRYPT_MODE,encryption.key(generation),new GCMParameterSpec(128,nonce));
+            c.updateAAD(encryption.context(context.getBytes(StandardCharsets.UTF_8),generation));
             return new String(c.doFinal(body),StandardCharsets.UTF_8);
         } catch(Exception e){throw new IllegalStateException("Identity decrypt unavailable",e);}
     }

@@ -20,14 +20,21 @@ import java.util.UUID;
  */
 @Component
 public class GlobalUserProfileCrypto {
-    private final String encryptionKey;
+    private final IamEncryptionKeyring encryption;
     private final String lookupKey;
     private final SecureRandom random=new SecureRandom();
 
+    public GlobalUserProfileCrypto(String encryptionKey,String lookupKey){
+        this(encryptionKey,lookupKey,"",1);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public GlobalUserProfileCrypto(
             @Value("${RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64:}") String encryptionKey,
-            @Value("${RM_IAM_PHONE_LOOKUP_KEY_BASE64:}") String lookupKey) {
-        this.encryptionKey=encryptionKey;
+            @Value("${RM_IAM_PHONE_LOOKUP_KEY_BASE64:}") String lookupKey,
+            @Value("${RM_IAM_PROFILE_ENCRYPTION_KEYRING:}") String additionalKeys,
+            @Value("${RM_IAM_PROFILE_ENCRYPTION_GENERATION:1}") int activeGeneration) {
+        this.encryption=new IamEncryptionKeyring(encryptionKey,additionalKeys,activeGeneration);
         this.lookupKey=lookupKey;
     }
 
@@ -38,13 +45,12 @@ public class GlobalUserProfileCrypto {
             byte[] nonce=new byte[12];
             random.nextBytes(nonce);
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE,
-                    new SecretKeySpec(secret(encryptionKey),"AES"),
-                    new GCMParameterSpec(128,nonce));
-            cipher.updateAAD(aad(userId,field));
+            int generation=encryption.active();
+            cipher.init(Cipher.ENCRYPT_MODE,encryption.key(generation),new GCMParameterSpec(128,nonce));
+            cipher.updateAAD(encryption.context(aad(userId,field),generation));
             byte[] body=cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
             return ByteBuffer.allocate(1+nonce.length+body.length)
-                    .put((byte)1).put(nonce).put(body).array();
+                    .put((byte)generation).put(nonce).put(body).array();
         } catch(Exception e) {
             throw new IllegalStateException("Global IAM profile encryption unavailable",e);
         }
@@ -53,18 +59,17 @@ public class GlobalUserProfileCrypto {
     public String decrypt(UUID userId,String field,byte[] envelope) {
         validateScope(userId,field);
         try {
-            if(envelope==null||envelope.length<30||envelope[0]!=1)
+            if(envelope==null||envelope.length<30)
                 throw new SecurityException("Invalid profile envelope");
             ByteBuffer data=ByteBuffer.wrap(envelope);
-            data.get();
+            int generation=Byte.toUnsignedInt(data.get());
             byte[] nonce=new byte[12];
             data.get(nonce);
             byte[] body=new byte[data.remaining()];
             data.get(body);
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE,new SecretKeySpec(secret(encryptionKey),"AES"),
-                    new GCMParameterSpec(128,nonce));
-            cipher.updateAAD(aad(userId,field));
+            cipher.init(Cipher.DECRYPT_MODE,encryption.key(generation),new GCMParameterSpec(128,nonce));
+            cipher.updateAAD(encryption.context(aad(userId,field),generation));
             return new String(cipher.doFinal(body),StandardCharsets.UTF_8);
         } catch(Exception e) {
             throw new SecurityException("Global IAM profile cannot be decrypted");

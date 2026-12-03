@@ -31,7 +31,7 @@ public class PlatformTenantRecoveryService {
             throw new SecurityException("Valid tenant and replacement account required");
         if(incidentCode==null || !incidentCode.matches("[A-Z0-9_-]{6,80}"))
             throw new IllegalArgumentException("Approved incident reference required");
-        UUID adminId=admins.activeAdministrator(administrator);
+        UUID adminId=admins.activeAdministrator(administrator,replacementUserId);
         if(adminId.equals(replacementUserId))
             throw new SecurityException("Platform administrator cannot recover self as tenant owner");
         // Target account lock must precede workspace lock, consistent with commands.
