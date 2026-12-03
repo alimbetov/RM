@@ -577,8 +577,16 @@ public final class NativeOpenApiQualificationExport {
                     boolean nonNull=accessor.isAnnotationPresent(NotNull.class)||accessor.isAnnotationPresent(NotBlank.class)||
                         accessor.isAnnotationPresent(NotEmpty.class)||json!=null&&json.required();
                     if(nonNull)required.add(name);
-                    if(component.getType()==java.util.List.class&&"array".equals(value.get("type")))
+                    if(component.getType()==java.util.List.class&&"array".equals(value.get("type"))){
                         value.merge("maxItems",100,(a,b)->Math.min(((Number)a).intValue(),100));
+                        // Native preflight rejects null elements in every admitted list, even
+                        // where a DTO does not repeat @NotNull on its generic argument.
+                        value.put("x-rm-null-elements","REJECT");
+                        if(component.getAnnotatedType() instanceof java.lang.reflect.AnnotatedParameterizedType listType){
+                            var itemType=listType.getAnnotatedActualTypeArguments()[0];
+                            constraints(map(value.get("items")),itemType,gaps);
+                        }
+                    }
                     // Native preflight accepts explicit null for nonprimitive fields; Bean Validation decides requiredness.
                     if(!nonNull&&!component.getType().isPrimitive())
                         value=obj("anyOf",List.of(value,obj("type","null")));

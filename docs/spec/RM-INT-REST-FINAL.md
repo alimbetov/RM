@@ -17,3 +17,6 @@ Prior failures: source-schema, development-admission and impact-shadow. Reviewed
 
 ## Integrated REST Q2–Q3A — strict analytical date DTO
 Defect: native preflight allowed only UUID lists and explicit FX targets, rejecting every valid PatternInput.anchors LocalDate array. Added exact DTO/field admission with canonical ISO date validation, non-null textual elements and maximum 12; existing unknown-field and list restrictions retained. Added direct preflight test and native MVC negative/valid-wire tenant authorization tests for pattern and metric. No routes or privileges added. Runtime qualification on new SHA pending.
+
+## Integrated REST Q2–Q3B — recursive wire shape and structural schema
+Canonical UUID and LocalDate checks unified across scalar and admitted list forms, including nested records. Added global shape-only test scanning every Native RequestBody record, recursive samples, nested @Valid and unknown fields. OpenAPI structural exporter carries list element constraints and explicit null-element rejection; analytical schema regression added. No new routes, no business authorization change. Samples are not positive business journeys; response DTO closure and runtime evidence remain open.

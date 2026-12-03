@@ -51,6 +51,17 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
         return new HttpMessageNotReadableException("Invalid native JSON request",input);
     }
 
+    private static boolean canonicalUuid(JsonNode value){
+        if(!value.isTextual())return false;
+        try{return java.util.UUID.fromString(value.asText()).toString().equalsIgnoreCase(value.asText());}
+        catch(IllegalArgumentException malformed){return false;}
+    }
+    private static boolean canonicalDate(JsonNode value){
+        if(!value.isTextual())return false;
+        try{return java.time.LocalDate.parse(value.asText()).toString().equals(value.asText());}
+        catch(java.time.DateTimeException malformed){return false;}
+    }
+
     static void validateRecord(JsonNode root,Class<?> type) {
         if(root==null || !root.isObject() || !type.isRecord())throw new IllegalArgumentException("Invalid request object");
         var fields=new java.util.HashMap<String,Class<?>>();
@@ -64,8 +75,9 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
                 continue; // required fields remain Bean Validation's responsibility
             }
             boolean valid;
-            if(field==String.class || field==java.util.UUID.class || field.isEnum()
-                    || field==java.time.LocalDate.class || field==java.time.Instant.class)valid=value.isTextual();
+            if(field==java.util.UUID.class)valid=canonicalUuid(value);
+            else if(field==java.time.LocalDate.class)valid=canonicalDate(value);
+            else if(field==String.class || field.isEnum() || field==java.time.Instant.class)valid=value.isTextual();
             else if(field==Boolean.class || field==boolean.class)valid=value.isBoolean();
             else if(field==Long.class || field==long.class)valid=value.isIntegralNumber()&&value.canConvertToLong();
             else if(field==Integer.class || field==int.class)valid=value.isIntegralNumber()&&value.canConvertToInt();
@@ -84,15 +96,7 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
                 valid=(uuidList||fxTargets||analyticalDates)&&value.isArray()&&value.size()<=(analyticalDates?12:100);
                 if(valid)for(JsonNode element:value) {
                     if(fxTargets){validateRecord(element,kz.rm.fx.auto.FxAutoGovernanceController.Target.class);continue;}
-                    if(!element.isTextual()) {valid=false;break;}
-                    if(analyticalDates){
-                        try {
-                            if(!java.time.LocalDate.parse(element.asText()).toString().equals(element.asText())){valid=false;break;}
-                        }catch(java.time.DateTimeException malformed){valid=false;break;}
-                        continue;
-                    }
-                    try {if(!java.util.UUID.fromString(element.asText()).toString().equalsIgnoreCase(element.asText())) {valid=false;break;}}
-                    catch(IllegalArgumentException malformed) {valid=false;break;}
+                    if(!(analyticalDates?canonicalDate(element):canonicalUuid(element))){valid=false;break;}
                 }
             }
             else if(field.isRecord()) {validateRecord(value,field);valid=true;}

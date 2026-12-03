@@ -2142,6 +2142,14 @@ class IamNativeHttpQualificationTest {
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
         assertThat(reconciliation.get("routes").asInt()).isEqualTo(318);
+        var analytical=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
+            .get("post").get("requestBody").get("content").get("application/json").get("schema");
+        var anchors=analytical.get("properties").get("anchors");
+        assertThat(anchors.get("minItems").asInt()).isEqualTo(2);
+        assertThat(anchors.get("maxItems").asInt()).isEqualTo(12);
+        assertThat(anchors.get("items").get("format").asText()).isEqualTo("date");
+        assertThat(anchors.get("x-rm-null-elements").asText()).isEqualTo("REJECT");
+        assertThat(analytical.get("properties").get("scope").get("additionalProperties").asBoolean()).isFalse();
         assertThat(reconciliation.get("operations").get("PUT /api/v1/iam/me/profile").get("serviceEvidence").asText()).contains("saveOwnProfile");
         var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
         assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
