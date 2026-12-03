@@ -32,7 +32,8 @@ public final class LocalReferenceCacheFactory {
         private final Cache<String,T> cache;
         private Snapshot(Cache<String,T> cache){this.cache=cache;}
         public T get(Supplier<T> loader){
-            if(TransactionSynchronizationManager.isActualTransactionActive())return loader.get();
+            if(TransactionSynchronizationManager.isActualTransactionActive()
+                ||TransactionSynchronizationManager.isSynchronizationActive())return loader.get();
             return cache.get("snapshot",ignored->java.util.Objects.requireNonNull(loader.get()));
         }
         public CacheStats stats(){return cache.stats();}

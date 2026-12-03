@@ -110,8 +110,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mvn -B -ntp '-Dtest=KatoTerritoryQualificationTest,PostgresAuditPartitionQualificationTest' test 2>&1 | tee target/w3-q1/perf-r34.log
+          mvn -B -ntp -Drm.perf.r6.required=true '-Dtest=KatoTerritoryQualificationTest,PostgresAuditPartitionQualificationTest,LocalDomainCacheFactoryTest,LocalDomainCachePostgresQualificationTest' test 2>&1 | tee target/w3-q1/perf-r34.log
           test "$(grep -c 'PERF-HASH-BENCH modulus=' target/w3-q1/perf-r34.log)" -eq 30
+          grep -q 'PERF-R6 PostgreSQL commit=true rollback=true ttl=true tenant=true revision=true independentCaches=true inFlight=true singleLoad=true' target/w3-q1/perf-r34.log
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           for cls, names in (

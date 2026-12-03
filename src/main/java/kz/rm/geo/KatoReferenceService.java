@@ -17,6 +17,8 @@ import java.util.*;
 public class KatoReferenceService {
     private final KatoTerritoryRepository repo;
     private final LocalReferenceCacheFactory.Snapshot<List<Territory>> cache;
+    private volatile Lookup lookup;
+    private record Lookup(List<Territory> source,Map<String,Territory> byCode){}
 
     @Autowired
     public KatoReferenceService(KatoTerritoryRepository repo,LocalReferenceCacheFactory factory){
@@ -44,7 +46,8 @@ public class KatoReferenceService {
 
     public Territory get(String code) {
         requireCode(code);
-        return find(snapshot(),code);
+        var all=snapshot();
+        return find(index(all),code);
     }
 
     public TerritoryPage search(String regionCode,String parentCode,KatoTerritoryType type,
@@ -53,12 +56,12 @@ public class KatoReferenceService {
         var all=snapshot();
         if(regionCode!=null) {
             requireCode(regionCode);
-            if(!find(all,regionCode).territoryType().regionRoot())
+            if(!find(index(all),regionCode).territoryType().regionRoot())
                 throw new IllegalArgumentException("Region root required");
         }
         if(parentCode!=null) {
             requireCode(parentCode);
-            find(all,parentCode);
+            find(index(all),parentCode);
         }
         if(type==KatoTerritoryType.LEGACY_OTHER)
             throw new IllegalArgumentException("Unsupported administrative type");
@@ -79,19 +82,42 @@ public class KatoReferenceService {
     public List<Territory> ancestors(String code) {
         requireCode(code);
         var all=snapshot();
-        var current=find(all,code);
+        var byCode=index(all);
+        var current=find(byCode,code);
         var path=new ArrayList<Territory>();
         while(current.parentCode()!=null) {
-            current=find(all,current.parentCode());
+            current=find(byCode,current.parentCode());
             path.add(current);
         }
         Collections.reverse(path);
         return List.copyOf(path);
     }
 
-    private static Territory find(List<Territory> all,String code) {
-        return all.stream().filter(t->code.equals(t.code())).findFirst()
-                .orElseThrow(KatoReferenceNotFoundException::new);
+    private Map<String,Territory> index(List<Territory> all){
+        // Do not publish a lookup derived from an uncommitted snapshot.
+        if(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
+            ||org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
+            return buildIndex(all);
+        Lookup existing=lookup;
+        if(existing!=null&&existing.source()==all)return existing.byCode();
+        synchronized(this){
+            existing=lookup;
+            if(existing!=null&&existing.source()==all)return existing.byCode();
+            var created=new Lookup(all,buildIndex(all));
+            lookup=created;
+            return created.byCode();
+        }
+    }
+    private static Map<String,Territory> buildIndex(List<Territory> all){
+        var map=new HashMap<String,Territory>();
+        for(var row:all)if(map.putIfAbsent(row.code(),row)!=null)
+            throw new IllegalStateException("Duplicate KATO code");
+        return Map.copyOf(map);
+    }
+    private static Territory find(Map<String,Territory> all,String code){
+        var row=all.get(code);
+        if(row==null)throw new KatoReferenceNotFoundException();
+        return row;
     }
     private static void requireCode(String code) {
         if(code==null||!code.matches(RmValidationRules.KATO_CODE))
