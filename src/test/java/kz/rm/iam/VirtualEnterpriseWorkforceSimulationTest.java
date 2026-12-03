@@ -62,10 +62,24 @@ class VirtualEnterpriseWorkforceSimulationTest {
     @Autowired EmployeeResponsibilityRecoveryService recovery;
     @Autowired MyAccessService myAccess;
     @Autowired kz.rm.crm.AuthenticatedCrmCommands crm;
+    @Autowired kz.rm.crm.AuthenticatedCrmQueries crmReads;
     @Autowired kz.rm.crm.CrmInteractionService interactions;
     @Autowired kz.rm.sales.SalesOrderPreparationService picking;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    private byte[] personEnvelope(UUID tenant,UUID person){
+        return jdbc.queryForObject("SELECT name_envelope FROM crm_pii.customer_secret WHERE tenant_id=? AND customer_id=?",
+                byte[].class,tenant,person);
+    }
+
+    private void assertKeyUnchanged(UUID tenant,kz.rm.security.kms.TenantKeyEntity.Slot before){
+        var current=tenantKeys.active(tenant);
+        assertThat(current.generation()).isEqualTo(before.generation());
+        assertThat(current.status()).isEqualTo(before.status());
+        assertThat(current.wrappingKeyId()).isEqualTo(before.wrappingKeyId());
+        assertThat(current.wrappedKey()).containsExactly(before.wrappedKey());
+    }
 
     private UUID account(String prefix) {
         return users.saveAndFlush(new UserAccountEntity(
@@ -362,6 +376,25 @@ class VirtualEnterpriseWorkforceSimulationTest {
             SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
             """,String.class);
         var customer=crm.createCompany(a.owner(),a.tenant(),"VE responsibility customer",kato);
+        // Separate PII grants from operational roles; real encrypted CRM writes.
+        roles.grant(a.owner(),a.tenant(),a.role(),DomainPermission.CRM_PII_READ);
+        roles.grant(b.owner(),b.tenant(),b.role(),DomainPermission.CRM_PII_READ);
+        var personA=crm.createPerson(a.owner(),a.tenant(),"VE private person A",kato);
+        var personB=crm.createPerson(b.owner(),b.tenant(),"VE private person B",kato);
+        var contactA=crm.addContact(a.owner(),a.tenant(),customer.id(),"VE private contact",
+                "ve-"+UUID.randomUUID()+"@example.kz",null);
+        var contactBefore=crmReads.getContact(staff,a.tenant(),contactA.id());
+        assertThat(contactBefore.name()).isEqualTo("VE private contact");
+        assertThat(crmReads.getCustomer(staff,a.tenant(),personA.id()).name()).isEqualTo("VE private person A");
+        assertThat(crmReads.getCustomer(staff,b.tenant(),personB.id()).name()).isEqualTo("VE private person B");
+        var keysA=tenantKeys.active(a.tenant());
+        var keysB=tenantKeys.active(b.tenant());
+        assertThat(java.util.Arrays.equals(keysA.wrappedKey(),keysB.wrappedKey())).isFalse();
+        byte[] cipherA=personEnvelope(a.tenant(),personA.id());
+        byte[] cipherB=personEnvelope(b.tenant(),personB.id());
+        assertThat(cipherA).isNotEmpty();
+        assertThat(cipherB).isNotEmpty();
+
         var interaction=interactions.record(a.owner(),a.tenant(),customer.id(),null,
             kz.rm.crm.CrmInteractionService.Kind.CALL,staffId,Instant.now(),Instant.now().plusSeconds(3600),key("crm"));
         var work=picking.getPickingWork(a.owner(),a.tenant(),pending,a.warehouse());
@@ -401,6 +434,16 @@ class VirtualEnterpriseWorkforceSimulationTest {
             """,Long.class,a.organization(),staffId);
         long leftVersion=separation.offboard(a.owner(),a.tenant(),staffId,suspendedVersion).rowVersion();
         assertThat(member(a,staffId)).isEqualTo("MEMBER:LEFT");
+        assertThatThrownBy(()->crmReads.getCustomer(staff,a.tenant(),personA.id())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->crmReads.getContact(staff,a.tenant(),contactA.id())).isInstanceOf(SecurityException.class);
+        assertThat(crmReads.getCustomer(replacement,a.tenant(),personA.id()).name()).isEqualTo("VE private person A");
+        assertThat(crmReads.getContact(replacement,a.tenant(),contactA.id())).isEqualTo(contactBefore);
+        assertThat(crmReads.getCustomer(staff,b.tenant(),personB.id()).name()).isEqualTo("VE private person B");
+        assertKeyUnchanged(a.tenant(),keysA);
+        assertKeyUnchanged(b.tenant(),keysB);
+        assertThat(personEnvelope(a.tenant(),personA.id())).containsExactly(cipherA);
+        assertThat(personEnvelope(b.tenant(),personB.id())).containsExactly(cipherB);
+
         assertThat(member(b,staffId)).isEqualTo("MEMBER:ACTIVE");
         assertThat(recovery.review(a.owner(),a.tenant(),staffId).pending()).containsExactlyInAnyOrderEntriesOf(
             java.util.Map.of(EmployeeResponsibilityProbe.Domain.CRM,1L,
@@ -475,6 +518,16 @@ class VirtualEnterpriseWorkforceSimulationTest {
         assertThat(enrollment.acceptVersioned(staff,a.tenant(),invitation.invitationId(),invitation.generation(),invitation.rowVersion()).status())
             .isEqualTo("ACTIVE");
         assertThat(myAccess.myEffectiveAccess(staff,a.tenant()).permissions()).isEmpty();
+        assertThatThrownBy(()->crmReads.getCustomer(staff,a.tenant(),personA.id())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->crmReads.getContact(staff,a.tenant(),contactA.id())).isInstanceOf(SecurityException.class);
+        assertThat(crmReads.getCustomer(replacement,a.tenant(),personA.id()).name()).isEqualTo("VE private person A");
+        assertThat(crmReads.getContact(replacement,a.tenant(),contactA.id())).isEqualTo(contactBefore);
+        assertThat(crmReads.getCustomer(staff,b.tenant(),personB.id()).name()).isEqualTo("VE private person B");
+        assertKeyUnchanged(a.tenant(),keysA);
+        assertKeyUnchanged(b.tenant(),keysB);
+        assertThat(personEnvelope(a.tenant(),personA.id())).containsExactly(cipherA);
+        assertThat(personEnvelope(b.tenant(),personB.id())).containsExactly(cipherB);
+
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
             Integer.class,a.tenant(),staffId)).isZero();
         assertThat(jdbc.queryForObject("""
