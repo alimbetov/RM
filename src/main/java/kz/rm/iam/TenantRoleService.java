@@ -35,6 +35,8 @@ public class TenantRoleService {
                 || displayName==null || displayName.isBlank() || displayName.length()>RmValidationRules.ROLE_NAME_MAX)
             throw new IllegalArgumentException("Role code and display name required");
         kz.rm.validation.SafeTextValidator.requireSafe(displayName);
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM public.iam_tenant_role WHERE tenant_id=? AND role_code=?)",Boolean.class,tenantId,code)))
+            throw new IamLifecycleException(IamLifecycleException.Code.IAM_ROLE_CODE_CONFLICT,"Role code already exists");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO public.iam_tenant_role

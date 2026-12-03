@@ -2208,8 +2208,16 @@ class IamNativeHttpQualificationTest {
         String role=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
             .content("{\"code\":\"CONTRACT_READER\",\"displayName\":\"Contract reader\"}")).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(post(root+"/roles"),owner,oc)
+            .content("{\"code\":\"CONTRACT_READER\",\"displayName\":\"Duplicate\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_ROLE_CODE_CONFLICT"));
+        mvc.perform(write(put(root+"/roles/"+role+"/permissions/TENANT_RBAC_MANAGE"),owner,oc)).andExpect(status().isForbidden());
         mvc.perform(write(put(root+"/roles/"+role+"/permissions/CRM_READ"),owner,oc)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+role+"/members/"+employeeId),owner,oc)).andExpect(status().isNoContent());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isOk());
+        mvc.perform(write(put(root+"/roles/"+role+"/active"),owner,oc).content("{\"active\":false}")).andExpect(status().isNoContent());
+        mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(write(put(root+"/roles/"+role+"/active"),owner,oc).content("{\"active\":true}")).andExpect(status().isNoContent());
         mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isOk());
         mvc.perform(write(post(root+"/members/"+employeeId+"/suspend"),owner,oc)).andExpect(status().isNoContent());
         mvc.perform(get(prefix+"/crm/customers").secure(true).cookie(employee)).andExpect(status().isForbidden());

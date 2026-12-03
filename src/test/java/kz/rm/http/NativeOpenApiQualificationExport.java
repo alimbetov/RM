@@ -229,8 +229,18 @@ public final class NativeOpenApiQualificationExport {
                 }
                 if(key.equals("GET /api/v1/iam/me/profile"))
                     iamProblem(responses,"404","PROFILE_NOT_PROVISIONED; initialize with PUT expectedVersion=0");
+                if(key.equals("POST /api/v1/tenants/{tenantId}/iam/roles"))
+                    iamProblem(responses,"409","IAM_ROLE_CODE_CONFLICT");
+                if(key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}"))
+                    iamProblem(responses,"404","Tenant member or personnel profile not found");
+                if(key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel"))
+                    iamProblem(responses,"409","Personnel version or employee number conflict");
                 if(IAM_LIFECYCLE_CONFLICT.contains(key))
                     iamProblem(responses,"409","IAM lifecycle conflict; inspect Problem.code");
+            }
+            if(key.equals("PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager")||key.equals("DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager")){
+                iamProblem(responses,"409","REPORTING_VERSION_CONFLICT or REPORTING_CYCLE");
+                iamProblem(responses,"400","Invalid reporting line input");
             }
             for(Object response:responses.values()){
                 var responseObject=map(response);
@@ -378,7 +388,7 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("DELETE /api/v1/iam/me/email-change-requests",new SelfEvidence("Cancel email change","NativeSessionService#cancelEmailChange -> EmailIdentityService#cancelEmailChange","SESSION; self","OPEN")),
         Map.entry("GET /api/v1/iam/me/sessions",new SelfEvidence("List own sessions","NativeSessionService#mySessions","SESSION; own account only","selfProfileAndSessionContract")),
         Map.entry("DELETE /api/v1/iam/me/sessions/{sessionId}",new SelfEvidence("Revoke own session","NativeSessionService#revokeOwnSession","SESSION; own session ID only","selfProfileAndSessionContract")),
-        Map.entry("DELETE /api/v1/iam/me/sessions",new SelfEvidence("Revoke all own sessions","NativeSessionService#logoutAll","SESSION; own account only","selfProfileAndSessionContract"),
+        Map.entry("DELETE /api/v1/iam/me/sessions",new SelfEvidence("Revoke all own sessions","NativeSessionService#logoutAll","SESSION; own account only","selfProfileAndSessionContract")),
         Map.entry("POST /api/v1/iam/me/tenants",new SelfEvidence("Create enterprise","SelfServiceTenantOnboardingService#createFirstTenant/createAdditionalTenant -> TenantReadinessService#prepare","SESSION; verified self; owner replay; KMS/currency in same transaction","enterpriseVersionedInvitationAndDomainAdmission")),
         Map.entry("GET /api/v1/iam/me/tenants",new SelfEvidence("List active enterprises","MyAccessService#myTenants","SESSION; own active memberships","enterpriseVersionedInvitationAndDomainAdmission")),
         Map.entry("POST /api/v1/iam/me/tenants/{tenantId}/select",new SelfEvidence("Select enterprise","SelfServiceTenantOnboardingService#selectTenant","SESSION; active membership; informational selection, no grants","enterpriseVersionedInvitationAndDomainAdmission")),
@@ -400,7 +410,35 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",new SelfEvidence("Restore member","TenantAccessStatusService#restoreMember","SESSION; owner; active target account; suspended member","enterpriseVersionedInvitationAndDomainAdmission")),
         Map.entry("POST /api/v1/tenants/{tenantId}/iam/suspend",new SelfEvidence("Suspend tenant","TenantAccessStatusService#suspendTenant","SESSION; owner; active workspace; repeat while suspended denied","enterpriseVersionedInvitationAndDomainAdmission")),
         Map.entry("POST /api/v1/tenants/{tenantId}/iam/restore",new SelfEvidence("Restore tenant","TenantAccessStatusService#restoreTenant","SESSION; owner; suspended workspace recovery; active replay","enterpriseVersionedInvitationAndDomainAdmission")),
-        Map.entry("POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",new SelfEvidence("Prepare tenant","TenantReadinessService#prepare","SESSION; owner; key and currency initialization","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")));
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",new SelfEvidence("Prepare tenant","TenantReadinessService#prepare","SESSION; owner; key and currency initialization","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles",new SelfEvidence("List roles","VerifiedTenantRoleCommands#listRoles -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/roles",new SelfEvidence("Create role","VerifiedTenantRoleCommands#createRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",new SelfEvidence("Activate/deactivate role","VerifiedTenantRoleCommands#activateRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",new SelfEvidence("List grants","VerifiedTenantRoleCommands#listGrants -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",new SelfEvidence("Grant permission","VerifiedTenantRoleCommands#grant -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",new SelfEvidence("Revoke permission","VerifiedTenantRoleCommands#revoke -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/assignments",new SelfEvidence("List assignments","VerifiedTenantRoleCommands#listAssignments -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",new SelfEvidence("Assign role","VerifiedTenantRoleCommands#assign -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",new SelfEvidence("Unassign role","VerifiedTenantRoleCommands#unassign -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",new SelfEvidence("Owner working role opt-in","VerifiedTenantRoleCommands#assignOwnWorkingRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",new SelfEvidence("Owner working role opt-out","VerifiedTenantRoleCommands#unassignOwnWorkingRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",new SelfEvidence("Tenant personnel get","TenantEmployeeDirectory#get","SESSION; owner; tenant-local encrypted personnel; no global PII","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",new SelfEvidence("Tenant personnel save","TenantEmployeeDirectory#save","SESSION; owner; tenant-local encrypted personnel; no global PII","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/search",new SelfEvidence("Tenant personnel search","TenantEmployeeDirectory#search","SESSION; owner; tenant-local encrypted personnel; no global PII","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",new SelfEvidence("Warehouse scope assign","WarehouseStaffScopeService#assign","SESSION; owner; warehouse and tenant member; no functional grant","OPEN")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",new SelfEvidence("Warehouse scope revoke","WarehouseStaffScopeService#revoke","SESSION; owner; warehouse and tenant member; no functional grant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line GET","ReportingHierarchyService#get","SESSION; owner; direct line; version and cycle checks; no implicit grant","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line PUT","ReportingHierarchyService#setManager","SESSION; owner; direct line; version and cycle checks; no implicit grant","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line DELETE","ReportingHierarchyService#setManager","SESSION; owner; direct line; version and cycle checks; no implicit grant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/search",new SelfEvidence("Management members","IamManagementQueryService#members","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}",new SelfEvidence("Management member","IamManagementQueryService#member","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",new SelfEvidence("Management memberAccess","IamManagementQueryService#memberAccess","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/page",new SelfEvidence("Management roles","IamManagementQueryService#roles","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",new SelfEvidence("Management assignments","IamManagementQueryService#assignments","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/management-audit",new SelfEvidence("Management managementAudit","IamManagementQueryService#managementAudit","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",new SelfEvidence("Management scopes","IamManagementQueryService#scopes","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",new SelfEvidence("Management scopes","IamManagementQueryService#scopes","SESSION; owner; tenant scoped projection","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/audit-events",new SelfEvidence("Management audit","IamManagementQueryService#audit","SESSION; owner; tenant scoped projection","OPEN")));
     private static final Set<String> IAM_RATE_LIMITED=Set.of(
         "POST /api/v1/iam/auth/login",
         "POST /api/v1/iam/auth/registrations",
