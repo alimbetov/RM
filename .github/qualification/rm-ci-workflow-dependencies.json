@@ -1,6 +1,6 @@
 {
   "schema": "RM-CI-R3.6A/v1",
-  "reviewedSha": "24264d3f593be6f7dd36b78dbad2d72ec6edce24",
+  "reviewedSha": "800e6983dd22b6fcb9d7c344e26a879939e191b6",
   "admission": "ADVISORY_ONLY",
   "executionPolicy": "UNCHANGED",
   "reuse": "FORBIDDEN",
@@ -97,7 +97,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40",
+      "reviewedBlob": "e57a53f255093b0205a07b92834a2a84c0da037f",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -109,7 +109,8 @@
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
       "prePiiMaven429ReviewedBlob": "b438d3da6f709de55dd023aef01440431816171a",
-      "preSharedMavenPreflightReviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718"
+      "preSharedMavenPreflightReviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718",
+      "preIntegratedRestQ1ReviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40"
     },
     {
       "path": ".github/workflows/rm-ci-impact-shadow.yml",
@@ -189,7 +190,7 @@
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
-      "reviewedBlob": "dda9dec2d55eb290e316e1e51bdf17a37f8d2f92",
+      "reviewedBlob": "85ef013cc6dead9bdb0df52ea70d0d8951d3020b",
       "domainHint": "EVT",
       "mandatoryRelease": false,
       "directReview": [
@@ -198,7 +199,8 @@
         "EXISTING_MANDATORY_RELEASE_SET_UNCHANGED"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preIntegratedRestQ1ReviewedBlob": "dda9dec2d55eb290e316e1e51bdf17a37f8d2f92"
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
@@ -321,7 +323,7 @@
     },
     {
       "path": ".github/workflows/rm-mvp-w23-service-strict-pg.yml",
-      "reviewedBlob": "b2e5bd6db1b799d5948dbc5c0fd9a799e3c3cf61",
+      "reviewedBlob": "13df63d97748edfa86cb10088f1d3043385d0c71",
       "domainHint": "CROSS_DOMAIN",
       "mandatoryRelease": true,
       "workflowName": "RM MVP W2-W5 Service Journeys PostgreSQL Qualification",
@@ -331,7 +333,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preIntegratedRestQ1ReviewedBlob": "b2e5bd6db1b799d5948dbc5c0fd9a799e3c3cf61"
     },
     {
       "path": ".github/workflows/rm-qr06b-pg.yml",

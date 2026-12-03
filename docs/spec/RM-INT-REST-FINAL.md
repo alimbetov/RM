@@ -11,3 +11,6 @@ Four GET routes added. Customer overview uses existing CRM read/PII authorizatio
 
 ## REST integrated Q0 — regression repair and positive view candidate
 Observed H2 failure: negative admission counters stale at 311. Reconciled against 318 pinned routes, 311 session routes, 193 unsafe routes and 1140 negative checks. Added native MVC journey for actual tenant, company, warehouse, grant/scope assignment and revocation, missing customer, foreign actor and invalid pagination. Organization typed errors also apply to warehouse view. No security relaxation. Runtime execution on new SHA pending; source/workflow inventory drift separately open.
+
+## Integrated REST Q1 — inventory reconciliation
+Prior failures: source-schema, development-admission and impact-shadow. Reviewed three workflow changes: mandatory workforce/EVT and commerce evidence additions; all previous lines preserved in order. Seven source files reviewed: append-only 0294 (historical SQL prefix unchanged), business occurrence time vs physical recording time, tenant-specific order existence check, additive stocktake SQL qualification. Updated exact reviewed blob hashes only, preserved previous blobs and all gate policies. No workflow disabled, no evidence reuse, no runtime or production admission. Actual CI pending.
