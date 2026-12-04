@@ -3756,6 +3756,96 @@ class IamNativeHttpQualificationTest {
         assertThat(reviewed).hasSize(16);
     }
 
+    private static void assertReviewedIamLifecycleContract(
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mapping,
+            tools.jackson.databind.JsonNode exported) throws Exception {
+        var doc=new tools.jackson.databind.ObjectMapper().readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-native-iam-lifecycle-v1.openapi.json")),java.util.Map.class);
+        var schemas=(java.util.Map<?,?>)((java.util.Map<?,?>)doc.get("components")).get("schemas");
+        var expected=java.util.Set.of(
+            "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+            "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+            "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+            "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
+            "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+            "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+            "GET /api/v1/iam/me/invitations/versioned",
+            "GET /api/v1/iam/me/sessions",
+            "DELETE /api/v1/iam/me/sessions/{sessionId}",
+            "DELETE /api/v1/iam/me/sessions");
+        var handlers=new java.util.TreeMap<String,org.springframework.web.method.HandlerMethod>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            for(var verb:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues()){
+                    String key=verb.name()+" "+path;
+                    if(expected.contains(key))assertThat(handlers.put(key,entry.getValue())).isNull();
+                }
+        }
+        assertThat(handlers.keySet()).containsExactlyInAnyOrderElementsOf(expected);
+        var reviewed=new java.util.TreeSet<String>();
+        for(var path:((java.util.Map<?,?>)doc.get("paths")).entrySet())
+            for(var method:((java.util.Map<?,?>)path.getValue()).entrySet()){
+                String verb=method.getKey().toString();
+                String key=verb.toUpperCase(java.util.Locale.ROOT)+" "+path.getKey();
+                assertThat(reviewed.add(key)).isTrue();
+                var handler=handlers.get(key);
+                assertThat(handler).as(key).isNotNull();
+                var op=(java.util.Map<?,?>)method.getValue();
+                var body=java.util.Arrays.stream(handler.getMethod().getParameters())
+                    .filter(p->p.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)).findFirst();
+                assertThat(op.containsKey("requestBody")).as(key).isEqualTo(body.isPresent());
+                if(body.isPresent()){
+                    var request=(java.util.Map<?,?>)op.get("requestBody");
+                    assertThat(request.get("required")).isEqualTo(true);
+                    assertNativeFoundationRecord(nativeFoundationJsonSchema(request),schemas,body.get().getParameterizedType());
+                }
+                var responses=(java.util.Map<?,?>)op.get("responses");
+                var runtime=exported.get("paths").get(path.getKey().toString()).get(verb);
+                assertThat(runtime.get("x-rm-contract-status").asText()).isEqualTo("REVIEWED_DOCUMENT");
+                assertThat(runtime.get("x-rm-admission").asText()).isEqualTo("SESSION");
+                if(verb.equals("delete")){
+                    assertThat(handler.getMethod().getGenericReturnType().getTypeName()).isEqualTo("org.springframework.http.ResponseEntity<java.lang.Void>");
+                    assertThat(((java.util.Map<?,?>)responses.get("204")).containsKey("content")).isFalse();
+                    assertThat(runtime.get("responses").get("204").has("content")).isFalse();
+                }else{
+                    assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)responses.get("200")),
+                        schemas,handler.getMethod().getGenericReturnType());
+                }
+                var actual=new java.util.TreeSet<String>();
+                for(var parameter:(java.util.List<?>)op.get("parameters")){
+                    var p=(java.util.Map<?,?>)parameter;
+                    assertThat(actual.add(p.get("in")+":"+p.get("name"))).isTrue();
+                    assertThat(p.get("required")).isEqualTo(true);
+                }
+                var params=new java.util.TreeSet<String>();
+                for(var p:handler.getMethod().getParameters()){
+                    var pv=p.getAnnotation(org.springframework.web.bind.annotation.PathVariable.class);
+                    if(pv!=null)params.add("path:"+(pv.value().isEmpty()?(pv.name().isEmpty()?p.getName():pv.name()):pv.value()));
+                }
+                if(!verb.equals("get")){
+                    params.add("header:X-RM-CSRF");params.add("header:Origin");
+                    var exportedParams=new java.util.HashSet<String>();
+                    for(var p:runtime.get("parameters"))exportedParams.add(p.get("in").asText()+":"+p.get("name").asText());
+                    assertThat(exportedParams).contains("header:X-RM-CSRF","header:Origin","cookie:__Host-rm-csrf");
+                }
+                assertThat(actual).as(key+" parameters").containsExactlyElementsOf(params);
+                for(String status:java.util.List.of("400","401","403","503"))
+                    assertThat(runtime.get("responses").get(status).get("content").has("application/problem+json")).as(key+" "+status).isTrue();
+                if(body.isPresent())assertThat(runtime.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
+            }
+        assertThat(reviewed).containsExactlyInAnyOrderElementsOf(expected);
+        var pending=(java.util.Map<?,?>)((java.util.Map<?,?>)((java.util.Map<?,?>)schemas.get("OffboardingSummary")).get("properties")).get("pending");
+        assertThat(((java.util.Map<?,?>)pending.get("properties")).keySet().stream().map(Object::toString).toList())
+            .containsExactlyInAnyOrder("CRM","TASKS","QR");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var wire=mapper.readTree(mapper.writeValueAsString(new IamMemberController.PendingResponsibilities(1,2,3)));
+        assertThat(wire.get("CRM").asLong()).isEqualTo(1);
+        assertThat(wire.get("TASKS").asLong()).isEqualTo(2);
+        assertThat(wire.get("QR").asLong()).isEqualTo(3);
+        assertThat(wire.size()).isEqualTo(3);
+    }
+
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
@@ -3764,6 +3854,7 @@ class IamNativeHttpQualificationTest {
         var spec=new tools.jackson.databind.ObjectMapper().readTree(
             java.nio.file.Files.readString(output.resolve("rm-native-v1.openapi.json")));
         assertReviewedRadarContract(mapping,spec);
+        assertReviewedIamLifecycleContract(mapping,spec);
         var paths=spec.get("paths");
         var login=paths.get("/api/v1/iam/auth/login").get("post");
         assertThat(login.get("security").size()).isZero();
@@ -3823,7 +3914,7 @@ class IamNativeHttpQualificationTest {
         var rehire=paths.get("/api/v1/tenants/{tenantId}/iam/members/{userId}/rehire").get("post");
         assertThat(rehire.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(rehire.get("x-rm-admission").asText()).isEqualTo("SESSION");
-        assertThat(rehire.get("x-rm-contract-status").asText()).isEqualTo("STRUCTURAL_DRAFT");
+        assertThat(rehire.get("x-rm-contract-status").asText()).isEqualTo("REVIEWED_DOCUMENT");
     }
 
     @Test void nativeIamV1RouteContractIsFrozenAndAuthenticatedRoutesRejectAnonymous() throws Exception {
