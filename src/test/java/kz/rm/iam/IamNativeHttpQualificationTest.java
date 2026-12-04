@@ -2961,13 +2961,13 @@ class IamNativeHttpQualificationTest {
             String returnProof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof"),buyer,bc)
                 .content("{\"requestKey\":\"journey_return_proof\"}")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
-            String proofPath="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof";
+            String returnProofPath="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof";
             var beforeLostProof=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
-            mvc.perform(write(post(proofPath),buyer,bc).content("{\"requestKey\":\"journey_return_proof\"}"))
+            mvc.perform(write(post(returnProofPath),buyer,bc).content("{\"requestKey\":\"journey_return_proof\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_PROOF_RECOVERY_REQUIRED"));
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeLostProof,"lost proof response same key");
             String oldReturnProof=returnProof;
-            returnProof=mapper.readTree(mvc.perform(write(post(proofPath),buyer,bc)
+            returnProof=mapper.readTree(mvc.perform(write(post(returnProofPath),buyer,bc)
                 .content("{\"requestKey\":\"journey_return_proof_recovery\"}")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.generation").value(2))
                 .andReturn().getResponse().getContentAsString()).get("rawProof").asText();

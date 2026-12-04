@@ -756,7 +756,8 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         var canceled=sessions.withActor(f.staff().token(),actor->restarted.cancel(actor,f.tenant(),revised.validationId(),1));
         assertThat(canceled.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.CANCELED);
         assertThat(canceled.requestKey()).isNull();
-        assertThat(sessions.withActor(f.staff().token(),actor->restarted.cancel(actor,f.tenant(),revised.validationId(),1))).isEqualTo(canceled);
+        var canceledReplay=sessions.withActor(f.staff().token(),actor->restarted.cancel(actor,f.tenant(),revised.validationId(),1));
+        assertThat(canceledReplay).isEqualTo(canceled);
         assertThat(completeFootprint(f.tenant())).isEqualTo(before);
     }
     @Test void onboardR1bExistingSkuForeignGroupAndRevokedReadFailClosedPg()throws Exception{
@@ -1298,7 +1299,8 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_validation_r1b WHERE tenant_id=? AND actor_id=?",
             Integer.class,f.tenant(),f.staff().id())).isEqualTo(20);
         Fixture other=secondImporter(f);
-        assertThat(sessions.withActor(other.staff().token(),actor->engine.issue(actor,other.tenant(),"en"))).isNotNull();
+        var otherContext=sessions.withActor(other.staff().token(),actor->engine.issue(actor,other.tenant(),"en"));
+        assertThat(otherContext).isNotNull();
         assertThat(importFootprint(f.tenant())).isEqualTo(before);
     }
 }

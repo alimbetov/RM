@@ -59,7 +59,8 @@
       "name": "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification",
       "artifacts": [
         "qr07-r0-r1-{sha}",
-        "qr07-full-pg-{sha}"
+        "qr07-full-pg-{sha}",
+        "returns-0300-upgrade-{sha}"
       ]
     },
     {
