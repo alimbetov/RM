@@ -484,6 +484,18 @@
     {
       "classname": "kz.rm.intelligence.AbcXyzClassifierTest",
       "name": "historicalCoverageLifecycleRejectsGapsStaleAndForeignEvidence"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerAutomaticClosedDayOwnerReplayPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIndependentJvmActivationCrashPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerDownscaleRequiresDrainAndOriginalCapRecoversPg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"

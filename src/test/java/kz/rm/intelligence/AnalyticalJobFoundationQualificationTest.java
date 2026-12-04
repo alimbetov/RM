@@ -1385,4 +1385,185 @@ class AnalyticalJobFoundationQualificationTest {
         }
     }
 
+
+    // FAS Q1.1: production scheduler admission and execution (manual tick
+    // trigger, real worker, real PostgreSQL and historical owner replay).
+    @Test void schedulerAutomaticClosedDayOwnerReplayPg() throws Exception {
+        var instant=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
+        // Do not straddle the nominal UTC midnight slot during this fixture.
+        var next=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+            .slot().plusSeconds(86400);
+        String zone=next.isBefore(instant.plusSeconds(600))?"Asia/Almaty":"Etc/UTC";
+        var source=ownerFacts(zone);
+        UUID t=source.tenant();
+        var tz=java.time.ZoneId.of(zone);
+        var due=AnalyticalJobService.latestNight(
+            jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant(),
+            new PeriodResolver.Policy(tz,1));
+        LocalDate until=due.until(),from=until.minusDays(10),historical=until.minusDays(2);
+        UUID template=jdbc.queryForObject("SELECT id FROM crm.sales_order WHERE tenant_id=? ORDER BY created_at,id LIMIT 1",UUID.class,t);
+        var manager=context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        var history=new SalesReportMaterializationEvidence(context,jdbc,manager);
+        // Existing legacy-owner replay fixture; current live owner commands
+        // retain their actual timestamps and must not be pulled into closed days.
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
+            history.historicalOrder(t,template,historical,"KZT","40","60");
+            history.historicalOrder(t,template,historical,"KZT","200");
+        });
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_analytics_job_run WHERE tenant_id=?",Integer.class,t)).isZero();
+        var scheduler=new AnalyticalLifecycleScheduler(jobService,t+"="+from,true,1,300,100,128);
+        try {
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
+            for(;;){
+                scheduler.tick();
+                if(Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM crm.int_analytics_job_run
+                        WHERE tenant_id=? AND job_type='NIGHT' AND status='COMPLETED')
+                    """,Boolean.class,t)))break;
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.int_analytics_job_run WHERE tenant_id=? AND status IN ('BLOCKED','FAILED')
+                    """,Integer.class,t)).isZero();
+                if(System.nanoTime()>deadline)throw new AssertionError("automatic NIGHT completion timed out");
+                Thread.sleep(250);
+            }
+        } finally {scheduler.stop();}
+        UUID job=jdbc.queryForObject("SELECT job_id FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_type='NIGHT'",UUID.class,t);
+        UUID generation=jdbc.queryForObject("SELECT generation_id FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",UUID.class,t,job);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_active_generation a
+              ON a.tenant_id=j.tenant_id AND a.generation_id=j.generation_id AND a.dim_proof_id=j.active_proof_id
+            WHERE j.tenant_id=? AND j.job_id=? AND j.status='COMPLETED' AND a.projection_code='L3'
+              AND j.from_day=? AND j.until_day=? AND j.scheduled_slot=? AND j.lease_owner IS NULL AND j.cluster_slot IS NULL
+            """,Integer.class,t,job,from,until,due.slot().atOffset(java.time.ZoneOffset.UTC))).isEqualTo(1);
+        var lo=from.atStartOfDay(tz).toOffsetDateTime();
+        var hi=until.atStartOfDay(tz).toOffsetDateTime();
+        BigDecimal oracle=jdbc.queryForObject("""
+            SELECT sum(l.quantity*l.unit_price_snapshot)
+            FROM crm.sales_order_line l JOIN crm.sales_order_status_event e
+              ON e.tenant_id=l.tenant_id AND e.order_id=l.order_id
+            WHERE l.tenant_id=? AND e.event_type='PLACED' AND e.occurred_at>=? AND e.occurred_at<?
+            """,BigDecimal.class,t,lo,hi);
+        assertThat(oracle).isEqualByComparingTo("300");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(DISTINCT order_id) FROM crm.sales_order_status_event
+            WHERE tenant_id=? AND event_type='PLACED' AND occurred_at>=? AND occurred_at<?
+            """,Integer.class,t,lo,hi)).isEqualTo(2);
+        BigDecimal l1Total=from.datesUntil(until).flatMap(d->l1.buckets(t,generation,d).stream())
+            .filter(bucket->bucket.metric()==MetricRegistry.Code.BOOKED_ORDER_AMOUNT)
+            .map(L1ProjectionService.Bucket::amount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        assertThat(l1Total).isEqualByComparingTo(oracle);
+        assertThat(jdbc.queryForObject("""
+            SELECT sum(amount) FROM crm.int_l2_contribution WHERE tenant_id=? AND generation_id=? AND stream_code='BOOKED'
+            """,BigDecimal.class,t,generation)).isEqualByComparingTo(oracle);
+        assertThat(jdbc.queryForObject("""
+            SELECT sum(amount) FROM crm.int_l3_cell WHERE tenant_id=? AND generation_id=? AND stream_code='BOOKED' AND period_code='D'
+            """,BigDecimal.class,t,generation)).isEqualByComparingTo(oracle);
+        assertThat(jobs.planNight(t,from).job()).isEqualTo(job);
+        assertThat(jobService.runNext(UUID.randomUUID(),java.util.Map.of(t,from),
+            new AnalyticalJobService.Limits(1,300,100,128))).isEqualTo(AnalyticalJobService.RunResult.NO_WORK);
+    }
+
+    @Test void schedulerIndependentJvmActivationCrashPg() throws Exception {
+        UUID t=activeTenant();
+        var now=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
+        LocalDate from=AnalyticalJobService.latestNight(now,new PeriodResolver.Policy(java.time.ZoneId.of("Asia/Almaty"),1))
+            .until().minusDays(7);
+        var plan=jobs.planNight(t,from);
+        assertThat(plan.state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+        var pilot=java.util.Map.of(t,from);
+        var prepared=jobs.claimNext(UUID.randomUUID(),pilot,1,300).orElseThrow();
+        UUID proof=ready(prepared);
+        assertThat(jobs.yieldProgress(prepared)).isTrue();
+        try{
+            SchedulerCrashWorker.run("before",81,t,from,plan.job(),proof);
+            assertThat(jdbc.queryForObject("SELECT status FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",
+                String.class,t,plan.job())).isEqualTo("RUNNING");
+            assertThat(jdbc.queryForObject("SELECT attempt_token FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",
+                Long.class,t,plan.job())).isEqualTo(prepared.token()+1);
+            assertThat(l1.lifecycle(t,plan.generation()).state()).isEqualTo("BUILDING");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_active_generation WHERE tenant_id=?",Integer.class,t)).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_dim_coverage_proof WHERE tenant_id=? AND generation_id=? AND lifecycle_revision=1
+                """,Integer.class,t,plan.generation())).isZero();
+            // Child 2 waits for expiry using real DB claim primitives, then
+            // takes over the same generation and halts only after commit.
+            SchedulerCrashWorker.run("after",82,t,from,plan.job(),proof);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_active_generation a
+                  ON a.tenant_id=j.tenant_id AND a.generation_id=j.generation_id AND a.dim_proof_id=j.active_proof_id
+                WHERE j.tenant_id=? AND j.job_id=? AND j.status='COMPLETED' AND j.attempt_token=?
+                  AND j.lease_owner IS NULL AND j.lease_until IS NULL AND j.cluster_slot IS NULL
+                """,Integer.class,t,plan.job(),prepared.token()+2)).isEqualTo(1);
+            assertThat(l1.lifecycle(t,plan.generation()).state()).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_projection_generation WHERE tenant_id=?",Integer.class,t)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_dim_coverage_proof WHERE tenant_id=? AND generation_id=? AND lifecycle_revision=1
+                """,Integer.class,t,plan.generation())).isEqualTo(1);
+            assertThat(jobs.renew(prepared,300)).isEmpty();
+            assertThat(jobs.yieldProgress(prepared)).isFalse();
+            assertThat(jobs.claimNext(UUID.randomUUID(),pilot,1,300)).isEmpty();
+        }finally{
+            // Test-only cleanup of an abandoned fixture after a failed assertion.
+            // Never rewrite a completed job or release a live child (run waits).
+            jdbc.update("""
+                UPDATE crm.int_analytics_job_run SET status='PENDING',cluster_slot=NULL,lease_owner=NULL,lease_until=NULL
+                WHERE tenant_id=? AND job_id=? AND status='RUNNING'
+                """,t,plan.job());
+        }
+    }
+
+    @Test void schedulerDownscaleRequiresDrainAndOriginalCapRecoversPg() throws Exception {
+        UUID a=activeTenant(),b=activeTenant(),c=activeTenant();
+        var now=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
+        LocalDate from=AnalyticalJobService.latestNight(now,new PeriodResolver.Policy(java.time.ZoneId.of("Asia/Almaty"),1))
+            .until().minusDays(7);
+        var pa=jobs.planNight(a,from);var pb=jobs.planNight(b,from);var pc=jobs.planNight(c,from);
+        assertThat(pa.state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+        assertThat(pb.state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+        assertThat(pc.state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+        var low=jobs.claimNext(UUID.randomUUID(),java.util.Map.of(a,from),2,300).orElseThrow();
+        try{
+            var high=jobs.claimNext(UUID.randomUUID(),java.util.Map.of(b,from),2,8).orElseThrow();
+            try{
+                assertThat(low.slot()).isEqualTo(1);assertThat(high.slot()).isEqualTo(2);
+                var next=java.util.Map.of(c,from);
+                assertThatThrownBy(()->jobs.claimNext(UUID.randomUUID(),next,1,300)).hasMessage("INT_JOB_CLUSTER_DRAIN_REQUIRED");
+                long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+                while(Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT lease_until>clock_timestamp() FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?
+                    """,Boolean.class,b,high.job()))){
+                    if(System.nanoTime()>deadline)throw new AssertionError("high slot did not expire");
+                    Thread.sleep(25);
+                }
+                assertThatThrownBy(()->jobs.claimNext(UUID.randomUUID(),next,1,300)).hasMessage("INT_JOB_CLUSTER_DRAIN_REQUIRED");
+                assertThat(jdbc.queryForObject("SELECT attempt_token FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",
+                    Long.class,b,high.job())).isEqualTo(high.token());
+                assertThat(jdbc.queryForObject("SELECT status FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",
+                    String.class,c,pc.job())).isEqualTo("PENDING");
+                // Existing operational policy: reconcile at the original cap,
+                // then drain before admitting the smaller cap.
+                var recovered=jobs.claimNext(UUID.randomUUID(),java.util.Map.of(b,from),2,300).orElseThrow();
+                try{
+                    assertThat(recovered.job()).isEqualTo(high.job());
+                    assertThat(recovered.generation()).isEqualTo(high.generation());
+                    assertThat(recovered.slot()).isEqualTo(2);
+                    assertThat(recovered.token()).isEqualTo(high.token()+1);
+                    assertThat(jobs.renew(high,300)).isEmpty();
+                    assertThat(jobs.yieldProgress(high)).isFalse();
+                }finally{assertThat(jobs.yieldProgress(recovered)).isTrue();}
+                assertThat(jobs.yieldProgress(low)).isTrue();
+                var admitted=jobs.claimNext(UUID.randomUUID(),next,1,300).orElseThrow();
+                try{
+                    assertThat(admitted.job()).isEqualTo(pc.job());
+                    assertThat(admitted.slot()).isEqualTo(1);
+                }finally{jobs.yieldProgress(admitted);}
+            }finally{
+                // Isolated fixture cleanup if the original-cap recovery fails.
+                jdbc.update("""
+                    UPDATE crm.int_analytics_job_run SET status='PENDING',cluster_slot=NULL,lease_owner=NULL,lease_until=NULL
+                    WHERE tenant_id=? AND job_id=? AND status='RUNNING'
+                    """,b,high.job());
+            }
+        }finally{jobs.yieldProgress(low);}
+    }
 }
