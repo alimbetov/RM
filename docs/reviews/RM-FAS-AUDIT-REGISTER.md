@@ -44,8 +44,8 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Module | Track | Current recorded checkpoint | Final module conclusion |
 |---|---|---|---|
 | IAM | A | R01.BC named historical HTTP/workforce XML verified at 896e0193; 10-route IAM OpenAPI exporter integration and MVC parity candidate saved; exact-SHA execution and remaining contracts pending | [RM-FAS-IAM-R01-BC](RM-FAS-IAM-R01-BC.md) — QUALIFICATION_PENDING |
-| Organization | A | Review/open | Pending |
-| KMS | A | Owner journey qualification open | Pending |
+| Organization | A | R01.D historical PostgreSQL 28/28 named XML cases independently verified at 896e0193; current applicability and route acceptance pending | [RM-FAS-ORGANIZATION-R01-D](RM-FAS-ORGANIZATION-R01-D.md) — QUALIFICATION_PENDING |
+| KMS | A | R01.E/F historical PostgreSQL artifact 38/38 named XML cases independently verified at 896e0193; consumer inventory and full restore pending | [RM-FAS-KMS-R01-EF](RM-FAS-KMS-R01-EF.md) — QUALIFICATION_PENDING |
 | COMMON | A | Review/open | Pending |
 | GEO | A | Review/open | Pending |
 | CRM | B | FE-CRM-001/002 historical HTTP/PG evidence verified at 229927bb; authored CRM contract candidate 31 operations and exporter parity added; exact-SHA execution and operation acceptance pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — QUALIFICATION_PENDING |
