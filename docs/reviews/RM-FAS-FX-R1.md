@@ -16,3 +16,7 @@ NEEDS_REWORK / QUALIFICATION_PENDING. Governance REST documentation complete for
 ## R04.1A — accepted order price integrity candidate
 
 Parent 896e01932615322a20ecbb43fa6675e6653ace27. Native HTTP PostgreSQL ready-picker journey now changes the same offer after committed checkout: buyer denial, two guardrail revisions, manual KZT approval (100 to 125), stale approval denial, price history and independent complete order/line fingerprints. Candidate only, execution and AUDITED admission pending. Rate correction and auto governance HTTP lifecycle remain open. No production code or gate changes.
+
+## R04.1B–E — integrated FX lifecycle candidate
+
+Parent 0b54f7973b32127c847a75092005bd291ee30225. Extend same accepted order journey with controlled NBRK rate revision and native reads, currency admission, seller anchor policy, governance draft/discovery/replay/stale revision, owner approval and PAUSED activation, persistent sealed diagnostic simulation/replay, terminal revocation/replay/stale epoch and post-revoke simulation denial. Independent SQL order/line fingerprints before manual price approval and after it; no auto execution authorized. Controlled rates are isolated test inputs, not live NBRK evidence. Candidate source only; exact-SHA execution pending, no AUDITED promotion or gate changes.

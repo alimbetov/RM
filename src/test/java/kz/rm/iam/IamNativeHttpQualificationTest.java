@@ -1682,6 +1682,114 @@ class IamNativeHttpQualificationTest {
                 Integer.class,tenant,acceptedOffer)).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",
                 java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo("100");
+
+            // R04.1B-E: exercise existing FX lifecycle without enabling automatic execution.
+            String currencyPolicy=prefix+"/organization/currency-policy";
+            long currencyVersion=mapper.readTree(mvc.perform(get(currencyPolicy).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+            mvc.perform(write(put(currencyPolicy+"/allowed/USD/SALES_INTERNAL"),owner,oc)
+                .content("{\"enabled\":true,\"expectedVersion\":"+currencyVersion+"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(currencyVersion+1));
+            mvc.perform(write(put(currencyPolicy+"/pricing-anchors/USD"),owner,oc)
+                .content("{\"enabled\":true,\"expectedVersion\":"+(currencyVersion+1)+"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(currencyVersion+2));
+            String anchorPath=prefix+"/fx/offers/"+acceptedOffer+"/policy";
+            String anchorBody="{\"anchorCurrency\":\"USD\",\"anchor\":1,\"buffer\":0,\"markup\":0,\"roundingStep\":1,\"expectedPolicyRevision\":0}";
+            var anchor=mapper.readTree(mvc.perform(write(put(anchorPath),owner,oc).content(anchorBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+                .andReturn().getResponse().getContentAsString());
+            UUID guardrailId=jdbc.queryForObject("SELECT id FROM crm.sku_fx_guardrail_version WHERE tenant_id=? AND offer_id=? AND revision=2",
+                UUID.class,tenant,acceptedOffer);
+            // Controlled input into the existing writer; not evidence of a live external NBRK connection.
+            var fxDate=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Almaty"));
+            var rateWriter=context.getBean(kz.rm.fx.NbrkRateRevisionWriter.class);
+            String ratePath="/api/v1/reference/fx/nbrk/USD";
+            rateWriter.persist(fxDate,java.util.List.of(new kz.rm.fx.FxRateProvider.Rate("USD","KZT",
+                new java.math.BigDecimal("480"),java.math.BigDecimal.ONE,fxDate,"NBRK")),"a".repeat(64));
+            var oldRate=mapper.readTree(mvc.perform(get(ratePath).secure(true).cookie(owner).param("date",fxDate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rateKzt").value(480))
+                .andReturn().getResponse().getContentAsString());
+            rateWriter.persist(fxDate,java.util.List.of(new kz.rm.fx.FxRateProvider.Rate("USD","KZT",
+                new java.math.BigDecimal("510"),java.math.BigDecimal.ONE,fxDate,"NBRK")),"b".repeat(64));
+            var correctedRate=mapper.readTree(mvc.perform(get(ratePath).secure(true).cookie(owner).param("date",fxDate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rateKzt").value(510))
+                .andExpect(jsonPath("$.revision").value(oldRate.get("revision").asInt()+1))
+                .andReturn().getResponse().getContentAsString());
+            mvc.perform(get(ratePath+"/revisions").secure(true).cookie(owner).param("date",fxDate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].currency").value("USD"));
+            assertThat(jdbc.queryForObject("SELECT rate FROM crm.fx_official_rate_snapshot WHERE id=?",
+                java.math.BigDecimal.class,UUID.fromString(oldRate.get("snapshotId").asText()))).isEqualByComparingTo("480");
+            String auto=prefix+"/fx/auto";
+            UUID fxPolicy=UUID.randomUUID();
+            String draftBody=mapper.writeValueAsString(java.util.Map.of("policyId",fxPolicy,"expectedRevision",0,"requestKey","r04_draft",
+                "limits",java.util.Map.ofEntries(java.util.Map.entry("rollingSeconds",86400),java.util.Map.entry("increasePct",10),
+                    java.util.Map.entry("decreasePct",10),java.util.Map.entry("variationKzt",10),java.util.Map.entry("publications",10),
+                    java.util.Map.entry("tenantWindowSeconds",86400),java.util.Map.entry("tenantDeltaKzt",10),java.util.Map.entry("tenantCount",10),
+                    java.util.Map.entry("runDeltaKzt",10),java.util.Map.entry("runCount",10),java.util.Map.entry("maxTargets",100)),
+                "targets",java.util.List.of(java.util.Map.of("offerId",acceptedOffer,"anchorId",anchor.get("id").asText(),
+                    "guardrailId",guardrailId,"reviewDueAt",java.time.Instant.now().plusSeconds(86400).truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString(),
+                    "unitCode","PIECE","taxBasis","NONE"))));
+            mvc.perform(write(post(auto+"/policy-revisions"),employee,ec).content(draftBody)).andExpect(status().isForbidden());
+            var fxDraft=mapper.readTree(mvc.perform(write(post(auto+"/policy-revisions"),owner,oc).content(draftBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+                .andReturn().getResponse().getContentAsString());
+            String revisionId=fxDraft.get("revisionId").asText();
+            mvc.perform(write(post(auto+"/policy-revisions"),owner,oc).content(draftBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revisionId").value(revisionId));
+            mvc.perform(write(post(auto+"/policy-revisions"),owner,oc).content(draftBody.replace("r04_draft","r04_stale_draft")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FX_AUTO_STALE_POLICY_REVISION"));
+            mvc.perform(get(auto+"/policy-revisions").secure(true).cookie(employee)).andExpect(status().isForbidden());
+            var recoveredDraft=mapper.readTree(mvc.perform(get(auto+"/policy-revisions").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].revisionId").value(revisionId))
+                .andReturn().getResponse().getContentAsString()).get(0);
+            assertThat(recoveredDraft.get("payloadSha256").asText()).isEqualTo(fxDraft.get("payloadSha256").asText());
+            assertThat(recoveredDraft.get("scopeSha256").asText()).isEqualTo(jdbc.queryForObject(
+                "SELECT crm.fx_auto_scope_sha_v1(?,?)",String.class,tenant,UUID.fromString(revisionId)));
+            mvc.perform(get(auto+"/activations").secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
+            String consentBody=mapper.writeValueAsString(java.util.Map.of("revisionId",revisionId,"requestKey","r04_consent",
+                "payloadSha256",recoveredDraft.get("payloadSha256").asText(),"scopeSha256",recoveredDraft.get("scopeSha256").asText(),
+                "expiresAt",java.time.Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString()));
+            mvc.perform(write(post(auto+"/approvals"),employee,ec).content(consentBody)).andExpect(status().isForbidden());
+            var consentReceipt=mapper.readTree(mvc.perform(write(post(auto+"/approvals"),owner,oc).content(consentBody))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            String approvalId=consentReceipt.get("approvalId").asText();
+            mvc.perform(write(post(auto+"/approvals"),owner,oc).content(consentBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.approvalId").value(approvalId));
+            mvc.perform(get(auto+"/activations").secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].approvalId").value(approvalId)).andExpect(jsonPath("$[0].state").value("PAUSED"))
+                .andExpect(jsonPath("$[0].executionEpoch").value(0));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.fx_auto_approval_evidence WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            String simulationBody=mapper.writeValueAsString(java.util.Map.of("policyId",fxPolicy,"approvalId",approvalId,
+                "expectedEpoch",0,"currency","USD","validDate",fxDate.toString(),"sourceSnapshotId",correctedRate.get("snapshotId").asText(),
+                "requestKey","r04_simulation"));
+            var simulation=mapper.readTree(mvc.perform(write(post(auto+"/simulations"),owner,oc).content(simulationBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.itemCount").value(1))
+                .andReturn().getResponse().getContentAsString());
+            String simulationId=simulation.get("simulationId").asText();
+            mvc.perform(write(post(auto+"/simulations"),owner,oc).content(simulationBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.simulationId").value(simulationId));
+            assertThat(jdbc.queryForObject("SELECT trim(result_sha256)=crm.fx_auto_sim_sha_v1(tenant_id,simulation_id) FROM crm.fx_auto_simulation_seal WHERE tenant_id=? AND simulation_id=?",
+                Boolean.class,tenant,UUID.fromString(simulationId))).isTrue();
+            String stop=mapper.writeValueAsString(java.util.Map.of("policyId",fxPolicy,"approvalId",approvalId,"expectedEpoch",0));
+            mvc.perform(write(post(auto+"/revocations"),employee,ec).content(stop)).andExpect(status().isForbidden());
+            mvc.perform(write(post(auto+"/revocations"),owner,oc).content(stop))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REVOKED")).andExpect(jsonPath("$.executionEpoch").value(1));
+            mvc.perform(write(post(auto+"/revocations"),owner,oc).content(stop))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.executionEpoch").value(1));
+            String staleStop=mapper.writeValueAsString(java.util.Map.of("policyId",fxPolicy,"approvalId",approvalId,"expectedEpoch",1));
+            mvc.perform(write(post(auto+"/revocations"),owner,oc).content(staleStop))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FX_AUTO_STALE_EXECUTION_EPOCH"));
+            mvc.perform(write(post(auto+"/simulations"),owner,oc).content(simulationBody)).andExpect(status().isForbidden());
+            mvc.perform(get(auto+"/activations").secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].state").value("REVOKED")).andExpect(jsonPath("$[0].executionEpoch").value(1));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.fx_auto_revocation_evidence WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.fx_auto_simulation WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo("100");
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+                String.class,tenant,order)).isEqualTo(acceptedOrder);
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",
+                String.class,tenant,order)).isEqualTo(acceptedLines);
             String approvePrice="{\"amount\":125,\"expectedVersion\":"+card.get("offerRowVersion").asLong()+"}";
             mvc.perform(write(post(offerPath+"/approve-kzt"),owner,oc).content(approvePrice))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unitPrice").value(125));
