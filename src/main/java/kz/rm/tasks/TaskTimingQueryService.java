@@ -41,7 +41,8 @@ public class TaskTimingQueryService {
             ps.setObject(2,tenant);ps.setObject(3,task);ps.setObject(4,tenant);
             ps.setObject(5,user);ps.setObject(6,user);ps.setObject(7,task);
         },(rs,n)->map(rs));
-        if(rows.size()!=1)throw new IllegalArgumentException("TASK_NOT_FOUND");
+        if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+        if(rows.size()!=1)throw new IllegalStateException("TASK_TIMING_RESULT_NOT_UNIQUE");
         actor.userId();
         return new Result(cutoff,rows.getFirst());
     }

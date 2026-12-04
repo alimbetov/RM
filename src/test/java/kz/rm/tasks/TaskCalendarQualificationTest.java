@@ -505,6 +505,11 @@ class TaskCalendarQualificationTest {
         assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),1,p.nextCursor()))).isEmpty();
         assertThat(pageIds(calendar.listManaged(t.manager(),t.id(),november(),100,null))).isEmpty();
         assertThatThrownBy(()->tasks.managerDetail(t.manager(),t.id(),first)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerHistory(t.manager(),t.id(),first,10)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->timing.getMine(t.manager(),t.id(),first))
+            .isInstanceOf(SecurityException.class).hasMessage("TASK_NOT_ACCESSIBLE");
+        assertThatThrownBy(()->timing.getMine(t.manager(),t.id(),UUID.randomUUID()))
+            .isInstanceOf(SecurityException.class).hasMessage("TASK_NOT_ACCESSIBLE");
         assertThatThrownBy(()->calendar.listManaged(newManager,t.id(),november(),1,p.nextCursor()))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(pageIds(calendar.listManaged(newManager,t.id(),november(),100,null)))
@@ -535,6 +540,12 @@ class TaskCalendarQualificationTest {
             """,UUID.class,t.id(),t.manager().userId());
         roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_MANAGE);
         assertThatThrownBy(()->calendar.listManaged(t.manager(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
+        roles.grant(t.owner(),t.id(),role,DomainPermission.TASK_MANAGE);
+        roles.revoke(t.owner(),t.id(),role,DomainPermission.TASK_READ);
+        assertThatThrownBy(()->calendar.listManaged(t.manager(),t.id(),f,10,null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerList(t.manager(),t.id(),null,null,null,null,10,0)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerDetail(t.manager(),t.id(),id)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerHistory(t.manager(),t.id(),id,10)).isInstanceOf(SecurityException.class);
     }
 
     @Test void managementListDetailAndHistoryUseCalendarScope()throws Exception{

@@ -48,6 +48,7 @@ public class TaskManagementController {
     public record OverdueCursor(Instant afterDueAt, UUID afterTaskId) {}
     public record OverduePage(Instant evaluatedAt, List<OverdueItem> items, OverdueCursor nextCursor) {}
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.SOURCE_REVIEWED)
     @GetMapping("/overdue")
     public OverduePage overdue(HttpServletRequest request, @PathVariable UUID tenantId,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
@@ -72,16 +73,19 @@ public class TaskManagementController {
                 next == null ? null : new OverdueCursor(next.lastDate(), next.lastTaskId()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.SOURCE_REVIEWED)
     @GetMapping
     public List<TaskService.Task> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID assigneeUserId,@RequestParam(required=false) TaskState state,@RequestParam(required=false) Instant dueFrom,@RequestParam(required=false) Instant dueBefore,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,@RequestParam(defaultValue="0") @Min(0) @Max(100000) int offset) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.managerList(a,tenantId,assigneeUserId,state,dueFrom,dueBefore,limit,offset));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.SOURCE_REVIEWED)
     @GetMapping("/{taskId}")
     public TaskService.Task get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.managerDetail(a,tenantId,taskId));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.SOURCE_REVIEWED)
     @GetMapping("/{taskId}/history")
     public List<TaskService.Event> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.managerHistory(a,tenantId,taskId,limit));

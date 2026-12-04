@@ -32,6 +32,7 @@ public class TaskReadModelController {
         return sessions.withActor(NativeSessionCookie.require(request),a->followups.getMine(a,tenantId,taskId));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-003"})
     @GetMapping("/{taskId}/timing")
     public TaskTimingQueryService.Result timing(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->timing.getMine(a,tenantId,taskId));
@@ -41,6 +42,7 @@ public class TaskReadModelController {
     public record OverduePage(Instant evaluatedAt, List<TaskOverdueQueryService.OverdueSignal> items,
                               OverdueCursor nextCursor) {}
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.SOURCE_REVIEWED)
     @GetMapping("/overdue")
     public OverduePage overdue(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,@RequestParam(required=false) Instant afterDueAt,@RequestParam(required=false) UUID afterTaskId) {
         var page = sessions.withActor(NativeSessionCookie.require(request),

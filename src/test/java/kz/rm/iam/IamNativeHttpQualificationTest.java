@@ -669,6 +669,50 @@ class IamNativeHttpQualificationTest {
             Long.class,tenant,secondUuid)).isEqualTo(6L);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
             Long.class,tenant,secondUuid)).isEqualTo(7L);
+        // FE-RAD-003: authorization failures must not be mistaken for invalid inputs.
+        String missingTiming=taskPath+"/"+UUID.randomUUID()+"/timing";
+        mvc.perform(get(missingTiming).secure(true).cookie(employee))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        String staffRead=root+"/roles/"+staffRole+"/permissions/TASK_READ";
+        mvc.perform(write(delete(staffRead),owner,ownerCsrf)).andExpect(status().isNoContent());
+        for(String path:java.util.List.of(mine,taskPath+"/calendar",taskPath+"/"+firstTaskId+"/timing"))
+            mvc.perform(get(path).secure(true).cookie(employee))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(write(put(staffRead),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(mine).secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()));
+        String managerDetail=taskPath+"/manager/"+firstTaskId;
+        mvc.perform(get(managerDetail).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get(managerDetail+"/history").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].action").value("STARTED"));
+        mvc.perform(get(managerDetail).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(managerDetail+"/history").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        // Positive archive and cancellation must not create an overdue signal.
+        mvc.perform(write(post(secondTask+"/archive"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":6,\"requestKey\":\"radar_archive_done\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ARCHIVED"))
+            .andExpect(jsonPath("$.version").value(7));
+        mvc.perform(get(secondTask+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.state").value("ARCHIVED"));
+        String radarCancelId=mapper.readTree(mvc.perform(write(post(taskPath),owner,ownerCsrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("title","General operations",
+                "assigneeUserId",employeeId.toString(),"dueAt",pastDue.plusSeconds(2).toString(),
+                "requestKey","radar_cancel_create"))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(post(taskPath+"/"+radarCancelId+"/cancel"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"radar_cancel_open\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CANCELLED"));
+        mvc.perform(get(taskPath+"/"+radarCancelId+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.timeliness").value("CANCELLED"));
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,UUID.fromString(radarCancelId))).isEqualTo("CANCELLED");
+        for(String path:java.util.List.of(mine,overdue)){
+            Cookie viewer=path.equals(mine)?employee:owner;
+            mvc.perform(get(path).secure(true).cookie(viewer).param("dateFrom",from).param("dateTo",to))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()));
+        }
         mvc.perform(write(delete(line),owner,ownerCsrf).param("expectedVersion","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActorAndAccounts(
@@ -688,6 +732,8 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.items[0].id").value(firstTaskId.toString()));
         mvc.perform(get(queue).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        for(String path:java.util.List.of(mine,taskPath+"/calendar",taskPath+"/"+firstTaskId+"/timing"))
+            mvc.perform(get(path).secure(true).cookie(employee)).andExpect(status().isForbidden());
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BLOCKED")).andExpect(jsonPath("$.version").value(2));
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
@@ -698,6 +744,8 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
             .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("QUEUED")).andExpect(jsonPath("$.version").value(3));
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
             .content("{\"assigneeUserId\":\""+employeeId+"\",\"expectedVersion\":3,\"requestKey\":\"denied_assign\"}")).andExpect(status().isForbidden());
         mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
@@ -705,6 +753,14 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN")).andExpect(jsonPath("$.version").value(4));
         mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
         String recoveredTask=taskPath+"/"+firstTaskId;
+        mvc.perform(get(recoveredTask+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(recoveredTask+"/timing").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.sourceVersion").value(4))
+            .andExpect(jsonPath("$.timing.timeliness").value("OVERDUE"));
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()))
+            .andExpect(jsonPath("$.items[0].sourceVersion").value(4));
         mvc.perform(write(post(recoveredTask+"/start"),employee,employeeCsrf)
             .content("{\"expectedVersion\":4,\"requestKey\":\"journey_old_actor_start\"}")).andExpect(status().isForbidden());
         mvc.perform(write(post(recoveredTask+"/start"),owner,ownerCsrf)
