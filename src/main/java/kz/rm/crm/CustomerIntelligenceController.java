@@ -17,9 +17,11 @@ public class CustomerIntelligenceController {
     private final AuthenticatedCrmQueries crm;
     private final CrmInteractionService interactions;
     private final CrmBuyerLinkService links;
+    private final NativeBuyerOrderHistory orderHistory;
     public CustomerIntelligenceController(NativeSessionService sessions,AuthenticatedCrmQueries crm,
-            CrmInteractionService interactions,CrmBuyerLinkService links){
+            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory){
         this.sessions=sessions;this.crm=crm;this.interactions=interactions;this.links=links;
+        this.orderHistory=orderHistory;
     }
     public record Overview(CrmCustomerService.Customer customer,
         BusinessHttpPage<CrmInteractionService.Interaction> interactions,
@@ -38,7 +40,6 @@ public class CustomerIntelligenceController {
     public List<CrmBuyerLinkService.BuyerOrder> orders(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable UUID customerId,@RequestParam UUID expectedBuyerUserId,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit){
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(expectedBuyerUserId),
-            actor->links.orderHistoryObserved(actor,tenantId,customerId,expectedBuyerUserId,limit));
+        return orderHistory.read(NativeSessionCookie.require(request),tenantId,customerId,expectedBuyerUserId,limit);
     }
 }

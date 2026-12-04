@@ -54,6 +54,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/buyer/crm-links",
                         "/api/v1/tenants/{tenantId}/tasks/manager",
                         "/api/v1/tenants/{tenantId}/tasks/manager/calendar",
+                        "/api/v1/tenants/{tenantId}/tasks/manager/overdue",
                         "/api/v1/tenants/{tenantId}/employees/{userId}/manager",
                         "/api/v1/tenants/{tenantId}/tasks/manager/{taskId}",
                         "/api/v1/tenants/{tenantId}/tasks/manager/{taskId}/history",

@@ -18,9 +18,11 @@ import java.util.*;
 public class CrmBuyerLinkController {
     private final NativeSessionService sessions;
     private final CrmBuyerLinkService links;
-    public CrmBuyerLinkController(NativeSessionService sessions,CrmBuyerLinkService links) {
+    private final NativeBuyerOrderHistory orderHistory;
+    public CrmBuyerLinkController(NativeSessionService sessions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory) {
         this.sessions=sessions;
         this.links=links;
+        this.orderHistory=orderHistory;
     }
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
     public record Propose(@NotNull UUID buyerUserId,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
@@ -43,7 +45,7 @@ public class CrmBuyerLinkController {
 
     @GetMapping("/customers/{customerId}/buyer-orders")
     public List<CrmBuyerLinkService.BuyerOrder> orders(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID customerId,@RequestParam UUID expectedBuyerUserId,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit) {
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(expectedBuyerUserId),a->links.orderHistoryObserved(a,tenantId,customerId,expectedBuyerUserId,limit));
+        return orderHistory.read(NativeSessionCookie.require(request),tenantId,customerId,expectedBuyerUserId,limit);
     }
 
     @PostMapping("/buyer-links/{linkId}/release")

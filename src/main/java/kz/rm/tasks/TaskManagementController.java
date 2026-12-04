@@ -41,6 +41,35 @@ public class TaskManagementController {
             limit,afterDate,afterTaskId));
     }
 
+    public record OverdueItem(UUID taskId, TaskState state, Instant dueAt, long sourceVersion,
+                              TaskOverdueQueryService.Severity severity) {}
+    public record OverdueCursor(Instant afterDueAt, UUID afterTaskId) {}
+    public record OverduePage(Instant evaluatedAt, List<OverdueItem> items, OverdueCursor nextCursor) {}
+
+    @GetMapping("/overdue")
+    public OverduePage overdue(HttpServletRequest request, @PathVariable UUID tenantId,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
+            @RequestParam LocalDate dateFrom, @RequestParam LocalDate dateTo,
+            @RequestParam(defaultValue = "UTC") @Size(max = 80) String zone,
+            @RequestParam(required = false) Instant afterDueAt,
+            @RequestParam(required = false) UUID afterTaskId) {
+        if ((afterDueAt == null) != (afterTaskId == null))
+            throw new IllegalArgumentException("Incomplete overdue cursor");
+        var filter = new TaskCalendarQueryService.Filter(null, null,
+                Set.of(TaskTimingSnapshot.Timeliness.OVERDUE), TaskCalendarQueryService.DateBasis.DUE,
+                dateFrom, dateTo, zone, false);
+        var page = sessions.withActor(NativeSessionCookie.require(request),
+                actor -> calendar.listManagedAfter(actor, tenantId, filter, limit, afterDueAt, afterTaskId));
+        var items = page.items().stream().map(item -> {
+            var timing = item.timing();
+            return new OverdueItem(timing.taskId(), timing.state(), timing.effectiveDueAt(),
+                    timing.sourceVersion(), timing.overdueSeverity());
+        }).toList();
+        var next = page.nextCursor();
+        return new OverduePage(page.evaluatedAt(), items,
+                next == null ? null : new OverdueCursor(next.lastDate(), next.lastTaskId()));
+    }
+
     @GetMapping
     public List<TaskService.Task> list(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) UUID assigneeUserId,@RequestParam(required=false) TaskState state,@RequestParam(required=false) Instant dueFrom,@RequestParam(required=false) Instant dueBefore,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,@RequestParam(defaultValue="0") @Min(0) @Max(100000) int offset) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.managerList(a,tenantId,assigneeUserId,state,dueFrom,dueBefore,limit,offset));

@@ -126,6 +126,7 @@ GET /api/v1/tenants/{tenantId}/tasks SESSION
 GET /api/v1/tenants/{tenantId}/tasks/calendar SESSION
 GET /api/v1/tenants/{tenantId}/tasks/manager SESSION
 GET /api/v1/tenants/{tenantId}/tasks/manager/calendar SESSION
+GET /api/v1/tenants/{tenantId}/tasks/manager/overdue SESSION
 GET /api/v1/tenants/{tenantId}/tasks/manager/queue SESSION
 GET /api/v1/tenants/{tenantId}/tasks/manager/{taskId} SESSION
 GET /api/v1/tenants/{tenantId}/tasks/manager/{taskId}/history SESSION

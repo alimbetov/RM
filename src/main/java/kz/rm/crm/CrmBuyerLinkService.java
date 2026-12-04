@@ -321,6 +321,14 @@ public class CrmBuyerLinkService {
                 State.valueOf(rs.getString(3)),rs.getLong(4),rs.getString(5)),user,limit,offset);
     }
 
+    @Transactional
+    public UUID confirmedBuyerForHistory(VerifiedActor seller, UUID tenant, UUID customer) {
+        requireSeller(seller, tenant, DomainPermission.CRM_READ);
+        authorization.requireForCommand(seller.userId(), tenant, DomainPermission.SALES_ORDER_READ);
+        Link current = linkForCustomer(seller, tenant, customer);
+        return current != null && current.state() == State.CONFIRMED ? current.buyerUserId() : null;
+    }
+
     /** Native adapter prelocks the observed buyer; reject a changed mapping before locking another account. */
     @Transactional
     public List<BuyerOrder> orderHistoryObserved(VerifiedActor seller,UUID tenant,UUID customer,UUID expectedBuyer,int limit) {

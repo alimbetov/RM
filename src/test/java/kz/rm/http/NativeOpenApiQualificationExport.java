@@ -146,7 +146,8 @@ public final class NativeOpenApiQualificationExport {
 
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
-        for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json")){
+        for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
+                "rm-native-tasks-v1.openapi.json")){
             var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
             for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
                 Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
@@ -374,6 +375,10 @@ public final class NativeOpenApiQualificationExport {
 
     private record SelfEvidence(String operation,String service,String admission,String test){}
     private static final Map<String,SelfEvidence> COMMERCE_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/manager/overdue", new SelfEvidence(
+            "Read overdue tasks", "TaskManagementController#overdue -> TaskCalendarQueryService#listManagedAfter",
+            "Native session; TASK_MANAGE and TASK_READ; managerial membership and hierarchy",
+            "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders",new SelfEvidence("Search orders","AuthenticatedSalesQueries#search -> SalesOrderQueryService#search","SALES_ORDER_READ; tenant","OPEN")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}",new SelfEvidence("Read order","AuthenticatedSalesQueries#detail -> SalesOrderQueryService#detail","SALES_ORDER_READ; tenant","OPEN")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",new SelfEvidence("Read order history","AuthenticatedSalesQueries#history -> SalesOrderQueryService#history","SALES_ORDER_READ; tenant","OPEN")),

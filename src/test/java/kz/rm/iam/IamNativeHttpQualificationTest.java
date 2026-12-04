@@ -477,8 +477,9 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.managerId").value(ownerId.toString()));
         // The same task is now created through Native HTTP, rather than bypassing the adapter.
         String taskPath="/api/v1/tenants/"+tenant+"/tasks";
+        var pastDue=java.time.Instant.now().minusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         String firstTaskBody=mapper.writeValueAsString(java.util.Map.of("title","General operations",
-            "assigneeUserId",employeeId.toString(),"dueAt",java.time.Instant.now().plusSeconds(3600).toString(),
+            "assigneeUserId",employeeId.toString(),"dueAt",pastDue.toString(),
             "requestKey","create_"+UUID.randomUUID()));
         var taskJson=mapper.readTree(mvc.perform(write(post(taskPath),owner,ownerCsrf).content(firstTaskBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0))
@@ -498,9 +499,23 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(taskPath+"/"+firstTaskId+"/start"),employee,employeeCsrf)
             .content("{\"expectedVersion\":0,\"requestKey\":\"journey_initial_start\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        var dueDay=pastDue.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        String from=dueDay.toString(), to=dueDay.plusDays(1).toString();
         String calendar="/api/v1/tenants/"+tenant+"/tasks/manager/calendar";
-        mvc.perform(get(calendar).secure(true).cookie(owner))
+        mvc.perform(get(calendar).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].timing.taskId").value(firstTaskId.toString()));
+        String overdue=taskPath+"/manager/overdue";
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()))
+            .andExpect(jsonPath("$.items[0].sourceVersion").value(1))
+            .andExpect(jsonPath("$.items[0].severity").value("ATTENTION"));
+        mvc.perform(get(overdue).secure(true).cookie(employee).param("dateFrom",from).param("dateTo",to))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to)
+            .param("afterTaskId",firstTaskId.toString())).andExpect(status().isBadRequest());
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to)
+            .param("afterDueAt",pastDue.toString()).param("afterTaskId",firstTaskId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         mvc.perform(write(delete(line),owner,ownerCsrf).param("expectedVersion","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActorAndAccounts(
@@ -548,6 +563,9 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.assigneeUserId").value(ownerId.toString()));
         assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
             String.class,tenant,firstTaskId)).isEqualTo("COMPLETED");
+
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
 
         // Restoration does not revive a previous reporting generation.
         String tasksRoot="/api/v1/tenants/"+tenant+"/tasks";
@@ -2062,6 +2080,12 @@ class IamNativeHttpQualificationTest {
         String warehouse=mapper.readTree(mvc.perform(write(post(prefix+"/organization/locations"),owner,csrf)
             .content(mapper.writeValueAsString(java.util.Map.of("type","WAREHOUSE","name","INT warehouse","katoCode",kato))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String orders:java.util.List.of(prefix+"/crm/customers/"+customer+"/buyer-orders",
+                prefix+"/intelligence/customers/"+customer+"/orders")){
+            for(String hint:java.util.List.of(ownerId,UUID.randomUUID().toString()))
+                mvc.perform(get(orders).secure(true).cookie(owner).param("expectedBuyerUserId",hint))
+                    .andExpect(status().isOk()).andExpect(content().json("[]"));
+        }
         String stock=prefix+"/intelligence/warehouses/"+warehouse+"/overview";
         mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
         String scope=prefix+"/iam/warehouses/"+warehouse+"/staff/"+ownerId;
@@ -2141,7 +2165,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(318);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(319);
         var analytical=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("requestBody").get("content").get("application/json").get("schema");
         var anchors=analytical.get("properties").get("anchors");
