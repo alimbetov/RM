@@ -159,7 +159,7 @@ public final class NativeOpenApiQualificationExport {
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
         for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
-                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json")){
+                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json")){
             var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
             for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
                 Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
@@ -193,6 +193,11 @@ public final class NativeOpenApiQualificationExport {
                 require(frozen.get(key).equals("SESSION"),"Reviewed security needs explicit reconciliation "+key);
                 require(!manual.containsKey("security")||manual.get("security").equals(List.of(obj("nativeSession",List.of()))),
                     "Reviewed session override mismatch "+key);
+            }
+            if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed CRM contract "+key);
+                verifyCrmContract(key,manual,inferred);
             }
             require(ids.add((String)op.get("operationId")),"Duplicate operationId "+key);
             op.put("x-rm-contract-status",manual==null?"STRUCTURAL_DRAFT":"REVIEWED_DOCUMENT");
@@ -765,6 +770,56 @@ public final class NativeOpenApiQualificationExport {
             }
             gaps.add("Decimal lexical scale and numeric coercion require review");
         }
+    }
+
+    private static void verifyCrmContract(String key,Map<String,Object> manual,Map<String,Object> inferred){
+        require(crmParameterKeys(manual).equals(crmParameterKeys(inferred)),"CRM parameter drift "+key);
+        require(manual.containsKey("requestBody")==inferred.containsKey("requestBody"),"CRM body drift "+key);
+        if(manual.containsKey("requestBody")){
+            var m=map(manual.get("requestBody"));var i=map(inferred.get("requestBody"));
+            require(Objects.equals(m.get("required"),i.get("required")),"CRM body required drift "+key);
+            verifyCrmShape(crmJsonSchema(m),crmJsonSchema(i),key+" request",true);
+        }
+        var m=map(manual.get("responses"));var i=map(inferred.get("responses"));
+        var success=i.keySet().stream().filter(k->k.startsWith("2")).findFirst().orElseThrow();
+        require(m.containsKey(success),"CRM success status drift "+key);
+        var mr=map(m.get(success));var ir=map(i.get(success));
+        require(mr.containsKey("content")==ir.containsKey("content"),"CRM response body drift "+key);
+        if(ir.containsKey("content"))verifyCrmShape(crmJsonSchema(mr),crmJsonSchema(ir),key+" response",false);
+        for(String status:List.of("400","401","403","503","default"))
+            require(map(map(m.get(status)).get("content")).containsKey("application/problem+json"),"CRM problem response missing "+key+" "+status);
+        if(EMPTY_404.contains(key))require(!map(m.get("404")).containsKey("content"),"CRM absent link must have empty 404");
+    }
+    private static Set<String> crmParameterKeys(Map<String,Object> op){
+        var keys=new TreeSet<String>();
+        for(Object p:(List<?>)op.get("parameters")){
+            var parameter=map(p);
+            require(keys.add(parameter.get("in")+" "+parameter.get("name")+" "+parameter.get("required")),"Duplicate CRM parameter");
+        }
+        return keys;
+    }
+    private static Map<String,Object> crmJsonSchema(Map<String,Object> node){
+        return map(map(map(node.get("content")).get("application/json")).get("schema"));
+    }
+    private static Map<String,Object> crmUnwrap(Map<String,Object> schema){
+        if(schema.get("anyOf") instanceof List<?> alternatives)
+            return alternatives.stream().map(NativeOpenApiQualificationExport::map)
+                .filter(s->!"null".equals(s.get("type"))).findFirst().orElseThrow();
+        return schema;
+    }
+    private static void verifyCrmShape(Map<String,Object> manual,Map<String,Object> inferred,String label,boolean request){
+        var m=crmUnwrap(manual);var i=crmUnwrap(inferred);
+        require(Objects.equals(m.get("type"),i.get("type")),"CRM wire type drift "+label);
+        if(i.containsKey("enum"))require(Objects.equals(m.get("enum"),i.get("enum")),"CRM enum drift "+label);
+        if(i.containsKey("format"))require(Objects.equals(m.get("format"),i.get("format")),"CRM format drift "+label);
+        if(i.containsKey("properties")){
+            var mp=map(m.get("properties"));var ip=map(i.get("properties"));
+            require(mp.keySet().equals(ip.keySet()),"CRM record field drift "+label);
+            if(request)require(new HashSet<>((List<?>)m.getOrDefault("required",List.of())).equals(
+                new HashSet<>((List<?>)i.getOrDefault("required",List.of()))),"CRM required field drift "+label);
+            for(String name:ip.keySet())verifyCrmShape(map(mp.get(name)),map(ip.get(name)),label+"."+name,request);
+        }
+        if(i.containsKey("items"))verifyCrmShape(map(m.get("items")),map(i.get("items")),label+"[]",request);
     }
 
     private static void validateRefs(Object node,Set<String> schemas){

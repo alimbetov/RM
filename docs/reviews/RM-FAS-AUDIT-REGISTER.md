@@ -42,7 +42,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | KMS | A | Owner journey qualification open | Pending |
 | COMMON | A | Review/open | Pending |
 | GEO | A | Review/open | Pending |
-| CRM | B | FE-CRM-001/002 historical named HTTP and service execution verified at 229927bb; archive and XML hashes independently verified; reviewed CRM OpenAPI absent from three authored Native documents; current exact-SHA qualification and operation acceptance pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — QUALIFICATION_PENDING |
+| CRM | B | FE-CRM-001/002 historical HTTP/PG evidence verified at 229927bb; authored CRM contract candidate 31 operations and exporter parity added; exact-SHA execution and operation acceptance pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — QUALIFICATION_PENDING |
 | Tasks | B | Lifecycle and cross-domain qualification open; coordinate Radar | Pending |
 | Files | B | R08.5 terminal upload HTTP conflict repaired; OIDC five-route static admission reconciled; runtime and final acceptance pending | [R08 route report](RM-FAS-RISK-R08.md) — QUALIFICATION_PENDING |
 | Catalog | C | FE-CAT-001/002 saved; FE-CAT-003 item lifecycle typed 409 candidate, reviewed command contracts and HTTP no-effect evidence source; exact-SHA execution pending | [RM-FAS-CATALOG-R1](RM-FAS-CATALOG-R1.md) — NEEDS_REWORK |
