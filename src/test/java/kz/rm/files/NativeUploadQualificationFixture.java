@@ -10,6 +10,10 @@ public final class NativeUploadQualificationFixture {
     private NativeUploadQualificationFixture(){}
     private static final ThreadLocal<FileScanPort.Verdict> HTTP_VERDICT=
         ThreadLocal.withInitial(()->FileScanPort.Verdict.CLEAN);
+    public static AutoCloseable httpScannerInfected(){
+        HTTP_VERDICT.set(FileScanPort.Verdict.INFECTED);
+        return HTTP_VERDICT::remove;
+    }
     public static AutoCloseable httpScannerError(){
         HTTP_VERDICT.set(FileScanPort.Verdict.ERROR);
         return HTTP_VERDICT::remove;

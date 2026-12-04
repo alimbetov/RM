@@ -2605,6 +2605,59 @@ class IamNativeHttpQualificationTest {
         assertThat(w3GalleryVersion(foreign,foreignItem)).isEqualTo(foreignVersion);
         assertThat(w3Receipts(foreign,foreignItem,foreignKey)).isZero();
         assertThat(w3GalleryVersion(t,item)).isEqualTo(version+3);
+
+        String privateIntents=t.root()+"/files/upload-intents";
+        UUID infected=UUID.fromString(mapper.readTree(mvc.perform(write(post(privateIntents),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("mimeType","image/png","declaredSizeBytes",bytes.length,
+                "requestKey","R08_INFECTED_"+UUID.randomUUID())))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        String infectedUpload=privateIntents+"/"+infected+"/content";
+        try(var ignored=kz.rm.files.NativeUploadQualificationFixture.httpScannerInfected()){
+            mvc.perform(write(put(infectedUpload),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("BINARY_IO_UNAVAILABLE"));
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),infected)).isEqualTo("REJECTED");
+        assertThat(jdbc.queryForObject("SELECT scan_status FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),infected)).isEqualTo("INFECTED");
+        long rejectedVersion=w3FileVersion(t,infected);
+        mvc.perform(write(put(infectedUpload),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
+            .andExpect(status().is4xxClientError());
+        mvc.perform(get(t.root()+"/files/media/"+infected+"/content").secure(true).cookie(t.session()).param("scope","OWN_UPLOADS"))
+            .andExpect(status().isForbidden());
+        assertThat(w3FileVersion(t,infected)).isEqualTo(rejectedVersion);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),infected)).isZero();
+        assertThat(kz.rm.files.NativeUploadQualificationFixture.storageProbe(context).listKeys(t.id(),infected)).isEmpty();
+
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        java.util.List<UUID> customers=new java.util.ArrayList<>();
+        for(int i=0;i<2;i++){
+            customers.add(UUID.fromString(mapper.readTree(mvc.perform(write(post(t.root()+"/crm/customers/companies"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","R08 attachment "+UUID.randomUUID(),"katoCode",kato))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText()));
+        }
+        UUID document=w3Upload(t,bytes,false);
+        String attachments=t.root()+"/files/customer-attachments";
+        String attach=mapper.writeValueAsString(java.util.Map.of("fileId",document,"customerId",customers.getFirst(),"purpose","ACCOUNTING"));
+        String attachment=mapper.readTree(mvc.perform(write(post(attachments),t.session(),t.csrf()).content(attach))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+        mvc.perform(write(post(attachments),t.session(),t.csrf()).content(attach))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentId").value(attachment));
+        mvc.perform(write(post(attachments),t.session(),t.csrf()).content(attach.replace(customers.getFirst().toString(),customers.getLast().toString())))
+            .andExpect(status().isForbidden());
+        String listing=t.root()+"/files/customers/"+customers.getFirst()+"/attachments";
+        mvc.perform(get(listing).secure(true).cookie(t.session()).param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].attachmentId").value(attachment));
+        mvc.perform(get(attachments+"/"+attachment+"/content").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        mvc.perform(get(foreign.root()+"/files/customer-attachments/"+attachment+"/content").secure(true).cookie(foreign.session()))
+            .andExpect(status().is4xxClientError());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=? AND detached_at IS NULL",Integer.class,t.id(),document)).isEqualTo(1);
+        mvc.perform(write(delete(attachments+"/"+attachment),t.session(),t.csrf())).andExpect(status().isNoContent());
+        mvc.perform(write(delete(attachments+"/"+attachment),t.session(),t.csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(listing).secure(true).cookie(t.session())).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(attachments+"/"+attachment+"/content").secure(true).cookie(t.session())).andExpect(status().is4xxClientError());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=? AND detached_at IS NOT NULL",Integer.class,t.id(),document)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),document)).isEqualTo("AVAILABLE");
     }
 
     @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{
