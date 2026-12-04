@@ -20,3 +20,14 @@ Parent 85f9e9474ff3774a8252d76d3688fe205469f112; prior FE-XD-001 remains pending
 - FE-XD-004: deny prior generation with current invitation ID before acceptance; assert complete captured state unchanged on PostgreSQL. Existing CRM source-drift acceptance guard, fresh role and reporting line checks remain. H2 retains HTTP sequential path and stale generation denial.
 
 No runtime changes, new REST, migrations, admission or MVP expansion. No local compilation or tests executed. Current candidate exact-SHA execution pending; no AUDITED promotion. Remaining: employee command-first/offboard-second actual HTTP evidence across domains, TASKS/QR acceptance drift and fault boundaries, KMS owner integration and generation-specific EVT evidence; verify FE-XD-001..004 with required CI, artifacts and scenario denominator.
+
+## F2/F3.2 — reverse commit ordering and activation recheck
+
+Reviewed baseline 6f347854cd35988f3e615084e17fe9990d6330d2; candidate parent 50f497f0fed3f5a63502fdf6fb7834138093925d. At reviewed baseline all 27 push workflows queued, including Domain Security 47377809077, MVP journeys 47377809248, Exact-SHA 47377809308. Prior findings remain pending.
+
+- FE-XD-005 / F2.2A/B: second native offboard at end of CRM/Tasks journey; actual employee task start and CRM completion in one held PG transaction, waiting offboard commits after both; pg_blocking_pids, LEFT membership/version, role removal, IN_PROGRESS task, COMPLETED interaction, one event each, stale requests denied with no captured effects. Combined ordering, not exhaustive independent pairwise race coverage.
+- FE-XD-006 / F2.2C: committed synthetic TASKS source drift after invitation issuance, 409 and unchanged fingerprints, restore fixture and verify parity. Not an admitted domain writer.
+- FE-XD-007 / F2.2D: append later immutable picking assignment in rollback-only PG transaction, actual acceptance 409, invitation PENDING version 0, rollback fixture and compare committed fingerprints. Ready and reverse journeys. Transaction-local probe, not committed cross-transaction drift/restart evidence; independent disposable fixture remains open.
+- F2.2E: EVT FINAL.2 reports existing suspension/rehire and deletion/replay candidates; historical inbox generation contract remains unresolved. KMS R01.EF reports 38 historical PG cases at 896e0193, not integrated employee-offboard evidence. Current owner/consumer inventory and full restore pending. No duplicated parallel repairs or key/notification semantic changes. Integrated EVT/KMS remains OPEN.
+
+No runtime, route, schema or gate changes. PG branches only; H2 prior path retained. No local compile/test run or accepted exact-SHA artifact. No AUDITED promotion. Next: independent pairwise races, committed QR drift on isolated fixture, actual integrated EVT/KMS evidence and exact-SHA acceptance.

@@ -985,6 +985,23 @@ class IamNativeHttpQualificationTest {
             jdbc.update("UPDATE crm.customer_interaction SET responsible_user_id=? WHERE tenant_id=? AND id=?",
                 ownerId,tenant,interactionUuid);
         }
+        // F2.2C: committed synthetic TASKS drift, independent of CRM.
+        if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+            var beforeTaskDrift=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            assertThat(jdbc.update("UPDATE crm.task_item SET assignee_user_id=? WHERE tenant_id=? AND id=? AND assignee_user_id=? AND status='OPEN'",
+                employeeId,tenant,pending,ownerId)).isEqualTo(1);
+            try{
+                var withTaskDrift=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+                mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
+                    .content(acceptance)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+                NativeBusinessInvariantEvidence.unchanged(jdbc,withTaskDrift,"acceptance with committed task drift");
+            }finally{
+                assertThat(jdbc.update("UPDATE crm.task_item SET assignee_user_id=? WHERE tenant_id=? AND id=? AND assignee_user_id=?",
+                    ownerId,tenant,pending,employeeId)).isEqualTo(1);
+            }
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTaskDrift,"task drift fixture restored");
+        }
         mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
             .content("{\"generation\":"+generation+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(root+"/me/access").secure(true).cookie(employee)).andExpect(status().isOk())
@@ -1230,6 +1247,51 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(tasksRoot+"/"+followupId).secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"));
         NativeBusinessInvariantEvidence.unchanged(jdbc,afterReconcile,"Tasks reconciliation replay and immutable history");
+        // F2.2A/B: actual employee commands commit before waiting offboard.
+        if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+            UUID xdRaceTask=UUID.fromString(mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf)
+                .content(creation.replace("offboard_task_001","xd_second_offboard_task")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+            UUID xdRaceCrm=UUID.fromString(mapper.readTree(mvc.perform(write(post(interactions),owner,ownerCsrf)
+                .content(interactionBody.replace("offboard_crm_001","xd_second_offboard_crm")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+            long xdMemberVersion=jdbc.queryForObject("""
+                SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='ACTIVE'
+                """,Long.class,tenant,employeeId);
+            String xdTaskStart="{\"expectedVersion\":0,\"requestKey\":\"xd_business_first_start\"}";
+            String xdCrmComplete="{\"expectedVersion\":0}";
+            String xdOffboard="{\"expectedVersion\":"+xdMemberVersion+"}";
+            var xdSeparated=orderedNativeHttpRace(()->{
+                mvc.perform(write(post(tasksRoot+"/"+xdRaceTask+"/start"),employee,employeeCsrf)
+                    .content(xdTaskStart)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+                return mvc.perform(write(post(interactions+"/"+xdRaceCrm+"/complete"),employee,employeeCsrf)
+                    .content(xdCrmComplete)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("COMPLETED")).andReturn();
+            },()->mvc.perform(write(post(member+"/offboard"),owner,ownerCsrf)
+                .content(xdOffboard)).andReturn(),false);
+            assertThat(xdSeparated.getResponse().getStatus()).isEqualTo(200);
+            assertThat(jdbc.queryForObject("""
+                SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='LEFT'
+                """,Long.class,tenant,employeeId)).isEqualTo(xdMemberVersion+1);
+            assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+                String.class,tenant,xdRaceTask)).isEqualTo("IN_PROGRESS");
+            assertThat(jdbc.queryForObject("SELECT status FROM crm.customer_interaction WHERE tenant_id=? AND id=?",
+                String.class,tenant,xdRaceCrm)).isEqualTo("COMPLETED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=? AND action_code='STARTED'",
+                Integer.class,tenant,xdRaceTask)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=? AND action_code='COMPLETED'",
+                Integer.class,tenant,xdRaceCrm)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+                Integer.class,tenant,employeeId)).isZero();
+            var xdAfterOffboard=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            mvc.perform(write(post(tasksRoot+"/"+xdRaceTask+"/start"),employee,employeeCsrf)
+                .content(xdTaskStart)).andExpect(status().isForbidden());
+            mvc.perform(write(post(interactions+"/"+xdRaceCrm+"/complete"),employee,employeeCsrf)
+                .content(xdCrmComplete)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,xdAfterOffboard,"business-first commits survive offboard; stale commands denied");
+        }
     }
 
     @Test void readyPickerOffboardingAndRehireUseNativeHttp() throws Exception {
@@ -2429,6 +2491,38 @@ class IamNativeHttpQualificationTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
             Integer.class,tenant,employeeId)).isEqualTo(1);
+        // F2.2D: immutable history; append a later assignment only inside
+        // a rollback-only fixture. This is not committed-drift proof.
+        if(postgres){
+            var xdBeforePickingDrift=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            String xdAcceptPath=root+"/invitations/"+invitation.get("invitationId").asText()+"/accept";
+            String xdAcceptBody="{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":0}";
+            UUID xdInvitation=UUID.fromString(invitation.get("invitationId").asText());
+            var xdTx=new org.springframework.transaction.support.TransactionTemplate(
+                context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            xdTx.executeWithoutResult(status->{
+                try{
+                    assertThat(jdbc.update("""
+                        INSERT INTO crm.sales_picking_assignment
+                          (tenant_id,order_id,assigned_version,warehouse_id,assigned_by,previous_picker,assigned_to,assigned_at)
+                        SELECT a.tenant_id,a.order_id,a.assigned_version+1,a.warehouse_id,?,a.assigned_to,?,CURRENT_TIMESTAMP
+                        FROM crm.sales_picking_assignment a
+                        WHERE a.tenant_id=? AND a.order_id=? AND a.assigned_to=?
+                          AND NOT EXISTS (SELECT 1 FROM crm.sales_picking_assignment newer
+                            WHERE newer.tenant_id=a.tenant_id AND newer.order_id=a.order_id
+                              AND newer.assigned_version>a.assigned_version)
+                        """,ownerId,employeeId,tenant,order,ownerId)).isEqualTo(1);
+                    performRaceRequest(()->mvc.perform(write(post(xdAcceptPath),employee,ec).content(xdAcceptBody))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED")).andReturn());
+                    assertThat(jdbc.queryForObject("SELECT status FROM public.iam_member_invitation WHERE invitation_id=?",
+                        String.class,xdInvitation)).isEqualTo("PENDING");
+                    assertThat(jdbc.queryForObject("SELECT row_version FROM public.iam_member_invitation WHERE invitation_id=?",
+                        Long.class,xdInvitation)).isZero();
+                }finally{status.setRollbackOnly();}
+            });
+            NativeBusinessInvariantEvidence.unchanged(jdbc,xdBeforePickingDrift,"rollback-only picking drift fixture");
+        }
         mvc.perform(write(post(root+"/invitations/"+invitation.get("invitationId").asText()+"/accept"),employee,ec)
             .content("{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":0}")).andExpect(status().isOk());
         mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
