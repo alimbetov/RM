@@ -2102,11 +2102,51 @@ class IamNativeHttpQualificationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isZero();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
         }else{
-            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("COMPLETED"));
+            // FAS Handover: qualify the actual preview and complete routes on the same ready order.
+            String previewBody=mapper.writeValueAsString(java.util.Map.of("rawProof",proof));
+            String previewPath=warehouseRoot+"/handover/preview";
+            String completePath=warehouseRoot+"/handover/complete";
+            String previewResponse=mvc.perform(write(post(previewPath),owner,oc).content(previewBody))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.orderId").value(order.toString()))
+                .andExpect(jsonPath("$.warehouseId").value(warehouse.toString()))
+                .andExpect(jsonPath("$.status").value("READY_FOR_PICKUP"))
+                .andExpect(jsonPath("$.lines").value(1))
+                .andExpect(jsonPath("$.rowVersion").value(beforeRecovery+1))
+                .andExpect(jsonPath("$.expiresAt").exists())
+                .andExpect(jsonPath("$.rawProof").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+            String repeatedPreview=mvc.perform(write(post(previewPath),owner,oc).content(previewBody))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(mapper.readTree(repeatedPreview)).isEqualTo(mapper.readTree(previewResponse));
+            mvc.perform(write(post(previewPath),employee,ec).content(previewBody)).andExpect(status().isForbidden());
+            mvc.perform(write(post(previewPath.replace(warehouse.toString(),UUID.randomUUID().toString())),owner,oc)
+                .content(previewBody)).andExpect(status().isForbidden());
+            mvc.perform(write(post(previewPath.replace(tenant.toString(),UUID.randomUUID().toString())),owner,oc)
+                .content(previewBody)).andExpect(status().isForbidden());
+            mvc.perform(write(post(previewPath),owner,oc).content("{\"rawProof\":\"invalid\"}"))
+                .andExpect(status().isBadRequest());
+            mvc.perform(write(post(completePath),owner,oc).content(handover.replace("\"explicitConfirm\":true","\"explicitConfirm\":false")))
+                .andExpect(status().isBadRequest());
+            String staleHandover=mapper.writeValueAsString(java.util.Map.of("rawProof",proof,"explicitConfirm",true,
+                "expectedVersion",beforeRecovery,"requestKey","qr_http_handover_stale"));
+            mvc.perform(write(post(completePath),owner,oc).content(staleHandover))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_NOT_READY_OR_VERSION_CHANGED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"handover preview and rejected commands have no effects");
+            String firstHandover=mvc.perform(write(post(completePath),owner,oc).content(handover)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.fulfilledLines").value(1))
+                .andExpect(jsonPath("$.rawProof").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
             var committedHandover=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
-            mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc).content(handover)).andExpect(status().isOk());
-            NativeBusinessInvariantEvidence.unchanged(jdbc,committedHandover,"committed handover replay");
+            String replayHandover=mvc.perform(write(post(completePath),owner,oc).content(handover))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(mapper.readTree(replayHandover)).isEqualTo(mapper.readTree(firstHandover));
+            mvc.perform(write(post(completePath),owner,oc)
+                .content(handover.replace("qr_http_handover_001","qr_http_handover_new")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_NOT_READY_OR_VERSION_CHANGED"));
+            mvc.perform(write(post(previewPath),owner,oc).content(previewBody)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedHandover,"committed handover replay and consumed proof denials");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
         }
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(reverse?"10":"8");
