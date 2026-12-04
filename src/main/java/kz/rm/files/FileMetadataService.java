@@ -161,7 +161,7 @@ class FileMetadataService {
             return new UploadClaim(intent,null);
         if(!"STAGED".equals(r.state())
                 || (!"NOT_SCANNED".equals(r.scanStatus()) && !"SCANNING".equals(r.scanStatus())))
-            throw new IllegalStateException("Upload not eligible for processing");
+            throw new FileUploadConflict("FILE_UPLOAD_NOT_ELIGIBLE");
         Instant now=Instant.now();
         if("SCANNING".equals(r.scanStatus())
                 && (r.started()==null || !r.started().isBefore(now.minus(CLAIM_TTL))))

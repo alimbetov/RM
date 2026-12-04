@@ -115,6 +115,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> galleryConflict(kz.rm.files.GalleryConflict error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code());
     }
+    @ExceptionHandler(kz.rm.files.FileUploadConflict.class)
+    ResponseEntity<ProblemDetail> fileUploadConflict(kz.rm.files.FileUploadConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code());
+    }
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
         return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");

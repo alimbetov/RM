@@ -3287,6 +3287,16 @@
               }
             }
           },
+          "409": {
+            "description": "Upload intent is not eligible for processing (FILE_UPLOAD_NOT_ELIGIBLE)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Storage, scan or authentication unavailable",
             "content": {

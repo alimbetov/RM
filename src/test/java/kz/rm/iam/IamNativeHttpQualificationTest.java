@@ -2851,7 +2851,7 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT scan_status FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),infected)).isEqualTo("INFECTED");
         long rejectedVersion=w3FileVersion(t,infected);
         mvc.perform(write(put(infectedUpload),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
-            .andExpect(status().is4xxClientError());
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FILE_UPLOAD_NOT_ELIGIBLE"));
         mvc.perform(get(t.root()+"/files/media/"+infected+"/content").secure(true).cookie(t.session()).param("scope","OWN_UPLOADS"))
             .andExpect(status().isForbidden());
         assertThat(w3FileVersion(t,infected)).isEqualTo(rejectedVersion);
