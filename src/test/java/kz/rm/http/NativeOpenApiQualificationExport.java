@@ -245,7 +245,8 @@ public final class NativeOpenApiQualificationExport {
                     iamProblem(responses,"404","PROFILE_NOT_PROVISIONED; initialize with PUT expectedVersion=0");
                 if(key.equals("POST /api/v1/tenants/{tenantId}/iam/roles"))
                     iamProblem(responses,"409","IAM_ROLE_CODE_CONFLICT");
-                if(key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}"))
+                if(key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}")
+                    ||key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access"))
                     iamProblem(responses,"404","Tenant member or personnel profile not found");
                 if(key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel"))
                     iamProblem(responses,"409","Personnel version or employee number conflict");
@@ -293,6 +294,12 @@ public final class NativeOpenApiQualificationExport {
             exposureRow.put("objectScopeEvidence","OPEN");
             exposureRow.put("negativeDomainEvidence","OPEN");
             exposureRow.put("revocationEvidence","OPEN");
+            if (OWNER_MEMBER_READS.contains(key)) {
+                exposureRow.put("tenantScopeEvidence", OWNER_TRANSFER_TEST + " — foreign tenant owner denied");
+                exposureRow.put("objectScopeEvidence", OWNER_TRANSFER_TEST + " — member from another tenant denied");
+                exposureRow.put("negativeDomainEvidence", OWNER_TRANSFER_TEST + " — same-tenant employee denied");
+                exposureRow.put("revocationEvidence", OWNER_TRANSFER_TEST + " — former owner denied with the same session");
+            }
             exposureRow.put("runtimeSerializationEvidence","NOT_ASSERTED");
             var evidence=IAM_SELF_EVIDENCE.get(key);
             if(evidence==null)evidence=COMMERCE_EVIDENCE.get(key);
@@ -457,6 +464,13 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/inspect",new SelfEvidence("inspect","SalesReturnPhysicalService#inspect","SALES_RETURN_INSPECT; assigned warehouse","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/post",new SelfEvidence("post","SalesReturnPhysicalService#post","SALES_RETURN_POST; assigned warehouse","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve",new SelfEvidence("resolve","SalesReturnQuarantineResolutionService#resolve","SALES_RETURN_POST + INVENTORY_RECEIVE or INVENTORY_ADJUST by action; assigned warehouse","OPEN")));
+    private static final String OWNER_TRANSFER_TEST = "recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions";
+    private static final Set<String> OWNER_MEMBER_READS = Set.of(
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding"
+    );
+
     private static final Map<String,SelfEvidence> IAM_SELF_EVIDENCE=Map.ofEntries(
         Map.entry("GET /api/v1/iam/auth/csrf",new SelfEvidence("CSRF bootstrap","IamAuthController#csrf / CookieCsrfTokenRepository","CSRF_ONLY; no actor","loginCookieTenantReadAndLogout")),
         Map.entry("POST /api/v1/iam/auth/registrations",new SelfEvidence("Request registration","NativeAuthHttpAdmission#register -> EmailIdentityService#registerNativeEmail","CSRF_ONLY; rate budget; mailbox proof required","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
@@ -517,8 +531,8 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line PUT","ReportingHierarchyService#setManager","SESSION; owner; direct line; version and cycle checks; no implicit grant","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
         Map.entry("DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line DELETE","ReportingHierarchyService#setManager","SESSION; owner; direct line; version and cycle checks; no implicit grant","OPEN")),
         Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/search",new SelfEvidence("Management members","IamManagementQueryService#members","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
-        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}",new SelfEvidence("Management member","IamManagementQueryService#member","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
-        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",new SelfEvidence("Management memberAccess","IamManagementQueryService#memberAccess","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}",new SelfEvidence("Management member","IamManagementQueryService#member","SESSION; TENANT_RBAC_MANAGE; target membership","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",new SelfEvidence("Management memberAccess","IamManagementQueryService#memberAccess","SESSION; TENANT_RBAC_MANAGE; target membership","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
         Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/page",new SelfEvidence("Management roles","IamManagementQueryService#roles","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
         Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",new SelfEvidence("Management assignments","IamManagementQueryService#assignments","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
         Map.entry("GET /api/v1/tenants/{tenantId}/iam/management-audit",new SelfEvidence("Management managementAudit","IamManagementQueryService#managementAudit","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),

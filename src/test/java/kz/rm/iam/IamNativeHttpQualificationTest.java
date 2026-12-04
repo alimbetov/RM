@@ -420,6 +420,26 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(delete(root+"/roles/"+roleId+"/permissions/CRM_READ"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(get(root+"/members/"+employeeId+"/effective-access").secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.effective.permissions.length()").value(0));
+        UUID foreignTenant=UUID.randomUUID();
+        String foreignOwner=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/tenants"),outsider,outsiderCsrf)
+            .content("""
+                {"tenantId":"%s","legalName":"Foreign LLP","displayName":"Foreign","countryCode":"KZ","additional":false}
+                """.formatted(foreignTenant))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .get("ownerUserId").asText();
+        var memberReads=java.util.List.of("", "/effective-access", "/offboarding");
+        for(String suffix:memberReads){
+            String path=root+"/members/"+employeeId+suffix;
+            mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isOk());
+            mvc.perform(get(path).secure(true).cookie(employee)).andExpect(status().isForbidden());
+            mvc.perform(get(path).secure(true).cookie(outsider)).andExpect(status().isForbidden());
+            var foreignObject=mvc.perform(get(root+"/members/"+foreignOwner+suffix).secure(true).cookie(owner));
+            if(suffix.equals("/offboarding")){
+                foreignObject.andExpect(status().isForbidden());
+            }else{
+                foreignObject.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("IAM_MEMBER_NOT_FOUND"));
+            }
+        }
         String transfer=mapper.readTree(mvc.perform(write(post(root+"/ownership-transfers"),owner,ownerCsrf)
             .content("{\"successorUserId\":\""+employeeId+"\"}")).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString()).get("id").asText();
@@ -429,6 +449,11 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(root+"/ownership-transfers/"+transfer+"/accept"),outsider,outsiderCsrf)).andExpect(status().isForbidden());
         mvc.perform(write(post(root+"/ownership-transfers/"+transfer+"/accept"),employee,employeeCsrf))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ACCEPTED"));
+        for(String suffix:memberReads){
+            String path=root+"/members/"+employeeId+suffix;
+            mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isForbidden());
+            mvc.perform(get(path).secure(true).cookie(employee)).andExpect(status().isOk());
+        }
         mvc.perform(get(root+"/management-audit").secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(get(root+"/management-audit").secure(true).cookie(employee).param("source","RBAC").param("actionCode","OWNER_TRANSFER_ACCEPTED"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
@@ -2217,6 +2242,14 @@ class IamNativeHttpQualificationTest {
                 assertThat(finding.asText()).as(operation.getKey())
                     .doesNotContain("FORBIDDEN_SECRET_FIELD","JPA_ENTITY");
         }
+        String memberPath="/api/v1/tenants/{tenantId}/iam/members/{userId}";
+        for(String suffix:java.util.List.of("", "/effective-access", "/offboarding")){
+            var operation=reconciliation.get("operations").get("GET "+memberPath+suffix);
+            for(String evidence:java.util.List.of("tenantScopeEvidence","objectScopeEvidence","negativeDomainEvidence","revocationEvidence"))
+                assertThat(operation.get(evidence).asText()).startsWith("recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions");
+        }
+        assertThat(paths.get(memberPath+"/effective-access").get("get").get("responses").get("404")
+            .get("content").has("application/problem+json")).isTrue();
         var analytical=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("requestBody").get("content").get("application/json").get("schema");
         var anchors=analytical.get("properties").get("anchors");
