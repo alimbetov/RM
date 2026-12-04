@@ -1065,6 +1065,44 @@ class IamNativeHttpQualificationTest {
                 Long.class,tenant,UUID.fromString(another))).isEqualTo(5L);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
+            // QR versions reset on a new generation. A distinct delayed command
+            // must not revoke the replacement; exact old receipt replay is read-only.
+            String issue="{\"expectedVersion\":5,\"requestKey\":\"fas_qr_issue_001\"}";
+            var firstQr=mapper.readTree(mvc.perform(write(post(secondPath+"/qr"),owner,oc).content(issue))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(1))
+                .andExpect(jsonPath("$.rowVersion").value(0)).andReturn().getResponse().getContentAsString());
+            String firstRef=firstQr.get("publicRef").asText();
+            mvc.perform(get(secondPath+"/qr").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(firstRef));
+            mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc)
+                .content("{\"expectedVersion\":0,\"requestKey\":\"fas_qr_missing_generation\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+            String revoke="{\"expectedGeneration\":1,\"expectedVersion\":0,\"requestKey\":\"fas_qr_revoke_001\"}";
+            mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc).content(revoke))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REVOKED"))
+                .andExpect(jsonPath("$.publicRef").value(firstRef));
+            String reissue="{\"expectedVersion\":5,\"requestKey\":\"fas_qr_reissue_001\"}";
+            var nextQr=mapper.readTree(mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc).content(reissue))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(2))
+                .andExpect(jsonPath("$.rowVersion").value(0)).andReturn().getResponse().getContentAsString());
+            String nextRef=nextQr.get("publicRef").asText();
+            assertThat(nextRef).isNotEqualTo(firstRef);
+            mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc).content(revoke))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(firstRef))
+                .andExpect(jsonPath("$.state").value("REVOKED"));
+            mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc)
+                .content(revoke.replace("fas_qr_revoke_001","fas_qr_delayed_001")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_QR_GENERATION"));
+            mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc)
+                .content(revoke.replace("expectedGeneration\":1","expectedGeneration\":2")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QR_IDEMPOTENCY_CONFLICT"));
+            mvc.perform(get(secondPath+"/qr").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(nextRef))
+                .andExpect(jsonPath("$.state").value("ACTIVE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=? AND generation=2 AND state='ACTIVE' AND row_version=0",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(1);
             String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
             mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
             for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath))

@@ -280,11 +280,21 @@ class PublishedOfferQrQualificationTest {
         String revokeKey="QR01B_"+UUID.randomUUID().toString().replace("-","");
         String reissueKey="QR01B_"+UUID.randomUUID().toString().replace("-","");
         var first=qr.issueOrGet(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),issueKey);
-        var revoked=qr.revoke(f.actor(),f.tenant(),f.offerId(),first.rowVersion(),revokeKey);
+        var revoked=qr.revoke(f.actor(),f.tenant(),f.offerId(),first.generation(),first.rowVersion(),revokeKey);
         assertThat(qr.revoke(f.actor(),f.tenant(),f.offerId(),
-                first.rowVersion(),revokeKey)).isEqualTo(revoked);
+                first.generation(),first.rowVersion(),revokeKey)).isEqualTo(revoked);
         var next=qr.reissue(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),reissueKey);
         assertThat(next.generation()).isEqualTo(2);
+        assertThat(next.rowVersion()).isEqualTo(first.rowVersion());
+        assertThat(qr.revoke(f.actor(),f.tenant(),f.offerId(),first.generation(),first.rowVersion(),revokeKey)).isEqualTo(revoked);
+        assertThatThrownBy(()->qr.revoke(f.actor(),f.tenant(),f.offerId(),next.generation(),next.rowVersion(),revokeKey))
+            .hasMessage("QR_IDEMPOTENCY_CONFLICT");
+        String delayed="QR01B_"+UUID.randomUUID().toString().replace("-","");
+        assertThatThrownBy(()->qr.revoke(f.actor(),f.tenant(),f.offerId(),first.generation(),first.rowVersion(),delayed))
+            .hasMessage("STALE_QR_GENERATION");
+        assertThatThrownBy(()->qr.revoke(f.actor(),f.tenant(),f.offerId(),first.rowVersion()))
+            .hasMessage("STALE_QR_GENERATION");
+        assertThat(qr.reprint(f.actor(),f.tenant(),f.offerId())).isEqualTo(next);
         assertThat(qr.reissue(f.actor(),f.tenant(),f.offerId(),
                 f.offerVersion(),reissueKey)).isEqualTo(next);
         assertThatThrownBy(()->qr.reissue(f.actor(),f.tenant(),f.offerId(),

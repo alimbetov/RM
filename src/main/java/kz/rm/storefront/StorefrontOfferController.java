@@ -35,6 +35,9 @@ public class StorefrontOfferController {
     public record Kzt(@NotNull @Digits(integer=15,fraction=4) @Positive BigDecimal amount,@NotNull @PositiveOrZero Long expectedVersion) {}
     public record Context(@NotNull @PositiveOrZero Long expectedOfferVersion,@NotNull @PositiveOrZero Long expectedContextRevision,@NotBlank @Pattern(regexp="[A-Z0-9_]{1,64}") String unitCode,@NotNull StorefrontOfferService.TaxBasis taxBasis) {}
     public record QrCommand(@NotNull @PositiveOrZero Long expectedVersion,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
+    public record QrRevoke(@NotNull @Positive Integer expectedGeneration,
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @PostMapping
@@ -109,8 +112,8 @@ public class StorefrontOfferController {
     }
 
     @PostMapping("/{offerId}/qr/revoke")
-    public PublishedOfferQrService.Reference revoke(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,@Valid @RequestBody QrCommand body) {
-        return sessions.withActor(NativeSessionCookie.require(request),a->qr.revoke(a,tenantId,offerId,body.expectedVersion(),body.requestKey()));
+    public PublishedOfferQrService.Reference revoke(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,@Valid @RequestBody QrRevoke body) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->qr.revoke(a,tenantId,offerId,body.expectedGeneration(),body.expectedVersion(),body.requestKey()));
     }
 
     @PostMapping("/{offerId}/qr/reissue")
