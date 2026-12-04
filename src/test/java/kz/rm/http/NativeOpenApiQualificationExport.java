@@ -301,6 +301,23 @@ public final class NativeOpenApiQualificationExport {
                 exposureRow.put("revocationEvidence", OWNER_TRANSFER_TEST + " — former owner denied with the same session");
             }
             exposureRow.put("runtimeSerializationEvidence","NOT_ASSERTED");
+            // Preserve controller findings even if an individual method is reviewed.
+            var controllerAudit=handler.getBeanType().getAnnotation(BusinessApiAudit.class);
+            var methodAudit=handler.getMethod().getAnnotation(BusinessApiAudit.class);
+            var findings=new TreeSet<String>();var journeys=new TreeSet<String>();
+            boolean needsRework=false,reviewed=false;
+            for(var annotation:Arrays.asList(controllerAudit,methodAudit)){
+                if(annotation==null)continue;
+                findings.addAll(Arrays.asList(annotation.findings()));
+                journeys.addAll(Arrays.asList(annotation.journeys()));
+                needsRework|=annotation.status()==BusinessApiAudit.Status.NEEDS_REWORK;
+                reviewed|=annotation.status()==BusinessApiAudit.Status.SOURCE_REVIEWED;
+            }
+            require(!needsRework||!findings.isEmpty(),"Audit finding missing "+key);
+            exposureRow.put("businessApiAuditStatus",needsRework?"NEEDS_REWORK":reviewed?"SOURCE_REVIEWED":"NOT_AUDITED");
+            exposureRow.put("businessApiAuditFindings",List.copyOf(findings));
+            exposureRow.put("businessApiAuditJourneys",List.copyOf(journeys));
+            exposureRow.put("businessApiAuditExecution","NOT_ASSERTED");
             var evidence=IAM_SELF_EVIDENCE.get(key);
             if(evidence==null)evidence=COMMERCE_EVIDENCE.get(key);
             if(evidence!=null){

@@ -886,7 +886,7 @@ class IamNativeHttpQualificationTest {
         String role=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
             .content("{\"code\":\"QR_RECOVERY\",\"displayName\":\"QR recovery\"}")).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
+        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE","CATALOG_READ","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
                 "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
                 "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ",
                 "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND",
@@ -922,6 +922,31 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(itemPath+"/publish"),owner,oc)
             .content("{\"expectedVersion\":"+priced.get("rowVersion").asLong()+"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PUBLISHED"));
+        // A fresh UI must rediscover the published item, not retain a create response.
+        mvc.perform(get(catalogRoot).secure(true).cookie(owner)
+                .param("sku",draft.get("sku").asText()).param("state","PUBLISHED").param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(itemId.toString()));
+        mvc.perform(get(itemPath).secure(true).cookie(owner).param("asOf",java.time.Instant.now().toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.item.id").value(itemId.toString()))
+            .andExpect(jsonPath("$.effectivePrice.currency").value("KZT"))
+            .andExpect(jsonPath("$.effectivePrice.amount").value(100.0));
+        mvc.perform(get(itemPath+"/prices").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(catalogRoot).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(itemPath).secure(true).cookie(buyer).param("asOf",java.time.Instant.now().toString()))
+            .andExpect(status().isForbidden());
+        String groupRoot=prefix+"/catalog/groups";
+        var group=mapper.readTree(mvc.perform(write(post(groupRoot),owner,oc)
+            .content("{\"kind\":\"PRODUCT\",\"code\":\"QR_GROUP\",\"label\":\"QR group\",\"expectedRevision\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+            .andReturn().getResponse().getContentAsString());
+        UUID groupId=UUID.fromString(group.get("id").asText());
+        mvc.perform(write(put(groupRoot+"/items/"+itemId+"/assignment"),owner,oc)
+            .content("{\"groupId\":\""+groupId+"\",\"expectedRevision\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(groupId.toString()));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND group_id=? AND revision=1",
+            Integer.class,tenant,itemId,groupId)).isEqualTo(1);
         String storeRoot=prefix+"/storefront";
         var store=mapper.readTree(mvc.perform(write(post(storeRoot),owner,oc)
             .content("{\"slug\":\"qr-http-"+UUID.randomUUID()+"\"}")).andExpect(status().isCreated())
@@ -936,6 +961,17 @@ class IamNativeHttpQualificationTest {
         var offer=mapper.readTree(mvc.perform(write(post(offerPath+"/publish"),owner,oc)
             .content("{\"expectedVersion\":"+offerDraft.get("rowVersion").asLong()+"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        // Reopen by known IDs; discovery by tenant/offer list remains a recorded gap.
+        String storePath=storeRoot+"/"+store.get("id").asText();
+        mvc.perform(get(storePath).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(store.get("id").asText()))
+            .andExpect(jsonPath("$.state").value("PUBLISHED"));
+        mvc.perform(get(offerPath).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(offer.get("id").asText()))
+            .andExpect(jsonPath("$.catalogItemId").value(itemId.toString()))
+            .andExpect(jsonPath("$.state").value("PUBLISHED"));
+        mvc.perform(get(storePath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(offerPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
         String receiptBody=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse.toString(),
             "itemId",itemId.toString(),"quantity",10,"requestKey","qr_stock_"+UUID.randomUUID()));
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
@@ -2301,6 +2337,15 @@ class IamNativeHttpQualificationTest {
             assertThat(row.get("responseFields").isArray()).isTrue();
             assertThat(row.get("responseExposureFindings").isArray()).isTrue();
             assertThat(row.get("runtimeSerializationEvidence").asText()).isEqualTo("NOT_ASSERTED");
+            assertThat(row.get("businessApiAuditExecution").asText()).isEqualTo("NOT_ASSERTED");
+            assertThat(row.get("businessApiAuditStatus").asText())
+                .isIn("NOT_AUDITED","SOURCE_REVIEWED","NEEDS_REWORK");
+            if(row.get("controller").asText().endsWith("CatalogGroupController")
+                ||row.get("controller").asText().endsWith("StorefrontManagementController")
+                ||row.get("controller").asText().endsWith("StorefrontOfferController")){
+                assertThat(row.get("businessApiAuditStatus").asText()).isEqualTo("NEEDS_REWORK");
+                assertThat(row.get("businessApiAuditFindings").size()).isPositive();
+            }
             for(var finding:row.get("responseExposureFindings"))
                 assertThat(finding.asText()).as(operation.getKey())
                     .doesNotContain("FORBIDDEN_SECRET_FIELD","JPA_ENTITY");
