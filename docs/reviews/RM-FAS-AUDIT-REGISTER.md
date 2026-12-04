@@ -32,7 +32,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 
 | Module | Track | Current recorded checkpoint | Final module conclusion |
 |---|---|---|---|
-| IAM | A | Review/open | Pending |
+| IAM | A | R01.BC named HTTP/workforce XML verified at 896e0193; bounded 10-route lifecycle OpenAPI candidate; parity/current exact-SHA and remaining contract inventory open | [RM-FAS-IAM-R01-BC](RM-FAS-IAM-R01-BC.md) — QUALIFICATION_PENDING |
 | Organization | A | Review/open | Pending |
 | KMS | A | Owner journey qualification open | Pending |
 | COMMON | A | Review/open | Pending |
