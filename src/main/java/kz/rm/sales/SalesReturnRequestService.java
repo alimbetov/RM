@@ -68,6 +68,7 @@ public class SalesReturnRequestService {
         if (!"COMPLETED".equals(source.state()))
             throw new CommercialConflictException(CommercialConflictException.Code.RETURN_SOURCE_NOT_COMPLETED);
 
+        SalesReturnRequestKeyFence.claim(jdbc,tenant,requestKey);
         String fingerprint = fingerprint(actor,own.orderId(),lineId,
                 quantity,reasonCode,policyVersion);
         Previous previous = jdbc.query("""

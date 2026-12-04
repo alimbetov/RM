@@ -4242,6 +4242,13 @@ class QrWarehouseHandoverQualificationTest {
                                      String requestKey,java.nio.file.Path ready,
                                      java.nio.file.Path release,java.nio.file.Path log)
                                      throws Exception{
+        return startQr07R2Worker(mode,c,returnId,revision,requestKey,ready,release,log,null);
+    }
+
+    private Process startQr07R2Worker(String mode,Context c,UUID returnId,long revision,
+                                     String requestKey,java.nio.file.Path ready,
+                                     java.nio.file.Path release,java.nio.file.Path log,String proof)
+                                     throws Exception{
         String cp=workerClasspath();
         String javaExecutable=java.nio.file.Path.of(System.getProperty("java.home"),
                 "bin","java").toString();
@@ -4258,12 +4265,60 @@ class QrWarehouseHandoverQualificationTest {
                 worker.getOutputStream(),java.nio.charset.StandardCharsets.UTF_8))){
             input.write(identityAuthority.jwksUri().toString());input.newLine();
             input.write(token);input.newLine();
+            if(proof!=null){input.write(proof);input.newLine();}
         }catch(Exception failure){
             worker.destroyForcibly();
             worker.waitFor(15,TimeUnit.SECONDS);
             throw new AssertionError("Signed worker input failed: "+failure.getClass().getSimpleName());
         }
         return worker;
+    }
+
+    @Test void qr07R2ReceptionHardCrashBeforeCommit() throws Exception { receptionCrash(true); }
+    @Test void qr07R2ReceptionHardCrashAfterCommit() throws Exception { receptionCrash(false); }
+
+    private void receptionCrash(boolean beforeCommit) throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,false);var claim=qr07R2Approved(c,o,1);
+        String proof=qr07PhysicalProof(c,claim.requestId()),request=key();
+        BigDecimal before=stock(c,c.itemOne(),"on_hand");
+        var dir=java.nio.file.Files.createTempDirectory("qr07-reception-crash-");
+        Process worker=null,retry=null;
+        try{
+            worker=startQr07R2Worker(beforeCommit?"RECEIVE_HALT_BEFORE_COMMIT":"RECEIVE_HALT_AFTER_COMMIT",
+                c,claim.requestId(),2,request,java.nio.file.Path.of("-"),java.nio.file.Path.of("-"),
+                dir.resolve("crash.log"),proof);
+            assertThat(waitQr06bProcess(worker,dir.resolve("crash.log"),90)).isEqualTo(beforeCommit?86:87);
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.sales_return_request WHERE tenant_id=? AND id=?",
+                String.class,c.tenant(),claim.requestId())).isEqualTo(beforeCommit?"APPROVED":"RECEIVED");
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.sales_return_reception_proof WHERE tenant_id=? AND return_id=?",
+                String.class,c.tenant(),claim.requestId())).isEqualTo(beforeCommit?"ISSUED":"CONSUMED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_reception WHERE tenant_id=? AND return_id=?",
+                Integer.class,c.tenant(),claim.requestId())).isEqualTo(beforeCommit?0:1);
+            UUID receipt=beforeCommit?null:jdbc.queryForObject("SELECT receipt_id FROM crm.sales_return_reception WHERE tenant_id=? AND return_id=?",
+                UUID.class,c.tenant(),claim.requestId());
+            retry=startQr07R2Worker("RECEIVE_NORMAL",c,claim.requestId(),2,request,
+                java.nio.file.Path.of("-"),java.nio.file.Path.of("-"),dir.resolve("retry.log"),proof);
+            assertThat(waitQr06bProcess(retry,dir.resolve("retry.log"),90)).isZero();
+            UUID committed=jdbc.queryForObject("SELECT receipt_id FROM crm.sales_return_reception WHERE tenant_id=? AND return_id=?",
+                UUID.class,c.tenant(),claim.requestId());
+            assertThat(committed).isNotNull();
+            if(receipt!=null)assertThat(committed).isEqualTo(receipt);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_event WHERE tenant_id=? AND return_id=? AND event_type IN ('AWAITING_RECEIPT','RECEIVED')",
+                Integer.class,c.tenant(),claim.requestId())).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_return_request WHERE tenant_id=? AND id=?",
+                Long.class,c.tenant(),claim.requestId())).isEqualTo(4);
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.sales_return_reception_proof WHERE tenant_id=? AND return_id=?",
+                String.class,c.tenant(),claim.requestId())).isEqualTo("CONSUMED");
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo(before);
+            assertExactlyOneHandover(c,o,1);
+        }finally{
+            if(worker!=null&&worker.isAlive())worker.destroyForcibly();
+            if(retry!=null&&retry.isAlive())retry.destroyForcibly();
+            java.nio.file.Files.deleteIfExists(dir.resolve("crash.log"));
+            java.nio.file.Files.deleteIfExists(dir.resolve("retry.log"));
+            java.nio.file.Files.deleteIfExists(dir);
+        }
     }
 
     @Test void qr07R2JvmHardCrashBeforePostCommitRollsBackAndRetryPostsOnce()
@@ -4383,6 +4438,66 @@ class QrWarehouseHandoverQualificationTest {
         }
     }
 
+
+    @Test void qr07R25HistoricalProofKeyCannotRotateOrMoveToAnotherReturn() throws Exception {
+        requirePostgres();
+        var c=context();var first=qr07R2Approved(c,ready(c,false),1);
+        var second=qr07R2Approved(c,ready(c,false),1);
+        String old=key(),next=key();
+        returnProof.issue(c.buyer(),c.tenant(),first.requestId(),old);
+        var current=returnProof.issue(c.buyer(),c.tenant(),first.requestId(),next);
+        assertThat(current.generation()).isEqualTo(2);
+        for(UUID id:List.of(first.requestId(),second.requestId()))
+            assertThatThrownBy(()->returnProof.issue(c.buyer(),c.tenant(),id,old))
+                .isInstanceOf(CommercialConflictException.class)
+                .hasMessage("RETURN_PROOF_RECOVERY_REQUIRED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_proof_key WHERE tenant_id=? AND return_id=?",
+                Integer.class,c.tenant(),first.requestId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_reception_proof WHERE tenant_id=? AND return_id=?",
+                Integer.class,c.tenant(),second.requestId())).isZero();
+        assertThat(returnPhysical.receive(c.staff(),c.tenant(),c.warehouse(),first.requestId(),
+                2,current.rawProof(),key()).state()).isEqualTo("RECEIVED");
+    }
+
+    @Test void qr07R0CrossOrderDifferentBuyersSameKeyOneWinner() throws Exception {
+        requirePostgres();
+        var c=strictRet04Context();
+        UUID otherId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "return-buyer-"+UUID.randomUUID(),"Other buyer")).getId();
+        var otherActor=verified(otherId);String email="return-other-"+UUID.randomUUID()+"@example.kz";
+        VerifiedBuyerEmailFixture.registerAndVerify(emailIdentities,crypto,jdbc,otherActor,email,null);
+        var other=new Context(c.tenant(),c.warehouse(),c.otherWarehouse(),c.itemOne(),c.itemTwo(),
+            c.offerOne(),c.offerTwo(),c.storeSlug(),c.owner(),c.staff(),otherActor,email,c.strictQrRef());
+        var a=ready(c,false);var b=ready(other,false);
+        for(var pair:List.of(java.util.Map.entry(c,a),java.util.Map.entry(other,b))){
+            var x=pair.getKey();var o=pair.getValue();
+            var issued=pickup.issue(x.buyer(),o.publicRef(),key());
+            pickup.complete(x.staff(),x.tenant(),x.warehouse(),issued.rawProof(),true,version(x,o),key());
+        }
+        String shared=key();var ready=new CountDownLatch(2);var go=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var futures=new ArrayList<java.util.concurrent.Future<Boolean>>();
+            for(var pair:List.of(java.util.Map.entry(c,a),java.util.Map.entry(other,b)))futures.add(pool.submit(()->{
+                ready.countDown();if(!go.await(15,TimeUnit.SECONDS))throw new IllegalStateException("BARRIER");
+                try{
+                    returns.request(pair.getKey().buyer(),pair.getValue().publicRef(),pair.getValue().lines().getFirst(),1,
+                        "DAMAGED","UAT_1",shared);
+                    return true;
+                }catch(CommercialConflictException conflict){
+                    assertThat(conflict).hasMessage("RETURN_IDEMPOTENCY_CONFLICT");
+                    return false;
+                }
+            }));
+            assertThat(ready.await(15,TimeUnit.SECONDS)).isTrue();go.countDown();
+            int winners=0;for(var future:futures)if(future.get(60,TimeUnit.SECONDS))winners++;
+            assertThat(winners).isEqualTo(1);
+        }finally{go.countDown();}
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_request WHERE tenant_id=? AND request_key=?",
+            Integer.class,c.tenant(),shared)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_line WHERE tenant_id=?",
+            Integer.class,c.tenant())).isEqualTo(1);
+        assertExactlyOneHandover(c,a,1);assertExactlyOneHandover(other,b,1);
+    }
 
     @Test void qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce() throws Exception {
         requirePostgres();
