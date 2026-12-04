@@ -1634,4 +1634,70 @@ class AnalyticalJobFoundationQualificationTest {
             }finally{jobs.yieldProgress(claim);}
         }
     }
+
+    @Test void schedulerTwoJvmConcurrentNightOraclePg() throws Exception {
+        var instant=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
+        String zone=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+            .slot().plusSeconds(86400).isBefore(instant.plusSeconds(900))?"Asia/Almaty":"Etc/UTC";
+        var first=ownerFacts(zone);var second=ownerFacts(zone);
+        var tz=java.time.ZoneId.of(zone);
+        LocalDate until=AnalyticalJobService.latestNight(
+            jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant(),
+            new PeriodResolver.Policy(tz,1)).until(),from=until.minusDays(10),historical=until.minusDays(2);
+        var manager=context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        var history=new SalesReportMaterializationEvidence(context,jdbc,manager);
+        UUID a=first.tenant(),b=second.tenant();
+        for(UUID tenant:List.of(a,b)){
+            UUID template=jdbc.queryForObject("SELECT id FROM crm.sales_order WHERE tenant_id=? ORDER BY created_at,id LIMIT 1",UUID.class,tenant);
+            new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
+                if(tenant.equals(a)){
+                    history.historicalOrder(tenant,template,historical,"KZT","40","60");
+                    history.historicalOrder(tenant,template,historical,"KZT","200");
+                }else history.historicalOrder(tenant,template,historical,"KZT","125");
+            });
+        }
+        try{
+            SchedulerParallelWorker.runPair(a,b,from);
+            var lo=from.atStartOfDay(tz).toOffsetDateTime();var hi=until.atStartOfDay(tz).toOffsetDateTime();
+            for(UUID tenant:List.of(a,b)){
+                UUID generation=jdbc.queryForObject("""
+                    SELECT j.generation_id FROM crm.int_analytics_job_run j JOIN crm.int_active_generation p
+                        ON p.tenant_id=j.tenant_id AND p.generation_id=j.generation_id AND p.dim_proof_id=j.active_proof_id
+                    WHERE j.tenant_id=? AND j.job_type='NIGHT' AND j.status='COMPLETED' AND j.from_day=? AND j.until_day=?
+                        AND j.lease_owner IS NULL AND j.lease_until IS NULL AND j.cluster_slot IS NULL
+                    """,UUID.class,tenant,from,until);
+                BigDecimal oracle=jdbc.queryForObject("""
+                    SELECT sum(l.quantity*l.unit_price_snapshot)
+                    FROM crm.sales_order_line l JOIN crm.sales_order_status_event e
+                        ON e.tenant_id=l.tenant_id AND e.order_id=l.order_id
+                    WHERE l.tenant_id=? AND e.event_type='PLACED' AND e.occurred_at>=? AND e.occurred_at<?
+                    """,BigDecimal.class,tenant,lo,hi);
+                assertThat(oracle).isEqualByComparingTo(tenant.equals(a)?"300":"125");
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(DISTINCT order_id) FROM crm.sales_order_status_event
+                    WHERE tenant_id=? AND event_type='PLACED' AND occurred_at>=? AND occurred_at<?
+                    """,Integer.class,tenant,lo,hi)).isEqualTo(tenant.equals(a)?2:1);
+                BigDecimal l1Total=from.datesUntil(until).flatMap(d->l1.buckets(tenant,generation,d).stream())
+                    .filter(bucket->bucket.metric()==MetricRegistry.Code.BOOKED_ORDER_AMOUNT)
+                    .map(L1ProjectionService.Bucket::amount).reduce(BigDecimal.ZERO,BigDecimal::add);
+                assertThat(l1Total).isEqualByComparingTo(oracle);
+                assertThat(jdbc.queryForObject("""
+                    SELECT sum(amount) FROM crm.int_l2_contribution WHERE tenant_id=? AND generation_id=? AND stream_code='BOOKED'
+                    """,BigDecimal.class,tenant,generation)).isEqualByComparingTo(oracle);
+                assertThat(jdbc.queryForObject("""
+                    SELECT sum(amount) FROM crm.int_l3_cell WHERE tenant_id=? AND generation_id=? AND stream_code='BOOKED' AND period_code='D'
+                    """,BigDecimal.class,tenant,generation)).isEqualByComparingTo(oracle);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_projection_generation WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+                UUID foreign=tenant.equals(a)?b:a;
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_projection_generation WHERE tenant_id=? AND generation_id=?",
+                    Integer.class,foreign,generation)).isZero();
+            }
+        }finally{
+            // Only after both children have exited: isolate a failed fixture.
+            jdbc.update("""
+                UPDATE crm.int_analytics_job_run SET status='PENDING',cluster_slot=NULL,lease_owner=NULL,lease_until=NULL
+                WHERE tenant_id IN (?,?) AND status='RUNNING'
+                """,a,b);
+        }
+    }
 }

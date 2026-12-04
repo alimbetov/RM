@@ -504,6 +504,10 @@
     {
       "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
       "name": "schedulerBlockedNightDoesNotStarveForeignIntradayPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerTwoJvmConcurrentNightOraclePg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"

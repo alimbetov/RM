@@ -191,4 +191,5 @@ jobs:
             rm-intelligence-role-gate.log
             target/scheduler-crash-*.log
             target/scheduler-oidc-transport-*.log
+            target/scheduler-parallel-*.log
           if-no-files-found: error
