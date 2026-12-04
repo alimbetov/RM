@@ -861,6 +861,28 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(put(staffRead),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(get(mine).secure(true).cookie(employee)).andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()));
+        String managerList=taskPath+"/manager";
+        var beforeManagedReads=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(get(managerList).secure(true).cookie(owner)
+            .param("assigneeUserId",employeeId.toString()).param("state","IN_PROGRESS")
+            .param("dueFrom",pastDue.toString()).param("dueBefore",pastDue.plusSeconds(1).toString())
+            .param("limit","1").param("offset","0"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(firstTaskId.toString()))
+            .andExpect(jsonPath("$[0].version").value(1));
+        mvc.perform(get(managerList).secure(true).cookie(owner)
+            .param("state","IN_PROGRESS").param("limit","1").param("offset","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(managerList).secure(true).cookie(owner)
+            .param("assigneeUserId",UUID.randomUUID().toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(managerList).secure(true).cookie(owner)
+            .param("dueFrom",pastDue.toString()).param("dueBefore",pastDue.toString()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(managerList).secure(true).cookie(owner).param("limit","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(managerList).secure(true).cookie(employee))
+            .andExpect(status().isForbidden());
         String managerDetail=taskPath+"/manager/"+firstTaskId;
         mvc.perform(get(managerDetail).secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
@@ -868,6 +890,12 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].action").value("STARTED"));
         mvc.perform(get(managerDetail).secure(true).cookie(employee)).andExpect(status().isForbidden());
         mvc.perform(get(managerDetail+"/history").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(managerDetail+"/history").secure(true).cookie(owner).param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].newVersion").value(1));
+        mvc.perform(get(managerDetail+"/history").secure(true).cookie(owner).param("limit","0"))
+            .andExpect(status().isBadRequest());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeManagedReads,"Tasks manager list/detail/history");
         // Positive archive and cancellation must not create an overdue signal.
         mvc.perform(write(post(secondTask+"/archive"),owner,ownerCsrf)
             .content("{\"expectedVersion\":6,\"requestKey\":\"radar_archive_done\"}"))
@@ -1307,9 +1335,34 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
             var oidcTask=taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey);
             assertThat(taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey)).isEqualTo(oidcTask);
+            String transferredDetail=tasksRoot+"/manager/"+oidcTask.id();
+            // Neither creator nor current supervisor: no managed point/history access.
+            var beforeTransferRead=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            for(String read:java.util.List.of(transferredDetail,transferredDetail+"/history"))
+                mvc.perform(get(read).secure(true).cookie(owner))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(get(tasksRoot+"/manager").secure(true).cookie(owner)
+                .param("assigneeUserId",employeeId.toString()).param("limit","100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '"+oidcTask.id()+"')]").isEmpty());
+            // Creator access is intentionally retained even without reporting scope.
+            mvc.perform(get(tasksRoot+"/manager/"+pending).secure(true).cookie(owner))
+                .andExpect(status().isOk());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTransferRead,"Tasks current manager scope before hierarchy transfer");
             mvc.perform(write(put(line),owner,ownerCsrf)
                 .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":6}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(7));
+            var afterTransferRead=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            mvc.perform(get(transferredDetail).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(oidcTask.id().toString()))
+                .andExpect(jsonPath("$.version").value(0));
+            mvc.perform(get(transferredDetail+"/history").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].action").value("CREATED"));
+            mvc.perform(get(tasksRoot+"/manager").secure(true).cookie(owner)
+                .param("assigneeUserId",employeeId.toString()).param("limit","100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '"+oidcTask.id()+"')]").isNotEmpty());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,afterTransferRead,"Tasks current manager scope after hierarchy transfer");
             org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey))
                 .isInstanceOf(SecurityException.class);
             mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isOk());
