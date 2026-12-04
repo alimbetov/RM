@@ -2439,9 +2439,18 @@ class IamNativeHttpQualificationTest {
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
         assertThat(documented).hasSize(13).isSubsetOf(actual);
-        assertThat(documented).filteredOn(route->route.contains("/sales/orders"))
-            .containsExactlyInAnyOrderElementsOf(actual.stream()
-                .filter(route->route.contains("/sales/orders")).toList());
+        // Reviewed commerce covers six lifecycle routes. The three additional
+        // QR/packaging operations remain covered by the complete structural export.
+        var additionalSales=java.util.Set.of(
+            "GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
+            "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
+            "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging");
+        var reviewedSales=new java.util.TreeSet<String>(documented.stream()
+            .filter(route->route.contains("/sales/orders")).toList());
+        assertThat(reviewedSales).hasSize(6).doesNotContainAnyElementsOf(additionalSales);
+        reviewedSales.addAll(additionalSales);
+        assertThat(reviewedSales).containsExactlyInAnyOrderElementsOf(actual.stream()
+            .filter(route->route.contains("/sales/orders")).toList());
         var components=(java.util.Map<?,?>)openapi.get("components");
         var schemas=(java.util.Map<?,?>)components.get("schemas");
         for(Class<?> dto:java.util.List.of(kz.rm.autoorder.BuyerCheckoutController.Checkout.class,
@@ -3945,7 +3954,12 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(337);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(341);
+        for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
+            var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
+            assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");
+            assertThat(operation.get("x-rm-contract-status").asText()).isEqualTo("REVIEWED_DOCUMENT");
+        }
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();
