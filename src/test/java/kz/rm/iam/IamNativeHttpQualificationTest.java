@@ -2281,6 +2281,8 @@ class IamNativeHttpQualificationTest {
         NativeBusinessInvariantEvidence.unchanged(jdbc,beforeCheckout,"checkout missing CSRF or stale price");
         UUID order=UUID.fromString(mapper.readTree(mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+        var xdFinancial=NativeBusinessInvariantEvidence.financial(jdbc,tenant,order);
+        NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,10,0,0,"checkout");
         var committedCheckout=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
         mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody)).andExpect(status().isOk())
             .andExpect(jsonPath("$.order.orderId").value(order.toString()));
@@ -2509,6 +2511,8 @@ class IamNativeHttpQualificationTest {
             """,Integer.class,tenant,order,buyerId)).isEqualTo(1);
         mvc.perform(write(post(prefix+"/sales/orders/"+order+"/confirm"),employee,ec)
             .content("{\"warehouseId\":\""+warehouse+"\"}")).andExpect(status().isOk());
+        NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,10,2,0,"confirmed reservation");
+        NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"confirmation");
         String warehouseRoot=prefix+"/sales/warehouses/"+warehouse;
         String picking=warehouseRoot+"/orders/"+order+"/picking";
         String responsibility=warehouseRoot+"/picking/responsibility";
@@ -2557,6 +2561,8 @@ class IamNativeHttpQualificationTest {
             .content("{\"expectedVersion\":"+(version+3)+",\"requestKey\":\"qr_http_ready_001\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY_FOR_PICKUP"))
             .andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,10,2,0,"ready for pickup");
+        NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"picking");
         String sellerOrderPath=prefix+"/sales/orders/"+order;
         var readyBeforeConflict=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
         mvc.perform(write(post(sellerOrderPath+"/confirm"),owner,oc)
@@ -2915,6 +2921,9 @@ class IamNativeHttpQualificationTest {
             NativeBusinessInvariantEvidence.unchanged(jdbc,committedHandover,"committed handover replay and consumed proof denials");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
         }
+        NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,reverse?10:8,0,0,"terminal handover or reverse");
+        NativeBusinessInvariantEvidence.handoverLinkedDebit(jdbc,tenant,order,warehouse,itemId,reverse);
+        NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"terminal handover or reverse");
         var beforeTerminalPicking=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
         mvc.perform(get(picking+"/exceptions/current").secure(true).cookie(owner)).andExpect(status().isNotFound());
         mvc.perform(get(picking.replace(warehouse.toString(),UUID.randomUUID().toString())+"/exceptions/current").secure(true).cookie(owner)).andExpect(status().isForbidden());
@@ -2985,6 +2994,8 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("INSPECTED"));
             assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("8");
+            NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,8,0,0,"return inspected before posting");
+            NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"physical return reception and inspection");
             String postingBody="{\"expectedVersion\":5,\"requestKey\":\"journey_return_post\"}";
             var beforePosting=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(physicalReturn+"/inspect"),owner,oc)
@@ -3013,6 +3024,16 @@ class IamNativeHttpQualificationTest {
             assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
                 String.class,tenant,order)).isEqualTo("COMPLETED");
 
+            NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,9,0,0,"return restocked");
+            NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"return restock");
+            if(postgres)assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.sales_return_posting p
+                JOIN crm.sales_return_line l ON l.tenant_id=p.tenant_id AND l.return_id=p.return_id
+                JOIN crm.inv_stock_movement m ON m.tenant_id=p.tenant_id AND m.id=p.movement_id
+                WHERE p.tenant_id=? AND p.return_id=? AND l.order_id=? AND p.warehouse_id=? AND p.item_id=?
+                  AND p.disposition='RESTOCK' AND m.location_id=p.warehouse_id AND m.item_id=p.item_id
+                  AND m.delta_quantity=p.quantity AND p.quantity=l.quantity AND p.quantity=1
+                """,Integer.class,tenant,UUID.fromString(returnId),order,warehouse,itemId)).isEqualTo(1);
             // Returns R1.1: rediscovery, ownership, role/warehouse and bounded pagination.
             String buyerList="/api/v1/buyer/returns", buyerDetail="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId;
             String sellerList=prefix+"/sales/returns", warehouseList=warehouseRoot+"/returns";
@@ -3080,6 +3101,8 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(qw+"/post"),owner,oc)
                 .content("{\"expectedVersion\":5,\"requestKey\":\"journey_quarantine_post\"}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("QUARANTINED"));
+            NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,9,0,1,"quarantine posted");
+            NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"quarantine posted");
             String resolveBody="{\"expectedVersion\":6,\"action\":\"DISPOSE\",\"evidence\":\"DISPOSE_MVP\",\"requestKey\":\"journey_quarantine_resolve\"}";
             if(quarantineRestock)resolveBody=resolveBody.replace("DISPOSE","RESTOCK");
             String targetState=quarantineRestock?"RESTOCKED":"DISPOSED";
@@ -3100,6 +3123,8 @@ class IamNativeHttpQualificationTest {
 
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_quarantine_resolution WHERE tenant_id=? AND return_id=?",
                 Integer.class,tenant,UUID.fromString(quarantineId))).isEqualTo(1);
+            NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,quarantineRestock?10:9,0,0,"quarantine resolved");
+            NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"quarantine resolved");
             if(quarantineRestock){
                 assertThat(jdbc.queryForObject("""
                     SELECT count(*) FROM crm.sales_return_quarantine_resolution q

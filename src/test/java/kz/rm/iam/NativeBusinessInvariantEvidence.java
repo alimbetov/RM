@@ -79,6 +79,82 @@ final class NativeBusinessInvariantEvidence {
                 .containsExactlyElementsOf(before.fingerprints().get(table));
     }
 
+    // The order lifecycle legitimately changes status, version and warehouse.
+    // The accepted monetary and buyer identity projection must not change.
+    record FinancialSnapshot(List<String> header,List<String> lines){}
+    static FinancialSnapshot financial(JdbcTemplate jdbc,UUID tenant,UUID order) throws Exception {
+        outside();
+        if(!postgres(jdbc))return null;
+        var header=jdbc.queryForList("""
+            SELECT md5(jsonb_build_array(id,pending_email_identity_id,buyer_user_id,total_amount,currency,
+                fulfillment_mode,created_at)::text) FROM crm.sales_order WHERE tenant_id=? AND id=?
+            """,String.class,tenant,order);
+        var lines=jdbc.queryForList("""
+            SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l
+            WHERE tenant_id=? AND order_id=? ORDER BY fingerprint
+            """,String.class,tenant,order);
+        assertThat(header).hasSize(1);
+        assertThat(lines).isNotEmpty();
+        return new FinancialSnapshot(List.copyOf(header),List.copyOf(lines));
+    }
+
+    static void financialUnchanged(JdbcTemplate jdbc,UUID tenant,UUID order,FinancialSnapshot before,String phase) throws Exception {
+        if(before!=null)assertThat(financial(jdbc,tenant,order)).as(phase+" / accepted order terms").isEqualTo(before);
+    }
+
+    // Independent committed-state oracle on a fresh test position with zero
+    // initial stock: ledger sum and active reservations must equal projections.
+    // Quarantine credits and resolutions are separate from sellable movements.
+    static void stockConservation(JdbcTemplate jdbc,UUID tenant,UUID warehouse,UUID item,
+                                  int onHand,int reserved,int quarantine,String phase) throws Exception {
+        outside();
+        if(!postgres(jdbc))return;
+        var n=java.math.BigDecimal.class;
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+            n,tenant,warehouse,item)).as(phase+" / on hand").isEqualByComparingTo(Integer.toString(onHand));
+        assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+            n,tenant,warehouse,item)).as(phase+" / reserved").isEqualByComparingTo(Integer.toString(reserved));
+        assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(delta_quantity),0) FROM crm.inv_stock_movement WHERE tenant_id=? AND location_id=? AND item_id=?",
+            n,tenant,warehouse,item)).as(phase+" / sellable ledger").isEqualByComparingTo(Integer.toString(onHand));
+        assertThat(jdbc.queryForObject("""
+            SELECT COALESCE(SUM(quantity),0) FROM crm.inv_stock_reservation
+            WHERE tenant_id=? AND location_id=? AND item_id=? AND state='ACTIVE'
+            """,n,tenant,warehouse,item)).as(phase+" / active reservation ledger").isEqualByComparingTo(Integer.toString(reserved));
+        assertThat(jdbc.queryForObject("""
+            SELECT COALESCE(SUM(quantity),0) FROM crm.inv_return_quarantine_balance
+            WHERE tenant_id=? AND warehouse_id=? AND item_id=?
+            """,n,tenant,warehouse,item)).as(phase+" / quarantine projection").isEqualByComparingTo(Integer.toString(quarantine));
+        assertThat(jdbc.queryForObject("""
+            SELECT (SELECT COALESCE(SUM(delta_quantity),0) FROM crm.inv_return_quarantine_movement
+                    WHERE tenant_id=? AND warehouse_id=? AND item_id=?)
+                 - (SELECT COALESCE(SUM(quantity),0) FROM crm.sales_return_quarantine_resolution
+                    WHERE tenant_id=? AND warehouse_id=? AND item_id=?)
+            """,n,tenant,warehouse,item,tenant,warehouse,item)).as(phase+" / quarantine ledger").isEqualByComparingTo(Integer.toString(quarantine));
+    }
+
+    static void handoverLinkedDebit(JdbcTemplate jdbc,UUID tenant,UUID order,UUID warehouse,UUID item,boolean reverse) throws Exception {
+        outside();
+        if(!postgres(jdbc))return;
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.inv_stock_reservation r JOIN crm.sales_order_line l
+              ON l.tenant_id=r.tenant_id AND l.order_id=r.order_id AND l.id=r.order_line_id
+            WHERE r.tenant_id=? AND r.order_id=? AND r.location_id=? AND r.item_id=?
+              AND r.state=? AND r.quantity=l.quantity AND r.quantity=2
+            """,Integer.class,tenant,order,warehouse,item,reverse?"RELEASED":"FULFILLED")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.sales_pickup_handover h
+            JOIN crm.sales_pickup_handover_line hl ON hl.tenant_id=h.tenant_id AND hl.handover_id=h.id
+            JOIN crm.inv_stock_reservation r ON r.tenant_id=hl.tenant_id AND r.id=hl.reservation_id
+            JOIN crm.inv_stock_movement m ON m.tenant_id=hl.tenant_id AND m.id=hl.movement_id
+            JOIN crm.sales_order_status_event e ON e.tenant_id=h.tenant_id AND e.id=h.status_event_id
+            WHERE h.tenant_id=? AND h.order_id=? AND h.warehouse_id=?
+              AND r.order_id=h.order_id AND r.location_id=h.warehouse_id AND r.item_id=?
+              AND m.location_id=r.location_id AND m.item_id=r.item_id AND m.delta_quantity=-hl.quantity
+              AND hl.quantity=r.quantity AND r.state='FULFILLED'
+              AND e.order_id=h.order_id AND e.event_type='COMPLETED'
+            """,Integer.class,tenant,order,warehouse,item)).isEqualTo(reverse?0:1);
+    }
+
     static void failCrmLinkInsert(JdbcTemplate jdbc,UUID tenant,UUID interaction,
                                   Callable<MvcResult> command) throws Exception {
         if(!postgres(jdbc))return;
