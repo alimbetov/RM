@@ -516,6 +516,10 @@
     {
       "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
       "name": "schedulerMixedNightIntradayBoundedWorkloadPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIndependentJvmClaimL2L3CrashPg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"
