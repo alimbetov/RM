@@ -265,6 +265,17 @@ public final class NativeOpenApiQualificationExport {
                 "transportAdmission",frozen.get(key),"businessOperationEvidence","OPEN",
                 "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
                 "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
+            var exposure=NativeResponseExposureInventory.inspect(handler.getMethod());
+            var exposureRow=map(reconciliation.get(key));
+            exposureRow.put("responseTypes",exposure.types());
+            exposureRow.put("responseFields",exposure.fields());
+            exposureRow.put("responseExposureFindings",exposure.findings());
+            exposureRow.put("responseExposureStatus",exposure.status());
+            exposureRow.put("tenantScopeEvidence","OPEN");
+            exposureRow.put("objectScopeEvidence","OPEN");
+            exposureRow.put("negativeDomainEvidence","OPEN");
+            exposureRow.put("revocationEvidence","OPEN");
+            exposureRow.put("runtimeSerializationEvidence","NOT_ASSERTED");
             var evidence=IAM_SELF_EVIDENCE.get(key);
             if(evidence==null)evidence=COMMERCE_EVIDENCE.get(key);
             if(evidence!=null){

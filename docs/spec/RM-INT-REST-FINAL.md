@@ -26,3 +26,6 @@ Explicit nullable response fields for analytical results/query evidence, factor-
 
 ## Integrated REST Q2–Q3C.2-D.1 — explicit response serialization fixtures
 Extended application-Jackson field allowlists for CRM customer/contact/link/order history, sales summary, inventory position/movement, organization location, FX approval receipt and task overdue page/cursor. Authorized PII and integrity digests remain intentional contract fields; no production response or permission changes. Reviewed additive confirmed buyer lookup and reconciled source inventory, preserving previous hash and HOLD. CRM populated upgrade Maven 429 and strict CRM skipped PERF cases remain open; no gate weakened. Runtime pending.
+
+## REST D.2A/B and E foundation — recursive response inventory
+Existing MVC/OpenAPI reconciliation now exports recursive response types, record fields and static exposure findings for each frozen Native route. Flags for JPA entities, opaque types, maps, binary/non-record types and sensitive names are review candidates, not proof of leakage or clearance. Explicit OPEN tenant/object/negative/revocation evidence and NOT_ASSERTED serialization evidence retained. Synthetic scanner regression and export coverage assertions added. No production changes; strict exposure allowlist and actual runtime remediation remain open.

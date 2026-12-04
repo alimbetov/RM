@@ -2207,6 +2207,13 @@ class IamNativeHttpQualificationTest {
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
         assertThat(reconciliation.get("routes").asInt()).isEqualTo(319);
+        for(var operation:reconciliation.get("operations").properties()){
+            var row=operation.getValue();
+            assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();
+            assertThat(row.get("responseFields").isArray()).isTrue();
+            assertThat(row.get("responseExposureFindings").isArray()).isTrue();
+            assertThat(row.get("runtimeSerializationEvidence").asText()).isEqualTo("NOT_ASSERTED");
+        }
         var analytical=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("requestBody").get("content").get("application/json").get("schema");
         var anchors=analytical.get("properties").get("anchors");
