@@ -1981,6 +1981,21 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.code").value("PICKUP_PROOF_RECOVERY_REQUIRED"))
             .andExpect(jsonPath("$.rawProof").doesNotExist());
         NativeBusinessInvariantEvidence.unchanged(jdbc,issuedEvidence,"same key cannot disclose or rotate proof");
+        // Controlled fixture aging: use the real HTTP admission after a DB-persisted expiry.
+        assertThat(jdbc.update("""
+            UPDATE crm.sales_pickup_credential SET issued_at=?,expires_at=?
+            WHERE tenant_id=? AND order_id=? AND state='ISSUED'
+            """,java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(3600)),
+            java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(60)),tenant,order)).isEqualTo(1);
+        var expiredEvidence=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(write(post(warehouseRoot+"/handover/preview"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("rawProof",firstProof))))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post(warehouseRoot+"/handover/complete"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("rawProof",firstProof,"explicitConfirm",true,
+                "expectedVersion",readyVersion,"requestKey","qr_http_expired_handover"))))
+            .andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,expiredEvidence,"expired proof cannot preview or complete");
         String proof=mapper.readTree(mvc.perform(write(post(proofPath),buyer,bc)
             .content("{\"requestKey\":\"qr_http_proof_002\"}")).andExpect(status().isOk())
             .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.generation").value(2))
@@ -2144,10 +2159,17 @@ class IamNativeHttpQualificationTest {
             String reverseLine="{\"itemId\":\""+itemId+"\",\"quantity\":2,\"expectedVersion\":"+(beforeRecovery+1)+
                 ",\"requestKey\":\"qr_http_reverse_line\"}";
             mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),employee,ec).content(reverseLine)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"rehired picker reverse denied");
+            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc)
+                .content(reverseLine.replace("\"quantity\":2","\"quantity\":1")))
+                .andExpect(status().isBadRequest());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"incorrect physical return quantity denied");
             mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
             mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
+            assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("10");
+            assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("2");
             String finish="{\"expectedVersion\":"+(beforeRecovery+2)+",\"requestKey\":\"qr_http_reverse_finish\"}";
             mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
