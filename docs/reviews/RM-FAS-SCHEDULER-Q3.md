@@ -7,3 +7,13 @@ Q3.1, Q3.3-Q3.6 remain open until actual evidence. No AUDITED or production rele
 
 Q3.3: expanded existing real TLS fixture to alternate 429/503 through exhaustion, assert no premature claim at every persisted backoff and no claim after provider recovery on terminal FAILED. No real-time 60/300/900 second waits; existing test-only scheduling advance retained. Execution pending.
 Q3.4: schedulerTwoJvmMixedQueuePg + SchedulerMixedProcessWorker. Two independent JVMs start with opposite job types, observe simultaneous RUNNING claims, then consume one shared mixed queue with fact budget 1/period budget 2. Parent checks four completed jobs, no dangling leases, NIGHT attempt growth and owner/rollup amount parity, INTRADAY PARTIAL vs MISSING with no generation publication. Worker logs include elapsed and per-step p95/max diagnostic samples. This is a bounded multi-process workload, not a long sustained Kubernetes benchmark. No production latency threshold authorized; actual load evidence remains open.
+
+## Q3.5/Q3.6 evidence checkpoint
+
+At the last inspection:
+- Q2 source `f6345988bb295a294fe2287a3c82374a422c44e3`, targeted run [47379027687](https://github.com/alimbetov/RM/actions/runs/47379027687) queued, no artifacts.
+- Q3 crash source `cf2c93882c532b00a189ef1ee372eb0a09677122`, targeted run [47379585038](https://github.com/alimbetov/RM/actions/runs/47379585038) queued.
+- Q3 mixed source `908b068f1e5f8a64579fe23eb018acf7e78a90ba`, targeted run [47379784086](https://github.com/alimbetov/RM/actions/runs/47379784086), job 145204453208 queued, no artifacts. Exact-SHA run 47379784082 pending at inspection.
+- Static source-to-registry reconciliation at Q3 mixed SHA: 43 test methods, 43 registered, no missing/extra. Not a compiled or executed count.
+
+The canonical module progress index alone is updated; no operation/controller or service AUDITED evidence is added. The scheduler is an internal execution contour, no HTTP route invented. Q3.1 actual regression recovery, Q3.3 actual retry execution, Q3.5 independent artifact/JUnit verification and Q3.6 acceptance remain open. Q3.4 sustained load/resource envelope remains unqualified; bounded mixed worker timings cannot substitute for a production SLA. Next action: inspect actual runner results and recover defects before any more speculative expansion of test scope. No mandatory checks disabled. No release admission.
