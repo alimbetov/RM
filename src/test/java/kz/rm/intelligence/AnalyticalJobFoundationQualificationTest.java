@@ -763,6 +763,13 @@ class AnalyticalJobFoundationQualificationTest {
             """,Long.class,source.tenant(),source.warehouse(),
                 java.sql.Timestamp.from(result.fromInclusive()),java.sql.Timestamp.from(result.toExclusive()));
         assertThat(observed).isZero();
+        assertFulfillmentOwnerParity(source,result.fromInclusive(),result.toExclusive(),0,null,null);
+        // A genuinely populated source slice: live operations are not moved
+        // into the closed window and the cancelled order must not contribute.
+        var liveFrom=result.toExclusive();
+        var liveUntil=java.time.Instant.now().plusSeconds(86400);
+        assertFulfillmentOwnerParity(source,liveFrom,liveUntil,1,"225","3");
+        assertFulfillmentOwnerParity(other,liveFrom,liveUntil,0,null,null);
         assertThat(result.quality()).isEqualTo(DataQuality.MISSING);
         assertThat(result.items()).isEmpty();assertThat(result.matrix()).isEmpty();
         assertThatThrownBy(()->service.read(source.staff(),other.tenant(),other.warehouse(),"KZT",end))
@@ -775,6 +782,66 @@ class AnalyticalJobFoundationQualificationTest {
             assertThat(book.getSheet("ObservedEvidence").getLastRowNum()).isZero();
             assertThat(book.getSheet("Dashboard").getRow(2).getCell(0).getStringCellValue()).contains("MISSING");
         }
+    }
+
+    /**
+     * Independent owner-table FULFILLED oracle. Compare exact movement identity,
+     * business timestamp, SKU, line currency, amount and quantity, not merely
+     * aggregates. Parity is necessary but never proves historical continuity.
+     */
+    private void assertFulfillmentOwnerParity(OwnerFacts source,java.time.Instant from,java.time.Instant until,
+                                              long expectedRows,String expectedAmount,String expectedUnits){
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+            context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tx.setReadOnly(true);
+        tx.executeWithoutResult(status->{
+            var oracle=jdbc.queryForMap("""
+                WITH scope AS (SELECT CAST(? AS uuid) tenant,CAST(? AS uuid) warehouse,
+                    CAST(? AS timestamptz) lo,CAST(? AS timestamptz) hi),
+                owner_rows AS (
+                    SELECT m.id movement_id,l.id line_id,l.order_id,m.item_id sku_id,
+                           e.occurred_at event_at,trim(l.currency)::varchar currency,
+                           abs(m.delta_quantity)*l.unit_price_snapshot amount,
+                           -m.delta_quantity units
+                    FROM crm.inv_stock_movement m
+                    JOIN crm.inv_stock_reservation r ON r.tenant_id=m.tenant_id AND r.id=m.reservation_id
+                        AND r.location_id=m.location_id AND r.item_id=m.item_id
+                    JOIN crm.sales_order_line l ON l.tenant_id=r.tenant_id AND l.id=r.order_line_id
+                        AND l.order_id=r.order_id
+                    JOIN crm.sales_order_status_event e ON e.tenant_id=l.tenant_id AND e.order_id=l.order_id
+                        AND e.event_type='COMPLETED'
+                    JOIN crm.int_sales_line_dimension d ON d.tenant_id=l.tenant_id AND d.line_id=l.id
+                    CROSS JOIN scope p
+                    WHERE m.tenant_id=p.tenant AND m.location_id=p.warehouse
+                        AND m.movement_kind='FULFILLMENT' AND d.item_kind='PRODUCT' AND trim(l.currency)='KZT'
+                        AND e.occurred_at>=p.lo AND e.occurred_at<p.hi
+                        AND NOT EXISTS (SELECT 1 FROM crm.sales_order_status_event duplicate
+                            WHERE duplicate.tenant_id=e.tenant_id AND duplicate.order_id=e.order_id
+                              AND duplicate.event_type='COMPLETED' AND duplicate.id<>e.id)
+                ), source_rows AS (
+                    SELECT s.movement_id,s.line_id,s.order_id,s.sku_id,s.event_at,trim(s.currency)::varchar,
+                           s.amount,s.product_order_units
+                    FROM crm.int_l2_expected_source s CROSS JOIN scope p
+                    WHERE s.tenant_id=p.tenant AND s.warehouse_id=p.warehouse AND s.currency='KZT'
+                        AND s.stream_code='FULFILLED' AND s.item_kind='PRODUCT'
+                        AND s.event_at>=p.lo AND s.event_at<p.hi
+                ), differences AS (
+                    (SELECT * FROM owner_rows EXCEPT ALL SELECT * FROM source_rows)
+                    UNION ALL
+                    (SELECT * FROM source_rows EXCEPT ALL SELECT * FROM owner_rows)
+                )
+                SELECT (SELECT count(*) FROM differences) mismatches,
+                       count(*) observed,sum(amount) amount,sum(units) units
+                FROM owner_rows
+                """,source.tenant(),source.warehouse(),java.sql.Timestamp.from(from),java.sql.Timestamp.from(until));
+            assertThat(((Number)oracle.get("mismatches")).longValue()).isZero();
+            assertThat(((Number)oracle.get("observed")).longValue()).isEqualTo(expectedRows);
+            if(expectedAmount==null)assertThat(oracle.get("amount")).isNull();
+            else assertThat((BigDecimal)oracle.get("amount")).isEqualByComparingTo(expectedAmount);
+            if(expectedUnits==null)assertThat(oracle.get("units")).isNull();
+            else assertThat((BigDecimal)oracle.get("units")).isEqualByComparingTo(expectedUnits);
+        });
     }
 
     @Test void virtualEnterpriseReplaysTwoClosedMonthsFromHistoricalOwnerFactsPg() throws Exception {
