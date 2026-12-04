@@ -190,6 +190,18 @@ final class NativeRuntimeContractQualification {
             "id","workspaceId","type","name","katoCode","addressLine","status","createdAt","updatedAt","rowVersion");
         fields(mapper,new kz.rm.fx.auto.FxAutoDraftApprovalService.Receipt(id,id,id,"a".repeat(64),"b".repeat(64),time,1),
             "approvalId","policyId","revisionId","payloadSha256","scopeSha256","expiresAt","targetCount");
+        var task=new kz.rm.tasks.TaskService.Task(id,id,"Review order",id,id,kz.rm.tasks.TaskState.OPEN,time,0);
+        fields(mapper,task,"tenantId","id","title","assigneeUserId","createdBy","state","dueAt","version");
+        fields(mapper,new kz.rm.tasks.TaskService.Event(id,id,id,"CREATED",kz.rm.tasks.TaskState.OPEN,
+            kz.rm.tasks.TaskState.OPEN,0L,1L,time,id,id,time,time,"SOURCE_CANCELLED"),
+            "id","taskId","actorUserId","action","from","to","previousVersion","newVersion","occurredAt",
+            "previousAssigneeUserId","nextAssigneeUserId","previousDueAt","nextDueAt","reasonCode");
+        fields(mapper,new kz.rm.tasks.TaskService.QueuePage(List.of(task),id),"items","nextAfterId");
+        fields(mapper,new kz.rm.tasks.TaskCrmFollowupService.Link(id,id,id,id,time),
+            "tenantId","taskId","interactionId","createdBy","linkedAt");
+        var pendingTask=new kz.rm.tasks.TaskCrmReconciliationService.Pending(id,kz.rm.tasks.TaskState.OPEN,id,0);
+        fields(mapper,pendingTask,"taskId","state","assigneeUserId","version");
+        fields(mapper,new kz.rm.tasks.TaskCrmReconciliationService.PendingPage(List.of(pendingTask),id),"items","nextAfterTaskId");
         fields(mapper,new kz.rm.tasks.TaskCalendarHttpPage.Cursor(time,id),"lastDate","lastTaskId");
         fields(mapper,new kz.rm.tasks.TaskReadModelController.OverdueCursor(time,id),"lastDueAt","lastTaskId");
         fields(mapper,new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id),"afterDueAt","afterTaskId");
@@ -259,12 +271,22 @@ final class NativeRuntimeContractQualification {
         // Constructor is package-private: use test-only reflection to preserve the service API.
         var taskConstructor=kz.rm.tasks.TaskConflictException.class.getDeclaredConstructor(String.class);
         taskConstructor.setAccessible(true);
-        for(String code:List.of("TASK_REQUEST_REPLAY_CONFLICT","TASK_STALE_VERSION","TASK_ASSIGNEE_AVAILABLE",
-                "TASK_REASSIGN_STATE_INVALID","TASK_CONCURRENT_MODIFICATION","TASK_RECOVERY_STATE_INVALID",
-                "TASK_REQUEUE_STATE_INVALID","TASK_RECEIPT_SUPERSEDED")){
-            resolve(context,mappings,resolver,"GET "+TENANT+"/tasks/{taskId}",
-                taskConstructor.newInstance(code),409,code);cases++;
+        for(var entry:Map.of(
+            "PUT "+TENANT+"/tasks/{taskId}/assignee",List.of("TASK_REQUEST_REPLAY_CONFLICT","TASK_STALE_VERSION",
+                "TASK_REASSIGN_STATE_INVALID","TASK_CONCURRENT_MODIFICATION","TASK_RECEIPT_SUPERSEDED","TASK_NO_CHANGE"),
+            "PUT "+TENANT+"/tasks/{taskId}/due-at",List.of("TASK_RESCHEDULE_TERMINAL"),
+            "POST "+TENANT+"/tasks/{taskId}/start",List.of("TASK_TRANSITION_INVALID"),
+            "POST "+TENANT+"/tasks/{taskId}/cancel",List.of("TASK_CANCEL_TERMINAL"),
+            "POST "+TENANT+"/tasks/{taskId}/archive",List.of("TASK_ARCHIVE_REQUIRES_COMPLETED"),
+            "POST "+TENANT+"/iam/responsibility/tasks/{taskId}/stop",List.of("TASK_ASSIGNEE_AVAILABLE","TASK_RECOVERY_STATE_INVALID"),
+            "POST "+TENANT+"/iam/responsibility/tasks/{taskId}/requeue",List.of("TASK_REQUEUE_STATE_INVALID"),
+            "POST "+TENANT+"/crm/interactions/{interactionId}/tasks",List.of("TASK_CRM_INTERACTION_NOT_ACTIVE","TASK_CRM_LINK_REPLAY_CONFLICT"),
+            "POST "+TENANT+"/crm/interactions/{interactionId}/tasks/{taskId}/reconcile-cancelled",List.of("TASK_CRM_SOURCE_NOT_CANCELLED")
+        ).entrySet())for(String code:entry.getValue()){
+            resolve(context,mappings,resolver,entry.getKey(),taskConstructor.newInstance(code),409,code);cases++;
         }
+        resolve(context,mappings,resolver,"POST "+TENANT+"/crm/interactions/{interactionId}/tasks",
+            new IllegalStateException(SENTINEL),500,"INTERNAL_ERROR");cases++;
         assertThat(cases).isGreaterThanOrEqualTo(100);
         var security=new MockHttpServletResponse();
         RmSecurityProblems.write(security,503,"AUTHENTICATION_UNAVAILABLE");

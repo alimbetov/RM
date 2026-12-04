@@ -194,6 +194,24 @@ public final class NativeOpenApiQualificationExport {
                 require(!manual.containsKey("security")||manual.get("security").equals(List.of(obj("nativeSession",List.of()))),
                     "Reviewed session override mismatch "+key);
             }
+            if(Set.of("TaskController","TaskCrmController","TaskManagementController","TaskReadModelController","TaskResponsibilityController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Tasks contract "+key);
+                require(taskBindingKeys(manual).equals(taskBindingKeys(inferred)),"Tasks binding drift "+key);
+                require(manual.containsKey("requestBody")==inferred.containsKey("requestBody"),"Tasks request body drift "+key);
+                if(manual.containsKey("requestBody")){
+                    var m=map(manual.get("requestBody"));var i=map(inferred.get("requestBody"));
+                    require(Objects.equals(m.get("required"),i.get("required")),"Tasks request required drift "+key);
+                    var request=crmJsonSchema(m);
+                    if(request.containsKey("$ref"))request=map(schemas.get(((String)request.get("$ref")).substring(REF.length())));
+                    verifyCrmShape(request,crmJsonSchema(i),key+" request",true);
+                    require(map(manual.get("responses")).containsKey("409"),"Missing Tasks conflict "+key);
+                }
+                var responses=map(manual.get("responses"));
+                require(responses.containsKey("200"),"Missing Tasks success "+key);
+                for(String status:List.of("400","401","403","503","default"))
+                    require(map(map(responses.get(status)).get("content")).containsKey("application/problem+json"),"Tasks problem response missing "+key+" "+status);
+            }
             if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController")
                     .contains(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed CRM contract "+key);
@@ -791,6 +809,16 @@ public final class NativeOpenApiQualificationExport {
             }
             gaps.add("Decimal lexical scale and numeric coercion require review");
         }
+    }
+
+    private static Set<String> taskBindingKeys(Map<String,Object> operation){
+        var keys=new TreeSet<String>();
+        for(Object value:(List<?>)operation.get("parameters")){
+            var p=map(value);
+            if(Set.of("path","query").contains(p.get("in")))
+                require(keys.add(p.get("in")+" "+p.get("name")+" "+p.get("required")),"Duplicate Tasks binding");
+        }
+        return keys;
     }
 
     private static void verifyCrmContract(String key,Map<String,Object> manual,Map<String,Object> inferred){
