@@ -208,26 +208,54 @@ public final class ReportUploadQualificationEvidence {
     private static void qualifyPublicationCommit(ApplicationContext context,JdbcTemplate jdbc,
         PlatformTransactionManager manager,VerifiedActor actor,VerifiedActor foreign,
         TrustedReportFile report,UUID file)throws IOException{
-        UUID c=UUID.randomUUID(),w=UUID.randomUUID();
-        assertTrue(jdbc.queryForObject("SELECT reporting.int_report_register_consumer(?,?,?,?,?)",
-            Boolean.class,report.tenant(),report.instance(),c,report.dataset(),report.stagingDate()));
-        long token=jdbc.queryForObject("SELECT reporting.int_report_claim_consumer(?,?,?,?,?,?)",
-            Long.class,report.tenant(),report.instance(),c,report.dataset(),report.stagingDate(),w);
+        UUID w=UUID.randomUUID();
+        var lifecycle=new kz.rm.intelligence.ReportPublicationLifecycle(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
+        var initial=lifecycle.claim(actor,report,file,w);
+        assertEquals(initial,lifecycle.claim(actor,report,file,w));
+        assertThrows(SecurityException.class,()->lifecycle.claim(actor,report,file,UUID.randomUUID()));
+        UUID c=initial.consumer();
+        // Owner test fixture advances lease only; no runtime lease-shortening API.
+        assertEquals(1,jdbc.update("UPDATE reporting.int_report_consumer SET lease_until=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND instance_id=? AND consumer_id=?",report.tenant(),report.instance(),c));
+        UUID successor=UUID.randomUUID();
+        var next=lifecycle.claim(actor,report,file,successor);
+        assertEquals(initial.token()+1,next.token());
+        assertEquals(c,next.consumer());
+        long token=next.token();
+        var staleService=new kz.rm.intelligence.ReportPublicationCommit(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
+        assertThrows(SecurityException.class,()->staleService.publish(actor,report,file,c,w,initial.token()));
         var service=new kz.rm.intelligence.ReportPublicationCommit(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
-        assertThrows(SecurityException.class,()->service.publish(foreign,report,file,c,w,token));
-        assertThrows(SecurityException.class,()->service.publish(actor,report,file,c,w,token+1));
+        assertThrows(SecurityException.class,()->service.publish(foreign,report,file,c,successor,token));
+        assertThrows(SecurityException.class,()->service.publish(actor,report,file,c,successor,token+1));
         String constraint="ck_rp1_"+c.toString().replace("-","");
         jdbc.execute("ALTER TABLE reporting.int_report_publication ADD CONSTRAINT "+constraint+
             " CHECK (consumer_id <> '"+c+"'::uuid)");
         try{
-            assertThrows(org.springframework.dao.DataAccessException.class,()->service.publish(actor,report,file,c,w,token));
+            assertThrows(org.springframework.dao.DataAccessException.class,()->service.publish(actor,report,file,c,successor,token));
             assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Long.class,report.tenant(),file));
             assertEquals("ACTIVE",jdbc.queryForObject("SELECT state FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=? AND consumer_id=?",String.class,report.tenant(),report.instance(),c));
         }finally{jdbc.execute("ALTER TABLE reporting.int_report_publication DROP CONSTRAINT "+constraint);}
-        var receipt=service.publish(actor,report,file,c,w,token);
+        kz.rm.intelligence.ReportPublicationCommit.Receipt receipt;
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var start=new java.util.concurrent.CountDownLatch(1);
+            var first=pool.submit(()->{start.await();return service.publish(actor,report,file,c,successor,token);});
+            var second=pool.submit(()->{start.await();return new kz.rm.intelligence.ReportPublicationCommit(jdbc,context.getBean(ReportFilePublicationGate.class),manager).publish(actor,report,file,c,successor,token);});
+            start.countDown();
+            try{
+                receipt=first.get(30,java.util.concurrent.TimeUnit.SECONDS);
+                assertEquals(receipt,second.get(30,java.util.concurrent.TimeUnit.SECONDS));
+            }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new IOException(ex);}
+            catch(java.util.concurrent.ExecutionException|java.util.concurrent.TimeoutException ex){throw new IOException(ex);}
+        }
         var restarted=new kz.rm.intelligence.ReportPublicationCommit(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
-        assertEquals(receipt,restarted.publish(actor,report,file,c,w,token));
-        assertThrows(SecurityException.class,()->restarted.publish(actor,report,file,c,w,token+1));
+        assertEquals(receipt,restarted.publish(actor,report,file,c,successor,token));
+        assertEquals(receipt,lifecycle.publishUploaded(actor,report,file,UUID.randomUUID()));
+        var source=new kz.rm.intelligence.ReportPublishedSource(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
+        assertEquals(receipt.instanceId(),source.find(actor,report,receipt.eventId()).orElseThrow().instanceId());
+        assertTrue(source.find(actor,report,UUID.randomUUID()).isEmpty());
+        assertThrows(SecurityException.class,()->source.find(foreign,report,receipt.eventId()));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("DELETE FROM crm.file_attachment WHERE tenant_id=? AND id=?",report.tenant(),receipt.attachmentId()));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("UPDATE reporting.int_report_consumer SET token=token+1 WHERE tenant_id=? AND instance_id=? AND consumer_id=?",report.tenant(),report.instance(),c));
+        assertThrows(SecurityException.class,()->restarted.publish(actor,report,file,c,successor,token+1));
         assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Long.class,report.tenant(),file));
         assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=? AND event_type='REPORT_PUBLISHED' AND event_id=?",Long.class,report.tenant(),report.instance(),receipt.eventId()));
         assertEquals("PUBLISHED_PENDING_ACK",jdbc.queryForObject("SELECT state FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=? AND consumer_id=?",String.class,report.tenant(),report.instance(),c));

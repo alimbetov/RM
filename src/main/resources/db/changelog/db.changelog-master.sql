@@ -9858,3 +9858,69 @@ CREATE TRIGGER trg_int_report_publication_no_truncate BEFORE TRUNCATE ON reporti
  FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
 REVOKE ALL ON reporting.int_report_publication FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PUBLICATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0296-int-report-publication-integrity dbms:postgresql splitStatements:false
+-- A report attachment is immutable and must have a matching owner receipt at COMMIT.
+CREATE UNIQUE INDEX uk_file_report_instance_xlsx ON crm.file_attachment(tenant_id,owner_id)
+ WHERE owner_type='REPORT_INSTANCE' AND purpose='REPORT_XLSX';
+CREATE FUNCTION reporting.int_report_attachment_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP<>'INSERT' THEN
+   IF OLD.owner_type='REPORT_INSTANCE' THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_IMMUTABLE'; END IF;
+   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+   IF NEW.owner_type='REPORT_INSTANCE' THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_IDENTITY'; END IF;
+   RETURN NEW;
+ END IF;
+ IF NEW.owner_type='REPORT_INSTANCE' AND NOT EXISTS(
+   SELECT 1 FROM reporting.int_report_file_intent i
+   WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.owner_id
+     AND i.file_id=NEW.file_id AND i.requester_id=NEW.created_by
+     AND i.format_code='XLSX' AND NEW.purpose='REPORT_XLSX' AND NEW.detached_at IS NULL)
+ THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_SCOPE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_attachment_guard BEFORE INSERT OR UPDATE OR DELETE ON crm.file_attachment
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_attachment_guard();
+CREATE FUNCTION reporting.int_report_attachment_commit() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.owner_type='REPORT_INSTANCE' AND NOT EXISTS(
+   SELECT 1 FROM reporting.int_report_publication p
+   WHERE p.tenant_id=NEW.tenant_id AND p.instance_id=NEW.owner_id
+     AND p.attachment_id=NEW.id AND p.file_id=NEW.file_id)
+ THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_WITHOUT_PUBLICATION'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_int_report_attachment_commit AFTER INSERT ON crm.file_attachment
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reporting.int_report_attachment_commit();
+CREATE FUNCTION reporting.int_report_consumer_publication_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF OLD.state IN ('PUBLISHED_PENDING_ACK','PUBLISHED_ACK') THEN
+   RAISE EXCEPTION 'REPORT_PUBLISHED_CONSUMER_IMMUTABLE';
+ END IF;
+ IF NEW.state='PUBLISHED_ACK' THEN RAISE EXCEPTION 'REPORT_ACK_NOT_ADMITTED'; END IF;
+ IF NEW.state='PUBLISHED_PENDING_ACK' AND
+    (OLD.state<>'ACTIVE' OR OLD.lease_until<=clock_timestamp() OR NEW.token<>OLD.token)
+ THEN RAISE EXCEPTION 'REPORT_PUBLICATION_CONSUMER_FENCE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_consumer_publication_guard BEFORE UPDATE ON reporting.int_report_consumer
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_consumer_publication_guard();
+CREATE FUNCTION reporting.int_report_consumer_commit() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.state IN ('PUBLISHED_PENDING_ACK','PUBLISHED_ACK') AND NOT EXISTS(
+   SELECT 1 FROM reporting.int_report_publication p WHERE p.tenant_id=NEW.tenant_id
+    AND p.instance_id=NEW.instance_id AND p.consumer_id=NEW.consumer_id
+    AND p.consumer_token=NEW.token AND p.content_digest=NEW.publication_digest
+    AND p.published_at=NEW.published_at)
+ THEN RAISE EXCEPTION 'REPORT_CONSUMER_WITHOUT_PUBLICATION'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_int_report_consumer_commit AFTER INSERT OR UPDATE ON reporting.int_report_consumer
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reporting.int_report_consumer_commit();
+REVOKE ALL ON FUNCTION reporting.int_report_attachment_guard(),reporting.int_report_attachment_commit(),
+ reporting.int_report_consumer_publication_guard(),reporting.int_report_consumer_commit() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PUBLICATION_INTEGRITY_FORWARD_ONLY'; END; $$;

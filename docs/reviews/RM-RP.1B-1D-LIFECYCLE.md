@@ -1,0 +1,8 @@
+# RM-RP.1B–1D — lifecycle and owner source candidate
+Parent ea09afe41d99cbd334113f26e420c1deabb7cc9a. Batch implementation requested, no intermediate GREEN wait; all qualification and activation gates preserved.
+
+- RP.1B: dormant ReportPublicationLifecycle orchestrates trusted upload and stable consumer claim, exact same-worker claim reuse, expired lease takeover and published receipt recovery. Additive 0296 protects report attachments and published consumer rows and checks matching receipt at transaction commit. ACK is deliberately denied pending separate policy. No retention enabled.
+- RP.1C: extend existing PG evidence with lease takeover, stale worker/token rejection, concurrent exact publication on two service instances, same receipt after restart of service object, immutable attachment/consumer. No independent JVM crash or observed PG blocking edge yet. Existing rollback preserved. Fixture changes lease only. Not a hard crash proof.
+- RP.1D: typed ReportPublishedSource, requester capability and fresh owner admission, safe event metadata only. Existing EVT canonical registry is SALES/INVENTORY and not expanded; no EVT worker, receipt, rule or delivery admission. Adapter is a dormant owner-side candidate, not canonical EVT integration PASS. Consumer ACK and audience policy unresolved.
+
+No local compile/PG execution, all candidates unqualified. Need populated migration, current P4.1A.5-Q and exact SHA, integration source registry and distinct actor revoke order, two-JVM crash, catalog/read policy and storage final fence. No new API, automatic activation or weakened checks. Production HOLD.
