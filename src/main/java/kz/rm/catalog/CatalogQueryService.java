@@ -20,7 +20,7 @@ import java.util.UUID;
 @Service
 public class CatalogQueryService {
     public record Price(UUID id,BigDecimal amount,String currency,Instant validFrom) {}
-    public record Details(CatalogItemService.Item item,String sourceName,Price effectivePrice) {}
+    public record Details(CatalogItemService.Item item,String sourceName,Price effectivePrice,CatalogGroupService.Assignment groupAssignment) {}
     public record Event(UUID id,String action,long revision,Instant occurredAt) {}
 
     private final JdbcTemplate jdbc;
@@ -47,7 +47,8 @@ public class CatalogQueryService {
                 SELECT name FROM crm.cat_item_i18n
                 WHERE tenant_id=? AND item_id=? AND locale=?
                 """,rs->rs.next()?rs.getString(1):null,tenant,itemId,item.getFirst().sourceLocale());
-        return new Details(item.getFirst(),name,effective(tenant,itemId,asOf));
+        return new Details(item.getFirst(),name,effective(tenant,itemId,asOf),
+            CatalogGroupService.readAssignment(jdbc,tenant,itemId,null));
     }
 
     @Transactional

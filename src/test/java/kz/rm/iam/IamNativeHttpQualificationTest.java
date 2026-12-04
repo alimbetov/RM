@@ -938,6 +938,11 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(itemPath).secure(true).cookie(buyer).param("asOf",java.time.Instant.now().toString()))
             .andExpect(status().isForbidden());
         String groupRoot=prefix+"/catalog/groups";
+        String assignmentPath=groupRoot+"/items/"+itemId+"/assignment";
+        mvc.perform(get(groupRoot).secure(true).cookie(owner).param("kind","PRODUCT"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(assignmentPath).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(0));
         var group=mapper.readTree(mvc.perform(write(post(groupRoot),owner,oc)
             .content("{\"kind\":\"PRODUCT\",\"code\":\"QR_GROUP\",\"label\":\"QR group\",\"expectedRevision\":0}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
@@ -948,6 +953,48 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(groupId.toString()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND group_id=? AND revision=1",
             Integer.class,tenant,itemId,groupId)).isEqualTo(1);
+        var child=mapper.readTree(mvc.perform(write(post(groupRoot),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("kind","PRODUCT","code","QR_CHILD",
+                "label","QR child","parentId",groupId,"expectedRevision",0))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var newer=mapper.readTree(mvc.perform(write(post(groupRoot),owner,oc)
+            .content("{\"kind\":\"PRODUCT\",\"code\":\"QR_GROUP\",\"label\":\"Updated group\",\"expectedRevision\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2))
+            .andReturn().getResponse().getContentAsString());
+        UUID newerId=UUID.fromString(newer.get("id").asText());
+        mvc.perform(get(groupRoot).secure(true).cookie(owner).param("kind","PRODUCT").param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+            .andExpect(jsonPath("$.items[0].id").value(child.get("id").asText()))
+            .andExpect(jsonPath("$.items[0].parentId").value(groupId.toString()));
+        mvc.perform(get(groupRoot).secure(true).cookie(owner).param("kind","PRODUCT").param("currentOnly","false"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3));
+        mvc.perform(get(groupRoot).secure(true).cookie(owner).param("kind","PRODUCT").param("page","99"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+            .andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(groupRoot+"/"+groupId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(write(put(assignmentPath),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("groupId",newerId,"expectedRevision",1))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+        mvc.perform(get(assignmentPath).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(newerId.toString()));
+        mvc.perform(get(assignmentPath).secure(true).cookie(owner).param("revision","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(groupId.toString()));
+        mvc.perform(get(itemPath).secure(true).cookie(owner).param("asOf",java.time.Instant.now().toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.groupAssignment.revision").value(2))
+            .andExpect(jsonPath("$.groupAssignment.groupId").value(newerId.toString()));
+        mvc.perform(get(groupRoot).secure(true).cookie(owner).param("kind","PRODUCT").param("size","0"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(assignmentPath).secure(true).cookie(owner).param("revision","99"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(groupRoot).secure(true).cookie(buyer).param("kind","PRODUCT"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(groupRoot+"/"+groupId).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(assignmentPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_node WHERE tenant_id=? AND kind='PRODUCT'",
+            Integer.class,tenant)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=?",
+            Integer.class,tenant,itemId)).isEqualTo(2);
         String storeRoot=prefix+"/storefront";
         mvc.perform(get(storeRoot).secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(content().json("[]"));
@@ -1654,7 +1701,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(49).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(52).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
@@ -2523,7 +2570,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(330);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(333);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

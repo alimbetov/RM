@@ -30,6 +30,9 @@ GET /api/v1/reference/kato/regions SESSION
 GET /api/v1/reference/kato/territories SESSION
 GET /api/v1/reference/kato/territories/{code} SESSION
 GET /api/v1/reference/kato/territories/{code}/ancestors SESSION
+GET /api/v1/tenants/{tenantId}/catalog/groups SESSION
+GET /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment SESSION
+GET /api/v1/tenants/{tenantId}/catalog/groups/{groupId} SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items/{itemId} SESSION
 GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery SESSION

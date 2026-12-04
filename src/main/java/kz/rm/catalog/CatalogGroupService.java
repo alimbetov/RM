@@ -7,6 +7,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -22,6 +25,86 @@ public class CatalogGroupService {
         if(actor==null||tenant==null)throw new SecurityException("Verified actor and tenant required");
         auth.requireForCommand(actor.userId(),tenant,DomainPermission.CATALOG_WRITE);
     }
+    private void admitRead(VerifiedActor actor,UUID tenant){
+        if(actor==null||tenant==null)throw new SecurityException("Verified actor and tenant required");
+        auth.requireForCommand(actor.userId(),tenant,DomainPermission.CATALOG_READ);
+    }
+
+    /** Current heads or immutable historical nodes; exact parent IDs are never rewritten. */
+    @Transactional
+    public Page<Node> search(VerifiedActor actor,UUID tenant,CatalogItem.Kind kind,
+                             boolean currentOnly,int page,int size){
+        admitRead(actor,tenant);
+        if(kind==null||page<0||size<1||size>100)throw new IllegalArgumentException("CAT_GROUP_INVALID_PAGE");
+        record Row(Node node,long total){}
+        var rows=jdbc.query("""
+            WITH filtered AS (
+                SELECT n.id,n.kind,n.group_code,n.revision,n.parent_id,n.label
+                FROM crm.cat_group_node n
+                WHERE n.tenant_id=? AND n.kind=?
+                  AND (?=FALSE OR NOT EXISTS (
+                    SELECT 1 FROM crm.cat_group_node newer
+                    WHERE newer.tenant_id=n.tenant_id AND newer.kind=n.kind
+                      AND newer.group_code=n.group_code AND newer.revision>n.revision))
+            ), totals AS (SELECT count(*) AS total FROM filtered),
+            page_rows AS (
+                SELECT * FROM filtered ORDER BY group_code,revision DESC,id LIMIT ? OFFSET ?
+            )
+            SELECT p.id,p.kind,p.group_code,p.revision,p.parent_id,p.label,t.total
+            FROM totals t LEFT JOIN page_rows p ON 1=1
+            ORDER BY p.group_code,p.revision DESC,p.id
+            """,(rs,n)->new Row(rs.getObject("id",UUID.class)==null?null:mapNode(rs),rs.getLong("total")),
+            tenant,kind.name(),currentOnly,size,(long)page*size);
+        return new PageImpl<>(rows.stream().map(Row::node).filter(Objects::nonNull).toList(),
+            PageRequest.of(page,size),rows.isEmpty()?0L:rows.getFirst().total());
+    }
+
+    @Transactional
+    public Node getNode(VerifiedActor actor,UUID tenant,UUID groupId){
+        admitRead(actor,tenant);
+        Objects.requireNonNull(groupId);
+        var nodes=jdbc.query("""
+            SELECT id,kind,group_code,revision,parent_id,label FROM crm.cat_group_node
+            WHERE tenant_id=? AND id=?
+            """,(rs,n)->mapNode(rs),tenant,groupId);
+        if(nodes.isEmpty())throw new IllegalArgumentException("CAT_GROUP_NOT_FOUND");
+        return nodes.getFirst();
+    }
+
+    @Transactional
+    public Assignment getAssignment(VerifiedActor actor,UUID tenant,UUID item,Long revision){
+        admitRead(actor,tenant);
+        Objects.requireNonNull(item);
+        if(revision!=null&&revision<1)throw new IllegalArgumentException("CAT_ASSIGNMENT_REVISION");
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT CASE WHEN count(*)=1 THEN TRUE ELSE FALSE END FROM crm.cat_item
+            WHERE tenant_id=? AND id=?
+            """,Boolean.class,tenant,item)))
+            throw new IllegalArgumentException("CAT_ASSIGNMENT_ITEM_NOT_FOUND");
+        return readAssignment(jdbc,tenant,item,revision);
+    }
+
+    /** Internal projection; caller must already admit the tenant/item read. */
+    static Assignment readAssignment(JdbcTemplate jdbc,UUID tenant,UUID item,Long revision){
+        var sql="""
+            SELECT item_id,revision,group_id FROM crm.cat_group_assignment
+            WHERE tenant_id=? AND item_id=?
+            """;
+        var args=new java.util.ArrayList<Object>(java.util.List.of(tenant,item));
+        if(revision!=null){sql+=" AND revision=?";args.add(revision);}
+        var rows=jdbc.query(sql+" ORDER BY revision DESC LIMIT 1",
+            (rs,n)->new Assignment(rs.getObject(1,UUID.class),rs.getLong(2),rs.getObject(3,UUID.class)),
+            args.toArray());
+        if(!rows.isEmpty())return rows.getFirst();
+        if(revision!=null)throw new IllegalArgumentException("CAT_ASSIGNMENT_REVISION_NOT_FOUND");
+        return new Assignment(item,0,null);
+    }
+
+    private static Node mapNode(java.sql.ResultSet rs)throws java.sql.SQLException{
+        return new Node(rs.getObject("id",UUID.class),CatalogItem.Kind.valueOf(rs.getString("kind")),
+            rs.getString("group_code"),rs.getLong("revision"),rs.getObject("parent_id",UUID.class),rs.getString("label"));
+    }
+
     @Transactional
     public Node appendNode(VerifiedActor actor,UUID tenant,CatalogItem.Kind kind,String code,String label,
                            UUID parent,long expectedRevision){
