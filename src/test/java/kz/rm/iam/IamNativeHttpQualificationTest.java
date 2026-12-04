@@ -2483,6 +2483,20 @@ class IamNativeHttpQualificationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore+2);
             assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo(finalCalculation.get("suggestedKzt").asText());
             assertThat(jdbc.queryForObject("SELECT price_revision_id FROM crm.sku_fx_seller_decision WHERE tenant_id=? AND calculation_id=?",UUID.class,tenant,UUID.fromString(finalId))).isEqualTo(UUID.fromString(decisionReceipt.get("priceRevisionId").asText()));
+            // F4: stale acknowledgement cannot create a second order after a
+            // real seller FX decision; exact accepted checkout replay survives.
+            mvc.perform(get(publicPath).secure(true).param("locale","ru"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.checkoutAllowed").value(true));
+            var xdAfterFxApproval=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(checkout),buyer,bc)
+                .content(checkoutBody.replace("qr_http_checkout_001","xd_stale_fx_checkout")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_RECONFIRM_REQUIRED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,xdAfterFxApproval,"stale FX acknowledgement with new checkout key");
+            mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(order.toString()));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,xdAfterFxApproval,"exact accepted checkout replay after FX approval");
+
+
             assertThat(jdbc.queryForList("SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",String.class,tenant,order)).isEqualTo(acceptedOrder);
             assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",String.class,tenant,order)).isEqualTo(acceptedLines);
 
