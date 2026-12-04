@@ -115,5 +115,33 @@ class AbcXyzPostgresOracleTest {
         assertThat(((Number)counts.get("slots")).intValue()).isEqualTo(3);
         assertThat(((Number)counts.get("observed")).intValue()).isEqualTo(2);
         assertThat(((Number)counts.get("zero_count")).intValue()).isEqualTo(1);
+
+        // Identical fulfilled units do not identify historical availability.
+        // Synthetic independent counterexample, not an owner-history proof.
+        var scenarios=jdbc.queryForList("""
+            WITH weekly(scenario,week,on_hand,reserved,fulfilled) AS (
+              SELECT scenario,week,10::numeric,
+                CASE WHEN scenario='RESERVED' THEN 10 ELSE 0 END::numeric,
+                0::numeric
+              FROM (VALUES ('AVAILABLE'),('RESERVED')) cases(scenario)
+              CROSS JOIN generate_series(1,12) weeks(week)
+            )
+            SELECT scenario,count(*) AS weeks,sum(fulfilled) AS fulfilled,
+              count(*) FILTER(WHERE on_hand-reserved=0) AS unavailable_weeks
+            FROM weekly GROUP BY scenario ORDER BY scenario
+            """);
+        assertThat(scenarios).hasSize(2);
+        assertThat(scenarios.get(0).get("scenario")).isEqualTo("AVAILABLE");
+        assertThat(scenarios.get(1).get("scenario")).isEqualTo("RESERVED");
+        for(var scenario:scenarios){
+            assertThat(((Number)scenario.get("weeks")).intValue()).isEqualTo(12);
+            assertThat((BigDecimal)scenario.get("fulfilled")).isEqualByComparingTo(BigDecimal.ZERO);
+        }
+        assertThat(((Number)scenarios.get(0).get("unavailable_weeks")).intValue()).isZero();
+        assertThat(((Number)scenarios.get(1).get("unavailable_weeks")).intValue()).isEqualTo(12);
+        var input=new AbcXyzClassifier.Input(new UUID(0,101),BigDecimal.TEN,
+            Collections.nCopies(12,BigDecimal.ONE));
+        assertThat(AbcXyzClassifier.classify(List.of(input),false).getFirst().xyz())
+            .isEqualTo(AbcXyzClassifier.Xyz.UNKNOWN);
     }
 }

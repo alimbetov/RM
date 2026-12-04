@@ -50,7 +50,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Picking | E | Review/open | Pending |
 | Handover | E | Review/open | Pending |
 | Returns | E | Review/open | Pending |
-| Intelligence | F | R06.1C source coverage authority unproven; existing FF-03 candidate evaluator and source revision journal retained; scope/epoch negative test candidate; XYZ UNKNOWN preserved | [R06 report](RM-FAS-RISK-R06.md) — QUALIFICATION_PENDING |
+| Intelligence | F | R06.1D owner history sources reviewed; historical availability revision gap; prior targeted PG 116/116 at b1e926ce, diagnostic only; stock availability counterexample candidate; XYZ UNKNOWN retained | [R06 report](RM-FAS-RISK-R06.md) — QUALIFICATION_PENDING |
 | Radar | F | FE-RAD-001..004 repair saved; 16 reviewed contracts; runtime parity test source; exact-SHA and manual R0.1C3 performance pending; [module report](RM-FAS-RADAR-R1.md) | QUALIFICATION_PENDING — no verified promotion |
 | Reporting | F | Review/open | Pending |
 | Scheduler | F | Owner journey qualification open | Pending |
