@@ -3564,6 +3564,22 @@ class IamNativeHttpQualificationTest {
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
         assertThat(documented).hasSize(92).containsExactlyElementsOf(handlers.keySet());
+        var galleryPaths=paths.entrySet().stream().filter(e->e.getKey().toString().contains("/gallery")).toList();
+        assertThat(galleryPaths).hasSize(4);
+        for(var entry:galleryPaths)for(var method:((java.util.Map<?,?>)entry.getValue()).entrySet()){
+            var op=(java.util.Map<?,?>)method.getValue();
+            var headerNames=((java.util.List<?>)op.get("parameters")).stream().map(p->(java.util.Map<?,?>)p)
+                .filter(p->"header".equals(p.get("in"))).map(p->{assertThat(p.get("required")).isEqualTo(true);return p.get("name").toString();}).sorted().toList();
+            if("get".equals(method.getKey()))assertThat(headerNames).isEmpty();
+            else assertThat(headerNames).containsExactly("Origin","X-RM-CSRF");
+            var responses=(java.util.Map<?,?>)op.get("responses");
+            for(String error:java.util.List.of("400","401","403","409","503")){
+                var response=(java.util.Map<?,?>)responses.get(error);
+                assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("application/problem+json")).isTrue();
+            }
+        }
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/GalleryImage"),
+            schemas,kz.rm.files.CatalogPublicProductMedia.GalleryImage.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceLimits"),
             schemas,kz.rm.fx.auto.FxAutoGovernanceController.Limits.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceTarget"),
@@ -3941,6 +3957,28 @@ class IamNativeHttpQualificationTest {
         assertThat(w3GalleryVersion(t,item)).isEqualTo(version+3);
 
         // FAS Gallery: the same Native HTTP contract for PRODUCT and SERVICE.
+        String galleryIam=t.root()+"/iam";
+        Cookie galleryEmployee=registeredSession("192.0.2.173"),galleryEmployeeCsrf=csrfCookie();
+        String galleryInvite=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),galleryEmployee,galleryEmployeeCsrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("tenantId",t.id()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("token").asText();
+        String galleryMember=mapper.readTree(mvc.perform(write(post(galleryIam+"/invitations/redeem-code"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("token",galleryInvite))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("userId").asText();
+        mvc.perform(write(post(galleryIam+"/invitations/accept"),galleryEmployee,galleryEmployeeCsrf)).andExpect(status().isOk());
+        String galleryRole=mapper.readTree(mvc.perform(write(post(galleryIam+"/roles"),t.session(),t.csrf())
+            .content("{\"code\":\"FAS_GALLERY_EMPLOYEE\",\"displayName\":\"Gallery employee\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String employeePermissions=galleryIam+"/roles/"+galleryRole+"/permissions/";
+        var galleryPermissions=java.util.List.of("FILES_READ","FILES_UPLOAD","FILES_ATTACH","FILES_DETACH","CATALOG_READ","CATALOG_WRITE");
+        for(String permission:galleryPermissions)
+            mvc.perform(write(put(employeePermissions+permission),t.session(),t.csrf())).andExpect(status().isNoContent());
+        mvc.perform(write(put(galleryIam+"/roles/"+galleryRole+"/members/"+galleryMember),t.session(),t.csrf()))
+            .andExpect(status().isNoContent());
+        String galleryOwnerRole=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='W3_RACE'",UUID.class,t.id()).toString();
+        for(String permission:java.util.List.of("CATALOG_PRICE_MANAGE","CATALOG_PUBLISH"))
+            mvc.perform(write(put(galleryIam+"/roles/"+galleryOwnerRole+"/permissions/"+permission),t.session(),t.csrf()))
+                .andExpect(status().isNoContent());
         UUID service=UUID.fromString(mapper.readTree(mvc.perform(write(post(t.root()+"/catalog/items"),t.session(),t.csrf())
             .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),"kind","SERVICE",
                 "locale","ru","sourceName","FAS gallery service"))))
@@ -4032,6 +4070,96 @@ class IamNativeHttpQualificationTest {
                 Integer.class,t.id(),galleryItem)).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",
                 String.class,t.id(),source)).isEqualTo("AVAILABLE");
+
+            // Publish through the actual catalog owner HTTP lifecycle, without a storefront offer.
+            String itemPath=t.root()+"/catalog/items/"+galleryItem;
+            long itemVersion=jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",Long.class,t.id(),galleryItem);
+            var priced=mapper.readTree(mvc.perform(write(post(itemPath+"/prices"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("amount",new java.math.BigDecimal("100.0000"),
+                    "currency","KZT","validFrom",java.time.Instant.now().minusSeconds(100).toString(),"expectedVersion",itemVersion))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            mvc.perform(write(post(itemPath+"/publish"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",priced.get("rowVersion").asLong()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PUBLISHED"));
+            mvc.perform(get(path).secure(true).cookie(galleryEmployee)).andExpect(status().isOk()).andExpect(content().json(removed));
+            var stable=mapper.readTree(removed);
+            String stableRev=stable.get("revision").asText();
+            int occupied=stable.get("images").get(0).get("sortOrder").asInt(),free=occupied==0?1:0;
+            String addKey=prefix+"_RBAC_ADD",replacementKey=prefix+"_RBAC_REPLACE",orderKey=prefix+"_RBAC_ORDER",removeKey=prefix+"_RBAC_REMOVE";
+            String a=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",free,"requestKey",addKey,
+                "expectedRevision",stableRev,"sellerApproved",true));
+            String b=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",occupied,"requestKey",replacementKey,
+                "expectedRevision",stableRev,"replaceImageId",firstId,"sellerApproved",true));
+            String o=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(firstId),"expectedRevision",stableRev,"requestKey",orderKey));
+            String r=mapper.writeValueAsString(java.util.Map.of("expectedRevision",stableRev,"requestKey",removeKey));
+            String existingRemove=path+"/images/"+firstId+"/remove";
+            long stableVersion=w3GalleryVersion(t,galleryItem);
+            var stableVariants=w3VariantDigests(t,galleryItem);
+            var stableStorage=w3StorageDigests(t);
+            for(String permission:galleryPermissions){
+                mvc.perform(write(delete(employeePermissions+permission),t.session(),t.csrf())).andExpect(status().isNoContent());
+                boolean readRequired=permission.equals("FILES_READ")||permission.equals("CATALOG_READ");
+                boolean writeRequired=readRequired||permission.equals("CATALOG_WRITE");
+                if(readRequired)mvc.perform(get(path).secure(true).cookie(galleryEmployee)).andExpect(status().isForbidden());
+                else mvc.perform(get(path).secure(true).cookie(galleryEmployee)).andExpect(status().isOk()).andExpect(content().json(removed));
+                if(writeRequired||permission.equals("FILES_ATTACH")||permission.equals("FILES_UPLOAD"))
+                    mvc.perform(write(post(path+"/images"),galleryEmployee,galleryEmployeeCsrf).content(a)).andExpect(status().isForbidden());
+                mvc.perform(write(post(path+"/images"),galleryEmployee,galleryEmployeeCsrf).content(b)).andExpect(status().isForbidden());
+                if(writeRequired||permission.equals("FILES_ATTACH"))
+                    mvc.perform(write(put(path+"/order"),galleryEmployee,galleryEmployeeCsrf).content(o)).andExpect(status().isForbidden());
+                if(writeRequired||permission.equals("FILES_DETACH"))
+                    mvc.perform(write(post(existingRemove),galleryEmployee,galleryEmployeeCsrf).content(r)).andExpect(status().isForbidden());
+                assertThat(w3GalleryVersion(t,galleryItem)).isEqualTo(stableVersion);
+                assertThat(w3VariantDigests(t,galleryItem)).isEqualTo(stableVariants);
+                assertThat(w3StorageDigests(t)).isEqualTo(stableStorage);
+                for(String deniedKey:java.util.List.of(addKey,replacementKey,orderKey,removeKey))
+                    assertThat(w3Receipts(t,galleryItem,deniedKey)).isZero();
+                mvc.perform(write(put(employeePermissions+permission),t.session(),t.csrf())).andExpect(status().isNoContent());
+            }
+            // Positive employee control: every mutation on published item.
+            var employeeAdded=mapper.readTree(mvc.perform(write(post(path+"/images"),galleryEmployee,galleryEmployeeCsrf).content(a))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(2))
+                .andReturn().getResponse().getContentAsString());
+            String employeeId=employeeAdded.get("images").get(0).get("id").asText();
+            if(employeeId.equals(firstId))employeeId=employeeAdded.get("images").get(1).get("id").asText();
+            String employeeReplace=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",free,
+                "requestKey",replacementKey,"expectedRevision",employeeAdded.get("revision").asText(),"replaceImageId",employeeId,"sellerApproved",true));
+            var employeeReplaced=mapper.readTree(mvc.perform(write(post(path+"/images"),galleryEmployee,galleryEmployeeCsrf).content(employeeReplace))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(2))
+                .andReturn().getResponse().getContentAsString());
+            String currentId=employeeReplaced.get("images").get(0).get("id").asText();
+            if(currentId.equals(firstId))currentId=employeeReplaced.get("images").get(1).get("id").asText();
+            String employeeOrder=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(currentId,firstId),
+                "expectedRevision",employeeReplaced.get("revision").asText(),"requestKey",orderKey));
+            var employeeOrdered=mapper.readTree(mvc.perform(write(put(path+"/order"),galleryEmployee,galleryEmployeeCsrf).content(employeeOrder))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(currentId))
+                .andReturn().getResponse().getContentAsString());
+            String employeeRemove=mapper.writeValueAsString(java.util.Map.of("expectedRevision",employeeOrdered.get("revision").asText(),"requestKey",removeKey));
+            String employeeRemovePath=path+"/images/"+currentId+"/remove";
+            mvc.perform(write(post(employeeRemovePath),galleryEmployee,galleryEmployeeCsrf).content(employeeRemove))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(firstId));
+            for(String acceptedKey:java.util.List.of(addKey,replacementKey,orderKey,removeKey))
+                assertThat(w3Receipts(t,galleryItem,acceptedKey)).isEqualTo(1);
+            mvc.perform(write(delete(employeePermissions+"FILES_DETACH"),t.session(),t.csrf())).andExpect(status().isNoContent());
+            mvc.perform(write(post(employeeRemovePath),galleryEmployee,galleryEmployeeCsrf).content(employeeRemove)).andExpect(status().isForbidden());
+            mvc.perform(write(put(employeePermissions+"FILES_DETACH"),t.session(),t.csrf())).andExpect(status().isNoContent());
+            long archiveVersion=jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",Long.class,t.id(),galleryItem);
+            mvc.perform(write(post(itemPath+"/archive"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",archiveVersion))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ARCHIVED"));
+            long archivedGalleryVersion=w3GalleryVersion(t,galleryItem);
+            var archivedVariants=w3VariantDigests(t,galleryItem);
+            var archivedStorage=w3StorageDigests(t);
+            mvc.perform(get(path).secure(true).cookie(galleryEmployee)).andExpect(status().isBadRequest());
+            mvc.perform(write(post(path+"/images"),galleryEmployee,galleryEmployeeCsrf).content(a)).andExpect(status().isBadRequest());
+            mvc.perform(write(put(path+"/order"),galleryEmployee,galleryEmployeeCsrf).content(employeeOrder)).andExpect(status().isBadRequest());
+            mvc.perform(write(post(employeeRemovePath),galleryEmployee,galleryEmployeeCsrf).content(employeeRemove)).andExpect(status().isBadRequest());
+            assertThat(w3GalleryVersion(t,galleryItem)).isEqualTo(archivedGalleryVersion);
+            assertThat(w3VariantDigests(t,galleryItem)).isEqualTo(archivedVariants);
+            assertThat(w3StorageDigests(t)).isEqualTo(archivedStorage);
+            for(String acceptedKey:java.util.List.of(addKey,replacementKey,orderKey,removeKey))
+                assertThat(w3Receipts(t,galleryItem,acceptedKey)).isEqualTo(1);
+            System.out.println("FAS_GALLERY_HTTP_LIFECYCLE kind="+(galleryItem.equals(service)?"SERVICE":"PRODUCT")+" rbac=6 archived=denied");
         }
 
         String privateIntents=t.root()+"/files/upload-intents";
