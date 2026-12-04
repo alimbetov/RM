@@ -12,7 +12,7 @@ permissions:
 jobs:
   qr07-r0-postgresql:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17
@@ -68,6 +68,10 @@ jobs:
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_verify_ret04_checkout_e6c.py' -v
           python3 .github/scripts/verify_ret04_checkout_e6c.py --evidence target/qr07-r0-evidence --xml target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml
+      - name: Require named R1.9 PostgreSQL cases
+        run: |
+          set -o pipefail
+          python3 .github/scripts/verify_returns_r19.py --scope service --reports target/surefire-reports | tee target/qr07-r0-evidence/returns-r19-service.json
       - name: Preserve migration and service test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -121,6 +125,10 @@ jobs:
           # Child JVMs use the executing Surefire test classpath; no extra plugin resolution.
           timeout --signal=TERM --kill-after=30s 2700s mvn -B -ntp test 2>&1 | tee target/qr07-full-pg/console.log
           printf '%s\n' "$GITHUB_SHA" > target/qr07-full-pg/exact-sha.txt
+      - name: Require native Returns and reviewed OpenAPI cases
+        run: |
+          set -o pipefail
+          python3 .github/scripts/verify_returns_r19.py --scope native --reports target/surefire-reports --openapi target/qr07-full-pg/native-openapi/rm-native-v1.openapi.json | tee target/qr07-full-pg/returns-r19-native.json
       - name: Preserve full PostgreSQL Surefire and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -130,3 +138,108 @@ jobs:
             target/surefire-reports/
             target/qr07-full-pg/
           if-no-files-found: warn
+
+  returns-0300-populated-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      PG_SERVICE_ID: ${{ job.services.postgres.id }}
+    steps:
+      - name: Checkout previous binary before migration 0300
+        uses: actions/checkout@v4
+        with:
+          ref: 676ce9c6a5818733cc1dd0a0a9e5eda1c52491fb
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Populate rotated and consumed proof using historical service
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "676ce9c6a5818733cc1dd0a0a9e5eda1c52491fb"
+          mkdir -p "$RUNNER_TEMP/returns-0300/seed"
+          mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce' -Dsurefire.failIfNoSpecifiedTests=true test
+          cp target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml "$RUNNER_TEMP/returns-0300/seed/"
+          sql() { docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "$1"; }
+          test "$(sql "SELECT count(*) FROM crm.sales_return_reception_proof WHERE generation=2 AND state='CONSUMED'")" = 1
+          test "$(sql "SELECT to_regclass('crm.sales_return_proof_key') IS NULL")" = t
+          sql "SELECT md5(to_jsonb(p)::text) FROM crm.sales_return_reception_proof p" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/proofs-before.txt"
+          sql "SELECT md5(to_jsonb(r)::text) FROM crm.sales_return_request r" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/returns-before.txt"
+          sql "SELECT md5(to_jsonb(r)::text) FROM crm.sales_return_reception r" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/reception-before.txt"
+          sql "SELECT md5(tenant_id::text||'|'||request_key||'|'||return_id::text||'|'||generation::text) FROM crm.sales_return_reception_proof" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/keys-before.txt"
+          for x in proofs returns reception keys; do test -s "$RUNNER_TEMP/returns-0300/$x-before.txt"; done
+      - name: Checkout exact candidate and migrate existing PostgreSQL
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Apply migration and qualify durable keys
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/verify_returns_r19.py --scope upgrade-seed --reports "$RUNNER_TEMP/returns-0300/seed" | tee "$RUNNER_TEMP/returns-0300/seed-result.json"
+          mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr07R25HistoricalProofKeyCannotRotateOrMoveToAnotherReturn' -Dsurefire.failIfNoSpecifiedTests=true test
+          python3 .github/scripts/verify_returns_r19.py --scope upgrade --reports target/surefire-reports | tee "$RUNNER_TEMP/returns-0300/upgrade-result.json"
+          cp target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml "$RUNNER_TEMP/returns-0300/upgrade.xml"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/returns-0300/exact-sha.txt"
+      - name: Verify old rows preserved and current keys backfilled
+        run: |
+          set -euo pipefail
+          sql() { docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "$1"; }
+          sql "SELECT md5(to_jsonb(p)::text) FROM crm.sales_return_reception_proof p" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/proofs-after.txt"
+          sql "SELECT md5(to_jsonb(r)::text) FROM crm.sales_return_request r" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/returns-after.txt"
+          sql "SELECT md5(to_jsonb(r)::text) FROM crm.sales_return_reception r" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/reception-after.txt"
+          sql "SELECT md5(tenant_id::text||'|'||request_key||'|'||return_id::text||'|'||generation::text) FROM crm.sales_return_proof_key" | LC_ALL=C sort > "$RUNNER_TEMP/returns-0300/keys-after.txt"
+          for x in proofs returns reception keys; do
+            LC_ALL=C comm -23 "$RUNNER_TEMP/returns-0300/$x-before.txt" "$RUNNER_TEMP/returns-0300/$x-after.txt" > "$RUNNER_TEMP/returns-0300/$x-missing.txt"
+            test ! -s "$RUNNER_TEMP/returns-0300/$x-missing.txt"
+          done
+          test "$(sql "SELECT count(*) FROM crm.sales_return_request_lock")" = 128
+          test "$(sql "SELECT count(*) FROM crm.sales_return_reception_proof p LEFT JOIN crm.sales_return_proof_key k ON k.tenant_id=p.tenant_id AND k.return_id=p.return_id AND k.request_key=p.request_key AND k.generation=p.generation WHERE k.return_id IS NULL")" = 0
+          docker exec -i "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test <<'SQL'
+          DO $$
+          BEGIN
+            BEGIN
+              UPDATE crm.sales_return_proof_key SET request_key=request_key
+                WHERE (tenant_id,request_key)=(SELECT tenant_id,request_key FROM crm.sales_return_proof_key LIMIT 1);
+              RAISE EXCEPTION 'PROOF_KEY_MUTATION_ACCEPTED';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM <> 'CANONICAL_FACT_IMMUTABLE' THEN RAISE; END IF;
+            END;
+          END $$;
+          SQL
+          printf '%s\n' 'POPULATED_UPGRADE_0300_PASS' > "$RUNNER_TEMP/returns-0300/sql-result.txt"
+      - name: Preserve exact SHA historical and upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: returns-0300-upgrade-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
+          path: ${{ runner.temp }}/returns-0300/
+          if-no-files-found: error

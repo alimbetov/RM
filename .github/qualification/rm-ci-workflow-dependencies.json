@@ -204,7 +204,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "fa23f461222a81d4a2004b7b9fb5b77a383c2290",
+      "reviewedBlob": "783a808081d10dccccc133744283ec0bbf969db7",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -353,7 +353,7 @@
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
-      "reviewedBlob": "145b122aed58178d553c3a141e806e03c49e4c6e",
+      "reviewedBlob": "5059f60a0c4dd053aca8e703599c2cbbc25c504c",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": true,
       "workflowName": "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification",
