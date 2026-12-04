@@ -61,4 +61,11 @@ public class WarehouseIntelligenceController {
             @PathVariable UUID warehouseId,@PathVariable UUID itemId){
         return sessions.withActor(NativeSessionCookie.require(request),actor->analytics.read(actor,tenantId,warehouseId,itemId));
     }
+    @GetMapping("/{warehouseId}/items/{itemId}/movement-summary")
+    public WarehouseReservationAnalytics.MovementSummary movementSummary(HttpServletRequest request,
+            @PathVariable UUID tenantId,@PathVariable UUID warehouseId,@PathVariable UUID itemId,
+            @RequestParam java.time.Instant from,@RequestParam java.time.Instant to){
+        return sessions.withActor(NativeSessionCookie.require(request),
+            actor->analytics.movements(actor,tenantId,warehouseId,itemId,from,to));
+    }
 }

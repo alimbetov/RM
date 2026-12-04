@@ -40,6 +40,9 @@ public class RmNativeHttpSecurity {
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
+                        "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
+                        "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",
+                        "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",

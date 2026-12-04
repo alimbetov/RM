@@ -2152,6 +2152,20 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(get(orders).secure(true).cookie(owner).param("expectedBuyerUserId",hint))
                     .andExpect(status().isOk()).andExpect(content().json("[]"));
         }
+        String contractView=prefix+"/intelligence/customers/"+customer+"/contracts";
+        String taskView=prefix+"/intelligence/customers/"+customer+"/tasks";
+        mvc.perform(get(contractView).secure(true).cookie(owner).param("asOf","2026-01-01"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(contractView).secure(true).cookie(outsider).param("asOf","2026-01-01"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(taskView).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(write(put(prefix+"/iam/roles/"+role+"/permissions/TASK_READ"),owner,csrf))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(taskView).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(write(delete(prefix+"/iam/roles/"+role+"/permissions/TASK_READ"),owner,csrf))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(taskView).secure(true).cookie(owner)).andExpect(status().isForbidden());
         String orderSummary=prefix+"/intelligence/customers/"+customer+"/order-summary";
         String from="2026-01-01T00:00:00Z",to="2026-02-01T00:00:00Z";
         mvc.perform(get(orderSummary).secure(true).cookie(owner).param("from",from).param("to",to))
@@ -2248,7 +2262,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(321);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(324);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

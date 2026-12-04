@@ -19,10 +19,12 @@ public class CustomerIntelligenceController {
     private final CrmBuyerLinkService links;
     private final NativeBuyerOrderHistory orderHistory;
     private final NativeCustomerOrderAnalytics analytics;
+    private final CrmContractService contracts;
+    private final kz.rm.tasks.TaskCrmFollowupService followups;
     public CustomerIntelligenceController(NativeSessionService sessions,AuthenticatedCrmQueries crm,
-            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory,NativeCustomerOrderAnalytics analytics){
+            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory,NativeCustomerOrderAnalytics analytics,CrmContractService contracts,kz.rm.tasks.TaskCrmFollowupService followups){
         this.sessions=sessions;this.crm=crm;this.interactions=interactions;this.links=links;
-        this.orderHistory=orderHistory;this.analytics=analytics;
+        this.orderHistory=orderHistory;this.analytics=analytics;this.contracts=contracts;this.followups=followups;
     }
     public record Overview(CrmCustomerService.Customer customer,
         BusinessHttpPage<CrmInteractionService.Interaction> interactions,
@@ -47,5 +49,25 @@ public class CustomerIntelligenceController {
     public NativeCustomerOrderAnalytics.Summary orderSummary(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable UUID customerId,@RequestParam java.time.Instant from,@RequestParam java.time.Instant to){
         return analytics.read(NativeSessionCookie.require(request),tenantId,customerId,from,to);
+    }
+    @GetMapping("/{customerId}/contracts")
+    public BusinessHttpPage<CrmContractService.Contract> contracts(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID customerId,@RequestParam java.time.LocalDate asOf,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),actor->{
+            crm.getCustomer(actor,tenantId,customerId);
+            return BusinessHttpPage.from(contracts.list(actor,tenantId,customerId,asOf,30,page,size));
+        });
+    }
+    @GetMapping("/{customerId}/tasks")
+    public kz.rm.tasks.TaskCrmFollowupService.CustomerTaskPage customerTasks(HttpServletRequest request,
+            @PathVariable UUID tenantId,@PathVariable UUID customerId,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,
+            @RequestParam(required=false) UUID afterTaskId){
+        return sessions.withActor(NativeSessionCookie.require(request),actor->{
+            crm.getCustomer(actor,tenantId,customerId);
+            return followups.listCustomerMine(actor,tenantId,customerId,limit,afterTaskId);
+        });
     }
 }
