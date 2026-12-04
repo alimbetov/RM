@@ -1110,7 +1110,8 @@ class CrmR1aQualificationTest {
         assertThatThrownBy(()->crmHistory.contactHistory(actorA,b.tenantId(),cb.id(),10))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->secureCommands.updateContact(actorA,a.tenantId(),cb.id(),
-                "X",null,null,0)).isInstanceOf(IllegalStateException.class);
+                "X",null,null,0)).isInstanceOfSatisfying(CrmNotFoundException.class,e->
+                    assertThat(e.code()).isEqualTo(CrmNotFoundException.Code.CONTACT_NOT_FOUND));
         assertThatThrownBy(()->secureCommands.updateContact(actorA,b.tenantId(),cb.id(),
                 "X",null,null,0)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->secureCommands.updateContact(actorA,a.tenantId(),ca.id(),
@@ -1397,7 +1398,8 @@ class CrmR1aQualificationTest {
                 asOf,asOf.plusDays(60),contractB.rowVersion(),asOf))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(()->secureCommands.archiveContact(mixed,a.tenantId(),contactB.id(),0))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOfSatisfying(CrmNotFoundException.class,e->
+                    assertThat(e.code()).isEqualTo(CrmNotFoundException.Code.CONTACT_NOT_FOUND));
         assertThat(crmHistory.contactHistory(mixed,a.tenantId(),contactB.id(),10)).isEmpty();
         assertThatThrownBy(()->secureQueries.contactStatus(mixed,a.tenantId(),contactB.id()))
                 .isInstanceOf(IllegalArgumentException.class);
