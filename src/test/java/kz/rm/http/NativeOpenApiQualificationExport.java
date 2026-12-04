@@ -159,7 +159,7 @@ public final class NativeOpenApiQualificationExport {
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
         for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
-                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json")){
+                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json","rm-native-handover-v1.openapi.json")){
             var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
             for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
                 Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
@@ -198,6 +198,14 @@ public final class NativeOpenApiQualificationExport {
                     .contains(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed CRM contract "+key);
                 verifyCrmContract(key,manual,inferred);
+            }
+            if(Set.of("PickupHandoverController","BuyerPickupController","PickupRecoveryController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Handover contract "+key);
+                // Same record-shape and transport parity checks as the reviewed CRM document.
+                verifyCrmContract(key,manual,inferred);
+                require(map(manual.get("responses")).containsKey("409"),"Missing Handover conflict "+key);
+                require(manual.containsKey("x-rm-domain-admission"),"Missing Handover service admission "+key);
             }
             require(ids.add((String)op.get("operationId")),"Duplicate operationId "+key);
             op.put("x-rm-contract-status",manual==null?"STRUCTURAL_DRAFT":"REVIEWED_DOCUMENT");
@@ -486,8 +494,14 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",new SelfEvidence("startPreparing","SalesOrderPreparationService#startPreparing","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",new SelfEvidence("confirmPicked","SalesOrderPreparationService#confirmPicked","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",new SelfEvidence("markReadyForPickup","SalesOrderPreparationService#markReadyForPickup","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
-        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",new SelfEvidence("Preview pickup proof","SalesPickupHandoverService#preview","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse; proof","OPEN")),
-        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",new SelfEvidence("Complete pickup once","SalesPickupHandoverService#complete","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse; proof; explicit confirmation","OPEN")),
+        Map.entry("POST /api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",new SelfEvidence("Issue or rotate pickup proof","SalesPickupHandoverService#issue","Verified current buyer and ready order","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/buyer/orders/by-qr/{publicRef}/request-change",new SelfEvidence("Request ready-order change","SalesPickupHandoverService#requestReadyOrderChange","Verified current buyer and ready order","IamNativeHttpQualificationTest#buyerChangeReversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/no-show",new SelfEvidence("Start no-show reverse picking","SalesPickupHandoverService#startPickupNoShowRecovery","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse","IamNativeHttpQualificationTest#reversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/buyer-change",new SelfEvidence("Start buyer-change reverse picking","SalesPickupHandoverService#startBuyerChangeRecovery","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse; buyer-change incident","IamNativeHttpQualificationTest#buyerChangeReversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/lines/{lineId}/reverse",new SelfEvidence("Confirm reverse line","SalesPickupHandoverService#confirmReversePickLine","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse; exact line and quantity","IamNativeHttpQualificationTest#reversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/complete",new SelfEvidence("Complete reverse recovery","SalesPickupHandoverService#completePickupNoShowRecovery","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse; all lines reversed","IamNativeHttpQualificationTest#reversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",new SelfEvidence("Preview pickup proof","SalesPickupHandoverService#preview","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse; proof","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",new SelfEvidence("Complete pickup once","SalesPickupHandoverService#complete","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse; proof; explicit confirmation","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp (candidate)")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",new SelfEvidence("warehouseList","SalesReturnQueryService#warehouseList","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",new SelfEvidence("warehouseDetail","SalesReturnQueryService#warehouseDetail","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",new SelfEvidence("receive","SalesReturnPhysicalService#receive","SALES_RETURN_RECEIVE; assigned warehouse","OPEN")),
