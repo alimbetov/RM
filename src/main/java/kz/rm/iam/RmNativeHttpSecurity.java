@@ -209,6 +209,8 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
+                        "/api/v1/tenants/{tenantId}/storefront",
+                        "/api/v1/tenants/{tenantId}/storefront/offers",
                         "/api/v1/tenants/{tenantId}/storefront/{storefrontId}",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",

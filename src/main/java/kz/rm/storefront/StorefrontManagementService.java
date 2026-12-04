@@ -67,6 +67,17 @@ public class StorefrontManagementService {
         return fetch(tenant, storefront, false);
     }
 
+    /** Single storefront per tenant; an empty collection is a valid onboarding state. */
+    @Transactional
+    public List<Storefront> discover(VerifiedActor actor, UUID tenant) {
+        read(actor, tenant);
+        return List.copyOf(jdbc.query("""
+                SELECT tenant_id,id,slug,state,row_version FROM crm.store_front
+                WHERE tenant_id=? ORDER BY id
+                """, (rs,n)->new Storefront(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getString(3),StorefrontSettings.State.valueOf(rs.getString(4)),rs.getLong(5)),tenant));
+    }
+
     private Storefront transition(VerifiedActor actor, UUID tenant, UUID id,
                                   long expectedVersion, StorefrontSettings.State target) {
         UUID user = admit(actor, tenant, DomainPermission.STOREFRONT_OFFER_PUBLISH);

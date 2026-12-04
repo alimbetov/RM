@@ -948,6 +948,12 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND group_id=? AND revision=1",
             Integer.class,tenant,itemId,groupId)).isEqualTo(1);
         String storeRoot=prefix+"/storefront";
+        mvc.perform(get(storeRoot).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(content().json("[]"));
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(storeRoot).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(buyer)).andExpect(status().isForbidden());
         var store=mapper.readTree(mvc.perform(write(post(storeRoot),owner,oc)
             .content("{\"slug\":\"qr-http-"+UUID.randomUUID()+"\"}")).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString());
@@ -961,7 +967,26 @@ class IamNativeHttpQualificationTest {
         var offer=mapper.readTree(mvc.perform(write(post(offerPath+"/publish"),owner,oc)
             .content("{\"expectedVersion\":"+offerDraft.get("rowVersion").asLong()+"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        // Reopen by known IDs; discovery by tenant/offer list remains a recorded gap.
+        // Fresh UI discovers identifiers without retaining the create responses.
+        mvc.perform(get(storeRoot).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(store.get("id").asText()))
+            .andExpect(jsonPath("$[0].state").value("PUBLISHED"));
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner)
+                .param("state","PUBLISHED").param("catalogItemId",itemId.toString()).param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(offer.get("id").asText()));
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("state","HIDDEN"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("page","1").param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+            .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("size","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("page","-1"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("state","NOT_A_STATE"))
+            .andExpect(status().isBadRequest());
         String storePath=storeRoot+"/"+store.get("id").asText();
         mvc.perform(get(storePath).secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(store.get("id").asText()))
@@ -2330,7 +2355,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(327);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(329);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

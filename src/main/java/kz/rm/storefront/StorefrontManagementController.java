@@ -37,6 +37,11 @@ public class StorefrontManagementController {
         return sessions.withActor(NativeSessionCookie.require(request),a->storefronts.createDraft(a,tenantId,body.slug()));
     }
 
+    @GetMapping
+    public List<StorefrontManagementService.Storefront> discover(HttpServletRequest request,@PathVariable UUID tenantId) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->storefronts.discover(a,tenantId));
+    }
+
     @GetMapping("/{storefrontId}")
     public StorefrontManagementService.Storefront get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID storefrontId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->storefronts.get(a,tenantId,storefrontId));

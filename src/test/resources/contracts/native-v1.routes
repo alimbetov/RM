@@ -125,6 +125,8 @@ GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/queue SESS
 GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/responsibility SESSION
 GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns SESSION
 GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId} SESSION
+GET /api/v1/tenants/{tenantId}/storefront SESSION
+GET /api/v1/tenants/{tenantId}/storefront/offers SESSION
 GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId} SESSION
 GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context SESSION
 GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history SESSION

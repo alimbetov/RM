@@ -166,6 +166,30 @@ public class StorefrontOfferService {
         return fetch(tenant, offerId, false);
     }
 
+    /** Authorized management collection, including non-public offer states. */
+    @Transactional
+    public org.springframework.data.domain.Page<Offer> search(VerifiedActor actor,UUID tenant,
+            State state,UUID catalogItemId,int page,int size) {
+        admit(actor,tenant,DomainPermission.STOREFRONT_OFFER_MANAGE);
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("Invalid offer page");
+        var where=new StringBuilder(" WHERE tenant_id=?");
+        var args=new java.util.ArrayList<Object>(List.of(tenant));
+        if(state!=null){where.append(" AND state=?");args.add(state.name());}
+        if(catalogItemId!=null){where.append(" AND catalog_item_id=?");args.add(catalogItemId);}
+        long count=java.util.Objects.requireNonNull(jdbc.queryForObject(
+            "SELECT count(*) FROM crm.store_offer"+where,Long.class,args.toArray()));
+        args.add(size);args.add((long)page*size);
+        var rows=jdbc.query("""
+            SELECT tenant_id,id,catalog_item_id,title,unit_price,currency,state,row_version
+            FROM crm.store_offer
+            """+where+" ORDER BY id LIMIT ? OFFSET ?",(rs,n)->new Offer(
+                rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
+                rs.getString(4),rs.getBigDecimal(5),rs.getString(6),State.valueOf(rs.getString(7)),rs.getLong(8)),
+            args.toArray());
+        return new org.springframework.data.domain.PageImpl<>(rows,
+            org.springframework.data.domain.PageRequest.of(page,size),count);
+    }
+
     /**
      * Closed owner port for R2C qualification. Recomputes inside the same
      * transaction; never accepts a caller-supplied candidate or assessment.

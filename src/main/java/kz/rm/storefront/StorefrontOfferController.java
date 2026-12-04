@@ -43,6 +43,16 @@ public class StorefrontOfferController {
         return sessions.withActor(NativeSessionCookie.require(request),a->offers.createDisplayDraft(a,tenantId,body.catalogItemId(),body.title(),body.amount(),body.currency()));
     }
 
+    @GetMapping
+    public BusinessHttpPage<StorefrontOfferService.Offer> search(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) StorefrontOfferService.State state,
+            @RequestParam(required=false) UUID catalogItemId,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(
+            offers.search(a,tenantId,state,catalogItemId,page,size)));
+    }
+
     @GetMapping("/{offerId}")
     public StorefrontOfferService.Offer get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->offers.get(a,tenantId,offerId));

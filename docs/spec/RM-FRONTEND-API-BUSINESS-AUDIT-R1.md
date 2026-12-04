@@ -9,7 +9,7 @@ BusinessApiAudit is metadata, not authorization. NEEDS_REWORK wins over method-l
 
 ## Owner-approved invocation pattern — «Тигр, фас!» (TIGER-FAS)
 
-The command «Тигр, фас!» (including «тигр фас») in the RM project invokes the active frontend business API audit and remediation loop, not merely a report. A named module/controller/route narrows the scope; otherwise resume from outstanding findings and continue through the existing execution waves.
+The canonical short command «Фас!» (case-insensitive, e.g. «фас! Storefront»; legacy «Тигр, фас!» remains an alias) in the RM project invokes the active frontend business API audit and remediation loop, not merely a report. A named module/controller/route narrows the scope; otherwise resume from outstanding findings and continue through the existing execution waves.
 
 1. Inventory real user-facing API routes and their current business audit evidence. Prioritize NEEDS_REWORK, then NOT_AUDITED and SOURCE_REVIEWED. Skip an AUDITED operation only when its qualification is still applicable to the current source and dependencies; stale evidence requires review again.
 2. Follow the complete user journey from HTTP controller and DTO through authorization, actual owner service, transaction, persistence and cross-domain effects. Inspect discovery, read-after-write, history, state transitions, validation, errors, paging, permissions and applicable replay/concurrency/recovery.
@@ -33,3 +33,7 @@ Existing ready/reverse picking HTTP journeys now exercise catalog discovery/deta
 A Foundation IAM/Organization/KMS/COMMON/GEO; B CRM/Tasks/Files; C Catalog/Storefront/FX; D Sales/Inventory; E Buyer/QR/Picking/Handover/Returns; F Intelligence/Radar/Reporting/Scheduler; G EVT/Notifications; H Audit/Cross-domain; I explicit post-MVP Finance/Marketing/Subscription disposition. Use existing 59 BSR and approved extensions, not a new MVP denominator. Each wave: review, gap fix within scope, positive/negative HTTP journey, independent persisted invariants, OpenAPI reconciliation, exact-SHA proof, aggregate status. Internal-only modules evaluated through owner-facing journeys, not artificial REST endpoints.
 
 Production HOLD until existing admission gates pass.
+
+## FAS — Storefront recovery increment
+
+FE-STO-001 candidate repair: GET /api/v1/tenants/{tenantId}/storefront returns the existing zero-or-one collection; no duplicate storefront creation or new lifecycle. FE-STO-002 candidate repair: GET /api/v1/tenants/{tenantId}/storefront/offers with optional state and catalogItemId, page >= 0, 1 <= size <= 100 (default 20), stable ID ordering, BusinessHttpPage response. Both require existing native session and STOREFRONT_OFFER_MANAGE via owner service. Empty collection/page is success, foreign actor denied. Existing command behavior unchanged. Route/security inventory expands by two GETs, negative admission checks by six. Existing commercial HTTP journey now includes empty discovery, rediscovery, state/item filter, empty second page, invalid parameters and foreign actor denial. Keep NEEDS_REWORK pending actual exact-SHA qualification and full controller review; no AUDITED claim. Static reviewed OpenAPI and populated pagination/revocation evidence remain open. Production HOLD.
