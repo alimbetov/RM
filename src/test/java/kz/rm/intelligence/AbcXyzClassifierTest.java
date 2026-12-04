@@ -40,4 +40,55 @@ class AbcXyzClassifierTest {
             input(3,"10",Collections.nCopies(12,BigDecimal.ZERO))),true);
         assertThat(rows.stream().map(r->r.xyz().name()).toList()).containsExactly("Y","Z","UNKNOWN");
     }
+
+    @Test void historicalCoverageLifecycleRejectsGapsStaleAndForeignEvidence(){
+        var scope=new FulfillmentCoverageLifecycle.Scope(new UUID(0,11),new UUID(0,12),"KZT",
+            java.time.LocalDate.of(2026,11,30));
+        var revision=new FulfillmentCoverageLifecycle.Revision(17,3);
+        var epoch=new UUID(0,13);
+        var sku=new UUID(0,14);var inactive=new UUID(0,15);
+        var capture=new FulfillmentCoverageLifecycle.Capture(epoch,scope,scope.from(),scope.until());
+        var weeks=new ArrayList<FulfillmentCoverageLifecycle.Week>();
+        for(int i=0;i<12;i++)weeks.add(new FulfillmentCoverageLifecycle.Week(epoch,scope,revision,
+            scope.week(i),scope.week(i+1),Set.of(sku,inactive),
+            i==0?Map.of():Map.of(sku,d("3")),0,0));
+        var now=scope.until().plusSeconds(1);
+        var ready=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,weeks);
+        assertThat(ready.state()).isEqualTo(FulfillmentCoverageLifecycle.State.CURRENT_CANDIDATE);
+        assertThat(ready.units().get(sku)).containsExactly(d("0"),d("3"),d("3"),d("3"),d("3"),d("3"),
+            d("3"),d("3"),d("3"),d("3"),d("3"),d("3"));
+        assertThat(ready.units().get(inactive)).hasSize(12).containsOnly(BigDecimal.ZERO);
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,now,null,weeks).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.UNPROVEN);
+        var lateStart=new FulfillmentCoverageLifecycle.Capture(epoch,scope,scope.from().plusSeconds(1),scope.until());
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,now,lateStart,weeks).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.CAPTURE_GAP);
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,scope.until().minusSeconds(1),capture,weeks).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.CAPTURE_GAP);
+        for(var stale:List.of(new FulfillmentCoverageLifecycle.Revision(18,3),
+            new FulfillmentCoverageLifecycle.Revision(17,4))){
+            var rejected=FulfillmentCoverageLifecycle.evaluate(scope,stale,now,capture,weeks);
+            assertThat(rejected.state()).isEqualTo(FulfillmentCoverageLifecycle.State.STALE);
+            assertThat(rejected.units()).isEmpty();
+        }
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,weeks.subList(1,12)).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.WEEK_GAP);
+        var changed=new ArrayList<>(weeks);changed.set(0,weeks.get(1));
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.WEEK_GAP);
+        var foreign=new FulfillmentCoverageLifecycle.Scope(new UUID(0,99),scope.warehouse(),"KZT",scope.endExclusive());
+        changed.set(0,new FulfillmentCoverageLifecycle.Week(epoch,foreign,revision,scope.week(0),scope.week(1),
+            Set.of(sku,inactive),Map.of(),0,0));
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.SCOPE_MISMATCH);
+        changed.set(0,new FulfillmentCoverageLifecycle.Week(epoch,scope,revision,scope.week(0),scope.week(1),
+            Set.of(sku,inactive),Map.of(),1,0));
+        assertThat(FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed).state())
+            .isEqualTo(FulfillmentCoverageLifecycle.State.SOURCE_MISMATCH);
+        changed.set(0,new FulfillmentCoverageLifecycle.Week(epoch,scope,revision,scope.week(0),scope.week(1),
+            Set.of(sku),Map.of(),0,0));
+        var incomplete=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed);
+        assertThat(incomplete.state()).isEqualTo(FulfillmentCoverageLifecycle.State.POPULATION_INCOMPLETE);
+        assertThat(incomplete.units()).isEmpty();
+    }
 }

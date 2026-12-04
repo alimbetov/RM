@@ -480,6 +480,10 @@
     {
       "classname": "kz.rm.intelligence.AbcXyzReportBindingTest",
       "name": "entireBoundedObservedPopulationIsRetained"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzClassifierTest",
+      "name": "historicalCoverageLifecycleRejectsGapsStaleAndForeignEvidence"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"
