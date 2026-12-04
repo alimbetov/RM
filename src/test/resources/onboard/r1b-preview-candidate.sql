@@ -175,3 +175,52 @@ CREATE INDEX IF NOT EXISTS onboard_validation_r1d_parent_idx ON crm.onboard_vali
 CREATE INDEX IF NOT EXISTS onboard_validation_r1d_context_idx ON crm.onboard_validation_r1b(tenant_id,actor_id,context_id);
 CREATE INDEX IF NOT EXISTS onboard_context_r1d_expiry_idx ON crm.onboard_template_context_r1b(expires_at,id);
 -- No production grants, automatic worker or Liquibase activation.
+
+-- Provisional retained-data limits, not just READY counts. Serialize only
+-- technical inserts; apply, receipt replay and cleanup never take this mutex.
+CREATE TABLE IF NOT EXISTS crm.onboard_preview_quota_r1d (id smallint PRIMARY KEY CHECK(id=1));
+INSERT INTO crm.onboard_preview_quota_r1d(id) VALUES(1) ON CONFLICT DO NOTHING;
+CREATE OR REPLACE FUNCTION crm.onboard_preview_quota_guard_r1d() RETURNS trigger LANGUAGE plpgsql AS '
+DECLARE a bigint; t bigint; g bigint; ab bigint; tb bigint; gb bigint; added bigint;
+BEGIN
+ IF current_setting(''transaction_isolation'')<>''read committed'' THEN
+ RAISE EXCEPTION ''ONBOARD_QUOTA_REQUIRES_READ_COMMITTED'' USING ERRCODE=''23514'';
+ END IF;
+ PERFORM id FROM crm.onboard_preview_quota_r1d WHERE id=1 FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION ''ONBOARD_QUOTA_UNAVAILABLE'' USING ERRCODE=''23514''; END IF;
+ IF TG_TABLE_NAME=''onboard_template_context_r1b'' THEN
+ SELECT count(*) FILTER(WHERE tenant_id=NEW.tenant_id AND actor_id=NEW.actor_id),
+ count(*) FILTER(WHERE tenant_id=NEW.tenant_id),count(*)
+ INTO a,t,g FROM crm.onboard_template_context_r1b;
+ IF a>=20 OR t>=200 OR g>=2000 THEN
+ RAISE EXCEPTION ''ONBOARD_CONTEXT_QUOTA'' USING ERRCODE=''23514'';
+ END IF;
+ ELSE
+ added=octet_length(NEW.payload);
+ SELECT count(*) FILTER(WHERE tenant_id=NEW.tenant_id AND actor_id=NEW.actor_id),
+ count(*) FILTER(WHERE tenant_id=NEW.tenant_id),count(*),
+ coalesce(sum(octet_length(payload)) FILTER(WHERE tenant_id=NEW.tenant_id AND actor_id=NEW.actor_id),0),
+ coalesce(sum(octet_length(payload)) FILTER(WHERE tenant_id=NEW.tenant_id),0),
+ coalesce(sum(octet_length(payload)),0)
+ INTO a,t,g,ab,tb,gb FROM crm.onboard_validation_r1b;
+ IF a>=20 OR t>=100 OR g>=1000 OR ab+added>8388608 OR tb+added>16777216 OR gb+added>67108864 THEN
+ RAISE EXCEPTION ''ONBOARD_PREVIEW_QUOTA'' USING ERRCODE=''23514'';
+ END IF;
+ END IF;
+ RETURN NEW;
+END;';
+CREATE OR REPLACE TRIGGER onboard_context_quota_r1d BEFORE INSERT ON crm.onboard_template_context_r1b
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_preview_quota_guard_r1d();
+CREATE OR REPLACE TRIGGER onboard_validation_quota_r1d BEFORE INSERT ON crm.onboard_validation_r1b
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_preview_quota_guard_r1d();
+CREATE OR REPLACE TRIGGER onboard_context_immutable_r1d BEFORE UPDATE ON crm.onboard_template_context_r1b
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+CREATE OR REPLACE TRIGGER onboard_receipt_no_truncate_r1d BEFORE TRUNCATE ON crm.onboard_receipt_r1c
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+CREATE OR REPLACE TRIGGER onboard_receipt_row_no_truncate_r1d BEFORE TRUNCATE ON crm.onboard_receipt_row_r1c
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+CREATE OR REPLACE TRIGGER onboard_document_no_truncate_r1d BEFORE TRUNCATE ON crm.onboard_document_r1c
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+REVOKE ALL ON crm.onboard_template_context_r1b,crm.onboard_validation_r1b,
+ crm.onboard_receipt_r1c,crm.onboard_receipt_row_r1c,crm.onboard_document_r1c,
+ crm.onboard_preview_quota_r1d FROM PUBLIC;

@@ -1057,4 +1057,33 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         }
     }
 
+
+    @Test void onboardR1dFinalContextAndPreviewQuotaPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);var engine=previewEngine();
+        var before=importFootprint(f.tenant());
+        for(int n=0;n<19;n++)sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"ru"));
+        var race=orderedNativeRace(f.staff(),actor->engine.issue(actor,f.tenant(),"ru"),
+            f.staff(),actor->engine.issue(actor,f.tenant(),"ru"));
+        assertThat(race.secondFailure()).isNotNull();
+        assertThat(hasSqlState(race.secondFailure(),"23514")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_template_context_r1b WHERE tenant_id=? AND actor_id=?",
+            Integer.class,f.tenant(),f.staff().id())).isEqualTo(20);
+        var ctx=race.first();
+        byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),ctx.id()));
+        var scanned=kz.rm.files.ProductWorkbookScanFixture.clean(
+            previewInput(template,"R1D-INVALID","UNKNOWN-GROUP","","1"),"ru",ctx.id().toString());
+        var settings=new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse(),"R1D-QUOTA",null);
+        for(int n=0;n<20;n++){
+            var plan=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),ctx.id(),settings,scanned));
+            assertThat(plan.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.INVALID);
+        }
+        assertThatThrownBy(()->sessions.withActor(f.staff().token(),actor->
+            engine.validate(actor,f.tenant(),ctx.id(),settings,scanned)))
+            .satisfies(ex->assertThat(hasSqlState(ex,"23514")).isTrue());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_validation_r1b WHERE tenant_id=? AND actor_id=?",
+            Integer.class,f.tenant(),f.staff().id())).isEqualTo(20);
+        Fixture other=secondImporter(f);
+        assertThat(sessions.withActor(other.staff().token(),actor->engine.issue(actor,other.tenant(),"en"))).isNotNull();
+        assertThat(importFootprint(f.tenant())).isEqualTo(before);
+    }
 }

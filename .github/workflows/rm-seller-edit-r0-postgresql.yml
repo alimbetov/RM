@@ -110,6 +110,7 @@ jobs:
                   'onboardR1dReceiptSealingAndCleanupPreserveReplayPg',
                   'onboardR1dIndependentJvmBeforeAfterCommitAndReplayPg',
                   'onboardR1dOneThousandRowsAllOrNothingMeasurementPg',
+                  'onboardR1dFinalContextAndPreviewQuotaPg',
               },
               'kz.rm.onboard.ProductWorkbookR1aTest': None,
               'kz.rm.files.ProductWorkbookScanAdmissionTest': None,
