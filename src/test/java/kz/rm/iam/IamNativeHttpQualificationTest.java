@@ -1662,6 +1662,41 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(checkout),buyer,bc).content(checkoutBody)).andExpect(status().isOk())
             .andExpect(jsonPath("$.order.orderId").value(order.toString()));
         NativeBusinessInvariantEvidence.unchanged(jdbc,committedCheckout,"committed checkout replay");
+        if(!reverse && NativeBusinessInvariantEvidence.postgres(jdbc)){
+            // R04.1: the accepted order must survive changes to its own offer.
+            var acceptedOrder=jdbc.queryForList("SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+                String.class,tenant,order);
+            var acceptedLines=jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",
+                String.class,tenant,order);
+            assertThat(acceptedOrder).hasSize(1);
+            assertThat(acceptedLines).hasSize(1);
+            UUID acceptedOffer=UUID.fromString(offer.get("id").asText());
+            String guardrail=prefix+"/fx/offers/"+acceptedOffer+"/guardrails";
+            String limits="{\"maxIncrease\":20,\"maxDecrease\":20,\"minPrice\":1,\"maxPrice\":1000,\"rateCalendarDays\":3,\"ttlSeconds\":60,\"expectedRevision\":0}";
+            mvc.perform(write(put(guardrail),buyer,bc).content(limits)).andExpect(status().isForbidden());
+            mvc.perform(write(put(guardrail),owner,oc).content(limits))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+            mvc.perform(write(put(guardrail),owner,oc).content(limits.replace("\"expectedRevision\":0","\"expectedRevision\":1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_guardrail_version WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,acceptedOffer)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo("100");
+            String approvePrice="{\"amount\":125,\"expectedVersion\":"+card.get("offerRowVersion").asLong()+"}";
+            mvc.perform(write(post(offerPath+"/approve-kzt"),owner,oc).content(approvePrice))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unitPrice").value(125));
+            mvc.perform(write(post(offerPath+"/approve-kzt"),owner,oc).content(approvePrice))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_OFFER_VERSION"));
+            assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo("125");
+            mvc.perform(get(offerPath+"/price-history").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].oldPrice").value(100))
+                .andExpect(jsonPath("$[0].newPrice").value(125));
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+                String.class,tenant,order)).isEqualTo(acceptedOrder);
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",
+                String.class,tenant,order)).isEqualTo(acceptedLines);
+        }
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.sales_order o JOIN public.iam_email_identity e
               ON e.id=o.pending_email_identity_id AND e.current_owner_id=o.buyer_user_id

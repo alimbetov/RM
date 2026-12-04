@@ -12,3 +12,7 @@ Source baseline CI: 26 queued workflows; no successful exact-SHA report or artif
 
 ## Conclusion
 NEEDS_REWORK / QUALIFICATION_PENDING. Governance REST documentation complete for existing six operations, not full FX readiness. Next: validate exact-SHA evidence and run existing approved lifecycle through actual Native HTTP, then accept only fully qualified routes/controllers in central register. No automatic repricing, activation or other expansion authorized.
+
+## R04.1A — accepted order price integrity candidate
+
+Parent 896e01932615322a20ecbb43fa6675e6653ace27. Native HTTP PostgreSQL ready-picker journey now changes the same offer after committed checkout: buyer denial, two guardrail revisions, manual KZT approval (100 to 125), stale approval denial, price history and independent complete order/line fingerprints. Candidate only, execution and AUDITED admission pending. Rate correction and auto governance HTTP lifecycle remain open. No production code or gate changes.
