@@ -99,6 +99,48 @@ public final class ReportDispatchEvidence {
                 .andExpect(jsonPath("$.reportCode").value("RM-R02"));
             mvc.perform(get(root+"/radar/reports").secure(true).cookie(readerCookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.signals[0].target.instanceId").value(report.instance().toString()));
+            // FAS route-level negative and pagination evidence on the existing real publication.
+            var foreignRoot = "/api/v1/tenants/"+UUID.randomUUID();
+            for(String suffix : List.of("/reports","/reports/"+report.instance(),
+                    "/reports/"+report.instance()+"/content","/radar/reports")){
+                mvc.perform(get(root+suffix).secure(true)).andExpect(status().isUnauthorized());
+                mvc.perform(get(foreignRoot+suffix).secure(true).cookie(readerCookie))
+                    .andExpect(status().isForbidden());
+            }
+            for(String suffix : List.of("/reports","/radar/reports")){
+                String collection = suffix.equals("/reports")?"items":"signals";
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie)
+                    .param("reportCode","RM-R02").param("limit","1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$."+collection+".length()").value(1));
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie)
+                    .param("afterInstanceId",report.instance().toString()))
+                    .andExpect(status().isBadRequest());
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie).param("limit","0"))
+                    .andExpect(status().isBadRequest());
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie).param("limit","101"))
+                    .andExpect(status().isBadRequest());
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie).param("reportCode","RM-R99"))
+                    .andExpect(status().isBadRequest());
+                var published = jdbc.queryForObject("""
+                    SELECT published_at FROM reporting.int_report_publication
+                    WHERE tenant_id=? AND instance_id=?
+                    """,(rs,n)->rs.getObject(1,java.time.OffsetDateTime.class),tenant,report.instance());
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie)
+                    .param("afterPublishedAt",published.toString()).param("afterInstanceId",report.instance().toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$."+collection+".length()").value(0));
+            }
+            String missing = root+"/reports/"+UUID.randomUUID();
+            mvc.perform(get(missing).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            mvc.perform(get(missing+"/content").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            mvc.perform(get(detail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.sha256").doesNotExist())
+                .andExpect(jsonPath("$.storageKey").doesNotExist())
+                .andExpect(jsonPath("$.fileId").doesNotExist());
+            mvc.perform(get(root+"/radar/reports").secure(true).cookie(readerCookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.signals[0].target.tenantId").value(tenant.toString()))
+                .andExpect(jsonPath("$.signals[0].kind").value("REPORT_READY"))
+                .andExpect(jsonPath("$.signals[0].length()").value(5));
             try (var expected = report.open()) {
                 mvc.perform(get(detail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control","no-store")).andExpect(content().bytes(expected.readAllBytes()));
@@ -111,6 +153,9 @@ public final class ReportDispatchEvidence {
                 return null;
             });
             assertThrows(SecurityException.class, () -> dispatch.readNative(sessions, readerCookie.getValue(), tenant, event));
+            for(String suffix : List.of("/reports","/reports/"+report.instance(),"/radar/reports"))
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+
             mvc.perform(get(detail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
             sessions.withActor(ownerCookie.getValue(), owner -> {
                 roles.grant(owner, tenant, readerRole, DomainPermission.REPORT_READ);
