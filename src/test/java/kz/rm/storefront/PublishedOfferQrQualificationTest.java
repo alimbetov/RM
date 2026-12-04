@@ -374,6 +374,93 @@ class PublishedOfferQrQualificationTest {
                 """,Integer.class,f.tenant(),key)).isEqualTo(1);
     }
 
+    @Test void fasConcurrentReissueAndDelayedRevokeNeverAffectSuccessorPg() throws Exception {
+        try(var c=dataSource.getConnection()){
+            Assumptions.assumeTrue("PostgreSQL".equals(c.getMetaData().getDatabaseProductName()));
+        }
+        var f=fixture("FAS-ROTATION-RACE","PRODUCT");
+        var first=qr.issueOrGet(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),"FAS_ISSUE_"+UUID.randomUUID());
+        qr.revoke(f.actor(),f.tenant(),f.offerId(),1,first.rowVersion(),"FAS_REVOKE_"+UUID.randomUUID());
+        String reissueKey="FAS_ROTATE_"+UUID.randomUUID();
+        var ready=new CountDownLatch(3);
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
+            java.util.concurrent.Callable<PublishedOfferQrService.Reference> rotate=()->{
+                ready.countDown();
+                assertThat(start.await(10,TimeUnit.SECONDS)).isTrue();
+                return qr.reissue(f.actor(),f.tenant(),f.offerId(),1,f.offerVersion(),reissueKey);
+            };
+            var a=pool.submit(rotate);
+            var b=pool.submit(rotate);
+            var stale=pool.submit(()->{
+                ready.countDown();
+                assertThat(start.await(10,TimeUnit.SECONDS)).isTrue();
+                try{
+                    qr.revoke(f.actor(),f.tenant(),f.offerId(),1,first.rowVersion(),"FAS_STALE_"+UUID.randomUUID());
+                    throw new AssertionError("Delayed revoke succeeded");
+                }catch(StorefrontConflictException denied){return denied.code();}
+            });
+            try{assertThat(ready.await(10,TimeUnit.SECONDS)).isTrue();}finally{start.countDown();}
+            var next=a.get(30,TimeUnit.SECONDS);
+            assertThat(b.get(30,TimeUnit.SECONDS)).isEqualTo(next);
+            assertThat(stale.get(30,TimeUnit.SECONDS)).isIn(
+                StorefrontConflictException.Code.QR_NOT_ISSUED,
+                StorefrontConflictException.Code.STALE_QR_GENERATION);
+            assertThat(next.generation()).isEqualTo(2);
+            assertThat(qr.status(f.actor(),f.tenant(),f.offerId())).containsExactly(next);
+        }
+        assertThat(countActive(f)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?",
+            Integer.class,f.tenant(),f.offerId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",
+            Integer.class,f.tenant(),f.offerId())).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('PRODUCT_QR_ISSUED','PRODUCT_QR_REVOKED')",
+            Integer.class,f.tenant(),f.offerId())).isEqualTo(3);
+    }
+
+    // Independently reproduce the historical R1B command fingerprint.
+    private void legacyReceipt(Fixture f,String key,String action,long expected,
+            PublishedOfferQrService.Reference result) throws Exception {
+        String canonical="RM/PRODUCT_OFFER/QR-R1B|"+f.tenant()+"|"+f.actor().userId()+"|"+
+            f.offerId()+"|"+action+"|"+expected;
+        String hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        UUID ref=jdbc.queryForObject("SELECT id FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=? AND generation=?",
+            UUID.class,f.tenant(),f.offerId(),result.generation());
+        jdbc.update("""
+            INSERT INTO crm.store_offer_qr_receipt
+            (tenant_id,request_key,offer_id,actor_id,action_code,request_sha256,qr_ref_id,result_state,result_row_version,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,f.tenant(),key,f.offerId(),f.actor().userId(),action,hash,ref,
+            result.state().name(),result.rowVersion(),java.sql.Timestamp.from(Instant.now()));
+    }
+
+    @Test void fasHistoricalReceiptsReplayOnlyOriginalGenerationPg() throws Exception {
+        try(var c=dataSource.getConnection()){
+            Assumptions.assumeTrue("PostgreSQL".equals(c.getMetaData().getDatabaseProductName()));
+        }
+        var f=fixture("FAS-LEGACY-RECEIPT","PRODUCT");
+        var first=qr.issueOrGet(f.actor(),f.tenant(),f.offerId(),f.offerVersion());
+        var revoked=qr.revoke(f.actor(),f.tenant(),f.offerId(),1,first.rowVersion());
+        String revokeKey="LEGACY_REVOKE_"+UUID.randomUUID();
+        legacyReceipt(f,revokeKey,"REVOKE",first.rowVersion(),revoked);
+        var next=qr.reissue(f.actor(),f.tenant(),f.offerId(),1,f.offerVersion());
+        String reissueKey="LEGACY_REISSUE_"+UUID.randomUUID();
+        legacyReceipt(f,reissueKey,"REISSUE",f.offerVersion(),next);
+        assertThat(qr.revoke(f.actor(),f.tenant(),f.offerId(),1,first.rowVersion(),revokeKey)).isEqualTo(revoked);
+        assertThat(qr.reissue(f.actor(),f.tenant(),f.offerId(),1,f.offerVersion(),reissueKey)).isEqualTo(next);
+        assertThatThrownBy(()->qr.revoke(f.actor(),f.tenant(),f.offerId(),2,next.rowVersion(),revokeKey))
+            .hasMessage("QR_IDEMPOTENCY_CONFLICT");
+        assertThatThrownBy(()->qr.reissue(f.actor(),f.tenant(),f.offerId(),2,f.offerVersion(),reissueKey))
+            .hasMessage("QR_IDEMPOTENCY_CONFLICT");
+        assertThat(qr.status(f.actor(),f.tenant(),f.offerId())).containsExactly(next);
+        assertThat(countActive(f)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",
+            Integer.class,f.tenant(),f.offerId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('PRODUCT_QR_ISSUED','PRODUCT_QR_REVOKED')",
+            Integer.class,f.tenant(),f.offerId())).isEqualTo(3);
+    }
+
     @Test void qr01bPostgresCommandReceiptCannotBeOverwrittenOrDeleted() throws Exception {
         try (var c=dataSource.getConnection()) {
             Assumptions.assumeTrue(c.getMetaData().getDatabaseProductName()

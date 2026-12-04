@@ -1593,7 +1593,8 @@ class IamNativeHttpQualificationTest {
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
                     if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files)(/.*)?") ||path.equals("/api/v1/tenants/{tenantId}/storefront")&&method.name().equals("GET")
-                        ||path.equals("/api/v1/tenants/{tenantId}/storefront/offers")&&method.name().equals("GET"))
+                        ||path.equals("/api/v1/tenants/{tenantId}/storefront/offers")&&method.name().equals("GET")
+                        ||path.startsWith("/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
         var mapper=new tools.jackson.databind.ObjectMapper();
@@ -1653,7 +1654,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(44).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(49).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
