@@ -1031,7 +1031,7 @@ class IamNativeHttpQualificationTest {
             .andReturn().getResponse().getContentAsString()).get("id").asText();
         for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE","CATALOG_READ","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
                 "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
-                "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ",
+                "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ","INVENTORY_ADJUST",
                 "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND",
                 "SALES_RETURN_REVIEW","SALES_RETURN_RECEIVE","SALES_RETURN_INSPECT","SALES_RETURN_POST"))
             mvc.perform(write(put(root+"/roles/"+role+"/permissions/"+permission),owner,oc)).andExpect(status().isNoContent());
@@ -1426,6 +1426,43 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
         if(!reverse){
+            String stocktakes=prefix+"/inventory/stocktakes";
+            mvc.perform(get(stocktakes).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
+            String takeBody=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse,"itemIds",java.util.List.of(itemId),
+                "requestKey","fas_take_"+UUID.randomUUID()));
+            var take=mapper.readTree(mvc.perform(write(post(stocktakes),owner,oc).content(takeBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"))
+                .andReturn().getResponse().getContentAsString());
+            String takeId=take.get("id").asText(),takePath=stocktakes+"/"+takeId;
+            mvc.perform(get(stocktakes).secure(true).cookie(employee).param("status","OPEN").param("locationId",warehouse.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(takeId));
+            mvc.perform(get(takePath).secure(true).cookie(employee)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lines[0].bookOnHand").value(10));
+            String postBody=mapper.writeValueAsString(java.util.Map.of("requestKey","fas_post_"+UUID.randomUUID()));
+            mvc.perform(write(post(takePath+"/post"),owner,oc).content(postBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOCKTAKE_INCOMPLETE"));
+            String count="{\"counted\":10,\"expectedLineVersion\":0}";
+            mvc.perform(write(put(takePath+"/lines/"+itemId),owner,oc).content(count))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lines[0].countedOnHand").value(10));
+            mvc.perform(write(put(takePath+"/lines/"+itemId),owner,oc).content(count))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_COUNT_REVISION"));
+            mvc.perform(write(post(takePath+"/post"),owner,oc).content(postBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+            mvc.perform(write(post(takePath+"/post"),owner,oc).content(postBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+            mvc.perform(write(post(takePath+"/cancel"),owner,oc))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOCKTAKE_POSTED"));
+            mvc.perform(get(stocktakes).secure(true).cookie(owner).param("status","POSTED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(takeId));
+            mvc.perform(get(stocktakes).secure(true).cookie(owner).param("status","OPEN"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+            mvc.perform(get(stocktakes+"/"+UUID.randomUUID()).secure(true).cookie(owner))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("STOCKTAKE_NOT_FOUND"));
+            mvc.perform(get(stocktakes).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='STOCKTAKE'",
+                Integer.class,tenant)).isZero();
+            assertThat(jdbc.queryForObject("SELECT status FROM crm.inv_stocktake WHERE tenant_id=? AND id=?",
+                String.class,tenant,UUID.fromString(takeId))).isEqualTo("POSTED");
             String position=prefix+"/intelligence/warehouses/"+warehouse+"/items/"+itemId;
             var now=java.time.Instant.now();
             mvc.perform(get(position).secure(true).cookie(owner)
@@ -2910,7 +2947,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(334);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(337);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

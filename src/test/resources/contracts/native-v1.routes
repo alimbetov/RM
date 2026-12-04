@@ -67,6 +67,8 @@ GET /api/v1/tenants/{tenantId}/files/media SESSION
 GET /api/v1/tenants/{tenantId}/files/media/{fileId}/content SESSION
 GET /api/v1/tenants/{tenantId}/files/media/{fileId}/references SESSION
 GET /api/v1/tenants/{tenantId}/files/upload-intents/{fileId} SESSION
+GET /api/v1/tenants/{tenantId}/fx/auto/activations SESSION
+GET /api/v1/tenants/{tenantId}/fx/auto/policy-revisions SESSION
 GET /api/v1/tenants/{tenantId}/iam/audit-events SESSION
 GET /api/v1/tenants/{tenantId}/iam/management-audit SESSION
 GET /api/v1/tenants/{tenantId}/iam/me/access SESSION
@@ -109,6 +111,7 @@ GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId} SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/findings SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events SESSION
 GET /api/v1/tenants/{tenantId}/inventory/settings SESSION
+GET /api/v1/tenants/{tenantId}/inventory/stocktakes SESSION
 GET /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId} SESSION
 GET /api/v1/tenants/{tenantId}/organization/currency-policy SESSION
 GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed SESSION

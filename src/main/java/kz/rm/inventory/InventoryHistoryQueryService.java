@@ -41,6 +41,28 @@ class InventoryHistoryQueryService {
     }
 
     @Transactional
+    List<kz.rm.inventory.dto.InventoryStocktakeSummary> stocktakes(UUID actor,UUID tenant,UUID location,
+            kz.rm.inventory.dto.InventoryStocktakeSummary.Status status,int page,int size){
+        admit(actor,tenant);
+        page(page,size);
+        var predicate=new StringBuilder(" WHERE tenant_id=?");
+        var args=new ArrayList<Object>();args.add(tenant);
+        if(location!=null){predicate.append(" AND location_id=?");args.add(location);}
+        if(status!=null){predicate.append(" AND status=?");args.add(status.name());}
+        args.add(size);args.add((long)page*size);
+        return jdbc.query("""
+            SELECT id,location_id,status,started_at,posted_at,cancelled_at,row_version
+            FROM crm.inv_stocktake
+            """+predicate+" ORDER BY started_at DESC,id DESC LIMIT ? OFFSET ?",(rs,n)->{
+                Timestamp posted=rs.getTimestamp(5),cancelled=rs.getTimestamp(6);
+                return new kz.rm.inventory.dto.InventoryStocktakeSummary(rs.getObject(1,UUID.class),
+                    rs.getObject(2,UUID.class),kz.rm.inventory.dto.InventoryStocktakeSummary.Status.valueOf(rs.getString(3)),
+                    rs.getTimestamp(4).toInstant(),posted==null?null:posted.toInstant(),
+                    cancelled==null?null:cancelled.toInstant(),rs.getLong(7));
+            },args.toArray());
+    }
+
+    @Transactional
     InventoryStocktakeDto stocktake(UUID actor,UUID tenant,UUID stocktakeId) {
         admit(actor,tenant);
         return stocktakes.details(tenant,stocktakeId);

@@ -103,20 +103,20 @@ class InventoryStocktakeService {
             throw new IllegalArgumentException("Invalid counted physical quantity");
         Header header=lockHeader(tenant,id);
         if(!"OPEN".equals(header.status()))
-            throw new IllegalStateException("Stocktake is not open");
+            throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.STOCKTAKE_NOT_OPEN,"Stocktake is not open");
         var current=jdbc.query("""
                 SELECT row_version FROM crm.inv_stocktake_line
                 WHERE tenant_id=? AND stocktake_id=? AND item_id=? FOR UPDATE
                 """,rs->rs.next()?rs.getLong(1):null,tenant,id,item);
         if(current==null)throw new IllegalArgumentException("SKU not in stocktake");
-        if(current!=expectedLineVersion)throw new IllegalStateException("Stale count revision");
+        if(current!=expectedLineVersion)throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.STALE_COUNT_REVISION,"Stale count revision");
         int updated=jdbc.update("""
                 UPDATE crm.inv_stocktake_line
                 SET counted_on_hand=?,counted_by=?,counted_at=?,row_version=row_version+1
                 WHERE tenant_id=? AND stocktake_id=? AND item_id=? AND row_version=?
                 """,counted,actor,Timestamp.from(Instant.now()),tenant,id,item,
                 expectedLineVersion);
-        if(updated!=1)throw new IllegalStateException("Concurrent physical count update");
+        if(updated!=1)throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.STALE_COUNT_REVISION,"Concurrent physical count update");
         jdbc.update("""
                 UPDATE crm.inv_stocktake SET row_version=row_version+1
                 WHERE tenant_id=? AND id=?
@@ -137,7 +137,7 @@ class InventoryStocktakeService {
             return details(tenant,id);
         }
         if(!"OPEN".equals(header.status()))
-            throw new IllegalStateException("Cancelled stocktake cannot be posted");
+            throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.STOCKTAKE_CANCELLED,"Cancelled stocktake cannot be posted");
         var lines=jdbc.query("""
                 SELECT item_id,book_on_hand,book_reserved,expected_stock_version,counted_on_hand
                 FROM crm.inv_stocktake_line
@@ -151,7 +151,7 @@ class InventoryStocktakeService {
         lines.sort(java.util.Comparator.comparing(line->(UUID)line[0]));
         boolean warehouseAdmitted=false;
         for(Object[] line:lines) {
-            if(line[4]==null)throw new IllegalStateException("Stocktake has uncounted SKU");
+            if(line[4]==null)throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.STOCKTAKE_INCOMPLETE,"Stocktake has uncounted SKU");
             UUID item=(UUID)line[0];
             if(!warehouseAdmitted){
                 eligibility.requireWarehouse(tenant,header.location());
@@ -165,16 +165,16 @@ class InventoryStocktakeService {
             if(current.version()!=expected ||
                     current.onHand().compareTo(book)!=0 ||
                     current.reserved().compareTo(reserved)!=0)
-                throw new IllegalStateException("RECOUNT_REQUIRED: warehouse position changed");
+                throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.RECOUNT_REQUIRED,"RECOUNT_REQUIRED: warehouse position changed");
             if(counted.compareTo(current.reserved())<0)
-                throw new IllegalStateException("Counted quantity below active reservations");
+                throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.COUNT_BELOW_RESERVED,"Counted quantity below active reservations");
             BigDecimal delta=counted.subtract(book);
             if(delta.signum()==0)continue; // no fake zero movement
             int affected=jdbc.update("""
                     UPDATE crm.inv_stock_balance SET on_hand=?,row_version=row_version+1
                     WHERE tenant_id=? AND location_id=? AND item_id=? AND row_version=?
                     """,counted,tenant,header.location(),item,expected);
-            if(affected!=1)throw new IllegalStateException("RECOUNT_REQUIRED: concurrent stock update");
+            if(affected!=1)throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.RECOUNT_REQUIRED,"RECOUNT_REQUIRED: concurrent stock update");
             Timestamp now=Timestamp.from(Instant.now());
             UUID movementId=UUID.randomUUID();
             jdbc.update("""
@@ -208,7 +208,7 @@ class InventoryStocktakeService {
         Header current=lockHeader(tenant,id);
         if("CANCELLED".equals(current.status()))return details(tenant,id);
         if(!"OPEN".equals(current.status()))
-            throw new IllegalStateException("Posted stocktake cannot be cancelled");
+            throw new InventoryStocktakeConflict(InventoryStocktakeConflict.Code.STOCKTAKE_POSTED,"Posted stocktake cannot be cancelled");
         jdbc.update("""
                 UPDATE crm.inv_stocktake
                 SET status='CANCELLED',cancelled_by=?,cancelled_at=?,row_version=row_version+1
@@ -225,7 +225,7 @@ class InventoryStocktakeService {
                        post_request_key,row_version
                 FROM crm.inv_stocktake WHERE tenant_id=? AND id=?
                 """,rs->rs.next()?map(rs):null,tenant,id);
-        if(h==null)throw new IllegalArgumentException("Stocktake not found in tenant");
+        if(h==null)throw new InventoryStocktakeNotFound("Stocktake not found in tenant");
         List<InventoryStocktakeDto.Line> lines=jdbc.query("""
                 SELECT item_id,book_on_hand,book_reserved,counted_on_hand,
                        expected_stock_version,row_version,counted_by
@@ -247,7 +247,7 @@ class InventoryStocktakeService {
                        post_request_key,row_version
                 FROM crm.inv_stocktake WHERE tenant_id=? AND id=? FOR UPDATE
                 """,rs->{
-                    if(!rs.next())throw new IllegalArgumentException("Stocktake not found");
+                    if(!rs.next())throw new InventoryStocktakeNotFound("Stocktake not found");
                     return map(rs);
                 },tenant,id);
     }

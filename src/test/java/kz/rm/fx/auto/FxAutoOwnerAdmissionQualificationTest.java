@@ -54,6 +54,7 @@ class FxAutoOwnerAdmissionQualificationTest {
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired FxAutoOwnerConsentService consent;
     @Autowired FxAutoPolicyEnrollmentService enrollment;
+    @Autowired FxAutoGovernanceQueries governance;
     @Autowired FxAutoDraftApprovalService approvals;
     @Autowired FxAutoConsentRevocationService revocations;
     @Autowired FxAutoPersistentDryRunService simulations;
@@ -540,7 +541,19 @@ class FxAutoOwnerAdmissionQualificationTest {
         var actor=verified(t.owner());var target=draftTarget(t,"USD");
         var draft=enrollment.createPolicyRevision(actor,t.id(),draftCommand(UUID.randomUUID(),0,"draft",target));
         var command=approvalCommand(t,draft,"approve");
+        var recovered=governance.drafts(actor,t.id(),0,1);
+        assertThat(recovered).hasSize(1);
+        assertThat(recovered.getFirst().revisionId()).isEqualTo(draft.revisionId());
+        assertThat(recovered.getFirst().payloadSha256()).isEqualTo(command.payloadSha256());
+        assertThat(recovered.getFirst().scopeSha256()).isEqualTo(command.scopeSha256());
+        assertThat(governance.activations(actor,t.id(),0,20)).isEmpty();
+        assertThatThrownBy(()->governance.drafts(verified(t.member()),t.id(),0,20)).isInstanceOf(SecurityException.class);
         var receipt=approvals.approve(actor,t.id(),command);
+        assertThat(governance.activations(actor,t.id(),0,20)).singleElement().satisfies(a->{
+            assertThat(a.approvalId()).isEqualTo(receipt.approvalId());
+            assertThat(a.state()).isEqualTo("PAUSED");
+            assertThat(a.executionEpoch()).isZero();
+        });
         assertThat(approvals.approve(actor,t.id(),command)).isEqualTo(receipt);
         assertThat(jdbc.queryForObject("SELECT state FROM crm.fx_auto_policy_activation WHERE tenant_id=? AND policy_id=?",String.class,t.id(),draft.policyId())).isEqualTo("PAUSED");
         assertThat(jdbc.queryForObject("SELECT execution_epoch FROM crm.fx_auto_policy_activation WHERE tenant_id=? AND policy_id=?",Long.class,t.id(),draft.policyId())).isZero();
@@ -568,10 +581,18 @@ class FxAutoOwnerAdmissionQualificationTest {
         pg();var t=tenant(account());enable(t);grants(t,t.owner(),DomainPermission.STOREFRONT_OFFER_MANAGE);
         var actor=verified(t.owner());var approved=approvedDraft(t,actor);
         currencies.setPricingAnchorEnabled(actor,t.id(),"USD",false,1);
+        assertThat(governance.activations(actor,t.id(),0,20)).singleElement().satisfies(a->{
+            assertThat(a.approvalId()).isEqualTo(approved.approvalId());
+            assertThat(a.executionEpoch()).isZero();
+        });
         var command=new FxAutoConsentRevocationService.Command(approved.policyId(),approved.approvalId(),0);
         var receipt=revocations.revoke(actor,t.id(),command);
         assertThat(receipt.state()).isEqualTo("REVOKED");
         assertThat(receipt.executionEpoch()).isEqualTo(1);
+        assertThat(governance.activations(actor,t.id(),0,20)).singleElement().satisfies(a->{
+            assertThat(a.state()).isEqualTo("REVOKED");
+            assertThat(a.executionEpoch()).isEqualTo(1);
+        });
         assertThat(revocations.revoke(actor,t.id(),command)).isEqualTo(receipt);
         assertThatThrownBy(()->revocations.revoke(actor,t.id(),new FxAutoConsentRevocationService.Command(approved.policyId(),approved.approvalId(),1))).hasMessageContaining("FX_AUTO_STALE_EXECUTION_EPOCH");
         assertThatThrownBy(()->jdbc.update("UPDATE crm.fx_auto_policy_activation SET state='PAUSED',execution_epoch=2 WHERE tenant_id=? AND policy_id=?",t.id(),approved.policyId())).isInstanceOf(org.springframework.dao.DataAccessException.class);

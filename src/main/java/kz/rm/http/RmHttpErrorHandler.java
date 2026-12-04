@@ -71,6 +71,14 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> commercialConflict(kz.rm.sales.CommercialConflictException error) {
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.inventory.InventoryStocktakeConflict.class)
+    ResponseEntity<ProblemDetail> stocktakeConflict(kz.rm.inventory.InventoryStocktakeConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.inventory.InventoryStocktakeNotFound.class)
+    ResponseEntity<ProblemDetail> stocktakeNotFound(kz.rm.inventory.InventoryStocktakeNotFound error){
+        return RmProblems.response(HttpStatus.NOT_FOUND,"STOCKTAKE_NOT_FOUND");
+    }
     @ExceptionHandler(kz.rm.inventory.InventoryReconciliationNotFoundException.class)
     ResponseEntity<ProblemDetail> reconciliationNotFound(kz.rm.inventory.InventoryReconciliationNotFoundException error){
         return RmProblems.response(HttpStatus.NOT_FOUND,"RECONCILIATION_RUN_NOT_FOUND");

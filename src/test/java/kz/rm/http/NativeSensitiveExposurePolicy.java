@@ -13,6 +13,8 @@ final class NativeSensitiveExposurePolicy {
         rule("POST /api/v1/buyer/tenants/{tenantId}/returns/{returnId}/reception-proof","kz.rm.sales.SalesReturnReceptionProofService$Issued","$.rawProof","Buyer return proof issuance"),
         rule("GET /api/v1/iam/me/profile","kz.rm.iam.GlobalUserProfileService$Profile","$.phoneE164","Own profile"),
         rule("PUT /api/v1/iam/me/profile","kz.rm.iam.GlobalUserProfileService$Profile","$.phoneE164","Own profile"),
+        rule("GET /api/v1/tenants/{tenantId}/fx/auto/policy-revisions","kz.rm.fx.auto.FxAutoGovernanceQueries$Draft","$[].payloadSha256","Own draft integrity digest"),
+        rule("GET /api/v1/tenants/{tenantId}/fx/auto/policy-revisions","kz.rm.fx.auto.FxAutoGovernanceQueries$Draft","$[].scopeSha256","Own draft scope integrity digest"),
         rule("POST /api/v1/tenants/{tenantId}/fx/auto/policy-revisions","kz.rm.fx.auto.FxAutoPolicyEnrollmentService$Receipt","$.payloadSha256","Policy integrity digest"),
         rule("POST /api/v1/tenants/{tenantId}/fx/auto/approvals","kz.rm.fx.auto.FxAutoDraftApprovalService$Receipt","$.payloadSha256","Approval integrity digest"),
         rule("POST /api/v1/tenants/{tenantId}/fx/auto/approvals","kz.rm.fx.auto.FxAutoDraftApprovalService$Receipt","$.scopeSha256","Approval scope integrity digest")
