@@ -265,3 +265,7 @@ Preview связывает immutable normalized plan и исходный file ha
 ### 9.6. Детализированное ТЗ для реализации
 
 [RM-MVP-ONBOARD-R1U/R1 — Unified Product XLSX](RM-MVP-ONBOARD-R1U-UNIFIED-PRODUCT-XLSX-R1.md) — versioned workbook, mode semantics, DTO/diagnostics, preview/receipt and document identity, transaction DAG, security, G2 candidate API, acceptance U01–U24 and open design decisions. Это подчинённая детализация §9, не новый управляющий реестр и не снятие G0/R0/FAS/production HOLD. Source review подтвердил StockEligibility: неархивный PRODUCT (включая DRAFT) допускает receipt; reservation требует PUBLISHED. Композитная атомарность ещё не доказана. Остальные исходные четыре режима и SEC/EDIT не отменены.
+
+### 9.7. Final implementation baseline
+
+Детализация R1U §19 фиксирует единый baseline для реализации: durable PostgreSQL validation/plan fence, серверный requestKey для одного READY intent, атомарные receipt/document claim, cancel/apply serialization, уточнённые DTO и очередность R0–G2. [R1U §19](RM-MVP-ONBOARD-R1U-UNIFIED-PRODUCT-XLSX-R1.md#19-onboard-r1u-final--implementation-baseline-and-closure-of-design-ambiguity). Это решение не меняет §0/§5 и не разблокирует импорт: GATE-0, SELLER_EDIT_SECURITY_PASS и действующие FAS/production gates сохраняются. До owner review и PostgreSQL proof не утверждать физическую схему, lock DAG или batch PASS. Восстановление после commit остаётся вне первого среза; только штатные owner операции.
