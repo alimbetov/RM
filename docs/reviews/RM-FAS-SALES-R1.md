@@ -20,3 +20,6 @@ Six existing seller order operations documented in Commerce OpenAPI; route parit
 
 ## R02-Q6.1A/Q6.2A — Native STANDARD command candidate
 Use existing legacy checkout as fixture only; seller confirm/cancel/fulfill and replay use real MVC Native session/CSRF. Verify persisted mode STANDARD, exact terminal reservations/movements/events, no-effect replay and opposite command denial, invalid body, missing scoped order (existing 400), foreign tenant denial. Mandatory W3 R02 XML evidence step added. OIDC signed HTTP remains open; no production code or route change. Candidate not executed by author; no AUDITED promotion.
+
+## R02-Q6.3B/C — signed OIDC HTTP candidate
+New SalesSignedOidcHttpQualificationTest uses ephemeral RSA/JWKS and production validators through a primary test decoder, actual security filter and seller MVC controller. Existing Sales fixture SQL mirrors service qualification. Confirm/fulfill, exact replay, bad signature, anonymous, foreign tenant, missing warehouse, missing/revoked stock grant, opposite command denial, and post-commit SQL oracle are required. Added independent W3 PostgreSQL step with fresh XML, SHA/run/attempt/hash and no skip. Local issuer does not certify external IdP/TLS. Candidate not executed by author; no AUDITED promotion.

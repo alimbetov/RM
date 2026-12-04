@@ -199,6 +199,25 @@ jobs:
           pathlib.Path("target/w3-q1/r02/evidence.json").write_text(json.dumps(evidence,indent=2))
           print(json.dumps(evidence))
           PY
+      - name: FAS R02 signed OIDC HTTP qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/r02-oidc
+          rm -f target/surefire-reports/TEST-kz.rm.sales.SalesSignedOidcHttpQualificationTest.xml
+          mvn -B -ntp '-Dtest=SalesSignedOidcHttpQualificationTest' test 2>&1 | tee target/w3-q1/r02-oidc/console.log
+          cp target/surefire-reports/TEST-kz.rm.sales.SalesSignedOidcHttpQualificationTest.xml target/w3-q1/r02-oidc/
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, xml.etree.ElementTree as ET
+          p=pathlib.Path("target/w3-q1/r02-oidc/TEST-kz.rm.sales.SalesSignedOidcHttpQualificationTest.xml")
+          name="signedSellerConfirmFulfillAndReplayPreserveSqlInvariants"
+          cases=[c for c in ET.parse(p).getroot().findall("testcase") if c.attrib["name"]==name]
+          assert len(cases)==1, name
+          assert not any(cases[0].find(x) is not None for x in ("failure","error","skipped")), name
+          evidence={"exactSha":os.environ["GITHUB_SHA"],"runId":os.environ["GITHUB_RUN_ID"],"runAttempt":os.environ["GITHUB_RUN_ATTEMPT"],"passedCases":[name],"reportSha256":hashlib.sha256(p.read_bytes()).hexdigest(),"businessAuditStatus":"NOT_ASSERTED","productionAdmission":"HOLD","limitations":["Local test JWKS; external IdP and TLS not established"]}
+          pathlib.Path("target/w3-q1/r02-oidc/evidence.json").write_text(json.dumps(evidence,indent=2))
+          print(json.dumps(evidence))
+          PY
       - name: Avatar final exact-SHA qualification
         run: |
           set -euo pipefail
