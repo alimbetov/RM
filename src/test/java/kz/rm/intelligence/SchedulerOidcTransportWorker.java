@@ -120,19 +120,24 @@ public final class SchedulerOidcTransportWorker {
                     assertState(jdbc,tenant,job,"COMPLETED",null,true);
                     assertTrue(jobs.claimNext(UUID.randomUUID(),Map.of(),Set.of(tenant),1,300).isEmpty());
                 }else if(i==5){
-                    mode.set("rate-limit");
                     for(int attempt=1;attempt<=4;attempt++){
+                        mode.set(attempt%2==1?"rate-limit":"unavailable");
                         var c=claim(jobs,tenant,job);
                         assertEquals(attempt,c.token());
                         assertEquals(AnalyticalJobService.RunResult.RETRY,worker.run(c));
                         assertState(jdbc,tenant,job,attempt==4?"FAILED":"PENDING","TRANSIENT",false);
                         assertRetryDelay(jdbc,tenant,job,attempt,attempt==1?60:attempt==2?300:900);
+                        assertTrue(jobs.claimNext(UUID.randomUUID(),Map.of(),Set.of(tenant),1,300).isEmpty(),
+                            "retry backoff or terminal fence bypassed");
                         if(attempt<4)assertEquals(1,jdbc.update("""
                             UPDATE crm.int_analytics_job_run SET next_attempt_at=clock_timestamp()
                             WHERE tenant_id=? AND job_id=? AND status='PENDING'
                             """,tenant,job));
                     }
+                    mode.set("valid");
+                    int before=tokenRequests.get();
                     assertTrue(jobs.claimNext(UUID.randomUUID(),Map.of(),Set.of(tenant),1,300).isEmpty());
+                    assertEquals(before,tokenRequests.get(),"terminal job contacted token endpoint");
                 }else{
                     mode.set(switch(i){case 1->"wrong-client";case 4->"unauthorized";default->"redirect";});
                     var c=claim(jobs,tenant,job);

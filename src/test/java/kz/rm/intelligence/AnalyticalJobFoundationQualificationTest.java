@@ -2027,4 +2027,75 @@ class AnalyticalJobFoundationQualificationTest {
             Thread.sleep(100);
         }
     }
+
+    @Test void schedulerTwoJvmMixedQueuePg() throws Exception {
+        String zone=currentIntradayZone();
+        var tz=java.time.ZoneId.of(zone);
+        UUID a=ownerFacts(zone).tenant(),b=ownerFacts(zone).tenant();
+        UUID c=ownerFacts(zone).tenant(),d=ownerFacts(zone,false).tenant();
+        LocalDate until=AnalyticalJobService.latestNight(
+            jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant(),
+            new PeriodResolver.Policy(tz,1)).until(),from=until.minusDays(7),historical=until.minusDays(2);
+        var manager=context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        var history=new SalesReportMaterializationEvidence(context,jdbc,manager);
+        for(UUID tenant:List.of(a,b)){
+            UUID template=jdbc.queryForObject("SELECT id FROM crm.sales_order WHERE tenant_id=? ORDER BY created_at,id LIMIT 1",UUID.class,tenant);
+            new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->
+                history.historicalOrder(tenant,template,historical,"KZT",tenant.equals(a)?"375":"125"));
+            assertThat(jobs.planNight(tenant,from).state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+        }
+        UUID ca,da;
+        try(var issuer=new kz.rm.iam.JourneySignedActorFixture()){
+            ca=serviceMember(c,issuer);da=serviceMember(d,issuer);
+        }
+        LocalDate day=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).atZoneSameInstant(tz).toLocalDate();
+        var cs=new IntradayResultStore.Scope(c,ca,1,day,7);
+        var ds=new IntradayResultStore.Scope(d,da,1,day,7);
+        assertThat(intradayStore.plan(cs)).isPresent();assertThat(intradayStore.plan(ds)).isPresent();
+        try{
+            SchedulerMixedProcessWorker.runPair(a,b,from,c,ca,d,da,day);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_analytics_job_run WHERE tenant_id IN (?,?,?,?)
+                  AND status='COMPLETED' AND lease_owner IS NULL AND lease_until IS NULL AND cluster_slot IS NULL
+                """,Integer.class,a,b,c,d)).isEqualTo(4);
+            assertThat(jdbc.queryForObject("""
+                SELECT min(attempt_token) FROM crm.int_analytics_job_run WHERE tenant_id IN (?,?) AND job_type='NIGHT'
+                """,Long.class,a,b)).isGreaterThan(2L);
+            for(UUID tenant:List.of(a,b)){
+                UUID gen=jdbc.queryForObject("""
+                    SELECT j.generation_id FROM crm.int_analytics_job_run j JOIN crm.int_active_generation p
+                      ON p.tenant_id=j.tenant_id AND p.generation_id=j.generation_id AND p.dim_proof_id=j.active_proof_id
+                    WHERE j.tenant_id=? AND j.status='COMPLETED'
+                    """,UUID.class,tenant);
+                BigDecimal oracle=jdbc.queryForObject("""
+                    SELECT sum(l.quantity*l.unit_price_snapshot) FROM crm.sales_order_line l
+                    JOIN crm.sales_order_status_event e ON e.tenant_id=l.tenant_id AND e.order_id=l.order_id
+                    WHERE l.tenant_id=? AND e.event_type='PLACED' AND e.occurred_at>=? AND e.occurred_at<?
+                    """,BigDecimal.class,tenant,from.atStartOfDay(tz).toOffsetDateTime(),until.atStartOfDay(tz).toOffsetDateTime());
+                assertThat(oracle).isEqualByComparingTo(tenant.equals(a)?"375":"125");
+                assertThat(jdbc.queryForObject("""
+                    SELECT sum(amount) FROM crm.int_l3_cell WHERE tenant_id=? AND generation_id=? AND stream_code='BOOKED' AND period_code='D'
+                    """,BigDecimal.class,tenant,gen)).isEqualByComparingTo(oracle);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_projection_generation WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            }
+            for(UUID tenant:List.of(c,d)){
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_active_generation WHERE tenant_id=?",Integer.class,tenant)).isZero();
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.int_intraday_result WHERE tenant_id=? AND acknowledged_at IS NOT NULL
+                    """,Integer.class,tenant)).isEqualTo(1);
+            }
+            try(var issuer=new kz.rm.iam.JourneySignedActorFixture()){
+                var actual=intradayStore.latest(cs,issuer.resolveService(jdbc,users,ca,kz.rm.iam.JourneySignedActorFixture.ServiceToken.VALID)).orElseThrow();
+                var missing=intradayStore.latest(ds,issuer.resolveService(jdbc,users,da,kz.rm.iam.JourneySignedActorFixture.ServiceToken.VALID)).orElseThrow();
+                assertThat(actual.value()).isEqualTo(2L);assertThat(actual.quality()).isEqualTo("PARTIAL");
+                assertThat(missing.value()).isNull();assertThat(missing.quality()).isEqualTo("MISSING");
+            }
+        }finally{
+            // Children have exited before isolated fixture cleanup.
+            jdbc.update("""
+                UPDATE crm.int_analytics_job_run SET status='PENDING',cluster_slot=NULL,lease_owner=NULL,lease_until=NULL
+                WHERE tenant_id IN (?,?,?,?) AND status='RUNNING'
+                """,a,b,c,d);
+        }
+    }
 }

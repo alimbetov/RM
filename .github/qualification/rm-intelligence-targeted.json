@@ -520,6 +520,10 @@
     {
       "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
       "name": "schedulerIndependentJvmClaimL2L3CrashPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerTwoJvmMixedQueuePg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"
