@@ -444,6 +444,42 @@
     {
       "classname": "kz.rm.intelligence.ReportStorageQualificationTest",
       "name": "expiredRequestDispositionAndRetryBudgetPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "virtualEnterpriseReplaysTwoClosedMonthsFromHistoricalOwnerFactsPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "abcXyzClosedWindowWithLiveOwnerFactsDoesNotInventHistoricalZeroPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzClassifierTest",
+      "name": "stableTiesAndExactCumulativeBoundaries"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzClassifierTest",
+      "name": "exactPopulationCvAndCoverageGate"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzClassifierTest",
+      "name": "yZAndZeroMean"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzPostgresOracleTest",
+      "name": "exactRankingAndPopulationCvMatchIndependentSql"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzPostgresOracleTest",
+      "name": "absentObservationIsNotNumericZero"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzReportBindingTest",
+      "name": "diagnosticWorkbookUsesExactObservedResultWithoutQualifiedXyz"
+    },
+    {
+      "classname": "kz.rm.intelligence.AbcXyzReportBindingTest",
+      "name": "entireBoundedObservedPopulationIsRetained"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"

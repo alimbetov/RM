@@ -88,7 +88,8 @@ jobs:
               "BusinessInterpretationQualificationTest", "BusinessTrendQualificationTest",
               "BusinessAnomalyQualificationTest", "BusinessFactorQualificationTest",
               "BusinessConclusionQualificationTest", "AnalyticalJobFoundationQualificationTest",
-              "ReportDatasetDigestTest", "ReportStorageQualificationTest"
+              "ReportDatasetDigestTest", "ReportStorageQualificationTest",
+              "AbcXyzClassifierTest", "AbcXyzReportBindingTest", "AbcXyzPostgresOracleTest"
           }
           tests = {"src/test/java/kz/rm/intelligence/" + s + ".java" for s in suites}
           def validate_diff(base, head):
@@ -154,7 +155,7 @@ jobs:
           RM_TEST_XLSX_EVIDENCE: 'true'
         run: |
           set -euo pipefail
-          mvn -B -ntp clean test '-Dtest=BusMvpServiceJourneyQualificationTest#canonicalSalesAndInventoryDigestOraclePg+canonicalSourceAdmissionAndOwnerRollbackPg+canonicalConcurrentReplayAndRollbackPg+canonicalSourceSealingLockOrdersPg+canonicalTenantSourceCollisionPg+p2CanonicalDurableDiscoveryReplayAndBackfillPg+p3L1ProjectionParityAndLateDuplicatePg+b4RegionAndNomenclatureSnapshotsPg,DerivedMetricQualificationTest,DerivedPostgresQualificationTest,BusinessInterpretationQualificationTest,BusinessTrendQualificationTest,BusinessAnomalyQualificationTest,BusinessFactorQualificationTest,BusinessConclusionQualificationTest,AnalyticalJobFoundationQualificationTest,ReportDatasetDigestTest,ReportStorageQualificationTest'
+          mvn -B -ntp clean test '-Dtest=BusMvpServiceJourneyQualificationTest#canonicalSalesAndInventoryDigestOraclePg+canonicalSourceAdmissionAndOwnerRollbackPg+canonicalConcurrentReplayAndRollbackPg+canonicalSourceSealingLockOrdersPg+canonicalTenantSourceCollisionPg+p2CanonicalDurableDiscoveryReplayAndBackfillPg+p3L1ProjectionParityAndLateDuplicatePg+b4RegionAndNomenclatureSnapshotsPg,DerivedMetricQualificationTest,DerivedPostgresQualificationTest,BusinessInterpretationQualificationTest,BusinessTrendQualificationTest,BusinessAnomalyQualificationTest,BusinessFactorQualificationTest,BusinessConclusionQualificationTest,AnalyticalJobFoundationQualificationTest,ReportDatasetDigestTest,ReportStorageQualificationTest,AbcXyzClassifierTest,AbcXyzReportBindingTest,AbcXyzPostgresOracleTest'
       - name: Verify exact JUnit evidence
         run: python3 .github/scripts/verify_rm_intelligence_targeted.py --reports target/surefire-reports --registry .github/qualification/rm-intelligence-targeted.json --sha "$GITHUB_SHA" --output rm-intelligence-targeted.json
       - name: Run existing SQL role qualification on populated fixtures

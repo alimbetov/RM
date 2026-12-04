@@ -547,7 +547,7 @@ class AnalyticalJobFoundationQualificationTest {
             var roles=context.getBean(kz.rm.iam.VerifiedTenantRoleCommands.class);
             var role=roles.createRole(owner,t,"SCH_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(java.util.Locale.ROOT),
                 "Scheduler owner facts fixture");
-            for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE",
+            for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","ORGANIZATION_LOCATION_READ","CATALOG_WRITE",
                     "CATALOG_PRICE_MANAGE","CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE",
                     "STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE","INVENTORY_STOCK_READ",
                     "SALES_ORDER_CONFIRM","INVENTORY_RESERVE","SALES_ORDER_FULFILL",
@@ -744,6 +744,36 @@ class AnalyticalJobFoundationQualificationTest {
                 jdbc.execute(statement);
             })).isInstanceOf(org.springframework.dao.DataAccessException.class).hasStackTraceContaining("permission denied");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_roles WHERE rolname=?",Integer.class,role)).isZero();
+        }
+    }
+
+    @Test void abcXyzClosedWindowWithLiveOwnerFactsDoesNotInventHistoricalZeroPg() throws Exception {
+        var source=ownerFacts("Etc/UTC");
+        var other=ownerFacts("Etc/UTC",false);
+        LocalDate end=LocalDate.now(java.time.ZoneOffset.UTC)
+            .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        var service=context.getBean(AuthorizedAbcXyzService.class);
+        var result=service.read(source.staff(),source.tenant(),source.warehouse(),"KZT",end);
+        // Actual checkout, confirm, fulfillment and cancellation took place after
+        // this closed window. SQL owner-source population must be empty.
+        Long observed=jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_l2_expected_source
+            WHERE tenant_id=? AND warehouse_id=? AND currency='KZT' AND stream_code='FULFILLED'
+              AND item_kind='PRODUCT' AND event_at>=? AND event_at<?
+            """,Long.class,source.tenant(),source.warehouse(),
+                java.sql.Timestamp.from(result.fromInclusive()),java.sql.Timestamp.from(result.toExclusive()));
+        assertThat(observed).isZero();
+        assertThat(result.quality()).isEqualTo(DataQuality.MISSING);
+        assertThat(result.items()).isEmpty();assertThat(result.matrix()).isEmpty();
+        assertThatThrownBy(()->service.read(source.staff(),other.tenant(),other.warehouse(),"KZT",end))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->service.read(source.staff(),source.tenant(),other.warehouse(),"KZT",end))
+            .isInstanceOf(SecurityException.class);
+        byte[] bytes=context.getBean(ReportTemplateOwnerBindings.class)
+            .abcXyz(source.staff(),source.tenant(),source.warehouse(),"KZT",end);
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))){
+            assertThat(book.getSheet("ObservedEvidence").getLastRowNum()).isZero();
+            assertThat(book.getSheet("Dashboard").getRow(2).getCell(0).getStringCellValue()).contains("MISSING");
         }
     }
 

@@ -297,47 +297,36 @@ final class ReportTemplateRenderer {
         return ownerWorkbook("RM-R08",snapshot,"Warehouse="+result.warehouseId(),result.currency(),
             result.quality().name()+" — observed fulfillment only",book->{
             var dashboard=book.getSheet("Dashboard");
-            kpi(dashboard,0,"OBSERVED SKU",BigDecimal.valueOf(result.items().size()),"COUNT");
+            kpi(dashboard,0,"OBSERVED SKU",result.quality()==DataQuality.MISSING?null:BigDecimal.valueOf(result.items().size()),"COUNT");
             kpi(dashboard,3,"XYZ","UNKNOWN","");
             kpi(dashboard,6,"ADMISSION","HOLD","");
-            var details=book.getSheet("Details");
-            var matrix=book.getSheet("Matrix");
-            // Respect the retained table ranges. Do not silently truncate or
-            // populate a mock classification matrix with fabricated X/Y/Z counts.
-            var detailTable=singleTable(details);
-            var matrixTable=singleTable(matrix);
-            var start=detailTable.getStartCellReference();var end=detailTable.getEndCellReference();
-            int width=end.getCol()-start.getCol()+1;
-            if(width<5||result.items().size()>end.getRow()-start.getRow())
-                throw new IllegalStateException("REPORT_R08_DETAIL_CAPACITY");
-            // Compact columns are stable even when the retained mock has fewer
-            // slots than the extended REST DTO. Missing/zero counts remain explicit.
-            var compact=List.of("SKU","Observed amount "+result.currency(),"Observed ABC",
-                "Week evidence (observed/missing/zero)","XYZ","Observed CV","Quality");
-            for(int i=0;i<width;i++)put(details,start.getRow(),start.getCol()+i,
-                i<compact.size()?compact.get(i):"Reserved "+(i+1));
+            // The retained mock Details/Matrix tables have fixed ranges and
+            // insufficient width. Keep their charts, tables and ranges intact,
+            // and add a separate diagnostic evidence sheet with the complete DTO.
+            if(result.items().size()>500)throw new IllegalStateException("REPORT_R08_DETAIL_CAPACITY");
+            var details=book.createSheet("ObservedEvidence");
+            details.createRow(0);
+            var headers=List.of("SKU","Observed amount "+result.currency(),"Observed ABC","Observed weeks",
+                "Missing weeks","Observed zero weeks","Observed CV","XYZ","Quality");
+            for(int i=0;i<headers.size();i++)put(details,0,i,headers.get(i));
             for(int i=0;i<result.items().size();i++){
                 var item=result.items().get(i);
+                details.createRow(i+1);
                 Object[] values={item.sku().toString(),item.observedFulfilledAmount(),item.observedAbc(),
-                    item.observedWeeks()+"/"+item.missingWeeks()+"/"+item.observedZeroWeeks(),item.xyz(),
-                    item.observedCv(),result.quality().name()};
-                for(int j=0;j<Math.min(width,values.length);j++)
-                    put(details,start.getRow()+i+1,start.getCol()+j,values[j]);
+                    BigDecimal.valueOf(item.observedWeeks()),BigDecimal.valueOf(item.missingWeeks()),
+                    BigDecimal.valueOf(item.observedZeroWeeks()),item.observedCv(),item.xyz(),result.quality().name()};
+                for(int j=0;j<values.length;j++)put(details,i+1,j,values[j]);
             }
-            // The original matrix remains blank: the historical population is
-            // unqualified, so zero counts for X/Y/Z would be misleading.
-            var ms=matrixTable.getStartCellReference();
-            put(matrix,ms.getRow()+1,ms.getCol(),"UNKNOWN: HISTORICAL COVERAGE");
+            details.createFreezePane(0,1);
+            details.setColumnWidth(0,38*256);
+            for(int i=1;i<headers.size();i++)details.setColumnWidth(i,22*256);
+            meta(book,"Diagnostic detail sheet","ObservedEvidence");
             meta(book,"Method version",Integer.toString(result.methodVersion()));
             meta(book,"Period bounds",result.fromInclusive()+" / "+result.toExclusive());
             meta(book,"Time zone","UTC");meta(book,"Metric code","FULFILLED_AMOUNT");
             meta(book,"Coverage",result.reason());
             meta(book,"Limits","Observed ABC only; XYZ not admitted; observed/missing/zero week counts are not proof of demand continuity. No publication.");
         });
-    }
-    private static org.apache.poi.xssf.usermodel.XSSFTable singleTable(org.apache.poi.xssf.usermodel.XSSFSheet sheet){
-        if(sheet==null||sheet.getTables().size()!=1)throw new IllegalStateException("REPORT_R08_TEMPLATE_SHAPE");
-        return sheet.getTables().getFirst();
     }
     static byte[] renderGated(String code,ReportTemplateOwnerBindings.Snapshot snapshot,String reason){
         return ownerWorkbook(code,snapshot,"No owner source admitted","NOT_AVAILABLE","MISSING / HOLD",book->{
