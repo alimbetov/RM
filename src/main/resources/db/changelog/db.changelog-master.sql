@@ -9924,3 +9924,22 @@ CREATE CONSTRAINT TRIGGER trg_int_report_consumer_commit AFTER INSERT OR UPDATE 
 REVOKE ALL ON FUNCTION reporting.int_report_attachment_guard(),reporting.int_report_attachment_commit(),
  reporting.int_report_consumer_publication_guard(),reporting.int_report_consumer_commit() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PUBLICATION_INTEGRITY_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0297-report-event-recipient-receipt dbms:postgresql splitStatements:false
+-- Domain-event receipt, not an analytical fact or external-delivery intent.
+-- The existing fact receipt FK cannot represent a Reporting owner source.
+CREATE TABLE reporting.int_report_event_receipt (
+ tenant_id uuid NOT NULL, event_id uuid NOT NULL, recipient_id uuid NOT NULL,
+ membership_version bigint NOT NULL, account_version bigint NOT NULL,
+ received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id,recipient_id),
+ FOREIGN KEY(tenant_id,event_id) REFERENCES reporting.int_report_publication(tenant_id,event_id),
+ FOREIGN KEY(recipient_id) REFERENCES public.iam_user_account(id),
+ CHECK(membership_version>=0 AND account_version>=0)
+);
+CREATE TRIGGER trg_report_event_receipt_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_event_receipt
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_event_receipt_no_truncate BEFORE TRUNCATE ON reporting.int_report_event_receipt
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_event_receipt FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EVENT_RECEIPT_FORWARD_ONLY'; END; $$;

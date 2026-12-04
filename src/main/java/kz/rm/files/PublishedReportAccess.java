@@ -165,6 +165,14 @@ public final class PublishedReportAccess {
         actor.userId();
         return rows.stream().findFirst();
     }
+    /** Internal qualification seam: no new actor, no transaction escape.
+     * Caller must hold a session/actor admission in the same transaction. */
+    public Optional<ReadyEvent> eventInCurrentTransaction(VerifiedActor actor,UUID tenant,UUID event){
+        if(!TransactionSynchronizationManager.isActualTransactionActive())
+            throw new SecurityException("REPORT_EVENT_TRANSACTION_REQUIRED");
+        Objects.requireNonNull(event);
+        return eventAdmitted(actor,tenant,event);
+    }
     private Pointer pointer(VerifiedActor actor,UUID tenant,UUID instance){
         admit(actor,tenant);
         var rows=jdbc.query(SELECT+",p.file_id,p.attachment_id,s.storage_key,s.provider,f.row_version "+FROM+
