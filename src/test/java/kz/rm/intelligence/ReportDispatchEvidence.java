@@ -103,9 +103,16 @@ public final class ReportDispatchEvidence {
             var foreignRoot = "/api/v1/tenants/"+UUID.randomUUID();
             for(String suffix : List.of("/reports","/reports/"+report.instance(),
                     "/reports/"+report.instance()+"/content","/radar/reports")){
-                mvc.perform(get(root+suffix).secure(true)).andExpect(status().isUnauthorized());
+                mvc.perform(get(root+suffix).secure(true)).andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.status").value(401)).andExpect(jsonPath("$.code").isString());
+                mvc.perform(get(root+suffix).secure(true).header("Authorization","Bearer invalid"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
                 mvc.perform(get(foreignRoot+suffix).secure(true).cookie(readerCookie))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.status").value(403)).andExpect(jsonPath("$.code").isString());
             }
             for(String suffix : List.of("/reports","/radar/reports")){
                 String collection = suffix.equals("/reports")?"items":"signals";

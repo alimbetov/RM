@@ -29,6 +29,10 @@ on:
       - 'src/main/java/kz/rm/intelligence/CanonicalFactAppender.java'
       - 'src/main/java/kz/rm/intelligence/CanonicalFactDeliveryService.java'
       - 'src/main/resources/db/changelog/**'
+      - 'docs/api/rm-native-reporting-v1.openapi.json'
+      - 'docs/api/rm-native-foundation-v1.openapi.json'
+      - 'src/test/resources/contracts/native-v1.routes'
+      - 'src/main/java/kz/rm/iam/RmNativeHttpSecurity.java'
       - '.github/workflows/rm-evt-ie06-preview.yml'
 
 permissions:
@@ -59,6 +63,53 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+
+      - name: Verify Reporting OpenAPI references and existing Native admission
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+          spec = json.loads(Path('docs/api/rm-native-reporting-v1.openapi.json').read_text())
+          foundation = json.loads(Path('docs/api/rm-native-foundation-v1.openapi.json').read_text())
+          def refs(node):
+              if isinstance(node, dict):
+                  if '$ref' in node:
+                      ref = node['$ref']
+                      assert ref.startswith('#/'), ref
+                      target = spec
+                      for part in ref[2:].split('/'):
+                          target = target[part.replace('~1', '/').replace('~0', '~')]
+                  for value in node.values():
+                      refs(value)
+              elif isinstance(node, list):
+                  for value in node:
+                      refs(value)
+          refs(spec)
+          assert spec['components']['schemas']['Problem'] == foundation['components']['schemas']['Problem']
+          assert spec['components']['securitySchemes']['nativeSession'] == {
+              'type': 'apiKey', 'in': 'cookie', 'name': '__Host-rm-session'
+          }
+          assert spec['security'] == [{'nativeSession': []}]
+          root = '/api/v1/tenants/{tenantId}'
+          expected = {root + suffix for suffix in (
+              '/reports', '/reports/{instanceId}', '/reports/{instanceId}/content', '/radar/reports')}
+          assert set(spec['paths']) == expected
+          frozen = set(Path('src/test/resources/contracts/native-v1.routes').read_text().splitlines())
+          security = Path('src/main/java/kz/rm/iam/RmNativeHttpSecurity.java').read_text()
+          allowed = set()
+          for method, body, admission in re.findall(
+              r'a\.requestMatchers\(org\.springframework\.http\.HttpMethod\.(\w+),([\s\S]*?)\)\.(authenticated|permitAll)\(\)', security):
+              for path in re.findall(r'"([^"]+)"', body):
+                  allowed.add((method, path, admission))
+          for path, operations in spec['paths'].items():
+              assert set(operations) == {'get'}, path
+              assert 'GET ' + path + ' SESSION' in frozen, path
+              assert ('GET', path, 'authenticated') in allowed, path
+              for status in ('400', '401', '403', '503'):
+                  assert operations['get']['responses'][status]['content']['application/problem+json']['schema']['$ref'] == '#/components/schemas/Problem'
+          print('Reporting HTTP contract: 4 existing routes, resolved local refs and shared Problem schema')
+          PY
       - name: Run EVT pure and PostgreSQL tests
         env:
           SPRING_PROFILES_ACTIVE: test
