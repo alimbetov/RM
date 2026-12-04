@@ -802,6 +802,72 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(List.of("RETRYABLE","ACCEPTED"),simulationHistory(x));
     }
 
+
+    @Test void simulationIndependentJvmExpiredLeaseAfterRehirePg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var generation=pinnedGeneration(x);
+        evtChild("CLAIM_POST",x,null,82);
+        assertEquals("LEASED",simulationState(x));
+        assertEquals(List.of("CLAIMED"),simulationHistory(x));
+        UUID token=jdbc.queryForObject(
+            "SELECT lease_token FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?",
+            UUID.class,f.tenant(),x.intent());
+        assertNotNull(token);
+        var oldClaim=new EvtSimulationService.Claim(f.tenant(),x.intent(),token,1);
+        long left=separation.offboard(f.owner(),f.tenant(),f.recipient(),generation.getFirst()).rowVersion();
+        var invitation=lifecycleEnrollment.rehire(f.owner(),f.tenant(),f.recipient(),left,UUID.randomUUID());
+        try(var issuer=new JourneySignedActorFixture()){
+            var recipient=issuer.resolve(jdbc,users,f.recipient());
+            assertEquals("ACTIVE",lifecycleEnrollment.acceptVersioned(recipient,f.tenant(),
+                invitation.invitationId(),invitation.generation(),invitation.rowVersion()).status());
+        }
+        roles.assign(f.owner(),f.tenant(),f.recipient(),f.recipientRole());
+        assertTrue(membershipVersion(f.tenant(),f.recipient())>generation.getFirst());
+        expireCrashLease(x);
+        // A newly started process must retire the original lease, not create attempt 2.
+        evtChild("CLAIM_EMPTY",x,null,0);
+        assertRetired(x,oldClaim);
+        assertEquals(generation,pinnedGeneration(x));
+        assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,
+            x.source().event(),f.recipient()).orElseThrow());
+        assertRetired(x,oldClaim);
+        var fresh=placed(f);
+        UUID newId=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
+        assertNotEquals(x.intent(),newId);
+        var newClaim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertEquals(newId,newClaim.intent());
+        assertTrue(simulation.complete(f.operator(),f.tenant(),newClaim,EvtSimulationService.Result.ACCEPTED));
+        assertEquals("DEAD",simulationState(x));
+    }
+
+    @Test void simulationIndependentJvmUnknownOutcomeIsTerminalPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertEquals(1,jdbc.update(
+            "UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()+interval '10 minutes' WHERE tenant_id=? AND id=?",
+            f.tenant(),x.intent()));
+        evtChild("UNKNOWN_POST",x,claim,86);
+        assertEquals("UNKNOWN",simulationState(x));
+        assertEquals(List.of("UNKNOWN"),simulationHistory(x));
+        evtChild("CLAIM_EMPTY",x,null,0);
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.RETRYABLE));
+        assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,
+            x.source().event(),f.recipient()).orElseThrow());
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+        assertEquals("UNKNOWN",simulationState(x));
+        assertEquals(List.of("UNKNOWN"),simulationHistory(x));
+        assertEquals(1L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+              AND state='UNKNOWN' AND attempt_count=1 AND lease_token IS NULL
+              AND lease_actor IS NULL AND leased_until IS NULL
+            """,Long.class,f.tenant(),x.intent()));
+        assertEquals(0L,jdbc.queryForObject(
+            "SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,f.tenant()));
+    }
+
     @Test void simulationConcurrentClaimAndStaleLeaseFencingPg() throws Exception {
         pgOnly();
         var x=simulationFixture();var f=x.f();

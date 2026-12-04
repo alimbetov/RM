@@ -109,6 +109,8 @@ jobs:
               'simulationIndependentJvmClaimCrashPg',
               'simulationIndependentJvmCompleteCrashPg',
               'simulationIndependentJvmDurableRetryPg',
+              'simulationIndependentJvmExpiredLeaseAfterRehirePg',
+              'simulationIndependentJvmUnknownOutcomeIsTerminalPg',
               'simulationRetryBudgetAndUnknownOutcomeAreTerminalPg',
               'simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg',
               'canonicalCandidateAndReceiptRollbackTogetherPg',
@@ -149,9 +151,19 @@ jobs:
           assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
           for name in required:
               assert sum(c.get('name') == name for c in cases) == 1, name
-          output = '\n'.join(root.itertext())
-          for marker in ('CLAIM_PRE 81','CLAIM_POST 82','COMPLETE_PRE 83','COMPLETE_POST 84','RETRY_POST 85','CLAIM_RECOVER 0','COMPLETE_REPLAY 0'):
-              assert 'EVT-JVM-EXIT ' + marker in output, marker
+          # Bind each crash marker to its owning test, not to the suite as a whole.
+          crash_markers = {
+              'simulationIndependentJvmClaimCrashPg': ('CLAIM_PRE 81','CLAIM_POST 82','CLAIM_RECOVER 0'),
+              'simulationIndependentJvmCompleteCrashPg': ('COMPLETE_PRE 83','COMPLETE_POST 84','COMPLETE_REPLAY 0'),
+              'simulationIndependentJvmDurableRetryPg': ('RETRY_POST 85','CLAIM_RECOVER 0'),
+              'simulationIndependentJvmExpiredLeaseAfterRehirePg': ('CLAIM_POST 82','CLAIM_EMPTY 0'),
+              'simulationIndependentJvmUnknownOutcomeIsTerminalPg': ('UNKNOWN_POST 86','CLAIM_EMPTY 0'),
+          }
+          for name, markers in crash_markers.items():
+              case = next(c for c in cases if c.get('name') == name)
+              output = '\n'.join(case.itertext())
+              for marker in markers:
+                  assert output.count('EVT-JVM-EXIT ' + marker) == 1, (name, marker)
           print('EVT mandatory PostgreSQL test cases:', len(cases))
           PY
       - name: Publish EVT exact-SHA test evidence
