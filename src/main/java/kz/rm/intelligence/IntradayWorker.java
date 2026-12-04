@@ -79,6 +79,10 @@ class IntradayWorker {
                 .header("Content-Type","application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials&client_id="+encode(client)+"&client_secret="+encode(secret))).build();
             var response=http.send(request,info->boundedBody());
+            // Explicit temporary provider pressure/outage uses the existing
+            // durable retry budget. Authorization failures remain fail-closed.
+            if(response.statusCode()==429||response.statusCode()==503)
+                throw new IllegalStateException("INT_SERVICE_TOKEN_UNAVAILABLE");
             if(response.statusCode()!=200||response.body().length>65536)throw new IllegalStateException("INT_SERVICE_TOKEN_RESPONSE");
             var root=mapper.readTree(response.body());
             if(root==null||!root.isObject())throw new IllegalStateException("INT_SERVICE_TOKEN_RESPONSE");
@@ -102,7 +106,8 @@ class IntradayWorker {
                 try{if(store.completed(claim,scope,actor).isPresent())return AnalyticalJobService.RunResult.COMPLETED;}
                 catch(RuntimeException ignored){/* no success inferred from uncertain commit */}
             }
-            if(AnalyticalJobService.transientFailure(ex)||"INT_SERVICE_TOKEN_TRANSPORT".equals(ex.getMessage()))
+            if(AnalyticalJobService.transientFailure(ex)||"INT_SERVICE_TOKEN_TRANSPORT".equals(ex.getMessage())
+                    ||"INT_SERVICE_TOKEN_UNAVAILABLE".equals(ex.getMessage()))
                 return jobs.retry(claim,AnalyticalJobRepository.Failure.TRANSIENT)?AnalyticalJobService.RunResult.RETRY:AnalyticalJobService.RunResult.LEASE_LOST;
             var failure="INT_INTRADAY_SOURCE_AMBIGUOUS".equals(ex.getMessage())?
                 AnalyticalJobRepository.Failure.SOURCE_INCOMPLETE:

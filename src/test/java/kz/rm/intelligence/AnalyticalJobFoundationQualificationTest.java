@@ -1574,7 +1574,7 @@ class AnalyticalJobFoundationQualificationTest {
         var scopes=new java.util.ArrayList<String>();
         var tenants=new java.util.ArrayList<UUID>();
         try(var issuer=new kz.rm.iam.JourneySignedActorFixture()){
-            for(int i=0;i<4;i++){
+            for(int i=0;i<6;i++){
                 UUID tenant=ownerFacts(zone,i==0).tenant();
                 UUID account=serviceMember(tenant,issuer);
                 LocalDate day=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).atZoneSameInstant(tz).toLocalDate();
@@ -1583,18 +1583,22 @@ class AnalyticalJobFoundationQualificationTest {
             }
         }
         SchedulerOidcTransportWorker.run(String.join(",",scopes));
-        UUID recovered=tenants.getFirst();
-        assertThat(jdbc.queryForObject("""
+        for(UUID recovered:List.of(tenants.get(0),tenants.get(2)))assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_intraday_result r USING(tenant_id,job_id)
             WHERE j.tenant_id=? AND j.job_type='INTRADAY' AND j.status='COMPLETED'
               AND j.attempt_token=3 AND j.consecutive_failures=0 AND r.acknowledged_at IS NOT NULL
             """,Integer.class,recovered)).isEqualTo(1);
-        for(UUID denied:tenants.subList(1,tenants.size())){
+        for(UUID denied:List.of(tenants.get(1),tenants.get(3),tenants.get(4))){
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_intraday_result r USING(tenant_id,job_id)
                 WHERE j.tenant_id=? AND j.status='BLOCKED' AND j.attempt_token=1 AND r.acknowledged_at IS NULL
                 """,Integer.class,denied)).isEqualTo(1);
         }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_intraday_result r USING(tenant_id,job_id)
+            WHERE j.tenant_id=? AND j.status='FAILED' AND j.attempt_token=4 AND j.consecutive_failures=4
+              AND r.acknowledged_at IS NULL
+            """,Integer.class,tenants.get(5))).isEqualTo(1);
         for(UUID tenant:tenants)assertThat(jdbc.queryForObject(
             "SELECT count(*) FROM crm.int_active_generation WHERE tenant_id=?",Integer.class,tenant)).isZero();
     }
