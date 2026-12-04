@@ -268,22 +268,9 @@ public final class ReportUploadQualificationEvidence {
         var auth=context.getBean(TenantAuthorization.class);
         var storage=context.getBean(PlainReportStorage.class);
         var access=new PublishedReportAccess(jdbc,auth,storage,manager);
-        // Existing fixture may not grant REPORT_READ. Prove fail-closed if so;
-        // positive admission must be exercised by a separately granted fixture.
-        var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
-        boolean readGranted;
-        try{
-            tx.executeWithoutResult(s->auth.requireForCommand(actor.userId(),report.tenant(),kz.rm.iam.DomainPermission.REPORT_READ));
-            readGranted=true;
-        }catch(SecurityException denied){readGranted=false;}
         assertThrows(SecurityException.class,()->access.detail(foreign,report.tenant(),instance));
         assertThrows(SecurityException.class,()->access.download(foreign,report.tenant(),instance));
         assertThrows(IllegalArgumentException.class,()->access.list(actor,report.tenant(),null,null,101));
-        if(!readGranted){
-            assertThrows(SecurityException.class,()->access.list(actor,report.tenant(),null,null,10));
-            assertThrows(SecurityException.class,()->access.download(actor,report.tenant(),instance));
-            return;
-        }
         var detail=access.detail(actor,report.tenant(),instance).orElseThrow();
         assertEquals(report.sha256(),detail.sha256());
         assertEquals(report.size(),detail.sizeBytes());
@@ -296,5 +283,45 @@ public final class ReportUploadQualificationEvidence {
         var downloaded=access.download(actor,report.tenant(),instance);
         try(var expected=report.open()){assertArrayEquals(expected.readAllBytes(),downloaded.bytes());}
         assertThrows(SecurityException.class,()->access.download(actor,report.tenant(),UUID.randomUUID()));
+    }
+    /** Called from the IAM journey with a separately enrolled, read-only employee.
+     * The foreign actor has admitted REPORT_READ in its own tenant. */
+    public static void verifyTenantAudience(ApplicationContext context,JdbcTemplate jdbc,
+        PlatformTransactionManager manager,VerifiedActor colleague,VerifiedActor foreign,
+        UUID tenant,UUID foreignTenant,Runnable revokeRead,Runnable grantRead)throws IOException{
+        var access=new PublishedReportAccess(jdbc,context.getBean(TenantAuthorization.class),
+            context.getBean(PlainReportStorage.class),manager);
+        UUID instance=jdbc.queryForObject("""
+            SELECT instance_id FROM reporting.int_report_publication
+            WHERE tenant_id=? AND format_code='XLSX'
+            """,UUID.class,tenant);
+        assertNotNull(instance);
+        UUID requester=jdbc.queryForObject("""
+            SELECT requester_id FROM reporting.int_report_file_intent
+            WHERE tenant_id=? AND instance_id=? AND format_code='XLSX'
+            """,UUID.class,tenant,instance);
+        assertNotEquals(requester,colleague.userId());
+        var card=access.detail(colleague,tenant,instance).orElseThrow();
+        assertTrue(access.list(colleague,tenant,"RM-R02",null,100).items().contains(card));
+        var downloaded=access.download(colleague,tenant,instance);
+        assertEquals(card.sizeBytes(),downloaded.bytes().length);
+        try{
+            assertEquals(card.sha256(),java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(downloaded.bytes())));
+        }catch(java.security.NoSuchAlgorithmException e){throw new AssertionError(e);}
+        assertThrows(SecurityException.class,()->access.list(foreign,tenant,null,null,100));
+        assertThrows(SecurityException.class,()->access.detail(foreign,tenant,instance));
+        assertThrows(SecurityException.class,()->access.download(foreign,tenant,instance));
+        assertTrue(access.detail(foreign,foreignTenant,instance).isEmpty());
+        assertTrue(access.list(foreign,foreignTenant,null,null,100).items().stream()
+            .noneMatch(i->i.instanceId().equals(instance)));
+        assertThrows(SecurityException.class,()->access.download(foreign,foreignTenant,instance));
+        revokeRead.run();
+        try{
+            assertThrows(SecurityException.class,()->access.list(colleague,tenant,null,null,100));
+            assertThrows(SecurityException.class,()->access.detail(colleague,tenant,instance));
+            assertThrows(SecurityException.class,()->access.download(colleague,tenant,instance));
+        }finally{grantRead.run();}
+        assertEquals(card,access.detail(colleague,tenant,instance).orElseThrow());
     }
 }

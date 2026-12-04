@@ -448,9 +448,33 @@ class BusMvpServiceJourneyQualificationTest {
             r02.emptyTenant(otherStaff,otherTenant,tenant,otherB55Calendar,lastClosed);
             roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_UPLOAD);
             roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_READ);
+            roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.REPORT_READ);
             r02.privateReportFile(otherStaff,staff,otherTenant,otherB55Calendar,lastClosed,
                 ()->roles.grant(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_ATTACH),
                 ()->roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_ATTACH));
+            UUID reportReaderId=account("bus-report-reader");
+            VerifiedActor reportReader=actor(reportReaderId);
+            assertThat(enrollment.invite(otherOwner,otherTenant,reportReaderId).status()).isEqualTo("INVITED");
+            assertThat(enrollment.accept(reportReader,otherTenant).status()).isEqualTo("ACTIVE");
+            var reportRole=roles.createRole(otherOwner,otherTenant,"REPORT_READER_TEST","Report reader");
+            for(var permission:List.of(DomainPermission.REPORT_READ,DomainPermission.FILES_READ,DomainPermission.SALES_ORDER_READ))
+                roles.grant(otherOwner,otherTenant,reportRole.id(),permission);
+            roles.assign(otherOwner,otherTenant,reportReaderId,reportRole.id());
+            UUID foreignReaderId=account("bus-foreign-report-reader");
+            VerifiedActor foreignReader=actor(foreignReaderId);
+            assertThat(enrollment.invite(owner,tenant,foreignReaderId).status()).isEqualTo("INVITED");
+            assertThat(enrollment.accept(foreignReader,tenant).status()).isEqualTo("ACTIVE");
+            var foreignReportRole=roles.createRole(owner,tenant,"REPORT_FOREIGN_TEST","Foreign report reader");
+            for(var permission:List.of(DomainPermission.REPORT_READ,DomainPermission.FILES_READ,DomainPermission.SALES_ORDER_READ))
+                roles.grant(owner,tenant,foreignReportRole.id(),permission);
+            roles.assign(owner,tenant,foreignReaderId,foreignReportRole.id());
+            try {
+                kz.rm.files.ReportUploadQualificationEvidence.verifyTenantAudience(applicationContext,jdbc,
+                    canonicalTransactions,reportReader,foreignReader,otherTenant,tenant,
+                    ()->roles.revoke(otherOwner,otherTenant,reportRole.id(),DomainPermission.REPORT_READ),
+                    ()->roles.grant(otherOwner,otherTenant,reportRole.id(),DomainPermission.REPORT_READ));
+            }catch(java.io.IOException ex){throw new java.io.UncheckedIOException(ex);}
+
             roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_UPLOAD);
             roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.FILES_READ);
             roles.revoke(otherOwner,otherTenant,otherRole.id(),DomainPermission.SALES_ORDER_READ);

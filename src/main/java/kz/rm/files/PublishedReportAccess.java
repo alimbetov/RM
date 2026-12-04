@@ -17,8 +17,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Dormant R02 requester-only catalog and binary admission candidate.
- * No audience expansion, HTTP endpoint, storage URL or generation permission.
+/** Dormant tenant-owned R02 catalog and binary admission candidate.
+ * No cross-tenant audience, HTTP endpoint, storage URL or generation permission.
  * Native session transport requires a separate transaction-bound admission design. */
 public final class PublishedReportAccess {
     private static final String MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -60,7 +60,7 @@ public final class PublishedReportAccess {
         JOIN crm.file_attachment a ON a.tenant_id=p.tenant_id AND a.id=p.attachment_id
         JOIN crm.file_object f ON f.tenant_id=p.tenant_id AND f.id=p.file_id
         JOIN crm.file_storage s ON s.tenant_id=f.tenant_id AND s.file_id=f.id
-        WHERE p.tenant_id=? AND fi.requester_id=?
+        WHERE p.tenant_id=?
           AND i.report_code='RM-R02' AND i.template_version='1' AND p.format_code='XLSX'
           AND p.event_type='REPORT_PUBLISHED' AND fi.file_id=p.file_id
           AND fi.content_digest=p.content_digest AND fi.size_bytes=f.size_bytes
@@ -85,17 +85,18 @@ public final class PublishedReportAccess {
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("REPORT_ACCESS_OWN_TRANSACTION");
     }
-    private UUID admit(VerifiedActor actor,UUID tenant){
+    private void admit(VerifiedActor actor,UUID tenant){
         Objects.requireNonNull(actor);Objects.requireNonNull(tenant);
         jdbc.execute("SET LOCAL lock_timeout='2s'");
         jdbc.execute("SET LOCAL statement_timeout='20s'");
         UUID user=actor.userId();
         // Current R02 source scope is tenant-wide BOOKED metrics, no warehouse filter or PII.
-        // Do not infer access for other templates or report recipients.
+        // Requester provenance is not an audience restriction for tenant-wide R02.
+        // Other templates require independent source-scope admission.
         authorization.requireForCommand(user,tenant,DomainPermission.REPORT_READ);
         authorization.requireForCommand(user,tenant,DomainPermission.FILES_READ);
         authorization.requireForCommand(user,tenant,DomainPermission.SALES_ORDER_READ);
-        return user;
+        actor.userId();
     }
     private static Item item(java.sql.ResultSet rs)throws java.sql.SQLException{
         return new Item(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),
@@ -106,8 +107,8 @@ public final class PublishedReportAccess {
         if(limit<1||limit>100)throw new IllegalArgumentException("REPORT_PAGE_LIMIT");
         if(reportCode!=null&&!"RM-R02".equals(reportCode))throw new IllegalArgumentException("REPORT_CODE_NOT_ADMITTED");
         return Objects.requireNonNull(tx.execute(status->{
-            UUID user=admit(actor,tenant);
-            var args=new java.util.ArrayList<Object>(List.of(tenant,user));
+            admit(actor,tenant);
+            var args=new java.util.ArrayList<Object>(List.of(tenant));
             String where="";
             if(after!=null){
                 where=" AND (p.published_at,p.instance_id)<(?,?) ";
@@ -126,8 +127,8 @@ public final class PublishedReportAccess {
     public Optional<Item> detail(VerifiedActor actor,UUID tenant,UUID instance){
         ownTransaction();Objects.requireNonNull(instance);
         return Objects.requireNonNull(tx.execute(status->{
-            var user=admit(actor,tenant);
-            var rows=jdbc.query(SELECT+FROM+" AND p.instance_id=?",(rs,n)->item(rs),tenant,user,instance);
+            admit(actor,tenant);
+            var rows=jdbc.query(SELECT+FROM+" AND p.instance_id=?",(rs,n)->item(rs),tenant,instance);
             if(rows.size()>1)throw new SecurityException("REPORT_ACCESS_AMBIGUOUS");
             actor.userId();
             return rows.stream().findFirst();
@@ -138,7 +139,7 @@ public final class PublishedReportAccess {
         var rows=jdbc.query(SELECT+",p.file_id,p.attachment_id,s.storage_key,s.provider,f.row_version "+FROM+
             " AND p.instance_id=? FOR SHARE OF f,s,a,c",
             (rs,n)->new Pointer(item(rs),rs.getObject(7,UUID.class),rs.getObject(8,UUID.class),
-                rs.getString(9),rs.getString(10),rs.getLong(11)),tenant,user,instance);
+                rs.getString(9),rs.getString(10),rs.getLong(11)),tenant,instance);
         if(rows.size()!=1)throw new SecurityException("REPORT_ACCESS_UNAVAILABLE");
         actor.userId();
         return rows.getFirst();

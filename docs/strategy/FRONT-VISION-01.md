@@ -239,3 +239,6 @@ Page ID → User role / permission → approved BSR or CR scenario → exact met
 ## 10. Report-ready navigation via Radar — owner clarification (2026-12-04)
 
 FV-010 Radar is the primary operational discovery point for newly published reports, with safe deep link to the authorized Reporting instance. FV-066/FV-067 remain catalog/history fallback and full archive. See [RP-J01 user journey elaboration](../spec/RM-REPORTING-RADAR-EVT-INTEGRATION-R1.md#7-owner-requested-user-journey-elaboration--rp-j01--front-vision-01-2026-12-04). Reporting owns publication and access, Files owns storage, EVT owns recipient/delivery, Radar is read-only and not dependent on successful notification delivery for authoritative discovery. No storage URL or credentials in card. Fresh authorization on open/download. This clarification adds no FV-ID or approved runtime scope; P4.2, Radar resumption, EVT and G2 gates remain open.
+
+## 11. Report ownership and audience (2026-12-04)
+FV-010/FV-066/FV-067 show tenant-owned published reports to authorized employees of the selected tenant, not just the employee who generated them. Preserve source-specific permissions, tenant isolation, fresh authorization and no foreign metadata or bytes. See Reporting integration §8.
