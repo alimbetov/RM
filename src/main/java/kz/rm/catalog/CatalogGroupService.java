@@ -146,10 +146,21 @@ public class CatalogGroupService {
             }
         }
         var node=new Node(UUID.randomUUID(),kind,code,Math.incrementExact(actual),parent,label.trim());
-        jdbc.update("""
+        // Shared PostgreSQL workspace admission permits two writers to read
+        // the same head. Only the logical revision collision is an expected conflict.
+        boolean postgres=Boolean.TRUE.equals(jdbc.execute(
+            (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
+        String insert="""
             INSERT INTO crm.cat_group_node(tenant_id,id,kind,group_code,revision,parent_id,label)
             VALUES (?,?,?,?,?,?,?)
-            """,tenant,node.id(),kind.name(),code,node.revision(),parent,node.label());
+            """;
+        // H2 retains its existing exclusive workspace admission.
+        if(postgres)insert+=" ON CONFLICT (tenant_id,kind,group_code,revision) DO NOTHING";
+        int inserted=jdbc.update(insert,tenant,node.id(),kind.name(),code,node.revision(),parent,node.label());
+        if(inserted==0 && postgres)
+            throw new CatalogGroupConflictException(CatalogGroupConflictException.Code.CAT_GROUP_STALE_REVISION);
+        if(inserted!=1)throw new IllegalStateException("Unexpected catalog group insert count");
         actor.userId();return node;
     }
     @Transactional

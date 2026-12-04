@@ -510,6 +510,37 @@ class CatalogQualificationTest {
             assertThat(groups.getAssignment(a,t.tenant(),item.id(),null)).isEqualTo(new CatalogGroupService.Assignment(item.id(),1,winner));
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=?",Integer.class,t.tenant(),item.id())).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT group_id FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND revision=1",UUID.class,t.tenant(),item.id())).isEqualTo(winner);
+            for(long revision=0;revision<2;revision++){
+                long expected=revision;
+                var gate=new java.util.concurrent.CountDownLatch(1);
+                java.util.function.Function<VerifiedActor,java.util.concurrent.Callable<CatalogGroupService.Node>> append=actor->()->{
+                    if(!gate.await(10,java.util.concurrent.TimeUnit.SECONDS))
+                        throw new IllegalStateException("group race start timeout");
+                    try{return groups.appendNode(actor,t.tenant(),CatalogItem.Kind.PRODUCT,
+                        "RACE-HEAD","Concurrent group",null,expected);}
+                    catch(CatalogGroupConflictException conflict){
+                        assertThat(conflict.code()).isEqualTo(CatalogGroupConflictException.Code.CAT_GROUP_STALE_REVISION);
+                        return null;
+                    }
+                };
+                var firstAppend=pool.submit(append.apply(a));
+                var secondAppend=pool.submit(append.apply(b));
+                gate.countDown();
+                var firstResult=firstAppend.get(20,java.util.concurrent.TimeUnit.SECONDS);
+                var secondResult=secondAppend.get(20,java.util.concurrent.TimeUnit.SECONDS);
+                assertThat((firstResult==null?0:1)+(secondResult==null?0:1)).isEqualTo(1);
+                var accepted=firstResult==null?secondResult:firstResult;
+                assertThat(accepted.revision()).isEqualTo(expected+1);
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.cat_group_node
+                    WHERE tenant_id=? AND kind='PRODUCT' AND group_code='RACE-HEAD'
+                    """,Integer.class,t.tenant())).isEqualTo((int)expected+1);
+                assertThat(jdbc.queryForObject("""
+                    SELECT id FROM crm.cat_group_node
+                    WHERE tenant_id=? AND kind='PRODUCT' AND group_code='RACE-HEAD' AND revision=?
+                    """,UUID.class,t.tenant(),expected+1)).isEqualTo(accepted.id());
+                assertThat(groups.getNode(a,t.tenant(),accepted.id())).isEqualTo(accepted);
+            }
         }finally{pool.shutdownNow();}
     }
 
