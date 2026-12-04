@@ -119,10 +119,40 @@ class ProductWorkbookR1aTest {
         }
     }
     @Test void rejectsUnsafeArchivePartsDtdExternalRelationshipsAndInflatedEntry()throws Exception{
-        for(String name:List.of("../evil.xml","xl/vbaProject.bin","xl/embeddings/oleObject1.bin","xl/externalLinks/externalLink1.xml")){
+        for(String name:List.of("../evil.xml","xl/vbaProject.bin","xl/embeddings/oleObject1.bin","xl/externalLinks/externalLink1.xml","xl/fonts/font1.fntdata")){
             byte[] bytes=archive(name,new byte[]{1});
             assertThatThrownBy(()->codec.parse(bytes,"en")).isInstanceOfSatisfying(WorkbookRejected.class,
                     ex->assertThat(ex.code()).isEqualTo(Code.XLSX_UNSAFE_CONTENT));
+        }
+        // Calc's unused default is safe only as the exact root-level metadata pair.
+        String declaration="<Default Extension=\"fntdata\" ContentType=\"application/x-fontdata\"/>";
+        byte[] blank=template("en");
+        try(var in=new ZipInputStream(new ByteArrayInputStream(blank));
+            var out=new ByteArrayOutputStream();var zip=new ZipOutputStream(out)){
+            boolean changed=false;
+            for(var entry=in.getNextEntry();entry!=null;entry=in.getNextEntry()){
+                byte[] part=in.readAllBytes();
+                if("[Content_Types].xml".equals(entry.getName())){
+                    String xml=new String(part,java.nio.charset.StandardCharsets.UTF_8);
+                    assertThat(xml).contains("</Types>").doesNotContain("application/x-fontdata");
+                    part=xml.replace("</Types>",declaration+"</Types>").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    changed=true;
+                }
+                zip.putNextEntry(new ZipEntry(entry.getName()));zip.write(part);zip.closeEntry();
+            }
+            zip.finish();assertThat(changed).isTrue();
+            assertThat(ProductWorkbookZip.preflight(out.toByteArray())).isNotEmpty();
+            assertThat(codec.parse(out.toByteArray(),"en").rows()).isEmpty();
+        }
+        String types="<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>";
+        for(String bad:List.of(
+            "<Default Extension='xml' ContentType='application/x-fontdata'/>",
+            "<Default Extension='fntdata' ContentType='application/x-fontdata' unexpected='1'/>",
+            "<Override PartName='/xl/workbook.xml' ContentType='application/x-fontdata'/>",
+            "<Default Extension='fntdata' ContentType='application/octet-stream'/>")){
+            byte[] bytes=archive("[Content_Types].xml",(types+bad+"</Types>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThatThrownBy(()->ProductWorkbookZip.preflight(bytes)).isInstanceOfSatisfying(WorkbookRejected.class,
+                e->assertThat(e.code()).isEqualTo(Code.XLSX_UNSAFE_CONTENT));
         }
         var dtd=archive("[Content_Types].xml","<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///etc/passwd'>]><x>&e;</x>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThatThrownBy(()->codec.parse(dtd,"en")).isInstanceOf(WorkbookRejected.class);
@@ -226,12 +256,16 @@ class ProductWorkbookR1aTest {
                     // Only this generated synthetic fixture may be logged, never an uploaded workbook.
                     try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(roundtrip))){
                         for(var entry=zip.getNextEntry();entry!=null;entry=zip.getNextEntry()){
+                            if("[Content_Types].xml".equals(entry.getName())){
+                                String typesXml=new String(zip.readNBytes(16384),java.nio.charset.StandardCharsets.UTF_8);
+                                System.out.println("ONBOARD_SYNTHETIC_CONTENT_TYPES "+typesXml);
+                                continue;
+                            }
                             if(!"xl/workbook.xml".equals(entry.getName()))continue;
                             String xml=new String(zip.readNBytes(262144),java.nio.charset.StandardCharsets.UTF_8);
                             int from=xml.indexOf("<extLst"),to=xml.indexOf("</extLst>",from);
                             if(from>=0&&to>=from&&to-from<=4096)
                                 System.out.println("ONBOARD_SYNTHETIC_CALC_EXTENSION "+xml.substring(from,to+"</extLst>".length()));
-                            break;
                         }
                     }
                     throw rejected;

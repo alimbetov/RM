@@ -120,12 +120,17 @@ final class ProductWorkbookZip {
                 }
                 if(TYPES.equals(ns)&&("Override".equals(local)||"Default".equals(local))){
                     String type=reader.getAttributeValue(null,"ContentType");
-                    // Calc declares default PNG/JPEG MIME mappings even without
-                    // media. The package part allowlist still prohibits all images.
-                    boolean unusedImageDefault="Default".equals(local)&&
-                        (("image/png".equals(type)&&"png".equals(reader.getAttributeValue(null,"Extension")))
-                        ||("image/jpeg".equals(type)&&"jpeg".equals(reader.getAttributeValue(null,"Extension"))));
-                    if(type==null||(!CONTENT_TYPES.contains(type)&&!unusedImageDefault))
+                    // LibreOffice 26.2 WriteContentTypes unconditionally exports
+                    // PNG/JPEG/fntdata defaults even without such parts. Only the
+                    // exact unused metadata pairs are admitted, not binary parts,
+                    // overrides or relationships to them.
+                    String extension=reader.getAttributeValue(null,"Extension");
+                    boolean unusedMediaDefault=part.equals("[Content_Types].xml")&&depth==2
+                        &&"Default".equals(local)&&reader.getAttributeCount()==2
+                        &&(("image/png".equals(type)&&"png".equals(extension))
+                        ||("image/jpeg".equals(type)&&"jpeg".equals(extension))
+                        ||("application/x-fontdata".equals(type)&&"fntdata".equals(extension)));
+                    if(type==null||(!CONTENT_TYPES.contains(type)&&!unusedMediaDefault))
                         throw fail(Code.XLSX_UNSAFE_CONTENT);
                 }
                 if(SPREADSHEET.equals(ns)){
