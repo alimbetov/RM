@@ -2152,6 +2152,21 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(get(orders).secure(true).cookie(owner).param("expectedBuyerUserId",hint))
                     .andExpect(status().isOk()).andExpect(content().json("[]"));
         }
+        String orderSummary=prefix+"/intelligence/customers/"+customer+"/order-summary";
+        String from="2026-01-01T00:00:00Z",to="2026-02-01T00:00:00Z";
+        mvc.perform(get(orderSummary).secure(true).cookie(owner).param("from",from).param("to",to))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.coverage").value("LINK_UNAVAILABLE"))
+            .andExpect(jsonPath("$.buckets").isEmpty());
+        mvc.perform(get(orderSummary).secure(true).cookie(outsider).param("from",from).param("to",to))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(orderSummary).secure(true).cookie(owner).param("from",to).param("to",from))
+            .andExpect(status().isBadRequest());
+        mvc.perform(write(delete(prefix+"/iam/roles/"+role+"/permissions/SALES_ORDER_READ"),owner,csrf))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(orderSummary).secure(true).cookie(owner).param("from",from).param("to",to))
+            .andExpect(status().isForbidden());
+        String reservationSummary=prefix+"/intelligence/warehouses/"+warehouse+"/items/"+UUID.randomUUID()+"/reservation-summary";
+        mvc.perform(get(reservationSummary).secure(true).cookie(owner)).andExpect(status().isForbidden());
         String stock=prefix+"/intelligence/warehouses/"+warehouse+"/overview";
         mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
         String scope=prefix+"/iam/warehouses/"+warehouse+"/staff/"+ownerId;
@@ -2160,7 +2175,9 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.warehouse.id").value(warehouse))
             .andExpect(jsonPath("$.positions.totalElements").value(0));
         mvc.perform(get(stock).secure(true).cookie(outsider)).andExpect(status().isForbidden());
+        mvc.perform(get(reservationSummary).secure(true).cookie(outsider)).andExpect(status().isForbidden());
         mvc.perform(write(delete(scope),owner,csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(reservationSummary).secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(write(delete(prefix+"/iam/roles/"+role+"/permissions/CRM_READ"),owner,csrf))
             .andExpect(status().isNoContent());
@@ -2231,7 +2248,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(319);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(321);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

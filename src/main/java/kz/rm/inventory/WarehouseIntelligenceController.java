@@ -20,11 +20,12 @@ public class WarehouseIntelligenceController {
     private final WarehouseStaffScopeService scopes;
     private final AuthenticatedInventoryQueries inventory;
     private final AuthenticatedOrganizationLocations locations;
+    private final WarehouseReservationAnalytics analytics;
     public WarehouseIntelligenceController(NativeSessionService sessions,TenantAuthorization authorization,
             WarehouseStaffScopeService scopes,AuthenticatedInventoryQueries inventory,
-            AuthenticatedOrganizationLocations locations){
+            AuthenticatedOrganizationLocations locations,WarehouseReservationAnalytics analytics){
         this.sessions=sessions;this.authorization=authorization;this.scopes=scopes;
-        this.inventory=inventory;this.locations=locations;
+        this.inventory=inventory;this.locations=locations;this.analytics=analytics;
     }
     public record Overview(LocationDto warehouse,BusinessHttpPage<StockBalanceDto> positions) {}
     public record Position(StockBalanceDto balance,BusinessHttpPage<InventoryMovementDto> movements) {}
@@ -54,5 +55,10 @@ public class WarehouseIntelligenceController {
                 BusinessHttpPage.from(inventory.searchMovements(actor,tenantId,
                     new InventoryMovementSearch(warehouseId,itemId,null,null,null),page,size)));
         });
+    }
+    @GetMapping("/{warehouseId}/items/{itemId}/reservation-summary")
+    public WarehouseReservationAnalytics.Summary reservationSummary(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID warehouseId,@PathVariable UUID itemId){
+        return sessions.withActor(NativeSessionCookie.require(request),actor->analytics.read(actor,tenantId,warehouseId,itemId));
     }
 }

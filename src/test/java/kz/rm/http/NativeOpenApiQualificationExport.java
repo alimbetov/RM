@@ -417,6 +417,8 @@ public final class NativeOpenApiQualificationExport {
 
     private record SelfEvidence(String operation,String service,String admission,String test){}
     private static final Map<String,SelfEvidence> COMMERCE_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",new SelfEvidence("Customer order creation cohort","NativeCustomerOrderAnalytics#read -> CrmBuyerLinkService#confirmedBuyerForHistory / AuthenticatedCrmQueries#getCustomer","CRM_READ; SALES_ORDER_READ; CRM_PII_READ where customer projection requires; current confirmed buyer and active customer/account","IamNativeHttpQualificationTest#nativeIntelligenceOverviewChecksDtoAndFreshPermissions (unlinked/deny only)")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",new SelfEvidence("Live SKU reservation summary","WarehouseReservationAnalytics#read","INVENTORY_STOCK_READ; ORGANIZATION_LOCATION_READ; active warehouse assignment","OPEN")),
         Map.entry("GET /api/v1/tenants/{tenantId}/tasks/calendar", new SelfEvidence(
             "Read own calendar", "TaskReadModelController#calendar -> TaskCalendarQueryService#listMineAfter",
             "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),

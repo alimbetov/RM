@@ -18,10 +18,11 @@ public class CustomerIntelligenceController {
     private final CrmInteractionService interactions;
     private final CrmBuyerLinkService links;
     private final NativeBuyerOrderHistory orderHistory;
+    private final NativeCustomerOrderAnalytics analytics;
     public CustomerIntelligenceController(NativeSessionService sessions,AuthenticatedCrmQueries crm,
-            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory){
+            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory,NativeCustomerOrderAnalytics analytics){
         this.sessions=sessions;this.crm=crm;this.interactions=interactions;this.links=links;
-        this.orderHistory=orderHistory;
+        this.orderHistory=orderHistory;this.analytics=analytics;
     }
     public record Overview(CrmCustomerService.Customer customer,
         BusinessHttpPage<CrmInteractionService.Interaction> interactions,
@@ -41,5 +42,10 @@ public class CustomerIntelligenceController {
             @PathVariable UUID customerId,@RequestParam UUID expectedBuyerUserId,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit){
         return orderHistory.read(NativeSessionCookie.require(request),tenantId,customerId,expectedBuyerUserId,limit);
+    }
+    @GetMapping("/{customerId}/order-summary")
+    public NativeCustomerOrderAnalytics.Summary orderSummary(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID customerId,@RequestParam java.time.Instant from,@RequestParam java.time.Instant to){
+        return analytics.read(NativeSessionCookie.require(request),tenantId,customerId,from,to);
     }
 }
