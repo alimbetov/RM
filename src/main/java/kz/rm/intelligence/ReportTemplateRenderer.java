@@ -293,6 +293,52 @@ final class ReportTemplateRenderer {
             meta(book,"Actual cutoff",current.endExclusive().isAfter(snapshot.asOf())?snapshot.asOf().toString():current.endExclusive().toString());
         });
     }
+    static byte[] renderAbcXyz(ReportTemplateOwnerBindings.Snapshot snapshot,AuthorizedAbcXyzService.Result result){
+        return ownerWorkbook("RM-R08",snapshot,"Warehouse="+result.warehouseId(),result.currency(),
+            result.quality().name()+" — observed fulfillment only",book->{
+            var dashboard=book.getSheet("Dashboard");
+            kpi(dashboard,0,"OBSERVED SKU",BigDecimal.valueOf(result.items().size()),"COUNT");
+            kpi(dashboard,3,"XYZ","UNKNOWN","");
+            kpi(dashboard,6,"ADMISSION","HOLD","");
+            var details=book.getSheet("Details");
+            var matrix=book.getSheet("Matrix");
+            // Respect the retained table ranges. Do not silently truncate or
+            // populate a mock classification matrix with fabricated X/Y/Z counts.
+            var detailTable=singleTable(details);
+            var matrixTable=singleTable(matrix);
+            var start=detailTable.getStartCellReference();var end=detailTable.getEndCellReference();
+            int width=end.getCol()-start.getCol()+1;
+            if(width<5||result.items().size()>end.getRow()-start.getRow())
+                throw new IllegalStateException("REPORT_R08_DETAIL_CAPACITY");
+            // Compact columns are stable even when the retained mock has fewer
+            // slots than the extended REST DTO. Missing/zero counts remain explicit.
+            var compact=List.of("SKU","Observed amount "+result.currency(),"Observed ABC",
+                "Week evidence (observed/missing/zero)","XYZ","Observed CV","Quality");
+            for(int i=0;i<width;i++)put(details,start.getRow(),start.getCol()+i,
+                i<compact.size()?compact.get(i):"Reserved "+(i+1));
+            for(int i=0;i<result.items().size();i++){
+                var item=result.items().get(i);
+                Object[] values={item.sku().toString(),item.observedFulfilledAmount(),item.observedAbc(),
+                    item.observedWeeks()+"/"+item.missingWeeks()+"/"+item.observedZeroWeeks(),item.xyz(),
+                    item.observedCv(),result.quality().name()};
+                for(int j=0;j<Math.min(width,values.length);j++)
+                    put(details,start.getRow()+i+1,start.getCol()+j,values[j]);
+            }
+            // The original matrix remains blank: the historical population is
+            // unqualified, so zero counts for X/Y/Z would be misleading.
+            var ms=matrixTable.getStartCellReference();
+            put(matrix,ms.getRow()+1,ms.getCol(),"UNKNOWN: HISTORICAL COVERAGE");
+            meta(book,"Method version",Integer.toString(result.methodVersion()));
+            meta(book,"Period bounds",result.fromInclusive()+" / "+result.toExclusive());
+            meta(book,"Time zone","UTC");meta(book,"Metric code","FULFILLED_AMOUNT");
+            meta(book,"Coverage",result.reason());
+            meta(book,"Limits","Observed ABC only; XYZ not admitted; observed/missing/zero week counts are not proof of demand continuity. No publication.");
+        });
+    }
+    private static org.apache.poi.xssf.usermodel.XSSFTable singleTable(org.apache.poi.xssf.usermodel.XSSFSheet sheet){
+        if(sheet==null||sheet.getTables().size()!=1)throw new IllegalStateException("REPORT_R08_TEMPLATE_SHAPE");
+        return sheet.getTables().getFirst();
+    }
     static byte[] renderGated(String code,ReportTemplateOwnerBindings.Snapshot snapshot,String reason){
         return ownerWorkbook(code,snapshot,"No owner source admitted","NOT_AVAILABLE","MISSING / HOLD",book->{
             var d=book.getSheet("Dashboard");kpi(d,0,"DATA STATUS","MISSING","");kpi(d,3,"SOURCE","NOT_ADMITTED","");kpi(d,6,"ADMISSION","HOLD","");

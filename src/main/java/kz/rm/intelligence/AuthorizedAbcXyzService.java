@@ -20,7 +20,7 @@ public class AuthorizedAbcXyzService {
         this.jdbc=jdbc;this.authorization=authorization;this.admission=admission;
     }
     public record Item(UUID sku,BigDecimal observedFulfilledAmount,String observedAbc,
-        int observedWeeks,BigDecimal observedCv,String xyz){}
+        int observedWeeks,int missingWeeks,int observedZeroWeeks,BigDecimal observedCv,String xyz){}
     public record Cell(String abc,String xyz,int skuCount){}
     public record Result(int methodVersion,UUID warehouseId,String currency,Instant fromInclusive,Instant toExclusive,
         DataQuality quality,String reason,String timeBasis,List<Item> items,List<Cell> matrix){}
@@ -74,7 +74,9 @@ public class AuthorizedAbcXyzService {
         var classified=AbcXyzClassifier.classify(amounts.entrySet().stream()
             .map(e->new AbcXyzClassifier.Input(e.getKey(),e.getValue(),weeks.get(e.getKey()))).toList(),false);
         var items=classified.stream().map(r->new Item(r.sku(),r.observedAmount(),r.observedAbc().name(),
-            r.observedWeeks(),r.observedCv(),r.xyz().name())).toList();
+            r.observedWeeks(),12-r.observedWeeks(),
+            (int)weeks.get(r.sku()).stream().filter(v->v!=null&&v.signum()==0).count(),
+            r.observedCv(),r.xyz().name())).toList();
         var matrix=new ArrayList<Cell>();
         for(var abc:AbcXyzClassifier.Abc.values())for(var xyz:AbcXyzClassifier.Xyz.values())
             matrix.add(new Cell(abc.name(),xyz.name(),(int)items.stream()

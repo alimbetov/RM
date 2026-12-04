@@ -29,8 +29,9 @@ final class ReportTemplateOwnerBindings {
     private final PlatformTransactionManager manager;
     private final L3DerivedSeriesService admission;
     private final MetricQueryService metrics;
-    ReportTemplateOwnerBindings(JdbcTemplate jdbc,PlatformTransactionManager manager,L3DerivedSeriesService admission,MetricQueryService metrics){
-        this.jdbc=jdbc;this.manager=manager;this.admission=admission;this.metrics=metrics;
+    private final AuthorizedAbcXyzService classification;
+    ReportTemplateOwnerBindings(JdbcTemplate jdbc,PlatformTransactionManager manager,L3DerivedSeriesService admission,MetricQueryService metrics,AuthorizedAbcXyzService classification){
+        this.jdbc=jdbc;this.manager=manager;this.admission=admission;this.metrics=metrics;this.classification=classification;
     }
     byte[] orders(VerifiedActor actor,UUID tenant,long calendar,YearMonth month){
         Objects.requireNonNull(month);
@@ -118,6 +119,14 @@ final class ReportTemplateOwnerBindings {
             return new Distribution(snapshot,current,prior,List.copyOf(rows));
         });
         return ReportTemplateRenderer.renderDistribution(code,data.snapshot(),data.period(),data.prior(),ids,currency,data.rows());
+    }
+    /** Diagnostic R08 only: same authorized classifier as REST, with report admission
+     * and snapshot-bound metadata. Never a published workbook or qualified demand. */
+    byte[] abcXyz(VerifiedActor actor,UUID tenant,UUID warehouse,String currency,LocalDate endExclusive){
+        record Bound(Snapshot snapshot,AuthorizedAbcXyzService.Result result){}
+        var data=read(actor,tenant,snapshot->new Bound(snapshot,
+            classification.read(actor,tenant,warehouse,currency,endExclusive)));
+        return ReportTemplateRenderer.renderAbcXyz(data.snapshot(),data.result());
     }
     byte[] gated(VerifiedActor actor,UUID tenant,String code){
         String reason=switch(code){
