@@ -610,6 +610,13 @@ class IamNativeHttpQualificationTest {
             java.sql.Timestamp.class,tenant,secondUuid).toInstant()).isEqualTo(radarFutureDue);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm.task_event WHERE tenant_id=? AND task_id=? AND action_code='DUE_DATE_CHANGED'",
             Long.class,tenant,secondUuid)).isEqualTo(1L);
+        var beforeNoChange=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        String sameDueBody=mapper.writeValueAsString(java.util.Map.of("dueAt",radarFutureDue.toString(),
+            "expectedVersion",4,"requestKey","radar_second_no_change"));
+        for(int attempt=0;attempt<2;attempt++)
+            mvc.perform(write(put(secondTask+"/due-at"),owner,ownerCsrf).content(sameDueBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_NO_CHANGE"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeNoChange,"Tasks keyed due-date no-op");
         var beforeRadarReads=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
         mvc.perform(get(secondTask+"/timing").secure(true).cookie(employee))
             .andExpect(status().isOk()).andExpect(jsonPath("$.timing.sourceVersion").value(4))

@@ -517,11 +517,22 @@ class TaskServiceQualificationTest {
         assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),replacement,0,"task-assignment-key-001"))
             .isInstanceOf(SecurityException.class);
         roles.assign(t.owner(),t.id(),replacement,staffExecuteRole(t));
+        for(int attempt=0;attempt<2;attempt++)
+            assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
+                t.staff().userId(),0,"task-assign-no-change-001"))
+                .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
+        assertThat(tasks.assign(t.manager(),t.id(),task.id(),t.staff().userId(),0))
+            .isEqualTo(task);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+            Integer.class,t.id(),task.id())).isEqualTo(1);
         var first=tasks.assign(t.manager(),t.id(),task.id(),replacement,0,
             "task-assignment-key-001");
         var retry=tasks.assign(t.manager(),t.id(),task.id(),replacement,0,
             "task-assignment-key-001");
         assertThat(retry).isEqualTo(first);
+        assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
+            replacement,1,"task-assign-no-change-002"))
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
         assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
             t.staff().userId(),0,"task-assignment-key-001"))
             .hasMessage("TASK_REQUEST_REPLAY_CONFLICT");
@@ -686,6 +697,13 @@ class TaskServiceQualificationTest {
         var t=tenant();
         var created=tasks.create(t.manager(),t.id(),"Review order",
             t.staff().userId(),DUE,"task-due-create-001");
+        for(int attempt=0;attempt<2;attempt++)
+            assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),created.id(),DUE,0,
+                "task-due-no-change-001"))
+                .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
+        assertThat(tasks.reschedule(t.manager(),t.id(),created.id(),DUE,0,null))
+            .isEqualTo(created);
+        assertThat(tasks.historyMine(t.manager(),t.id(),created.id(),10)).hasSize(1);
         Instant next=DUE.plusSeconds(172800);
         var changed=tasks.reschedule(t.manager(),t.id(),created.id(),next,0,
             "task-due-change-001");
@@ -693,6 +711,9 @@ class TaskServiceQualificationTest {
         assertThat(changed.version()).isEqualTo(1);
         assertThat(tasks.reschedule(t.manager(),t.id(),created.id(),next,0,
             "task-due-change-001")).isEqualTo(changed);
+        assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),created.id(),next,1,
+            "task-due-no-change-002"))
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
         assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),created.id(),
             next.plusSeconds(3600),0,"task-due-change-001"))
             .hasMessage("TASK_REQUEST_REPLAY_CONFLICT");

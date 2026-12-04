@@ -235,7 +235,11 @@ public class TaskService {
             throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");
         if(recovery)requireRecoverableAssignee(tenant,before,observedAssignee);
         if(before.state()!=TaskState.QUEUED
-                && java.util.Objects.equals(before.assigneeUserId(),assignee))return before;
+                && java.util.Objects.equals(before.assigneeUserId(),assignee)){
+            // A keyed success must have an immutable receipt. No synthetic event.
+            if(requestKey!=null)throw new TaskConflictException("TASK_NO_CHANGE");
+            return before;
+        }
         if(before.state()==TaskState.QUEUED) {
             int updated=jdbc.update("""
                 UPDATE crm.task_item SET assignee_user_id=?,status='OPEN',
@@ -300,7 +304,10 @@ public class TaskService {
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.IN_PROGRESS
                 && before.state()!=TaskState.BLOCKED)
             throw new TaskConflictException("TASK_RESCHEDULE_TERMINAL");
-        if(newDue.equals(before.dueAt()))return before;
+        if(newDue.equals(before.dueAt())){
+            if(requestKey!=null)throw new TaskConflictException("TASK_NO_CHANGE");
+            return before;
+        }
         int n=jdbc.update("""
             UPDATE crm.task_item
             SET due_at=?,row_version=row_version+1,updated_at=?

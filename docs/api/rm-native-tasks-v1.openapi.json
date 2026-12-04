@@ -1717,7 +1717,7 @@
         "tags": [
           "Task"
         ],
-        "description": "Requires TASK_READ, TASK_MANAGE and managerial membership. Current scope is creator, assignee or effective reporting line. Change due time for OPEN, IN_PROGRESS or BLOCKED. Uses expectedVersion and scoped requestKey; superseded receipt is a conflict, not a new mutation.",
+        "description": "Requires TASK_READ, TASK_MANAGE and managerial membership. Current scope is creator, assignee or effective reporting line. Change due time for OPEN, IN_PROGRESS or BLOCKED. Uses expectedVersion and scoped requestKey; superseded receipt is a conflict, not a new mutation. A fresh key with the same due time returns TASK_NO_CHANGE; exact committed replay retains its original semantics.",
         "parameters": [
           {
             "name": "tenantId",
@@ -1829,7 +1829,7 @@
             }
           },
           "409": {
-            "description": "TASK_RESCHEDULE_TERMINAL; TASK_STALE_VERSION; TASK_REQUEST_REPLAY_CONFLICT; TASK_RECEIPT_SUPERSEDED; TASK_CONCURRENT_MODIFICATION.",
+            "description": "TASK_RESCHEDULE_TERMINAL; TASK_STALE_VERSION; TASK_REQUEST_REPLAY_CONFLICT; TASK_RECEIPT_SUPERSEDED; TASK_CONCURRENT_MODIFICATION. TASK_NO_CHANGE.",
             "content": {
               "application/problem+json": {
                 "schema": {
