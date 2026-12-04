@@ -104,6 +104,7 @@ GET /api/v1/tenants/{tenantId}/inventory/positions SESSION
 GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId} SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId} SESSION
+GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId} SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/findings SESSION
 GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events SESSION

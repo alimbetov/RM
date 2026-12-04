@@ -2715,6 +2715,68 @@ class IamNativeHttpQualificationTest {
         NativeRuntimeContractQualification.typedErrorMatrix(context,mapping);
     }
 
+    @Test void fasInventoryReconciliationDiscoversAndResumesDurableRuns() throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        Cookie owner=registeredSession("192.0.2.181"),oc=csrfCookie();
+        UUID tenant=UUID.randomUUID(),other=UUID.randomUUID();
+        String path="/api/v1/tenants/"+tenant+"/inventory/reconciliation/runs";
+        String second="/api/v1/tenants/"+other+"/inventory/reconciliation/runs";
+        String role=null;
+        for(UUID id:java.util.List.of(tenant,other)){
+            String root="/api/v1/tenants/"+id+"/iam";
+            mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,oc)
+                .content(mapper.writeValueAsString(java.util.Map.of("tenantId",id,"legalName","Reconciliation LLP",
+                    "displayName","Reconciliation","countryCode","KZ","additional",id.equals(other)))))
+                .andExpect(status().isOk());
+            String r=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
+                .content("{\"code\":\"INV_FAS\",\"displayName\":\"Inventory FAS\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+            mvc.perform(write(put(root+"/roles/"+r+"/permissions/INVENTORY_STOCK_READ"),owner,oc)).andExpect(status().isNoContent());
+            mvc.perform(write(put(root+"/roles/"+r+"/own-working-role"),owner,oc)).andExpect(status().isNoContent());
+            if(id.equals(tenant))role=r;
+        }
+        mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
+        String first=mapper.readTree(mvc.perform(write(post(path),owner,oc))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String next=mapper.readTree(mvc.perform(write(post(path),owner,oc))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        assertThat(next).isNotEqualTo(first);
+        mvc.perform(write(post(path+"/"+first+"/advance"),owner,oc).content("{\"size\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.run.status").value("COMPLETED"));
+        mvc.perform(get(path).secure(true).cookie(owner).param("status","RUNNING"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(next));
+        mvc.perform(get(path+"/"+next).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RUNNING"));
+        mvc.perform(write(post(path+"/"+next+"/fail"),owner,oc))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"));
+        var found=new java.util.HashSet<String>();
+        for(int page=0;page<2;page++){
+            var response=mapper.readTree(mvc.perform(get(path).secure(true).cookie(owner)
+                .param("size","1").param("page",Integer.toString(page))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andReturn().getResponse().getContentAsString());
+            assertThat(found.add(response.get(0).get("id").asText())).isTrue();
+        }
+        assertThat(found).containsExactlyInAnyOrder(first,next);
+        mvc.perform(get(path).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).secure(true).cookie(owner).param("status","INVALID")).andExpect(status().isBadRequest());
+        mvc.perform(get(second).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(second+"/"+next).secure(true).cookie(owner)).andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("RECONCILIATION_RUN_NOT_FOUND"));
+        mvc.perform(write(post(second+"/"+next+"/fail"),owner,oc)).andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("RECONCILIATION_RUN_NOT_FOUND"));
+        mvc.perform(get(path+"/"+next+"/findings").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_reconciliation_run WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_reconciliation_run WHERE tenant_id=?",Integer.class,other)).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.inv_reconciliation_run WHERE tenant_id=? AND id=?",
+            String.class,tenant,UUID.fromString(next))).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,tenant)).isZero();
+        mvc.perform(write(delete("/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/INVENTORY_STOCK_READ"),owner,oc))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isForbidden());
+    }
+
     @Test void fasPublicStorefrontOpenApiMatchesAnonymousHandlers() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
@@ -2792,7 +2854,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(333);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(334);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

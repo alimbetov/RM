@@ -13,6 +13,8 @@ import java.time.*;
 import java.util.*;
 
 /** Qualification-only REST boundary; services own authorization and business rules. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-INV-001"},journeys={"INVENTORY_RECONCILIATION_REOPEN"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/inventory/reconciliation")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
@@ -39,6 +41,14 @@ public class InventoryReconciliationController {
     @PostMapping("/runs")
     public AuthenticatedInventoryReconciliationRuns.Run start(HttpServletRequest request,@PathVariable UUID tenantId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->reconciliation.start(a,tenantId));
+    }
+
+    @GetMapping("/runs")
+    public List<AuthenticatedInventoryReconciliationRuns.Run> list(HttpServletRequest request,
+            @PathVariable UUID tenantId,@RequestParam(required=false) AuthenticatedInventoryReconciliationRuns.Status status,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->reconciliation.list(a,tenantId,status,page,size));
     }
 
     @GetMapping("/runs/{runId}")

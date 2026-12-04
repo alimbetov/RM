@@ -71,6 +71,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> commercialConflict(kz.rm.sales.CommercialConflictException error) {
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.inventory.InventoryReconciliationNotFoundException.class)
+    ResponseEntity<ProblemDetail> reconciliationNotFound(kz.rm.inventory.InventoryReconciliationNotFoundException error){
+        return RmProblems.response(HttpStatus.NOT_FOUND,"RECONCILIATION_RUN_NOT_FOUND");
+    }
     @ExceptionHandler(kz.rm.storefront.StorefrontNotFoundException.class)
     ResponseEntity<ProblemDetail> storefrontNotFound(kz.rm.storefront.StorefrontNotFoundException error){
         return RmProblems.response(HttpStatus.NOT_FOUND,error.code().name());

@@ -31,6 +31,10 @@ public class InventoryReconciliationHttpService {
     public AuthenticatedInventoryReconciliationRuns.Run start(VerifiedActor a,UUID tenant){admit(a,tenant);return runs.start(a,tenant);}
     public AuthenticatedInventoryReconciliationRuns.Step advance(VerifiedActor a,UUID tenant,UUID run,int size){admit(a,tenant);return runs.advance(a,tenant,run,size);}
     public AuthenticatedInventoryReconciliationRuns.Run fail(VerifiedActor a,UUID tenant,UUID run){admit(a,tenant);return runs.fail(a,tenant,run);}
+    public List<AuthenticatedInventoryReconciliationRuns.Run> list(VerifiedActor a,UUID tenant,
+            AuthenticatedInventoryReconciliationRuns.Status status,int page,int size){
+        admit(a,tenant);return runs.list(a,tenant,status,page,size);
+    }
     public AuthenticatedInventoryReconciliationRuns.Run get(VerifiedActor a,UUID tenant,UUID run){admit(a,tenant);return runs.get(a,tenant,run);}
     public List<AuthenticatedInventoryReconciliationRuns.Finding> findings(VerifiedActor a,UUID tenant,UUID run,int page,int size){admit(a,tenant);return runs.findings(a,tenant,run,page,size);}
 }

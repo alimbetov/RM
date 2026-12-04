@@ -151,6 +151,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/reference/fx/nbrk/{currency}/revisions",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions",
+                        "/api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/findings").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
