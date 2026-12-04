@@ -1566,4 +1566,72 @@ class AnalyticalJobFoundationQualificationTest {
             }
         }finally{jobs.yieldProgress(low);}
     }
+
+    // FAS Q1.4: real TLS token endpoint and JWKS in an isolated JVM.
+    @Test void schedulerIntradayActualHttpsFaultRecoveryPg() throws Exception {
+        String zone=currentIntradayZone();
+        var tz=java.time.ZoneId.of(zone);
+        var scopes=new java.util.ArrayList<String>();
+        var tenants=new java.util.ArrayList<UUID>();
+        try(var issuer=new kz.rm.iam.JourneySignedActorFixture()){
+            for(int i=0;i<4;i++){
+                UUID tenant=ownerFacts(zone,i==0).tenant();
+                UUID account=serviceMember(tenant,issuer);
+                LocalDate day=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).atZoneSameInstant(tz).toLocalDate();
+                scopes.add(tenant+"="+account+":1:"+day+":7");
+                tenants.add(tenant);
+            }
+        }
+        SchedulerOidcTransportWorker.run(String.join(",",scopes));
+        UUID recovered=tenants.getFirst();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_intraday_result r USING(tenant_id,job_id)
+            WHERE j.tenant_id=? AND j.job_type='INTRADAY' AND j.status='COMPLETED'
+              AND j.attempt_token=3 AND j.consecutive_failures=0 AND r.acknowledged_at IS NOT NULL
+            """,Integer.class,recovered)).isEqualTo(1);
+        for(UUID denied:tenants.subList(1,tenants.size())){
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_intraday_result r USING(tenant_id,job_id)
+                WHERE j.tenant_id=? AND j.status='BLOCKED' AND j.attempt_token=1 AND r.acknowledged_at IS NULL
+                """,Integer.class,denied)).isEqualTo(1);
+        }
+        for(UUID tenant:tenants)assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM crm.int_active_generation WHERE tenant_id=?",Integer.class,tenant)).isZero();
+    }
+
+    // Q1.3 fairness: an unresolved NIGHT is a tenant-local fence, not a
+    // global pause of an unrelated INTRADAY scope.
+    @Test void schedulerBlockedNightDoesNotStarveForeignIntradayPg() throws Exception {
+        String zone=currentIntradayZone();
+        UUID blocked=ownerFacts(zone,false).tenant(),healthy=ownerFacts(zone,false).tenant();
+        try(var issuer=new kz.rm.iam.JourneySignedActorFixture()){
+            UUID blockedAccount=serviceMember(blocked,issuer),healthyAccount=serviceMember(healthy,issuer);
+            var healthyActor=issuer.resolveService(jdbc,users,healthyAccount,kz.rm.iam.JourneySignedActorFixture.ServiceToken.VALID);
+            LocalDate day=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class)
+                .atZoneSameInstant(java.time.ZoneId.of(zone)).toLocalDate();
+            var blockedScope=new IntradayResultStore.Scope(blocked,blockedAccount,1,day,7);
+            var healthyScope=new IntradayResultStore.Scope(healthy,healthyAccount,1,day,7);
+            UUID blockedJob=intradayStore.plan(blockedScope).orElseThrow(),healthyJob=intradayStore.plan(healthyScope).orElseThrow();
+            var due=AnalyticalJobService.latestNight(
+                jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant(),
+                new PeriodResolver.Policy(java.time.ZoneId.of(zone),1));
+            LocalDate from=due.until().minusDays(7);
+            var night=jobs.planNight(blocked,from);
+            assertThat(night.state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+            var claimedNight=jobs.claimNext(UUID.randomUUID(),java.util.Map.of(blocked,from),1,300).orElseThrow();
+            assertThat(jobs.block(claimedNight,AnalyticalJobRepository.Failure.SOURCE_INCOMPLETE)).isTrue();
+            var claim=jobs.claimNext(UUID.randomUUID(),java.util.Map.of(),java.util.Set.of(blocked,healthy),1,300).orElseThrow();
+            try{
+                assertThat(claim.tenant()).isEqualTo(healthy);
+                assertThat(claim.job()).isEqualTo(healthyJob);
+                assertThat(intradayStore.execute(claim,healthyScope,healthyActor)).isEqualTo(AnalyticalJobService.RunResult.COMPLETED);
+                assertThat(intradayStore.completed(claim,healthyScope,healthyActor).orElseThrow().quality()).isEqualTo("MISSING");
+                assertThat(jobs.claimNext(UUID.randomUUID(),java.util.Map.of(),java.util.Set.of(blocked,healthy),1,300)).isEmpty();
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.int_intraday_result r JOIN crm.int_analytics_job_run j USING(tenant_id,job_id)
+                    WHERE j.tenant_id=? AND j.job_id=? AND j.status='PENDING' AND r.acknowledged_at IS NULL
+                    """,Integer.class,blocked,blockedJob)).isEqualTo(1);
+            }finally{jobs.yieldProgress(claim);}
+        }
+    }
 }

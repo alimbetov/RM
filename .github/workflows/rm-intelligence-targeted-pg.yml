@@ -189,4 +189,6 @@ jobs:
             target/surefire-reports/
             rm-intelligence-targeted.json
             rm-intelligence-role-gate.log
+            target/scheduler-crash-*.log
+            target/scheduler-oidc-transport-*.log
           if-no-files-found: error

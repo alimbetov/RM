@@ -496,6 +496,14 @@
     {
       "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
       "name": "schedulerDownscaleRequiresDrainAndOriginalCapRecoversPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayActualHttpsFaultRecoveryPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerBlockedNightDoesNotStarveForeignIntradayPg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"

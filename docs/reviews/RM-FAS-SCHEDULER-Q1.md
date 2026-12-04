@@ -12,3 +12,7 @@ Status: SAVED CANDIDATE / execution not verified / no AUDITED. Base inspected: `
 | Q1.6 | OPEN | Three new methods added to DIAGNOSTIC_ONLY targeted case registry. Mandatory exact-SHA admission and artifact verification not established. |
 
 No production code changed. Existing INTRADAY fence on unresolved NIGHT remains intact. Shared canonical FAS register intentionally not promoted before actual accepted evidence. Child crash logs remain in target; use CI job logs and JUnit reports for diagnosis. No local Maven/PostgreSQL execution in this checkpoint.
+
+## Q1.3/Q1.4 — second candidate
+
+Added schedulerBlockedNightDoesNotStarveForeignIntradayPg and schedulerIntradayActualHttpsFaultRecoveryPg. The latter starts an isolated child JVM with an ephemeral loopback HTTPS issuer and real production token/JWKS admission. Cases: closed connection and oversized response (bounded retry and same-job recovery), signed wrong client (blocked), HTTP 503 (current fail-closed blocked policy), redirect (not followed, blocked). The test advances only retry eligibility timestamps; it does not waive attempt/ack fences. Current 503 behavior is recorded, not silently changed to retry. No external IdP or production credentials. Child process logs added to existing targeted evidence artifact. No test execution or mandatory admission established. Multi-pod performance budgets remain open; local TLS fixture is not production IdP interoperability evidence.
