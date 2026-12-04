@@ -462,6 +462,152 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.member.membershipRole").value("MEMBER"));
     }
 
+    @Test void xdTaskOffboardIndependentCommitOrdersPg() throws Exception {
+        w3Postgres17();
+        xdIndependentOffboardRace(false,false,0);
+        xdIndependentOffboardRace(false,true,1);
+    }
+
+    @Test void xdCrmOffboardIndependentCommitOrdersAndKmsContinuityPg() throws Exception {
+        w3Postgres17();
+        xdIndependentOffboardRace(true,false,2);
+        xdIndependentOffboardRace(true,true,3);
+    }
+
+    private void xdIndependentOffboardRace(boolean crm,boolean offboardFirst,int fixture) throws Exception {
+        Cookie owner=registeredSession("198.51.100."+(40+fixture*2)),employee=registeredSession("198.51.100."+(41+fixture*2));
+        Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        UUID tenant=UUID.randomUUID();
+        String tenantJson=mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,ownerCsrf)
+            .content("{\"tenantId\":\""+tenant+"\",\"legalName\":\"FC Recovery LLP\",\"displayName\":\"FC Recovery\",\"countryCode\":\"KZ\",\"additional\":false}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        UUID ownerId=UUID.fromString(mapper.readTree(tenantJson).get("ownerUserId").asText());
+        String root="/api/v1/tenants/"+tenant+"/iam",queue=root+"/responsibility/tasks";
+        String code=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/invitation-code"),employee,employeeCsrf)
+            .content("{\"tenantId\":\""+tenant+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("token").asText();
+        UUID employeeId=UUID.fromString(mapper.readTree(mvc.perform(write(post(root+"/invitations/redeem-code"),owner,ownerCsrf)
+            .content("{\"token\":\""+code+"\"}")).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("userId").asText());
+        mvc.perform(write(post(root+"/invitations/accept"),employee,employeeCsrf)).andExpect(status().isOk());
+        mvc.perform(get(queue).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(queue).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String managerRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"RECOVERY_MANAGER\",\"displayName\":\"Recovery manager\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String staffRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,ownerCsrf)
+            .content("{\"code\":\"RECOVERY_STAFF\",\"displayName\":\"Recovery staff\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ","TASK_EXECUTE","CRM_READ","CRM_WRITE","CRM_PII_READ"))
+            mvc.perform(write(put(root+"/roles/"+managerRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
+        for(String permission:java.util.List.of("TASK_READ","TASK_EXECUTE","CRM_READ","CRM_WRITE","CRM_PII_READ"))
+            mvc.perform(write(put(root+"/roles/"+staffRole+"/permissions/"+permission),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+managerRole+"/own-working-role"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(root+"/roles/"+staffRole+"/members/"+employeeId),owner,ownerCsrf)).andExpect(status().isNoContent());
+        String line="/api/v1/tenants/"+tenant+"/employees/"+employeeId+"/manager";
+        String assignment="{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":0}";
+        mvc.perform(write(put(line),employee,employeeCsrf).content(assignment)).andExpect(status().isForbidden());
+        mvc.perform(write(put(line),owner,ownerCsrf).content(assignment)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(line),owner,ownerCsrf).content(assignment)).andExpect(status().isConflict());
+        mvc.perform(get(line).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.managerId").value(ownerId.toString()));
+
+        String prefix="/api/v1/tenants/"+tenant;
+        String due=java.time.Instant.now().plusSeconds(7200).toString();
+        String commandPath,body,table,eventTable,eventForeignKey,eventAction,committedState;
+        UUID object;
+        String contactPath=null;
+        java.util.List<String> keyBefore=java.util.List.of(),secretBefore=java.util.List.of();
+        UUID contact=null;
+        if(crm){
+            String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+            String customer=mapper.readTree(mvc.perform(write(post(prefix+"/crm/customers/companies"),owner,ownerCsrf)
+                .content(mapper.writeValueAsString(java.util.Map.of("name","XD isolated company","katoCode",kato))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+            object=UUID.fromString(mapper.readTree(mvc.perform(write(post(prefix+"/crm/interactions"),owner,ownerCsrf)
+                .content(mapper.writeValueAsString(java.util.Map.of("customerId",customer,"kind","CALL",
+                    "responsibleUserId",employeeId,"occurredAt",java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS).toString(),
+                    "nextActionAt",due,"requestKey","xd_isolated_crm"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+            commandPath=prefix+"/crm/interactions/"+object+"/complete";
+            body="{\"expectedVersion\":0}";
+            table="crm.customer_interaction";eventTable="crm.customer_interaction_event";
+            eventForeignKey="interaction_id";eventAction="COMPLETED";committedState="COMPLETED";
+            // Owner-provisioned KMS and actual persisted encrypted CRM contact.
+            contact=UUID.fromString(mapper.readTree(mvc.perform(write(post(prefix+"/crm/contacts"),owner,ownerCsrf)
+                .content(mapper.writeValueAsString(java.util.Map.of("customerId",customer,"name","XD continuity",
+                    "email","continuity@example.test"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+            contactPath=prefix+"/crm/contacts/"+contact;
+            mvc.perform(get(contactPath).secure(true).cookie(employee)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("continuity@example.test"));
+            keyBefore=jdbc.queryForList("SELECT md5(to_jsonb(k)::text) FROM security.kms_tenant_key k WHERE tenant_id=?",String.class,tenant);
+            secretBefore=jdbc.queryForList("SELECT md5(to_jsonb(s)::text) FROM crm_pii.contact_secret s WHERE tenant_id=? AND contact_id=?",String.class,tenant,contact);
+            assertThat(keyBefore).hasSize(1);assertThat(secretBefore).hasSize(1);
+        }else{
+            object=UUID.fromString(mapper.readTree(mvc.perform(write(post(prefix+"/tasks"),owner,ownerCsrf)
+                .content(mapper.writeValueAsString(java.util.Map.of("title","General operations","assigneeUserId",employeeId,
+                    "dueAt",due,"requestKey","xd_isolated_task"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+            commandPath=prefix+"/tasks/"+object+"/start";
+            body="{\"expectedVersion\":0,\"requestKey\":\"xd_isolated_start\"}";
+            table="crm.task_item";eventTable="crm.task_event";
+            eventForeignKey="task_id";eventAction="STARTED";committedState="IN_PROGRESS";
+        }
+        long membershipVersion=jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='ACTIVE'
+            """,Long.class,tenant,employeeId);
+        String member=root+"/members/"+employeeId,offboard="{\"expectedVersion\":"+membershipVersion+"}";
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> command=()->mvc.perform(
+            write(post(commandPath),employee,employeeCsrf).content(body)).andReturn();
+        java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> separate=()->mvc.perform(
+            write(post(member+"/offboard"),owner,ownerCsrf).content(offboard)).andReturn();
+        var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        var waiter=offboardFirst?orderedNativeHttpRace(separate,command,false):orderedNativeHttpRace(command,separate,false);
+        assertThat(waiter.getResponse().getStatus()).isEqualTo(offboardFirst?403:200);
+        assertThat(jdbc.queryForObject("SELECT status FROM "+table+" WHERE tenant_id=? AND id=?",String.class,tenant,object))
+            .isEqualTo(offboardFirst?"OPEN":committedState);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM "+table+" WHERE tenant_id=? AND id=?",Long.class,tenant,object))
+            .isEqualTo(offboardFirst?0L:1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM "+eventTable+" WHERE tenant_id=? AND "+eventForeignKey+"=? AND action_code=?",
+            Integer.class,tenant,object,eventAction)).isEqualTo(offboardFirst?0:1);
+        assertThat(jdbc.queryForObject("""
+            SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='LEFT'
+            """,Long.class,tenant,employeeId)).isEqualTo(membershipVersion+1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            Integer.class,tenant,employeeId)).isZero();
+        var after=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        if(offboardFirst)before.fingerprints().forEach((name,rows)->{
+            if(name.startsWith("crm."))assertThat(after.fingerprints().get(name)).as(name).containsExactlyElementsOf(rows);
+        });
+        assertThat(command.call().getResponse().getStatus()).isEqualTo(403);
+        NativeBusinessInvariantEvidence.unchanged(jdbc,after,"independent race stale request");
+        if(crm){
+            mvc.perform(get(contactPath).secure(true).cookie(employee)).andExpect(status().isForbidden());
+            mvc.perform(get(contactPath).secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("continuity@example.test"));
+            if(!offboardFirst){
+                String rehireBody=mapper.writeValueAsString(java.util.Map.of("expectedVersion",membershipVersion+1,"requestId",UUID.randomUUID()));
+                var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehireBody))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                mvc.perform(write(post(root+"/invitations/"+invitation.get("invitationId").asText()+"/accept"),employee,employeeCsrf)
+                    .content(mapper.writeValueAsString(java.util.Map.of("generation",invitation.get("generation").asLong(),"expectedVersion",0))))
+                    .andExpect(status().isOk());
+                mvc.perform(get(contactPath).secure(true).cookie(employee)).andExpect(status().isForbidden());
+                mvc.perform(get(contactPath).secure(true).cookie(owner)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").value("continuity@example.test"));
+            }
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(k)::text) FROM security.kms_tenant_key k WHERE tenant_id=?",String.class,tenant))
+                .containsExactlyElementsOf(keyBefore);
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(s)::text) FROM crm_pii.contact_secret s WHERE tenant_id=? AND contact_id=?",String.class,tenant,contact))
+                .containsExactlyElementsOf(secretBefore);
+        }
+    }
+
     @Test void suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions() throws Exception {
         Cookie owner=registeredSession(),employee=registeredSession();
         Cookie ownerCsrf=csrfCookie(),employeeCsrf=csrfCookie();
@@ -1417,10 +1563,19 @@ class IamNativeHttpQualificationTest {
         assertPickerOffboardingAndRehire(reverse,buyerChange,false);
     }
 
+    @Test void xdCommittedPickingDriftBlocksActivationPg() throws Exception {
+        w3Postgres17();
+        assertPickerOffboardingAndRehire(false,false,false,true);
+    }
+
     private void assertPickerOffboardingAndRehire(boolean reverse,boolean buyerChange,boolean quarantineRestock) throws Exception {
-        Cookie owner=registeredSession(quarantineRestock?"192.0.2.151":buyerChange?"192.0.2.77":reverse?"192.0.2.74":"192.0.2.71"),
-            employee=registeredSession(quarantineRestock?"192.0.2.152":buyerChange?"192.0.2.78":reverse?"192.0.2.75":"192.0.2.72"),
-            buyer=registeredSession(quarantineRestock?"192.0.2.153":buyerChange?"192.0.2.79":reverse?"192.0.2.76":"192.0.2.73");
+        assertPickerOffboardingAndRehire(reverse,buyerChange,quarantineRestock,false);
+    }
+
+    private void assertPickerOffboardingAndRehire(boolean reverse,boolean buyerChange,boolean quarantineRestock,boolean committedDrift) throws Exception {
+        Cookie owner=registeredSession(committedDrift?"198.51.100.60":quarantineRestock?"192.0.2.151":buyerChange?"192.0.2.77":reverse?"192.0.2.74":"192.0.2.71"),
+            employee=registeredSession(committedDrift?"198.51.100.61":quarantineRestock?"192.0.2.152":buyerChange?"192.0.2.78":reverse?"192.0.2.75":"192.0.2.72"),
+            buyer=registeredSession(committedDrift?"198.51.100.62":quarantineRestock?"192.0.2.153":buyerChange?"192.0.2.79":reverse?"192.0.2.76":"192.0.2.73");
         Cookie oc=csrfCookie(),ec=csrfCookie(),bc=csrfCookie();
         var mapper=new tools.jackson.databind.ObjectMapper();
         UUID tenant=UUID.randomUUID();
@@ -2527,6 +2682,32 @@ class IamNativeHttpQualificationTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
             Integer.class,tenant,employeeId)).isEqualTo(1);
+        if(committedDrift){
+            // This tenant belongs solely to this test. Commit the synthetic
+            // inconsistent assignment and leave append-only history intact.
+            var xdTx=new org.springframework.transaction.support.TransactionTemplate(
+                context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            xdTx.executeWithoutResult(status->{
+                assertThat(jdbc.update("""
+                    INSERT INTO crm.sales_picking_assignment
+                        (tenant_id,order_id,assigned_version,warehouse_id,assigned_by,previous_picker,assigned_to,assigned_at)
+                    SELECT a.tenant_id,a.order_id,a.assigned_version+1,a.warehouse_id,?,a.assigned_to,?,CURRENT_TIMESTAMP
+                    FROM crm.sales_picking_assignment a WHERE a.tenant_id=? AND a.order_id=? AND a.assigned_to=?
+                      AND NOT EXISTS(SELECT 1 FROM crm.sales_picking_assignment newer
+                        WHERE newer.tenant_id=a.tenant_id AND newer.order_id=a.order_id AND newer.assigned_version>a.assigned_version)
+                    """,ownerId,employeeId,tenant,order,ownerId)).isEqualTo(1);
+            });
+            assertThat(jdbc.queryForObject("SELECT assigned_to FROM crm.sales_picking_assignment WHERE tenant_id=? AND order_id=? ORDER BY assigned_version DESC LIMIT 1",
+                UUID.class,tenant,order)).isEqualTo(employeeId);
+            var xdCommitted=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(root+"/invitations/"+invitation.get("invitationId").asText()+"/accept"),employee,ec)
+                .content("{\"generation\":"+invitation.get("generation").asLong()+",\"expectedVersion\":0}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,xdCommitted,"committed isolated picking drift blocks activation");
+            mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pending.QR").value(1)).andExpect(jsonPath("$.clear").value(false));
+            return;
+        }
         // F2.2D: immutable history; append a later assignment only inside
         // a rollback-only fixture. This is not committed-drift proof.
         if(postgres){
