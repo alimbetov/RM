@@ -247,7 +247,16 @@ public final class ReportDispatchEvidence {
                 return null;
             });
             assertFalse(dispatch.approve(operator, tenant, event, readerId));
+            assertTrue(dispatch.deliver(operator, tenant, event, readerId).isEmpty());
             assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isEmpty());
+            // Retain the old effect as evidence without restoring visibility or creating a new one.
+            assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM reporting.int_report_inapp
+                WHERE tenant_id=? AND event_id=? AND recipient_id=?
+                """,Long.class,tenant,event,readerId));
+            // Publication belongs to the tenant, not to a recipient generation.
+            mvc.perform(get(detail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reportCode").value("RM-R02"));
         }
     }
 }

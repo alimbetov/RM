@@ -1023,6 +1023,144 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertFalse(inbox.markRead(foreign.recipient(),foreign.f().tenant(),id));
     }
 
+
+    private java.time.Instant inboxReadAt(UUID tenant,UUID id){
+        return jdbc.queryForObject("""
+            SELECT read_at FROM crm.evt_notification WHERE tenant_id=? AND id=?
+            """,(rs,n)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),tenant,id);
+    }
+
+    @Test void inboxConcurrentMarkReadPreservesFirstAcknowledgementPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        var start=new CountDownLatch(1);
+        Callable<Boolean> ack=()->{await(start);return inbox.markRead(x.recipient(),f.tenant(),id);};
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var first=pool.submit(ack);var second=pool.submit(ack);start.countDown();
+            assertTrue(first.get(20,TimeUnit.SECONDS));
+            assertTrue(second.get(20,TimeUnit.SECONDS));
+        }
+        var read=inboxReadAt(f.tenant(),id);
+        assertNotNull(read);
+        assertEquals(read,inbox.list(x.recipient(),f.tenant(),10).getFirst().readAt());
+        assertTrue(inbox.markRead(x.recipient(),f.tenant(),id));
+        assertEquals(id,materialize(x).orElseThrow());
+        assertEquals(read,inboxReadAt(f.tenant(),id));
+        assertEquals(1L,notifications(x));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            UPDATE crm.evt_notification SET read_at=read_at+interval '1 second'
+            WHERE tenant_id=? AND id=?
+            """,f.tenant(),id));
+        assertEquals(read,inboxReadAt(f.tenant(),id));
+        for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
+            roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
+            assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+            assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+            assertEquals(read,inboxReadAt(f.tenant(),id));
+            roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);
+        }
+    }
+
+    @Test void inboxOffboardBeforeMarkReadDeniesWithoutMutationPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var tx=new TransactionTemplate(manager);
+        var held=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var left=pool.submit(()->tx.execute(status->{
+                separation.offboard(f.owner(),f.tenant(),f.recipient(),version);
+                held.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                await(release);
+                return true;
+            }));
+            Future<?> ack;
+            try{
+                int gate=held.get(10,TimeUnit.SECONDS);
+                ack=pool.submit(()->assertThrows(SecurityException.class,()->
+                    inbox.markRead(x.recipient(),f.tenant(),id)));
+                awaitBlockedBy(gate);
+            }finally{release.countDown();}
+            assertTrue(left.get(20,TimeUnit.SECONDS));
+            ack.get(20,TimeUnit.SECONDS);
+        }
+        assertNull(inboxReadAt(f.tenant(),id));
+        assertEquals(1L,notifications(x));
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+    }
+
+    @Test void inboxMarkReadBeforeOffboardCommitsOncePg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var tx=new TransactionTemplate(manager);
+        var held=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(3)){
+            var blocker=pool.submit(()->tx.execute(status->{
+                jdbc.queryForObject("""
+                    SELECT id FROM crm.evt_notification WHERE tenant_id=? AND id=? FOR UPDATE
+                    """,UUID.class,f.tenant(),id);
+                held.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                await(release);
+                return true;
+            }));
+            Future<Boolean> ack;
+            Future<?> left;
+            try{
+                int gate=held.get(10,TimeUnit.SECONDS);
+                ack=pool.submit(()->inbox.markRead(x.recipient(),f.tenant(),id));
+                int ackPid=awaitBlockedBy(gate);
+                left=pool.submit(()->separation.offboard(f.owner(),f.tenant(),f.recipient(),version));
+                awaitBlockedBy(ackPid);
+            }finally{release.countDown();}
+            assertTrue(blocker.get(20,TimeUnit.SECONDS));
+            assertTrue(ack.get(20,TimeUnit.SECONDS));
+            left.get(20,TimeUnit.SECONDS);
+        }
+        var read=inboxReadAt(f.tenant(),id);
+        assertNotNull(read);
+        assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+        assertEquals(read,inboxReadAt(f.tenant(),id));
+        assertEquals(1L,notifications(x));
+    }
+
+    // Characterizes existing delivered Sales history; does not approve a new retention policy.
+    @Test void inboxHistoricalVisibilityAfterRehireCharacterizationPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        assertTrue(inbox.markRead(x.recipient(),f.tenant(),id));
+        var original=inbox.list(x.recipient(),f.tenant(),10).getFirst();
+        long version=membershipVersion(f.tenant(),f.recipient());
+        long left=separation.offboard(f.owner(),f.tenant(),f.recipient(),version).rowVersion();
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+        assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+        assertThrows(SecurityException.class,()->materialize(x));
+        var invite=lifecycleEnrollment.rehire(f.owner(),f.tenant(),f.recipient(),left,UUID.randomUUID());
+        try(var issuer=new JourneySignedActorFixture()){
+            var recipient=issuer.resolve(jdbc,users,f.recipient());
+            assertEquals("ACTIVE",lifecycleEnrollment.acceptVersioned(recipient,f.tenant(),
+                invite.invitationId(),invite.generation(),invite.rowVersion()).status());
+            assertThrows(SecurityException.class,()->inbox.list(recipient,f.tenant(),10));
+            roles.assign(f.owner(),f.tenant(),f.recipient(),f.recipientRole());
+            assertTrue(membershipVersion(f.tenant(),f.recipient())>version);
+            assertEquals(original,inbox.list(recipient,f.tenant(),10).getFirst());
+            assertEquals(id,materialize(x).orElseThrow());
+            assertTrue(inbox.markRead(recipient,f.tenant(),id));
+            assertEquals(original,inbox.list(recipient,f.tenant(),10).getFirst());
+        }
+        assertEquals(1L,notifications(x));
+    }
+
     @Autowired TenantEmployeeSeparationService separation;
 
     @Autowired kz.rm.iam.ReportingHierarchyService hierarchy;
