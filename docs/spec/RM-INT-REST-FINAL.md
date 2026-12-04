@@ -23,3 +23,6 @@ Canonical UUID and LocalDate checks unified across scalar and admitted list form
 
 ## Integrated REST Q2–Q3C.1 — analytical response structural contract
 Explicit nullable response fields for analytical results/query evidence, factor-policy fields, measure currency and absent customer-buyer link. Missing evidence remains missing, not numeric zero. Structural schema fixes and BLOCKED decision const; mapper fixtures verify missing metric and blocked conclusion serialization. No runtime response changes, no broad nullability relaxation, no production admission. Full response review and real HTTP tests pending.
+
+## Integrated REST Q2–Q3C.2-D.1 — explicit response serialization fixtures
+Extended application-Jackson field allowlists for CRM customer/contact/link/order history, sales summary, inventory position/movement, organization location, FX approval receipt and task overdue page/cursor. Authorized PII and integrity digests remain intentional contract fields; no production response or permission changes. Reviewed additive confirmed buyer lookup and reconciled source inventory, preserving previous hash and HOLD. CRM populated upgrade Maven 429 and strict CRM skipped PERF cases remain open; no gate weakened. Runtime pending.

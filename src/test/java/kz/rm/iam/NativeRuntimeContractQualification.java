@@ -169,6 +169,30 @@ final class NativeRuntimeContractQualification {
         var conclusionJson=mapper.readTree(mapper.writeValueAsString(conclusion));
         assertThat(conclusionJson.path("decisionEligibility").asText()).isEqualTo("BLOCKED");
         assertThat(conclusionJson.path("evidence").get(0).path("points").get(0).path("quality").asText()).isEqualTo("MISSING");
+        // Wire allowlists for domain projections, not persistence entities.
+        fields(mapper,new CrmCustomerService.Customer(id,id,"COMPANY","Synthetic","ZONE","750000000","ACTIVE",3,id),
+            "tenantId","id","type","name","regionZoneId","katoCode","status","rowVersion","primaryCategoryId");
+        fields(mapper,new CrmCustomerService.Contact(id,id,id,"Synthetic","synthetic@example.test","+77000000000","ACTIVE",3,true),
+            "tenantId","id","customerId","name","email","phone","status","rowVersion","primary");
+        fields(mapper,new CrmBuyerLinkService.Link(id,id,id,id,CrmBuyerLinkService.State.CONFIRMED,3),
+            "tenantId","id","customerId","buyerUserId","state","rowVersion");
+        fields(mapper,new CrmBuyerLinkService.BuyerOrder(id,"COMPLETED",time),"orderId","status","createdAt");
+        fields(mapper,new kz.rm.sales.dto.SalesOrderDto(id,"COMPLETED",BigDecimal.TEN,"KZT",time,3),
+            "id","status","totalAmount","currency","createdAt","rowVersion");
+        fields(mapper,new kz.rm.inventory.dto.StockBalanceDto(id,id,id,BigDecimal.TEN,BigDecimal.ONE,new BigDecimal("9"),3),
+            "tenantId","locationId","itemId","onHand","reserved","available","rowVersion");
+        fields(mapper,new kz.rm.inventory.dto.InventoryMovementDto(id,id,id,id,BigDecimal.ONE,BigDecimal.ONE,BigDecimal.TEN,
+            "RECEIPT","RECEIPT","RECEIPT",id,"ORDER",id,id,time),
+            "id","tenantId","locationId","itemId","delta","beforeQuantity","afterQuantity","movementKind","reasonCode",
+            "businessReasonCode","actorUserId","sourceType","sourceId","reservationId","recordedAt");
+        fields(mapper,new kz.rm.organization.dto.LocationDto(id,id,OrganizationLocationEntity.Type.WAREHOUSE,
+            "Synthetic","750000000","Address",OrganizationLocationEntity.Status.ACTIVE,time,time,3),
+            "id","workspaceId","type","name","katoCode","addressLine","status","createdAt","updatedAt","rowVersion");
+        fields(mapper,new kz.rm.fx.auto.FxAutoDraftApprovalService.Receipt(id,id,id,"a".repeat(64),"b".repeat(64),time,1),
+            "approvalId","policyId","revisionId","payloadSha256","scopeSha256","expiresAt","targetCount");
+        fields(mapper,new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id),"afterDueAt","afterTaskId");
+        fields(mapper,new kz.rm.tasks.TaskManagementController.OverduePage(time,List.of(),
+            new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id)),"evaluatedAt","items","nextCursor");
         var proposal=new SalesPriceProposalService.Result(id,id,id,"AGREED",2,1,
             new BigDecimal("90.0000"),1,"KZT",null,time);
         // nextActor may be null; the accessor is separately required in the serialized result.
