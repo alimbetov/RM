@@ -17,6 +17,14 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties={
@@ -43,6 +51,7 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Autowired AuthenticatedInventoryCommands inventory;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
+    @Autowired PlatformTransactionManager manager;
 
     private record Account(UUID id,String token) {
         @Override public String toString(){return "Account[REDACTED]";}
@@ -175,4 +184,273 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         // Characterization of the existing IAM incarnation signal only.
         // The future persisted preview fence still needs actual implementation and tests.
     }
+
+    private record Prepared(String firstSku,String firstKey,String secondSku,String secondKey) {}
+    private TransactionTemplate admittedTx(){
+        var tx=new TransactionTemplate(manager);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.setTimeout(45);
+        return tx;
+    }
+    private int backendPid(){
+        return java.util.Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+    }
+    private static void await(CountDownLatch signal){
+        try{
+            if(!signal.await(20,TimeUnit.SECONDS))throw new AssertionError("Native owner barrier timed out");
+        }catch(InterruptedException ex){Thread.currentThread().interrupt();throw new IllegalStateException(ex);}
+    }
+    private void awaitBlockedBy(int waiting,int holding) throws InterruptedException {
+        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        do{
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT ? = ANY(pg_blocking_pids(?))",
+                    Boolean.class,holding,waiting)))return;
+            Thread.sleep(25);
+        }while(System.nanoTime()<until);
+        throw new AssertionError("Missing actual PostgreSQL wait-for edge");
+    }
+    private static String keyAt(UUID tenant,int bucket,String prefix) throws Exception {
+        var digest=java.security.MessageDigest.getInstance("SHA-256");
+        for(int i=0;i<8192;i++){
+            String key=prefix+"-"+i;
+            int actual=Math.floorMod(java.util.Arrays.hashCode(digest.digest(
+                    (tenant+":"+key).getBytes(java.nio.charset.StandardCharsets.UTF_8))),64);
+            if(actual==bucket)return key;
+        }
+        throw new AssertionError("Missing deterministic collision key");
+    }
+    private Prepared prepare(Fixture f,String suffix) throws Exception {
+        // Intentionally reverse row/bucket order; owner preflight must sort locks.
+        return new Prepared("R0-PREP-"+suffix+"-1",keyAt(f.tenant(),49,"r0-prep-"+suffix+"-a"),
+                "R0-PREP-"+suffix+"-2",keyAt(f.tenant(),3,"r0-prep-"+suffix+"-b"));
+    }
+    private List<Outcome> applyPrepared(Fixture f,VerifiedActor actor,Prepared plan){
+        assertThat(actor.isNativeSession()).isTrue();
+        inventory.fenceReceiptRequests(actor,f.tenant(),f.warehouse(),List.of(plan.firstKey(),plan.secondKey()));
+        groups.fenceCurrentGroups(actor,f.tenant(),List.of(f.group()));
+        return List.of(composeCurrent(f,actor,plan.firstSku(),plan.firstKey()),
+                composeCurrent(f,actor,plan.secondSku(),plan.secondKey()));
+    }
+    private Outcome composeCurrent(Fixture f,VerifiedActor actor,String sku,String key){
+        var item=catalog.createDraft(actor,f.tenant(),sku,CatalogItem.Kind.PRODUCT,"ru","Prepared native draft",null);
+        groups.assignCurrent(actor,f.tenant(),item.id(),f.group(),0);
+        var priced=catalog.addPriceRevision(actor,f.tenant(),item.id(),new BigDecimal("123.4500"),"KZT",
+                Instant.parse("2026-11-01T00:00:00Z"),item.rowVersion());
+        assertThat(priced.state()).isEqualTo(CatalogItem.State.DRAFT);
+        assertThat(priced.rowVersion()).isEqualTo(1);
+        var movement=inventory.receive(actor,f.tenant(),f.warehouse(),item.id(),key,new BigDecimal("2.5000"));
+        return new Outcome(item.id(),movement.id());
+    }
+    private List<Integer> completeFootprint(UUID tenant){
+        var result=new java.util.ArrayList<>(footprint(tenant));
+        result.add(jdbc.queryForObject("SELECT count(*) FROM crm.int_movement_dimension WHERE tenant_id=?",
+                Integer.class,tenant));
+        return List.copyOf(result);
+    }
+    private BigDecimal onHand(Fixture f,UUID warehouse,UUID item){
+        return jdbc.queryForObject("SELECT coalesce(sum(on_hand),0) FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                BigDecimal.class,f.tenant(),warehouse,item);
+    }
+    private void assertPrepared(Fixture f,List<Outcome> outcomes,Prepared plan){
+        assertThat(outcomes).hasSize(2);
+        for(int i=0;i<outcomes.size();i++){
+            Outcome actual=outcomes.get(i);
+            String sku=i==0?plan.firstSku():plan.secondSku(), key=i==0?plan.firstKey():plan.secondKey();
+            assertThat(jdbc.queryForObject("SELECT sku FROM crm.cat_item WHERE tenant_id=? AND id=? AND state='DRAFT' AND row_version=1",
+                    String.class,f.tenant(),actual.item())).isEqualTo(sku);
+            assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
+                    BigDecimal.class,f.tenant(),actual.item())).isEqualByComparingTo("123.4500");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+                    Integer.class,f.tenant(),actual.item())).isEqualTo(2);
+            assertThat(onHand(f,f.warehouse(),actual.item())).isEqualByComparingTo("2.5000");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.inv_stock_movement
+                WHERE tenant_id=? AND item_id=? AND id=? AND request_key=? AND reason_code='RECEIPT'
+                """,Integer.class,f.tenant(),actual.item(),actual.movement(),key)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_canonical_fact c
+                JOIN crm.int_movement_dimension d ON d.tenant_id=c.tenant_id AND d.movement_id=c.source_id
+                WHERE c.tenant_id=? AND c.source_id=? AND c.source_kind='STOCK_MOVEMENT'
+                  AND d.item_id=? AND d.group_id=? AND d.assignment_revision=1
+                """,Integer.class,f.tenant(),actual.movement(),actual.item(),f.group())).isEqualTo(1);
+        }
+    }
+    private void assertNoPrepared(Fixture f,Prepared plan,List<Integer> before){
+        assertThat(completeFootprint(f.tenant())).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=? AND sku IN (?,?)",
+                Integer.class,f.tenant(),plan.firstSku(),plan.secondSku())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND request_key IN (?,?)",
+                Integer.class,f.tenant(),plan.firstKey(),plan.secondKey())).isZero();
+    }
+    private Account manualEmployee(Fixture f,UUID secondWarehouse){
+        Account manual=register();
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,manual.id(),
+                OrganizationMembershipEntity.Role.MEMBER));
+        sessions.withActorAndAccounts(f.owner().token(),Set.of(manual.id()),actor->{
+            // Explicitly separate manual role: no catalogue write permission.
+            var role=roles.createRole(actor,f.tenant(),"R0_NATIVE_MANUAL","Native manual inventory");
+            roles.grant(actor,f.tenant(),role.id(),DomainPermission.INVENTORY_RECEIVE);
+            roles.grant(actor,f.tenant(),role.id(),DomainPermission.INVENTORY_ADJUST);
+            roles.assign(actor,f.tenant(),manual.id(),role.id());
+            scopes.assign(actor,f.tenant(),f.warehouse(),manual.id());
+            scopes.assign(actor,f.tenant(),secondWarehouse,manual.id());
+            return null;
+        });
+        return manual;
+    }
+    private UUID secondWarehouse(Fixture f){
+        UUID id=UUID.randomUUID();
+        String kato=jdbc.queryForObject("SELECT kato_code FROM public.org_location WHERE workspace_id=? AND id=?",
+                String.class,f.tenant(),f.warehouse());
+        jdbc.update("""
+            INSERT INTO public.org_location
+              (id,workspace_id,location_type,name,kato_code,status,created_at,updated_at,row_version)
+            VALUES (?,?,'WAREHOUSE','R0 native second warehouse',?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0)
+            """,id,f.tenant(),kato);
+        return id;
+    }
+    private <T> T mixedRound(Fixture f,Account manual,Prepared plan,Function<VerifiedActor,T> operation) throws Exception {
+        var tx=admittedTx();
+        var held=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var batchPid=new CompletableFuture<Integer>();var manualPid=new CompletableFuture<Integer>();
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            // The template captures the backend PID before Native admission.
+            // withActor is REQUIRED and joins this exact writable READ COMMITTED TX.
+            var batch=pool.submit(()->tx.execute(status->{
+                batchPid.complete(backendPid());
+                return sessions.withActor(f.staff().token(),actor->{
+                    var outcomes=applyPrepared(f,actor,plan);
+                    held.countDown();await(release);return outcomes;
+                });
+            }));
+            await(held);
+            var ordinary=pool.submit(()->tx.execute(status->{
+                manualPid.complete(backendPid());
+                return sessions.withActor(manual.token(),operation);
+            }));
+            awaitBlockedBy(manualPid.get(10,TimeUnit.SECONDS),batchPid.get(10,TimeUnit.SECONDS));
+            release.countDown();
+            var outcomes=batch.get(30,TimeUnit.SECONDS);
+            T result=ordinary.get(30,TimeUnit.SECONDS);
+            assertThat(result).isNotNull();
+            assertPrepared(f,outcomes,plan);
+            return result;
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+
+    @Test void sellerR0PgNativePreparedCompositionSerializesSameTenantManualReceiptTransferAndStocktakeStart() throws Exception {
+        pgOnly();Fixture f=setup();
+        UUID target=secondWarehouse(f);Account manual=manualEmployee(f,target);
+        Outcome seed=sessions.withActor(f.staff().token(),actor->compose(f,actor,"R0-MIXED-SEED","r0-"+UUID.randomUUID()));
+        String receiveKey=keyAt(f.tenant(),49,"r0-manual-receive");
+        var receipt=mixedRound(f,manual,prepare(f,"MIX-RECEIVE"),actor->inventory.receive(actor,f.tenant(),
+                f.warehouse(),seed.item(),receiveKey,new BigDecimal("1.5000")));
+        assertThat(receipt.after()).isEqualByComparingTo("4.0000");
+        String transferKey=keyAt(f.tenant(),3,"r0-manual-transfer");
+        var transfer=mixedRound(f,manual,prepare(f,"MIX-TRANSFER"),actor->inventory.transfer(actor,f.tenant(),
+                f.warehouse(),target,seed.item(),BigDecimal.ONE,transferKey));
+        assertThat(transfer.quantity()).isEqualByComparingTo("1.0000");
+        String stocktakeKey=keyAt(f.tenant(),49,"r0-manual-stocktake");
+        var stocktake=mixedRound(f,manual,prepare(f,"MIX-STOCKTAKE"),actor->inventory.startStocktake(actor,
+                f.tenant(),f.warehouse(),List.of(seed.item()),stocktakeKey));
+        assertThat(stocktake.status()).isEqualTo("OPEN");
+        assertThat(stocktake.lines()).hasSize(1);
+        assertThat(stocktake.lines().getFirst().bookOnHand()).isEqualByComparingTo("3.0000");
+        assertThat(onHand(f,f.warehouse(),seed.item())).isEqualByComparingTo("3.0000");
+        assertThat(onHand(f,target,seed.item())).isEqualByComparingTo("1.0000");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=? AND request_key=?",
+                Integer.class,f.tenant(),transfer.id(),transferKey)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=?",
+                Integer.class,f.tenant(),seed.item())).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stocktake WHERE tenant_id=? AND id=? AND start_request_key=?",
+                Integer.class,f.tenant(),stocktake.id(),stocktakeKey)).isEqualTo(1);
+        assertThat(completeFootprint(f.tenant())).isEqualTo(List.of(7,7,7,7,14,8,10,10,10));
+        // Post uses existing header/stock fences, not the START request bucket.
+        // This assertion is ordinary post after mixed admission, not a post-vs-batch race.
+        var posted=sessions.withActor(manual.token(),actor->{
+            inventory.recordCount(actor,f.tenant(),stocktake.id(),seed.item(),
+                    new BigDecimal("3.0000"),stocktake.lines().getFirst().rowVersion());
+            return inventory.postStocktake(actor,f.tenant(),stocktake.id(),"r0-"+UUID.randomUUID());
+        });
+        assertThat(posted.status()).isEqualTo("POSTED");
+        assertThat(completeFootprint(f.tenant())).isEqualTo(List.of(7,7,7,7,14,8,10,10,10));
+    }
+
+    @Test void sellerR0PgNativePreparedCompositionWinsBeforeConcurrentOffboard() throws Exception {
+        pgOnly();Fixture f=setup();var initial=membership(f);Prepared plan=prepare(f,"OFFBOARD-A");
+        var tx=admittedTx();var held=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var batchPid=new CompletableFuture<Integer>();var offboardPid=new CompletableFuture<Integer>();
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var batch=pool.submit(()->tx.execute(status->{
+                batchPid.complete(backendPid());
+                return sessions.withActor(f.staff().token(),actor->{
+                    var outcomes=applyPrepared(f,actor,plan);
+                    held.countDown();await(release);return outcomes;
+                });
+            }));
+            await(held);
+            var offboard=pool.submit(()->tx.execute(status->{
+                offboardPid.complete(backendPid());
+                return sessions.withActorAndAccounts(f.owner().token(),Set.of(f.staff().id()),actor->
+                        separation.offboard(actor,f.tenant(),f.staff().id(),initial.version()));
+            }));
+            awaitBlockedBy(offboardPid.get(10,TimeUnit.SECONDS),batchPid.get(10,TimeUnit.SECONDS));
+            release.countDown();
+            var outcomes=batch.get(30,TimeUnit.SECONDS);
+            assertThat(offboard.get(30,TimeUnit.SECONDS)).isNotNull();
+            assertPrepared(f,outcomes,plan);
+            var left=membership(f);assertThat(left.state()).isEqualTo("LEFT");
+            assertThat(left.id()).isEqualTo(initial.id());assertThat(left.version()).isGreaterThan(initial.version());
+            assertThat(completeFootprint(f.tenant())).isEqualTo(List.of(2,2,2,2,4,2,2,2,2));
+            Prepared denied=prepare(f,"OFFBOARD-A-DENIED");
+            var before=completeFootprint(f.tenant());
+            assertThatThrownBy(()->sessions.withActor(f.staff().token(),actor->applyPrepared(f,actor,denied)))
+                    .isInstanceOf(SecurityException.class);
+            assertNoPrepared(f,denied,before);
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+
+    @Test void sellerR0PgNativeConcurrentOffboardWinsBeforePreparedCompositionAndLeavesNoWrites() throws Exception {
+        pgOnly();Fixture f=setup();var initial=membership(f);Prepared plan=prepare(f,"OFFBOARD-B");
+        var before=completeFootprint(f.tenant());
+        var tx=admittedTx();var held=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var batchPid=new CompletableFuture<Integer>();var offboardPid=new CompletableFuture<Integer>();
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var offboard=pool.submit(()->tx.execute(status->{
+                offboardPid.complete(backendPid());
+                return sessions.withActorAndAccounts(f.owner().token(),Set.of(f.staff().id()),actor->{
+                    var result=separation.offboard(actor,f.tenant(),f.staff().id(),initial.version());
+                    held.countDown();await(release);return result;
+                });
+            }));
+            await(held);
+            var batch=pool.submit(()->{
+                try{
+                    tx.execute(status->{
+                        batchPid.complete(backendPid());
+                        return sessions.withActor(f.staff().token(),actor->applyPrepared(f,actor,plan));
+                    });
+                    return false;
+                }catch(SecurityException denied){return true;}
+            });
+            awaitBlockedBy(batchPid.get(10,TimeUnit.SECONDS),offboardPid.get(10,TimeUnit.SECONDS));
+            release.countDown();
+            assertThat(offboard.get(30,TimeUnit.SECONDS)).isNotNull();
+            assertThat(batch.get(30,TimeUnit.SECONDS)).isTrue();
+            var left=membership(f);assertThat(left.state()).isEqualTo("LEFT");
+            assertThat(left.version()).isGreaterThan(initial.version());
+            assertNoPrepared(f,plan,before);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+                    Integer.class,f.tenant(),f.staff().id())).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_warehouse_staff_scope
+                WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'
+                """,Integer.class,f.tenant(),f.staff().id())).isZero();
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+
 }

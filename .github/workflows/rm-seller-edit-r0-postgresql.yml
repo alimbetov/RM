@@ -70,7 +70,7 @@ jobs:
         run: >-
           mvn -B -ntp clean test
           '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest,SellerNativeOwnerCompositionR0QualificationTest'
-      - name: Require all 32 seller-edit R0/R1 tests executed without skips or failures
+      - name: Require all 35 seller-edit R0/R1 tests executed without skips or failures
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
@@ -94,6 +94,9 @@ jobs:
               'sellerR0PgPreparedBucketsPermitOppositeRowOrderWithCurrentGroupFence',
               'sellerR0PgReceiptFenceRequiresOwningTransactionGrantScopeAndValidKeys',
               'sellerR0PgNativeOffboardRehireChangesMembershipFenceAndRequiresFreshGrants',
+              'sellerR0PgNativePreparedCompositionSerializesSameTenantManualReceiptTransferAndStocktakeStart',
+              'sellerR0PgNativePreparedCompositionWinsBeforeConcurrentOffboard',
+              'sellerR0PgNativeConcurrentOffboardWinsBeforePreparedCompositionAndLeavesNoWrites',
               'sellerEditR0RevokedPriceGrantCannotAppendAnotherRevision',
               'sellerEditR0PostgresTwoEditorsOneCatalogPriceRevisionWins',
               'sellerEditR1SplitEmployeeGrantsPreserveCatalogVersionsAndImmutablePriceHistory',
@@ -118,7 +121,7 @@ jobs:
               if c.get('name') not in names: continue
               assert not any(c.find(k) is not None for k in ('failure','error','skipped')), (
                   'SELLER_R0_FAILED_OR_SKIPPED: '+str(c.get('name')))
-          print('SELLER_EDIT_R0R1_32_OF_32_REAL_POSTGRESQL_EXECUTED')
+          print('SELLER_EDIT_R0R1_35_OF_35_REAL_POSTGRESQL_EXECUTED')
           PY
       - name: Preserve R0 PostgreSQL evidence
         if: always()
