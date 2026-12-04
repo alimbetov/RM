@@ -8545,6 +8545,636 @@
         },
         "description": "Requires TENANT_RBAC_MANAGE and INVENTORY_STOCK_READ. Diagnostic only; never repairs balances or stock ledger. Page persisted findings ordered by location and item identity."
       }
+    },
+    "/api/v1/tenants/{tenantId}/fx/auto/policy-revisions": {
+      "get": {
+        "operationId": "listFxAutoOwnDrafts",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FxAutoGovernanceDraftRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current owner with TENANT_RBAC_MANAGE and STOREFRONT_OFFER_MANAGE. Own PRODUCT_DRAFT_V1 revisions only. Digest metadata is not consent. PostgreSQL-only. Live bounded page newest first."
+      },
+      "post": {
+        "operationId": "createFxAutoPolicyRevision",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxAutoGovernanceDraftReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FX_AUTO_IDEMPOTENCY_CONFLICT; FX_AUTO_STALE_POLICY_REVISION",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Owner-only draft authoring with current domain and currency grants; expected revision, canonical immutable draft and exact request-key replay. No price mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxAutoGovernanceDraftRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/auto/activations": {
+      "get": {
+        "operationId": "listFxAutoActivations",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FxAutoGovernanceActivationRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current owner with TENANT_RBAC_MANAGE. Read retained PAUSED/REVOKED activations even when currency authorization is removed. No enablement or execution authority is granted."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/auto/approvals": {
+      "post": {
+        "operationId": "approveFxAutoDraft",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxAutoGovernanceApprovalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FX_AUTO_IDEMPOTENCY_CONFLICT; FX_AUTO_STALE_POLICY_REVISION; FX_AUTO_POLICY_ALREADY_HAS_ACTIVATION",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Owner approves exact authored revision and digests subject to live authorization. Creates PAUSED activation only, not automatic price execution.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxAutoGovernanceApproveRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/auto/revocations": {
+      "post": {
+        "operationId": "revokeFxAutoConsent",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxAutoGovernanceRevocationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FX_AUTO_STALE_EXECUTION_EPOCH",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current owner stop action, independent of enablement grants. Compare execution epoch; exact terminal replay returns original epoch. Revoked activation cannot be resumed by this operation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxAutoGovernanceRevokeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/auto/simulations": {
+      "post": {
+        "operationId": "simulateFxAutoPolicy",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxAutoGovernanceSimulationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "FX_AUTO_IDEMPOTENCY_CONFLICT",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Diagnostic sealed simulation under current owner/consent/source admission. Exact admitted request replay; no price publication or automatic execution.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxAutoGovernanceSimulateRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10705,6 +11335,495 @@
             "maximum": 20
           }
         }
+      },
+      "FxAutoGovernanceLimits": {
+        "type": "object",
+        "properties": {
+          "rollingSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "increasePct": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 10000,
+            "multipleOf": 0.0001
+          },
+          "decreasePct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "multipleOf": 0.0001
+          },
+          "variationKzt": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 1000000000000000,
+            "multipleOf": 0.0001
+          },
+          "publications": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tenantWindowSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "tenantDeltaKzt": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 1000000000000000,
+            "multipleOf": 0.0001
+          },
+          "tenantCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "runDeltaKzt": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 1000000000000000,
+            "multipleOf": 0.0001
+          },
+          "runCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "maxTargets": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "rollingSeconds",
+          "increasePct",
+          "decreasePct",
+          "variationKzt",
+          "publications",
+          "tenantWindowSeconds",
+          "tenantDeltaKzt",
+          "tenantCount",
+          "runDeltaKzt",
+          "runCount",
+          "maxTargets"
+        ]
+      },
+      "FxAutoGovernanceTarget": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "anchorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guardrailId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewDueAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC instant with microsecond precision where required by owner command."
+          },
+          "unitCode": {
+            "type": "string",
+            "pattern": "^[A-Z0-9_]{1,64}$"
+          },
+          "taxBasis": {
+            "type": "string",
+            "enum": [
+              "TAX_INCLUDED",
+              "TAX_EXCLUDED",
+              "NONE"
+            ]
+          },
+          "commercialContextId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "offerId",
+          "anchorId",
+          "guardrailId",
+          "reviewDueAt",
+          "unitCode",
+          "taxBasis"
+        ]
+      },
+      "FxAutoGovernanceDraftRequest": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,100}$"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/FxAutoGovernanceLimits"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FxAutoGovernanceTarget"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "policyId",
+          "expectedRevision",
+          "requestKey",
+          "limits",
+          "targets"
+        ]
+      },
+      "FxAutoGovernanceApproveRequest": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,100}$"
+          },
+          "payloadSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "scopeSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC instant with microsecond precision where required by owner command."
+          }
+        },
+        "required": [
+          "revisionId",
+          "requestKey",
+          "payloadSha256",
+          "scopeSha256",
+          "expiresAt"
+        ]
+      },
+      "FxAutoGovernanceRevokeRequest": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedEpoch": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "policyId",
+          "approvalId",
+          "expectedEpoch"
+        ]
+      },
+      "FxAutoGovernanceSimulateRequest": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedEpoch": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EUR",
+              "CNY"
+            ]
+          },
+          "validDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "sourceSnapshotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,100}$"
+          }
+        },
+        "required": [
+          "policyId",
+          "approvalId",
+          "expectedEpoch",
+          "currency",
+          "validDate",
+          "sourceSnapshotId",
+          "requestKey"
+        ]
+      },
+      "FxAutoGovernanceDraftReceipt": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "payloadSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "targetCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "policyId",
+          "revisionId",
+          "revision",
+          "payloadSha256",
+          "targetCount"
+        ]
+      },
+      "FxAutoGovernanceApprovalReceipt": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payloadSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "scopeSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC instant with microsecond precision where required by owner command."
+          },
+          "targetCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "policyId",
+          "revisionId",
+          "approvalId",
+          "payloadSha256",
+          "scopeSha256",
+          "expiresAt",
+          "targetCount"
+        ]
+      },
+      "FxAutoGovernanceRevocationReceipt": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "REVOKED"
+            ]
+          },
+          "executionEpoch": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "policyId",
+          "revisionId",
+          "approvalId",
+          "state",
+          "executionEpoch"
+        ]
+      },
+      "FxAutoGovernanceSimulationReceipt": {
+        "type": "object",
+        "properties": {
+          "simulationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resultSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "simulationId",
+          "resultSha256",
+          "itemCount"
+        ]
+      },
+      "FxAutoGovernanceDraftRow": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "payloadSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "scopeSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "targetCount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC instant with microsecond precision where required by owner command."
+          }
+        },
+        "required": [
+          "policyId",
+          "revisionId",
+          "revision",
+          "payloadSha256",
+          "scopeSha256",
+          "targetCount",
+          "createdAt"
+        ]
+      },
+      "FxAutoGovernanceActivationRow": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PAUSED",
+              "REVOKED"
+            ]
+          },
+          "executionEpoch": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC instant with microsecond precision where required by owner command."
+          }
+        },
+        "required": [
+          "policyId",
+          "revisionId",
+          "approvalId",
+          "state",
+          "executionEpoch",
+          "expiresAt"
+        ]
       }
     }
   }

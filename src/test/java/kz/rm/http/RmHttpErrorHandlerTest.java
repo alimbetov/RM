@@ -38,6 +38,19 @@ class RmHttpErrorHandlerTest {
             .getStatusCode().value()).isEqualTo(500);
     }
 
+    @Test void fxGovernanceConflictsAreTypedAndInvariantFailuresRemainInternal(){
+        var handler=new RmHttpErrorHandler();
+        for(var code:kz.rm.fx.auto.FxAutoConflictException.Code.values()){
+            var result=handler.fxAutoConflict(new kz.rm.fx.auto.FxAutoConflictException(code));
+            assertThat(result.getStatusCode().value()).isEqualTo(409);
+            assertThat(result.getBody().getProperties().get("code")).isEqualTo(code.name());
+            assertThat(result.getHeaders().getCacheControl()).isEqualTo("no-store");
+        }
+        var internal=handler.internal(new IllegalStateException("FX_AUTO_SCOPE_PAYLOAD_MISMATCH"));
+        assertThat(internal.getStatusCode().value()).isEqualTo(500);
+        assertThat(internal.getBody().toString()).doesNotContain("FX_AUTO_SCOPE_PAYLOAD_MISMATCH");
+    }
+
     @Test void qrProofRecordsRedactDiagnosticsWithoutChangingAccessor(){
         String secret="X".repeat(43);
         var preview=new kz.rm.sales.PickupHandoverController.Proof(secret);

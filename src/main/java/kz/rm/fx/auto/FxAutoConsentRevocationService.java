@@ -58,12 +58,12 @@ public class FxAutoConsentRevocationService {
         if("REVOKED".equals(current.status()) && current.epoch()==command.expectedEpoch()+1)
             return new Receipt(command.policyId(),current.revision(),current.approval(),"REVOKED",current.epoch());
         if(!"PAUSED".equals(current.status()) || current.epoch()!=command.expectedEpoch())
-            throw new IllegalStateException("FX_AUTO_STALE_EXECUTION_EPOCH");
+            throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_STALE_EXECUTION_EPOCH);
         int changed=jdbc.update("""
                 UPDATE crm.fx_auto_policy_activation SET state='REVOKED',execution_epoch=execution_epoch+1
                 WHERE tenant_id=? AND policy_id=? AND approval_id=? AND state='PAUSED' AND execution_epoch=?
                 """,tenant,command.policyId(),command.approvalId(),command.expectedEpoch());
-        if(changed!=1)throw new IllegalStateException("FX_AUTO_STALE_EXECUTION_EPOCH");
+        if(changed!=1)throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_STALE_EXECUTION_EPOCH);
         jdbc.update("""
                 INSERT INTO crm.fx_auto_revocation_evidence
                 (tenant_id,policy_id,approval_id,actor_user_id,previous_epoch,revoked_epoch,revoked_at)

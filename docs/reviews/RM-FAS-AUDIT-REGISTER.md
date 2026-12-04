@@ -26,7 +26,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Files | B | Review/open | Pending |
 | Catalog | C | FE-CAT-001/002 saved; FE-CAT-003 item lifecycle typed 409 candidate, reviewed command contracts and HTTP no-effect evidence source; exact-SHA execution pending | [RM-FAS-CATALOG-R1](RM-FAS-CATALOG-R1.md) — NEEDS_REWORK |
 | Storefront | C | FE-STO-001..005 repair checkpoints; execution proof pending | Pending |
-| FX | C | FE-FX-001 repair saved; qualification pending | Pending |
+| FX | C | FE-FX-001 recovery saved; FE-FX-002 typed governance conflict repair; 6 existing governance contracts documented; execution pending | [RM-FAS-FX-R1](RM-FAS-FX-R1.md) — NEEDS_REWORK |
 | Sales | D | FE-SAL-001 order lifecycle conflict candidate; existing native QR journey extends ordinary confirm/cancel/fulfill denial and independent no-effect proof; execution pending | [RM-FAS-SALES-R1](RM-FAS-SALES-R1.md) — NEEDS_REWORK |
 | Inventory | D | FE-INV-001/002 repair saved; 14 existing operations now documented, MVC parity and terminal recovery test source extended; exact-SHA execution pending | [FINAL checkpoint — QUALIFICATION_PENDING](RM-FAS-INVENTORY-R1.md) |
 | Buyer | E | Review/open | Pending |

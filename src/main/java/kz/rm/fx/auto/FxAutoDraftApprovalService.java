@@ -90,7 +90,7 @@ public class FxAutoDraftApprovalService {
             if(!revision.equals(old.revision()) || !command.payloadSha256().equals(old.payload()) ||
                     !command.scopeSha256().equals(old.scope()) || !command.expiresAt().equals(old.expires()) ||
                     !membership.equals(old.membership()))
-                throw new IllegalStateException("FX_AUTO_IDEMPOTENCY_CONFLICT");
+                throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_IDEMPOTENCY_CONFLICT);
             return new Receipt(old.approval(),draft.policy(),revision,old.payload(),old.scope(),old.expires(),old.count());
         }
         if(!draft.hash().equals(command.payloadSha256()) ||
@@ -98,7 +98,7 @@ public class FxAutoDraftApprovalService {
             throw new IllegalArgumentException("FX_AUTO_APPROVAL_DIGEST_MISMATCH");
         Long latest=jdbc.queryForObject("SELECT max(revision) FROM crm.fx_auto_policy_revision WHERE tenant_id=? AND policy_id=?",
                 Long.class,tenant,draft.policy());
-        if(latest==null || latest!=draft.revision())throw new IllegalStateException("FX_AUTO_STALE_POLICY_REVISION");
+        if(latest==null || latest!=draft.revision())throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_STALE_POLICY_REVISION);
         // Verify the explicit payload target set exactly equals the enrolled rows.
         Boolean exact=jdbc.queryForObject("""
                 WITH p AS (SELECT CAST(payload AS jsonb)->'targets' AS targets FROM crm.fx_auto_policy_revision WHERE tenant_id=? AND id=?),
@@ -127,7 +127,7 @@ public class FxAutoDraftApprovalService {
         if(count<1 || count!=valid)throw new IllegalStateException("FX_AUTO_TARGET_BINDING_INVALID");
         if(jdbc.queryForObject("SELECT count(*) FROM crm.fx_auto_policy_activation WHERE tenant_id=? AND policy_id=?",
                 Integer.class,tenant,draft.policy())!=0)
-            throw new IllegalStateException("FX_AUTO_POLICY_ALREADY_HAS_ACTIVATION");
+            throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_POLICY_ALREADY_HAS_ACTIVATION);
         Instant now=jdbc.queryForObject("SELECT clock_timestamp()",Timestamp.class).toInstant();
         if(!command.expiresAt().isAfter(now))throw new IllegalArgumentException("FX_AUTO_CONSENT_EXPIRED");
         actor.userId();

@@ -501,8 +501,8 @@ class FxAutoOwnerAdmissionQualificationTest {
         assertThat(first.revision()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT crm.fx_auto_sha_v1(CAST(payload AS jsonb))=payload_sha256 FROM crm.fx_auto_policy_revision WHERE tenant_id=? AND id=?",Boolean.class,t.id(),first.revisionId())).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.fx_auto_target_enrollment WHERE tenant_id=? AND policy_revision_id=?",Integer.class,t.id(),first.revisionId())).isEqualTo(2);
-        assertThatThrownBy(()->enrollment.createPolicyRevision(actor,t.id(),draftCommand(policy,0,"draft-1",a))).hasMessageContaining("FX_AUTO_IDEMPOTENCY_CONFLICT");
-        assertThatThrownBy(()->enrollment.createPolicyRevision(actor,t.id(),draftCommand(policy,0,"draft-2",a))).hasMessageContaining("FX_AUTO_STALE_POLICY_REVISION");
+        assertThatThrownBy(()->enrollment.createPolicyRevision(actor,t.id(),draftCommand(policy,0,"draft-1",a))).isInstanceOf(FxAutoConflictException.class).hasMessageContaining("FX_AUTO_IDEMPOTENCY_CONFLICT");
+        assertThatThrownBy(()->enrollment.createPolicyRevision(actor,t.id(),draftCommand(policy,0,"draft-2",a))).isInstanceOf(FxAutoConflictException.class).hasMessageContaining("FX_AUTO_STALE_POLICY_REVISION");
         assertThat(enrollment.createPolicyRevision(actor,t.id(),draftCommand(policy,1,"draft-2",a)).revision()).isEqualTo(2);
         for(String table:java.util.List.of("fx_auto_approval_evidence","fx_auto_policy_activation","fx_auto_simulation","store_offer_price_revision"))
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm."+table+" WHERE tenant_id=?",Integer.class,t.id())).isZero();
@@ -559,7 +559,7 @@ class FxAutoOwnerAdmissionQualificationTest {
         assertThat(jdbc.queryForObject("SELECT execution_epoch FROM crm.fx_auto_policy_activation WHERE tenant_id=? AND policy_id=?",Long.class,t.id(),draft.policyId())).isZero();
         assertThat(jdbc.queryForObject("SELECT sealed FROM crm.fx_auto_scope_guard WHERE tenant_id=? AND policy_revision_id=?",Boolean.class,t.id(),draft.revisionId())).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=?",Integer.class,t.id())).isZero();
-        assertThatThrownBy(()->approvals.approve(actor,t.id(),new FxAutoDraftApprovalService.Command(command.revisionId(),command.requestKey(),command.payloadSha256(),command.scopeSha256(),command.expiresAt().plusSeconds(1)))).hasMessageContaining("FX_AUTO_IDEMPOTENCY_CONFLICT");
+        assertThatThrownBy(()->approvals.approve(actor,t.id(),new FxAutoDraftApprovalService.Command(command.revisionId(),command.requestKey(),command.payloadSha256(),command.scopeSha256(),command.expiresAt().plusSeconds(1)))).isInstanceOf(FxAutoConflictException.class).hasMessageContaining("FX_AUTO_IDEMPOTENCY_CONFLICT");
     }
     @Test void approvalRejectsWrongDigestAndNonOwnerWithoutEvidence() throws Exception {
         pg();var t=tenant(account());enable(t);grants(t,t.owner(),DomainPermission.STOREFRONT_OFFER_MANAGE);
@@ -594,7 +594,7 @@ class FxAutoOwnerAdmissionQualificationTest {
             assertThat(a.executionEpoch()).isEqualTo(1);
         });
         assertThat(revocations.revoke(actor,t.id(),command)).isEqualTo(receipt);
-        assertThatThrownBy(()->revocations.revoke(actor,t.id(),new FxAutoConsentRevocationService.Command(approved.policyId(),approved.approvalId(),1))).hasMessageContaining("FX_AUTO_STALE_EXECUTION_EPOCH");
+        assertThatThrownBy(()->revocations.revoke(actor,t.id(),new FxAutoConsentRevocationService.Command(approved.policyId(),approved.approvalId(),1))).isInstanceOf(FxAutoConflictException.class).hasMessageContaining("FX_AUTO_STALE_EXECUTION_EPOCH");
         assertThatThrownBy(()->jdbc.update("UPDATE crm.fx_auto_policy_activation SET state='PAUSED',execution_epoch=2 WHERE tenant_id=? AND policy_id=?",t.id(),approved.policyId())).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.fx_auto_revocation_evidence WHERE tenant_id=? AND policy_id=?",Integer.class,t.id(),approved.policyId())).isEqualTo(1);
         assertThatThrownBy(()->jdbc.update("DELETE FROM crm.fx_auto_revocation_evidence WHERE tenant_id=? AND policy_id=?",t.id(),approved.policyId())).isInstanceOf(org.springframework.dao.DataAccessException.class);

@@ -75,6 +75,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> commercialConflict(kz.rm.sales.CommercialConflictException error) {
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.fx.auto.FxAutoConflictException.class)
+    ResponseEntity<ProblemDetail> fxAutoConflict(kz.rm.fx.auto.FxAutoConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
     @ExceptionHandler(kz.rm.inventory.InventoryStocktakeConflict.class)
     ResponseEntity<ProblemDetail> stocktakeConflict(kz.rm.inventory.InventoryStocktakeConflict error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());

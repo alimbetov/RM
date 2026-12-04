@@ -1,0 +1,14 @@
+# RM-FAS FX — FINAL checkpoint
+
+Source baseline 5193793a05b54f26efa5b9e0b6e584d554be12af. Candidate commit containing this report. FE-FX-001 existing recovery repair, plus FE-FX-002 typed governance conflicts. No new routes, product features, schema, policy enablement or execution.
+
+## Scope and contracts
+FxAutoGovernanceController: 6 existing operations (2 reads, 4 commands), all 6 reviewed static OpenAPI. Native FX total from frozen routes: 12; other FX controller review/qualification remains open. 0 accepted AUDITED in this increment. Foundation 86 operations; static route membership and operationId uniqueness verified before save. MVC reconciliation test covers request/response record shape, paths, parameters and nested limits/targets.
+Expected idempotency, stale policy revision, existing activation and stale epoch conflicts map to RFC9457 409, preserving diagnostic service message and IllegalStateException compatibility; invariant failures remain 500. No new permissions or changes to existing authority.
+
+## Evidence and limitations
+Existing FxAutoOwnerAdmissionQualificationTest draft replay, approval exact replay and terminal revocation stale epoch scenarios now assert typed exception. RmHttpErrorHandlerTest#fxGovernanceConflictsAreTypedAndInvariantFailuresRemainInternal covers all four codes, no-store and invariant redaction. Existing owner admission, isolation and concurrency tests retained. Native positive/negative HTTP lifecycle, simulation recovery scope disposition and full FX owner scenario reconciliation remain open.
+Source baseline CI: 26 queued workflows; no successful exact-SHA report or artifact observed. Java tests not run locally; no test PASS/skip counts or accepted exact SHA asserted. Production admission unchanged.
+
+## Conclusion
+NEEDS_REWORK / QUALIFICATION_PENDING. Governance REST documentation complete for existing six operations, not full FX readiness. Next: validate exact-SHA evidence and run existing approved lifecycle through actual Native HTTP, then accept only fully qualified routes/controllers in central register. No automatic repricing, activation or other expansion authorized.

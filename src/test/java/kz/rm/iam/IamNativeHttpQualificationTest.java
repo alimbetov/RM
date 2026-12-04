@@ -1964,7 +1964,7 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation))(/.*)?"))
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation)|fx/auto)(/.*)?"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
         var mapper=new tools.jackson.databind.ObjectMapper();
@@ -2024,7 +2024,11 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(80).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(86).containsExactlyElementsOf(handlers.keySet());
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceLimits"),
+            schemas,kz.rm.fx.auto.FxAutoGovernanceController.Limits.class);
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceTarget"),
+            schemas,kz.rm.fx.auto.FxAutoGovernanceController.Target.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryStocktakeLine"),
             schemas,kz.rm.inventory.dto.InventoryStocktakeDto.Line.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryReconciliationCursor"),
