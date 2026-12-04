@@ -29,3 +29,6 @@ Extended application-Jackson field allowlists for CRM customer/contact/link/orde
 
 ## REST D.2A/B and E foundation — recursive response inventory
 Existing MVC/OpenAPI reconciliation now exports recursive response types, record fields and static exposure findings for each frozen Native route. Flags for JPA entities, opaque types, maps, binary/non-record types and sensitive names are review candidates, not proof of leakage or clearance. Explicit OPEN tenant/object/negative/revocation evidence and NOT_ASSERTED serialization evidence retained. Synthetic scanner regression and export coverage assertions added. No production changes; strict exposure allowlist and actual runtime remediation remain open.
+
+## REST D.2C.1 — configured Jackson exposure candidate gate
+Use the application mapper for MVC export; discover additional serializable record properties through configured introspection, classify explicit forbidden secret names separately, and fail integration export assertions on forbidden secret fields or JPA entities. Synthetic getter fixture verifies actual JSON disclosure and detection. Generic sensitive fields remain review candidates; custom serializers, binary, non-record and map contracts still require runtime qualification. No confirmed application leak or production DTO change asserted. CI pending.

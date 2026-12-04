@@ -4,6 +4,7 @@ import org.springframework.core.ResolvableType;
 import org.springframework.http.ResponseEntity;
 import java.util.*;
 import java.lang.reflect.*;
+import tools.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -12,13 +13,16 @@ final class NativeResponseExposureInventory {
     private NativeResponseExposureInventory(){}
     record Report(List<String> types,List<String> fields,List<String> findings,String status){}
     static Report inspect(Method method){
+        return inspect(method,new ObjectMapper());
+    }
+    static Report inspect(Method method,ObjectMapper mapper){
         var types=new TreeSet<String>();var fields=new TreeSet<String>();var findings=new TreeSet<String>();
-        walk(ResolvableType.forMethodReturnType(method),"$",new HashSet<>(),types,fields,findings);
+        walk(ResolvableType.forMethodReturnType(method),"$",new HashSet<>(),types,fields,findings,mapper);
         return new Report(List.copyOf(types),List.copyOf(fields),List.copyOf(findings),
             findings.isEmpty()?"STATIC_NO_FLAGS":"REVIEW_REQUIRED");
     }
     private static void walk(ResolvableType t,String path,Set<String> active,Set<String> types,
-                             Set<String> fields,Set<String> findings){
+                             Set<String> fields,Set<String> findings,ObjectMapper mapper){
         Class<?> c=t.resolve();
         if(c==null||c==Object.class){findings.add(path+": OPAQUE_TYPE "+t);return;}
         types.add(c.getName());
@@ -30,20 +34,37 @@ final class NativeResponseExposureInventory {
             c.getPackageName().equals("java.time"))return;
         if(c==byte[].class){findings.add(path+": BINARY_CONTRACT_REVIEW");return;}
         if(ResponseEntity.class.isAssignableFrom(c)||Optional.class.isAssignableFrom(c)){
-            walk(t.getGeneric(0),path,active,types,fields,findings);return;
+            walk(t.getGeneric(0),path,active,types,fields,findings,mapper);return;
         }
         if(Map.class.isAssignableFrom(c)){
             findings.add(path+": MAP_KEY_AND_VALUE_REVIEW");
-            walk(t.as(Map.class).getGeneric(1),path+".*",active,types,fields,findings);return;
+            walk(t.as(Map.class).getGeneric(1),path+".*",active,types,fields,findings,mapper);return;
         }
         if(Collection.class.isAssignableFrom(c)){
-            walk(t.as(Collection.class).getGeneric(0),path+"[]",active,types,fields,findings);return;
+            walk(t.as(Collection.class).getGeneric(0),path+"[]",active,types,fields,findings,mapper);return;
         }
-        if(c.isArray()){walk(t.getComponentType(),path+"[]",active,types,fields,findings);return;}
+        if(c.isArray()){walk(t.getComponentType(),path+"[]",active,types,fields,findings,mapper);return;}
         if(!c.isRecord()){findings.add(path+": NON_RECORD_SERIALIZATION_REVIEW "+c.getName());return;}
         String marker=t.toString();
         if(active.size()>=16||!active.add(marker)){findings.add(path+": RECURSIVE_OR_DEPTH_LIMIT");return;}
         try{
+            var declared=new TreeSet<String>();
+            for(var component:c.getRecordComponents()){
+                var property=component.getAccessor().getAnnotation(JsonProperty.class);
+                declared.add(property!=null&&!property.value().isEmpty()?property.value():component.getName());
+            }
+            // Jackson's configured serialization introspector sees getters and mix-ins,
+            // not only record components. Custom serializers still need runtime fixtures.
+            var bean=mapper.serializationConfig().introspect(mapper.constructType(c));
+            for(var property:bean.findProperties()){
+                if(!property.couldSerialize())continue;
+                String name=property.getName();
+                if(!declared.contains(name)){
+                    String p=path+"."+name;
+                    findings.add(p+": ADDITIONAL_JACKSON_PROPERTY");
+                    classify(name,p,findings);
+                }
+            }
             for(var component:c.getRecordComponents()){
                 var accessor=component.getAccessor();
                 var ignore=accessor.getAnnotation(JsonIgnore.class);
@@ -52,11 +73,16 @@ final class NativeResponseExposureInventory {
                 String name=property!=null&&!property.value().isEmpty()?property.value():component.getName();
                 String p=path+"."+name;
                 fields.add(p+" : "+component.getGenericType().getTypeName());
-                String normalized=name.replaceAll("[^A-Za-z0-9]","").toLowerCase(Locale.ROOT);
-                if(normalized.matches(".*(password|credential|privatekey|secret|ciphertext|envelope|hmac|token|rawproof|storagekey|storagepath|objectkey|keymaterial|keyslot|digest|sha256|email|phone|personnel|firstname|lastname|middlename).*"))
-                    findings.add(p+": SENSITIVE_FIELD_REVIEW");
-                walk(ResolvableType.forType(component.getGenericType(),t),p,active,types,fields,findings);
+                classify(name,p,findings);
+                walk(ResolvableType.forType(component.getGenericType(),t),p,active,types,fields,findings,mapper);
             }
         }finally{active.remove(marker);}
+    }
+    private static void classify(String name,String path,Set<String> findings){
+        String normalized=name.replaceAll("[^A-Za-z0-9]","").toLowerCase(Locale.ROOT);
+        if(normalized.matches(".*(passwordhash|passworddigest|privatekey|keymaterial|sessiontokendigest|ciphertext|hmackey|rootkey|secretkey|credentialhash).*"))
+            findings.add(path+": FORBIDDEN_SECRET_FIELD");
+        else if(normalized.matches(".*(password|credential|privatekey|secret|ciphertext|envelope|hmac|token|rawproof|storagekey|storagepath|objectkey|keymaterial|keyslot|digest|sha256|email|phone|personnel|firstname|lastname|middlename).*"))
+            findings.add(path+": SENSITIVE_FIELD_REVIEW");
     }
 }

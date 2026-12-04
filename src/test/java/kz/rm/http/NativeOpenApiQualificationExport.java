@@ -123,7 +123,9 @@ public final class NativeOpenApiQualificationExport {
     }
 
     public static void export(RequestMappingHandlerMapping mapping,Path output) throws Exception {
-        var mapper=new ObjectMapper();
+        export(mapping,output,new ObjectMapper());
+    }
+    public static void export(RequestMappingHandlerMapping mapping,Path output,ObjectMapper mapper) throws Exception {
         var frozen=new TreeMap<String,String>();
         try(var input=NativeOpenApiQualificationExport.class.getResourceAsStream("/contracts/native-v1.routes")){
             require(input!=null,"Missing Native route baseline");
@@ -265,7 +267,7 @@ public final class NativeOpenApiQualificationExport {
                 "transportAdmission",frozen.get(key),"businessOperationEvidence","OPEN",
                 "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
                 "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
-            var exposure=NativeResponseExposureInventory.inspect(handler.getMethod());
+            var exposure=NativeResponseExposureInventory.inspect(handler.getMethod(),mapper);
             var exposureRow=map(reconciliation.get(key));
             exposureRow.put("responseTypes",exposure.types());
             exposureRow.put("responseFields",exposure.fields());

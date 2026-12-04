@@ -2190,7 +2190,7 @@ class IamNativeHttpQualificationTest {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
         var output=java.nio.file.Path.of("target/qr07-full-pg/native-openapi");
-        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output);
+        kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output,context.getBean(tools.jackson.databind.ObjectMapper.class));
         var spec=new tools.jackson.databind.ObjectMapper().readTree(
             java.nio.file.Files.readString(output.resolve("rm-native-v1.openapi.json")));
         var paths=spec.get("paths");
@@ -2213,6 +2213,9 @@ class IamNativeHttpQualificationTest {
             assertThat(row.get("responseFields").isArray()).isTrue();
             assertThat(row.get("responseExposureFindings").isArray()).isTrue();
             assertThat(row.get("runtimeSerializationEvidence").asText()).isEqualTo("NOT_ASSERTED");
+            for(var finding:row.get("responseExposureFindings"))
+                assertThat(finding.asText()).as(operation.getKey())
+                    .doesNotContain("FORBIDDEN_SECRET_FIELD","JPA_ENTITY");
         }
         var analytical=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("requestBody").get("content").get("application/json").get("schema");
