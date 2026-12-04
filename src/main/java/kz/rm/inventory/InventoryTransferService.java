@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.inventory.dto.StockTransferDto;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
@@ -36,7 +37,7 @@ class InventoryTransferService {
     StockTransferDto transfer(UUID tenant,UUID from,UUID to,UUID item,BigDecimal qty,
                               String requestKey,UUID actor) {
         if(tenant==null||from==null||to==null||item==null||actor==null||from.equals(to)
-                ||qty==null||qty.signum()<=0||qty.scale()>4||qty.precision()>19
+                ||!RmValidationRules.fitsNumeric19_4(qty)||qty.signum()<=0
                 ||requestKey==null||!requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("Invalid stock transfer");
         int stripe;
@@ -83,7 +84,7 @@ class InventoryTransferService {
             throw new IllegalStateException("Insufficient unreserved stock for transfer");
         BigDecimal sourceAfter=source.onHand().subtract(qty);
         BigDecimal targetAfter=target.onHand().add(qty);
-        if(targetAfter.precision()>19||sourceAfter.compareTo(source.reserved())<0)
+        if(!RmValidationRules.fitsNumeric19_4(targetAfter)||sourceAfter.compareTo(source.reserved())<0)
             throw new IllegalArgumentException("Transfer violates quantity precision or reservation");
         UUID transferId=UUID.randomUUID();
         Timestamp now=Timestamp.from(Instant.now());

@@ -5,6 +5,11 @@ on:
     branches: [base_dev]
     paths:
       - 'src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java'
+      - 'src/main/java/kz/rm/validation/RmValidationRules.java'
+      - 'src/main/java/kz/rm/inventory/InventoryMovementService.java'
+      - 'src/main/java/kz/rm/inventory/InventoryTransferService.java'
+      - 'src/main/java/kz/rm/inventory/InventoryStocktakeService.java'
+      - 'src/test/java/kz/rm/iam/SellerNativeOwnerCompositionR0QualificationTest.java'
       - 'src/main/java/kz/rm/iam/WarehouseStaffScopeService.java'
       - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
       - 'src/main/java/kz/rm/catalog/CatalogItemService.java'
@@ -61,8 +66,8 @@ jobs:
       - name: Qualify tenant catalog, storefront revoke and warehouse scope in PostgreSQL
         run: >-
           mvn -B -ntp clean test
-          '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest'
-      - name: Require all 21 seller-edit R0/R1 tests executed without skips or failures
+          '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest,SellerNativeOwnerCompositionR0QualificationTest'
+      - name: Require all 28 seller-edit R0/R1 tests executed without skips or failures
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
@@ -75,6 +80,13 @@ jobs:
               'sellerR0PgComposedOwnerCommitFencesConcurrentReceiptGrantRevoke',
               'sellerR0PgReceiptGrantRevokeWinsAndComposedOwnerWritesRollback',
               'sellerR0PgGlobalMovementBucketSerializesDifferentTenantsWithoutDataLeak',
+              'sellerEditR0PgCatalogNumericBoundariesRejectBeforeSqlWithoutVersionChange',
+              'sellerEditR0PgHistoricalCategoryAssignmentIsNotCurrentHeadFence',
+              'sellerR0PgNumericReceiptTransferAndStocktakeRespectDatabaseBounds',
+              'sellerR0PgOppositeBucketCompositionDeadlockRollsBackWholeVictim',
+              'sellerR0PgSameBucketOrderComposesIndependentMultiSkuTransactions',
+              'sellerR0PgNativeSessionOwnsCompositionRollbackAndRetry',
+              'sellerR0PgNativeOffboardRehireChangesMembershipFenceAndRequiresFreshGrants',
               'sellerEditR0RevokedPriceGrantCannotAppendAnotherRevision',
               'sellerEditR0PostgresTwoEditorsOneCatalogPriceRevisionWins',
               'sellerEditR1SplitEmployeeGrantsPreserveCatalogVersionsAndImmutablePriceHistory',
@@ -99,7 +111,7 @@ jobs:
               if c.get('name') not in names: continue
               assert not any(c.find(k) is not None for k in ('failure','error','skipped')), (
                   'SELLER_R0_FAILED_OR_SKIPPED: '+str(c.get('name')))
-          print('SELLER_EDIT_R0R1_21_OF_21_REAL_POSTGRESQL_EXECUTED')
+          print('SELLER_EDIT_R0R1_28_OF_28_REAL_POSTGRESQL_EXECUTED')
           PY
       - name: Preserve R0 PostgreSQL evidence
         if: always()

@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.inventory.dto.InventoryStocktakeDto;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
@@ -98,8 +99,7 @@ class InventoryStocktakeService {
     InventoryStocktakeDto count(UUID tenant,UUID id,UUID item,BigDecimal counted,
                                 long expectedLineVersion,UUID actor) {
         if(tenant==null||id==null||item==null||actor==null||expectedLineVersion<0
-                ||counted==null||counted.signum()<0||counted.scale()>4
-                ||counted.precision()>19)
+                ||!RmValidationRules.fitsNumeric19_4(counted)||counted.signum()<0)
             throw new IllegalArgumentException("Invalid counted physical quantity");
         Header header=lockHeader(tenant,id);
         if(!"OPEN".equals(header.status()))

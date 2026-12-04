@@ -44,4 +44,12 @@ public final class RmValidationRules {
         SafeTextValidator.requireSafe(email);
         SafeTextValidator.requireSafe(phone);
     }
+
+    /** Exact NUMERIC(19,4) / @Digits(15,4) input bound; never round or expand
+     * exponent notation. Sign and zero policy belong to the calling owner. */
+    public static boolean fitsNumeric19_4(java.math.BigDecimal value) {
+        return value!=null && value.scale()<=4
+                && (long)value.precision()-(long)value.scale()<=15L;
+    }
+
 }

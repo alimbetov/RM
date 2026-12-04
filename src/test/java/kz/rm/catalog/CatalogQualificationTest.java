@@ -599,4 +599,56 @@ class CatalogQualificationTest {
                 BigDecimal.ONE,"KZT",Instant.parse("2026-11-01T00:00:00Z"),0).rowVersion()).isEqualTo(1);
     }
 
+
+    @Test void sellerEditR0PgCatalogNumericBoundariesRejectBeforeSqlWithoutVersionChange() throws Exception {
+        try(var connection=java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(
+                    connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=tenant(); UUID staff=user(); member(t,staff);
+        grant(t,staff,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE);
+        var actor=verified(staff);
+        var item=commands.createDraft(actor,t.tenant(),"R0-NUMERIC",CatalogItem.Kind.PRODUCT,"ru","Numeric",null);
+        BigDecimal max=new BigDecimal("999999999999999.9999");
+        var priced=commands.addPriceRevision(actor,t.tenant(),item.id(),max,"KZT",
+                Instant.parse("2026-11-01T00:00:00Z"),0);
+        assertThat(priced.rowVersion()).isEqualTo(1);
+        for(BigDecimal invalid:java.util.List.of(new BigDecimal("1000000000000000"),
+                new BigDecimal("1E+15"),new BigDecimal("0.00001"),new BigDecimal("-0.0001"),
+                new BigDecimal(java.math.BigInteger.ONE,Integer.MIN_VALUE))) {
+            assertThatThrownBy(()->commands.addPriceRevision(actor,t.tenant(),item.id(),invalid,"KZT",
+                    Instant.parse("2026-11-02T00:00:00Z"),1))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid effective price");
+        }
+        assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
+                BigDecimal.class,t.tenant(),item.id())).isEqualByComparingTo(max);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                Long.class,t.tenant(),item.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+                Integer.class,t.tenant(),item.id())).isEqualTo(2);
+        assertThat(commands.addPriceRevision(actor,t.tenant(),item.id(),BigDecimal.ZERO,"KZT",
+                Instant.parse("2026-11-02T00:00:00Z"),1).rowVersion()).isEqualTo(2);
+    }
+
+    @Test void sellerEditR0PgHistoricalCategoryAssignmentIsNotCurrentHeadFence() throws Exception {
+        try(var connection=java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(
+                    connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=tenant(); UUID staff=user(); member(t,staff);
+        grant(t,staff,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE);
+        var actor=verified(staff);
+        var item=commands.createDraft(actor,t.tenant(),"R0-GROUP-HEAD",CatalogItem.Kind.PRODUCT,"ru","Group",null);
+        var first=groups.appendNode(actor,t.tenant(),CatalogItem.Kind.PRODUCT,"R0-HEAD","First",null,0);
+        var next=groups.appendNode(actor,t.tenant(),CatalogItem.Kind.PRODUCT,"R0-HEAD","Next",null,1);
+        // Existing ordinary contract intentionally accepts an immutable historical node.
+        // This is a characterization test, not proof that an import current-head fence exists.
+        var assigned=groups.assign(actor,t.tenant(),item.id(),first.id(),0);
+        assertThat(assigned.groupId()).isEqualTo(first.id());
+        assertThat(jdbc.queryForObject("SELECT max(revision) FROM crm.cat_group_node WHERE tenant_id=? AND kind='PRODUCT' AND group_code='R0-HEAD'",
+                Long.class,t.tenant())).isEqualTo(next.revision());
+        assertThat(jdbc.queryForObject("SELECT group_id FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND revision=1",
+                UUID.class,t.tenant(),item.id())).isEqualTo(first.id());
+    }
+
 }

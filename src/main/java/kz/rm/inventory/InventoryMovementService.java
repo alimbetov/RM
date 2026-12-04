@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.time.BusinessEventTime;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
@@ -64,8 +65,7 @@ public class InventoryMovementService {
             throw new IllegalArgumentException("Write-off reason only applies to write-off");
         if (tenantId==null || locationId==null || itemId==null
                 || requestKey==null || !requestKey.matches("[A-Za-z0-9_-]{8,100}")
-                || delta==null || delta.signum()==0 || delta.scale()>4
-                || delta.precision()>19 || reason==null)
+                || !RmValidationRules.fitsNumeric19_4(delta) || delta.signum()==0 || reason==null)
             throw new IllegalArgumentException("Invalid stock movement");
         if(reason==Reason.RECEIPT && delta.signum()<0 ||
                 reason==Reason.WRITE_OFF && delta.signum()>0)
@@ -133,7 +133,7 @@ public class InventoryMovementService {
 
         BigDecimal before=balance.getFirst()[0],reserved=balance.getFirst()[1];
         BigDecimal after=before.add(delta);
-        if(after.precision()>19 || after.scale()>4 || after.signum()<0 ||
+        if(!RmValidationRules.fitsNumeric19_4(after) || after.signum()<0 ||
                 after.compareTo(reserved)<0)
             throw new IllegalArgumentException("Adjustment violates stock or reservations");
 

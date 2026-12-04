@@ -606,4 +606,119 @@ class SellerWarehouseScopeR0QualificationTest {
         }
     }
 
+
+    @Test void sellerR0PgNumericReceiptTransferAndStocktakeRespectDatabaseBounds() throws Exception {
+        pgOnly();
+        Fixture f=setup();
+        scopes.assign(f.owner(),f.tenant(),f.warehouseA(),f.staffId());
+        scopes.assign(f.owner(),f.tenant(),f.warehouseB(),f.staffId());
+        BigDecimal max=new BigDecimal("999999999999999.9999");
+        assertThat(inventory.receive(f.staff(),f.tenant(),f.warehouseA(),f.itemId(),key(),max).after())
+                .isEqualByComparingTo(max);
+        for(BigDecimal bad:java.util.List.of(new BigDecimal("1000000000000000"),new BigDecimal("1E+15"),
+                new BigDecimal("0.00001"),new BigDecimal(java.math.BigInteger.ONE,Integer.MIN_VALUE))) {
+            assertThatThrownBy(()->inventory.receive(f.staff(),f.tenant(),f.warehouseA(),f.itemId(),key(),bad))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid stock movement");
+            assertThatThrownBy(()->inventory.transfer(f.staff(),f.tenant(),f.warehouseA(),f.warehouseB(),
+                    f.itemId(),bad,key())).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Invalid stock transfer");
+        }
+        assertThatThrownBy(()->inventory.receive(f.staff(),f.tenant(),f.warehouseA(),f.itemId(),key(),
+                new BigDecimal("0.0001"))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Adjustment violates stock or reservations");
+        var count=inventory.startStocktake(f.staff(),f.tenant(),f.warehouseA(),java.util.List.of(f.itemId()),key());
+        assertThatThrownBy(()->inventory.recordCount(f.staff(),f.tenant(),count.id(),f.itemId(),
+                new BigDecimal("1E+15"),count.lines().getFirst().rowVersion()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid counted physical quantity");
+        assertThat(onHand(f,f.warehouseA())).isEqualByComparingTo(max);
+        assertThat(onHand(f,f.warehouseB())).isEqualByComparingTo("0");
+        assertThat(movementCount(f)).isEqualTo(1);
+    }
+
+    private static String keyForBucket(UUID tenant,int bucket,String prefix) throws Exception {
+        for(int i=0;i<8192;i++){
+            String candidate=prefix+"-"+i;
+            if(movementBucket(tenant,candidate)==bucket)return candidate;
+        }
+        throw new AssertionError("No fixture key for bucket "+bucket);
+    }
+
+    private static boolean pgDeadlock(Throwable failure) {
+        for(Throwable e=failure;e!=null;e=e.getCause())
+            if(e instanceof java.sql.SQLException sql && "40P01".equals(sql.getSQLState()))return true;
+        return false;
+    }
+
+    @Test void sellerR0PgOppositeBucketCompositionDeadlockRollsBackWholeVictim() throws Exception {
+        pgOnly();
+        Fixture a=setup(),b=setup(); UUID ga=prepareComposition(a),gb=prepareComposition(b);
+        var beforeA=compositionFootprint(a.tenant()); var beforeB=compositionFootprint(b.tenant());
+        String ax=keyForBucket(a.tenant(),3,"r0-opposite-a-x"),ay=keyForBucket(a.tenant(),49,"r0-opposite-a-y");
+        String bx=keyForBucket(b.tenant(),3,"r0-opposite-b-x"),by=keyForBucket(b.tenant(),49,"r0-opposite-b-y");
+        var firstDone=new CountDownLatch(2);
+        var tx=new TransactionTemplate(manager); tx.setTimeout(45);
+        java.util.concurrent.Callable<java.util.List<Composition>> left=()->{
+            try {
+                return tx.execute(status->{
+                    var one=composeOwnerCommands(a,ga,"R0-OPPOSITE-A1",ax);
+                    firstDone.countDown(); await(firstDone);
+                    var two=composeOwnerCommands(a,ga,"R0-OPPOSITE-A2",ay);
+                    return java.util.List.of(one,two);
+                });
+            } catch(RuntimeException e){ if(pgDeadlock(e))return null; throw e; }
+        };
+        java.util.concurrent.Callable<java.util.List<Composition>> right=()->{
+            try {
+                return tx.execute(status->{
+                    var one=composeOwnerCommands(b,gb,"R0-OPPOSITE-B1",by);
+                    firstDone.countDown(); await(firstDone);
+                    var two=composeOwnerCommands(b,gb,"R0-OPPOSITE-B2",bx);
+                    return java.util.List.of(one,two);
+                });
+            } catch(RuntimeException e){ if(pgDeadlock(e))return null; throw e; }
+        };
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var fa=pool.submit(left); var fb=pool.submit(right);
+            var ra=fa.get(55,TimeUnit.SECONDS); var rb=fb.get(55,TimeUnit.SECONDS);
+            assertThat((ra==null?0:1)+(rb==null?0:1)).isEqualTo(1);
+            if(ra==null){
+                assertThat(compositionFootprint(a.tenant())).isEqualTo(beforeA);
+                assertThat(rb).hasSize(2); for(var result:rb)assertComposition(b,result,1);
+                ra=tx.execute(status->java.util.List.of(composeOwnerCommands(a,ga,"R0-OPPOSITE-A1",ax),
+                        composeOwnerCommands(a,ga,"R0-OPPOSITE-A2",ay)));
+                assertThat(ra).hasSize(2); for(var result:ra)assertComposition(a,result,1);
+            }else{
+                assertThat(compositionFootprint(b.tenant())).isEqualTo(beforeB);
+                assertThat(ra).hasSize(2); for(var result:ra)assertComposition(a,result,1);
+                rb=tx.execute(status->java.util.List.of(composeOwnerCommands(b,gb,"R0-OPPOSITE-B2",bx),
+                        composeOwnerCommands(b,gb,"R0-OPPOSITE-B1",by)));
+                assertThat(rb).hasSize(2); for(var result:rb)assertComposition(b,result,1);
+            }
+        } finally {pool.shutdownNow();}
+    }
+
+    @Test void sellerR0PgSameBucketOrderComposesIndependentMultiSkuTransactions() throws Exception {
+        pgOnly();
+        Fixture a=setup(),b=setup(); UUID ga=prepareComposition(a),gb=prepareComposition(b);
+        String ax=keyForBucket(a.tenant(),3,"r0-ordered-a-x"),ay=keyForBucket(a.tenant(),49,"r0-ordered-a-y");
+        String bx=keyForBucket(b.tenant(),3,"r0-ordered-b-x"),by=keyForBucket(b.tenant(),49,"r0-ordered-b-y");
+        var start=new CountDownLatch(1);
+        var tx=new TransactionTemplate(manager); tx.setTimeout(30);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var fa=pool.submit(()->{await(start);return tx.execute(status->java.util.List.of(
+                    composeOwnerCommands(a,ga,"R0-ORDERED-A1",ax),composeOwnerCommands(a,ga,"R0-ORDERED-A2",ay)));});
+            var fb=pool.submit(()->{await(start);return tx.execute(status->java.util.List.of(
+                    composeOwnerCommands(b,gb,"R0-ORDERED-B1",bx),composeOwnerCommands(b,gb,"R0-ORDERED-B2",by)));});
+            start.countDown();
+            var ra=fa.get(40,TimeUnit.SECONDS);var rb=fb.get(40,TimeUnit.SECONDS);
+            assertThat(ra).hasSize(2);assertThat(rb).hasSize(2);
+            for(var result:ra)assertComposition(a,result,1);
+            for(var result:rb)assertComposition(b,result,1);
+        }finally{start.countDown();pool.shutdownNow();}
+        // This schedule is limited to disjoint tenant fixtures and two known
+        // buckets. It must not be treated as a general batch lock-order proof.
+    }
+
 }
