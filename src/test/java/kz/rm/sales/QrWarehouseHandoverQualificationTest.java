@@ -889,6 +889,130 @@ class QrWarehouseHandoverQualificationTest {
         assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
     }
 
+    @Test void fasPickingPgConcurrentConfirmationAndReplay() throws Exception {
+        requirePostgres();
+        for(boolean sameKey:List.of(false,true)){
+            var c=context();var o=order(c,false);
+            sales.confirm(c.staff().userId(),c.tenant(),o.id(),c.warehouse());
+            prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            long v=version(c,o);String first=key(),second=sameKey?first:key();
+            UUID line=o.lines().getFirst();
+            var balances=jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY item_id",c.tenant());
+            var reserves=jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",c.tenant());
+            var left=new java.util.concurrent.atomic.AtomicReference<SalesOrderPreparationService.Receipt>();
+            var right=new java.util.concurrent.atomic.AtomicReference<SalesOrderPreparationService.Receipt>();
+            xdNoShowOrderedRace(
+                ()->left.set(prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,5,v,first)),
+                ()->right.set(prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,5,v,second)),
+                sameKey?null:"ORDER_VERSION_CONFLICT");
+            if(sameKey)assertThat(right.get()).isEqualTo(left.get());
+            assertThat(version(c,o)).isEqualTo(v+1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=?",Integer.class,c.tenant(),o.id())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND action_code='PICK'",Integer.class,c.tenant())).isEqualTo(1);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY item_id",c.tenant())).isEqualTo(balances);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",c.tenant())).isEqualTo(reserves);
+        }
+    }
+
+    @Test void fasPickingPgConfirmationVersusAssignmentBothCommitOrders() throws Exception {
+        requirePostgres();
+        for(boolean transferFirst:List.of(false,true)){
+            var c=context();var o=order(c,false);grantNoShow(c);
+            UUID role=assignedRole(c);
+            UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,c.tenant());
+            UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"fas-pick-"+UUID.randomUUID(),"Successor")).getId();
+            memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,successor,OrganizationMembershipEntity.Role.MEMBER));
+            roles.assign(c.owner(),c.tenant(),successor,role);
+            scopes.assign(c.owner(),c.tenant(),c.warehouse(),successor);
+            sales.confirm(c.staff().userId(),c.tenant(),o.id(),c.warehouse());
+            prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),c.staff().userId(),version(c,o),key());
+            prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            long v=version(c,o);
+            UUID line=o.lines().getFirst();
+            Runnable pick=()->prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),line,5,v,key());
+            Runnable transfer=()->prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),successor,v,key());
+            xdNoShowOrderedRace(transferFirst?transfer:pick,transferFirst?pick:transfer,
+                transferFirst?"PICKING_ASSIGNEE_REQUIRED":"ORDER_VERSION_CONFLICT");
+            assertThat(version(c,o)).isEqualTo(v+1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=?",Integer.class,c.tenant(),o.id())).isEqualTo(transferFirst?0:1);
+            if(!transferFirst)prep.assignPicker(c.staff(),c.tenant(),o.id(),c.warehouse(),successor,version(c,o),key());
+            assertThat(prep.getPickingWork(verified(successor),c.tenant(),o.id(),c.warehouse()).assignee()).isEqualTo(successor);
+            if(transferFirst)prep.confirmPicked(verified(successor),c.tenant(),o.id(),c.warehouse(),line,5,version(c,o),key());
+            assertThat(prep.markReadyForPickup(verified(successor),c.tenant(),o.id(),c.warehouse(),version(c,o),key()).status()).isEqualTo("READY_FOR_PICKUP");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=?",Integer.class,c.tenant(),o.id())).isEqualTo(1);
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+        }
+    }
+
+    @Test void fasPickingPgIncidentOpenAndResolveContention() throws Exception {
+        requirePostgres();
+        var c=context();var o=ready(c,false);grantNoShow(c);
+        UUID line=o.lines().getFirst();long v=version(c,o);String first=key();
+        var before=jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY item_id",c.tenant());
+        xdNoShowOrderedRace(
+            ()->prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM,line,v,first),
+            ()->prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),SalesOrderPreparationService.ExceptionReason.MISSING_ITEM,line,v,key()),
+            "ORDER_VERSION_CONFLICT");
+        var incident=prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse());
+        assertThat(incident.reason()).isEqualTo(SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM);
+        long opened=version(c,o);
+        assertThat(opened).isEqualTo(v+1);
+        String resolve=key();
+        xdNoShowOrderedRace(
+            ()->prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),5,opened,resolve),
+            ()->prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),5,opened,key()),
+            "ORDER_VERSION_CONFLICT");
+        assertThat(prep.resolvePhysicalException(c.staff(),c.tenant(),o.id(),c.warehouse(),incident.id(),5,opened,resolve).rowVersion()).isEqualTo(v+2);
+        assertThat(prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse())).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_exception WHERE tenant_id=? AND order_id=?",Integer.class,c.tenant(),o.id())).isEqualTo(1);
+        assertThat(version(c,o)).isEqualTo(v+2);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY item_id",c.tenant())).isEqualTo(before);
+    }
+
+    @Test void fasPickingQueuePagesScopeAndTerminalExclusion(){
+        var c=context();var first=ready(c,false);var second=order(c,false);var placed=order(c,false);
+        sales.confirm(c.staff().userId(),c.tenant(),second.id(),c.warehouse());
+        var all=prep.queue(c.staff(),c.tenant(),c.warehouse(),0,100);
+        assertThat(all).extracting(SalesOrderPreparationService.QueueItem::orderId).containsExactlyInAnyOrder(first.id(),second.id());
+        assertThat(prep.queue(c.staff(),c.tenant(),c.warehouse(),0,1)).containsExactly(all.getFirst());
+        assertThat(prep.queue(c.staff(),c.tenant(),c.warehouse(),1,1)).containsExactly(all.getLast());
+        assertThat(prep.queue(c.staff(),c.tenant(),c.warehouse(),2,1)).isEmpty();
+        assertThatThrownBy(()->prep.queue(c.staff(),c.tenant(),c.warehouse(),-1,1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->prep.queue(c.staff(),c.tenant(),c.warehouse(),0,101)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->prep.queue(c.staff(),c.tenant(),c.otherWarehouse(),0,10)).isInstanceOf(SecurityException.class);
+        scopes.assign(c.owner(),c.tenant(),c.otherWarehouse(),c.staff().userId());
+        assertThat(prep.queue(c.staff(),c.tenant(),c.otherWarehouse(),0,10)).isEmpty();
+        assertThatThrownBy(()->prep.queue(c.buyer(),c.tenant(),c.warehouse(),0,10)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->prep.queue(c.staff(),UUID.randomUUID(),c.warehouse(),0,10)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->prep.getOpenException(c.staff(),c.tenant(),placed.id(),c.warehouse())).hasMessage("ORDER_NOT_ACCESSIBLE");
+        var proof=pickup.issue(c.buyer(),first.publicRef(),key());
+        pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof.rawProof(),true,version(c,first),key());
+        assertThat(prep.queue(c.staff(),c.tenant(),c.warehouse(),0,100)).extracting(SalesOrderPreparationService.QueueItem::orderId).containsExactly(second.id());
+    }
+
+    @Test void fasPickingTerminalIncidentReadKeepsWarehouseFence(){
+        for(boolean cancel:List.of(false,true)){
+            var c=context();var o=ready(c,false);grantNoShow(c);
+            scopes.assign(c.owner(),c.tenant(),c.otherWarehouse(),c.staff().userId());
+            if(cancel){
+                pickup.startPickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+                reverseLine(c,o,o.lines().getFirst(),key());
+                pickup.completePickupNoShowRecovery(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            }else{
+                var proof=pickup.issue(c.buyer(),o.publicRef(),key());
+                pickup.complete(c.staff(),c.tenant(),c.warehouse(),proof.rawProof(),true,version(c,o),key());
+            }
+            assertThat(status(c,o)).isEqualTo(cancel?"CANCELLED":"COMPLETED");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
+            long v=version(c,o);var evidence=latePhysicalEvidence(c,o);
+            assertThat(prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse())).isNull();
+            assertThatThrownBy(()->prep.getOpenException(c.staff(),c.tenant(),o.id(),c.otherWarehouse())).hasMessage("ORDER_NOT_ACCESSIBLE");
+            assertThat(version(c,o)).isEqualTo(v);
+            assertThat(latePhysicalEvidence(c,o)).isEqualTo(evidence);
+        }
+    }
+
     @Test void fasPickingCurrentIncidentRequiresOrderWarehouseEvenWhenEmpty(){
         var c=context();var o=ready(c,false);
         scopes.assign(c.owner(),c.tenant(),c.otherWarehouse(),c.staff().userId());
