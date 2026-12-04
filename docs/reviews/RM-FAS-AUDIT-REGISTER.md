@@ -64,7 +64,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | QR | E | FE-QR-001 typed stale rotation conflict candidate; W2-W5 service evidence verified at d8f2528e; HTTP execution pending | [RM-FAS-RISK-R03-AB](RM-FAS-RISK-R03-AB.md) — NEEDS_REWORK |
 | Picking | E | Review/open | Pending |
 | Handover | E | PickupHandoverController 2 native routes source-reviewed; HTTP preview/replay/denial candidate 42092791 saved; actual named PG and HTTP evidence pending | [RM-FAS-HANDOVER-R1](RM-FAS-HANDOVER-R1.md) — QUALIFICATION_PENDING |
-| Returns | E | Review/open | Pending |
+| Returns | E | 3 controllers / 15 operations source-reviewed; typed commercial conflicts and physical replay version candidate; 0/15 accepted | [Returns report](RM-FAS-RETURNS-R1.md) — NEEDS_REWORK / QUALIFICATION_PENDING |
 | Intelligence | F | R06.1D owner history sources reviewed; historical availability revision gap; prior targeted PG 116/116 at b1e926ce, diagnostic only; stock availability counterexample candidate; XYZ UNKNOWN retained | [R06 report](RM-FAS-RISK-R06.md) — QUALIFICATION_PENDING |
 | Radar | F | Five bounded GET operations AUDITED at 42e9ffc6 (calendar x2, timing, managed detail/history); 11/16 remaining; manual R0.1C3 open; current exact-SHA separate | [Radar report](RM-FAS-RADAR-R1.md) — PARTIAL / QUALIFICATION_PENDING |
 | Reporting | F | RQ.7: three bounded R02 metadata routes AUDITED at 3a2bc2bd (catalog/detail/Radar); full PG 1563 PASS / 32 skipped, named HTTP and OpenAPI cases PASS; exact-SHA workflow gate PASS, business/production HOLD; binary storage and HTTP error mapping, ACK and broader journey closure remain open | [SAFE report](RM-RP-C-SAFE.md) — PARTIAL / QUALIFICATION_PENDING |

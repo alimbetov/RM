@@ -1,0 +1,28 @@
+# RM-FAS-RETURNS-R1 — source audit and conflict/replay correction
+
+Source SHA: 9961ece31c9d125d47c637784852cfd979acaa22. Approved MVP only; production HOLD. Issue R03 shared with QR/Picking/Handover. No new routes, schema, permissions or feature activation.
+
+## Route inventory (0/15 accepted AUDITED)
+
+| Controller | Existing operations | Status |
+|---|---|---|
+| BuyerReturnController | GET list/detail; POST claim by order QR, reception-proof | SOURCE_REVIEWED / QUALIFICATION_PENDING (4) |
+| SellerReturnController | GET list/detail; POST review, approve, reject | SOURCE_REVIEWED / QUALIFICATION_PENDING (5) |
+| WarehouseReturnController | GET list/detail; POST receive, inspect, post, quarantine/resolve | SOURCE_REVIEWED / QUALIFICATION_PENDING (6) |
+
+## Confirmed findings and candidate correction
+
+- Expected claim, review, proof, physical and quarantine state/version/idempotency conflicts threw generic IllegalStateException, which RmHttpErrorHandler maps to 500. Reuse existing CommercialConflictException typed 409 handler for 22 explicitly identified codes. Missing source receipt, missing physical evidence and stock/ledger invariants retain existing handling; no broad message-based mapping.
+- SalesReturnPhysicalService.inspect/post replay checked actor, key and other payload fields but omitted expected version. Require original transition version (4 for inspection, 5 for posting), matching existing immutable response versions and receive/quarantine replay strategy. Exact retry remains supported, changed version is conflict.
+- Added actual native HTTP assertions to existing completed handover/return journey for changed claim payload, stale review, changed inspection version and changed posting version, with unchanged SQL invariant checks. Existing enum handler test covers added codes. Candidate tests NOT RUN by author.
+
+## Existing source evidence
+
+CORE-RET-01: completed order lock, immutable handover quantity and sum of claims excluding rejected/cancelled; qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity.
+CORE-RET-02: permission, self-approval denial, proof digest rotation/consumption; qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision, qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce.
+CORE-RET-03/05: receive/inspect/post transactions, one linked stock credit; qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection, qr07R2JvmHardCrashBeforePostCommitRollsBackAndRetryPostsOnce, qr07R2JvmHardCrashAfterPostCommitReplaysOriginalMovement, qr07R2TwoIndependentJvmsCannotDoubleRestockOneReturn.
+CORE-RET-04: both commit orders, distinct/identical keys, changed inputs, rollback, crash, shared SKU and strict identity suites in QrWarehouseHandoverQualificationTest. Existing native HTTP happy-path covers create/review/approve/proof/receive/inspect/post and posting insert rollback. Dedicated QR07 PG workflow exists; exact-SHA candidate execution not yet accepted.
+
+## Remaining
+
+P0: PostgreSQL and native HTTP candidate execution, exact-SHA XML/SQL/artifact acceptance. Complete six read routes, reject and quarantine resolution actual HTTP positive/negative cases, proof issue recovery, wrong warehouse and post/inspect phase error classification, cross-order tenant request-key races, reception crash/replay, consistent read snapshot under concurrent transitions, OpenAPI/frozen inventory reconciliation and historical evidence review. Buyer cancellation and policy discovery noted as absent in RM-HTTP-C2; reconcile approved MVP boundary before implementation; no refund/payment scope added. No AUDITED promotion. NEEDS_REWORK / QUALIFICATION_PENDING.
