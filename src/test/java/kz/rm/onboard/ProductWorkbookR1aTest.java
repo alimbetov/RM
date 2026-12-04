@@ -177,6 +177,17 @@ class ProductWorkbookR1aTest {
         });
         assertThatThrownBy(()->codec.parse(bad,"en")).isInstanceOfSatisfying(WorkbookRejected.class,
                 e->assertThat(e.code()).isEqualTo(Code.XLSX_UNSAFE_CONTENT));
+        String extPrefix="<workbook xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'>"
+            +"<extLst><ext xmlns:loext='http://schemas.libreoffice.org/' uri='{7626C862-2A13-11E5-B345-FEFF819CDC9F}'>";
+        for(String unsafe:List.of(
+            "<loext:extCalcPr stringRefSyntax='UnreviewedSyntax'/>",
+            "<loext:extCalcPr stringRefSyntax='CalcA1ExcelA1' unexpected='1'/>",
+            "<loext:extCalcPr stringRefSyntax='CalcA1ExcelA1'><f>1+1</f></loext:extCalcPr>",
+            "<loext:extCalcPr stringRefSyntax='CalcA1ExcelA1'/><loext:extra/>")){
+            byte[] extension=(extPrefix+unsafe+"</ext></extLst></workbook>").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            assertThatThrownBy(()->codec.parse(archive("xl/workbook.xml",extension),"en"))
+                .isInstanceOfSatisfying(WorkbookRejected.class,e->assertThat(e.code()).isEqualTo(Code.XLSX_UNSAFE_CONTENT));
+        }
         var xml=("<worksheet xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'>"+
             "<sheetData><row r='3'><c r='A3'/><c r='A3'/></row></sheetData></worksheet>")
             .getBytes(java.nio.charset.StandardCharsets.UTF_8);

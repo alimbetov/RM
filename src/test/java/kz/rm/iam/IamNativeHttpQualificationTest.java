@@ -4852,7 +4852,15 @@ class IamNativeHttpQualificationTest {
                 var actual=new java.util.TreeSet<String>();
                 for(var parameter:(java.util.List<?>)op.get("parameters")){
                     var q=(java.util.Map<?,?>)parameter;
-                    if(!"header".equals(q.get("in")))assertThat(actual.add(q.get("in")+":"+q.get("name"))).isTrue();
+                    // CSRF cookie/header and Origin are filter-level transport contracts,
+                    // not @PathVariable or @RequestParam handler parameters.
+                    if("cookie".equals(q.get("in"))){
+                        assertThat(q.get("name")).as(key+" security cookie").isEqualTo("__Host-rm-csrf");
+                        assertThat(q.get("required")).as(key+" security cookie required").isEqualTo(true);
+                        assertThat(verb).isIn("post","put","delete","patch");
+                    }else if(!"header".equals(q.get("in"))){
+                        assertThat(actual.add(q.get("in")+":"+q.get("name"))).isTrue();
+                    }
                 }
                 var expected=new java.util.TreeSet<String>();
                 for(var q:handler.getMethod().getParameters()){

@@ -237,15 +237,32 @@ jobs:
               path = reports / ('TEST-kz.rm.evt.' + cls + '.xml')
               suite = ET.parse(path).getroot()
               executed = suite.findall('testcase')
-              assert len(executed) == len(names) and {c.get('name') for c in executed} == names, cls
-              assert all(c.find(tag) is None for c in executed for tag in ('skipped','error','failure')), cls
+              # Surefire emits one testcase per @ValueSource invocation, not one per method.
+              # The 14 reviewed negative inputs remain individually mandatory.
+              actual_names = [c.get('name', '') for c in executed]
+              assert len(actual_names) == len(set(actual_names)), (cls, 'duplicate testcase')
+              if cls == 'PlacedNotificationTemplateTest':
+                  indexes = []
+                  ordinary = set()
+                  for name in actual_names:
+                      match = re.fullmatch(r'rejectsUnapprovedFieldsExpressionsAndUnsafeText(?:\((?:java\.lang\.)?String\))?\[(\d+)\]', name)
+                      if match:
+                          indexes.append(int(match.group(1)))
+                      else:
+                          ordinary.add(name)
+                  assert ordinary == names and sorted(indexes) == list(range(1, 15)), (cls, actual_names)
+                  assert len(executed) == len(names) + 14, cls
+              else:
+                  assert len(executed) == len(names) and set(actual_names) == names, cls
+              assert all(c.get('classname') == 'kz.rm.evt.' + cls for c in executed), cls
+              assert all(c.find(tag) is None for c in executed for tag in ('skipped','error','failure','flakyFailure','flakyError','rerunFailure','rerunError')), cls
               assert all(int(suite.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures')), cls
               files.append(path)
           assert all(int(reporting.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures'))
           evidence = {
               'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
               'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
-              'mandatory_cases': len(cases), 'pure_cases': sum(map(len, pure.values())),
+              'mandatory_cases': len(cases), 'pure_cases': sum(map(len, pure.values())) + 14,
               'report_http_cases': len(report_cases),
               'xml_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
           }

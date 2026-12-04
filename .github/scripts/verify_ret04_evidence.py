@@ -101,6 +101,11 @@ TARGET_METHODS = frozenset((
     "qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection",
     "qr07R2TwoIndependentJvmsCannotDoubleRestockOneReturn",
     "qr07R2WriteOffAndQuarantineNeverIncreaseSellableStock",
+    "qr07R2ReceptionHardCrashBeforeCommit",
+    "qr07R2ReceptionHardCrashAfterCommit",
+    "qr07R25HistoricalProofKeyCannotRotateOrMoveToAnotherReturn",
+    "qr07R25DetailSnapshotAcrossConcurrentReviewCommit",
+    "qr07R0CrossOrderDifferentBuyersSameKeyOneWinner",
 ))
 TARGET_BAD_TAGS = frozenset(("failure", "error", "skipped", "flakyFailure",
                              "flakyError", "rerunFailure", "rerunError"))

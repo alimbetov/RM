@@ -237,7 +237,7 @@ final class ProductWorkbookZip {
         int end=Integer.parseInt(cells[cells.length-1].substring(1));
         return start>=3&&end>=start&&end<=MAX_ROWS+2;
     }
-    /** Admit only the observed inert LibreOffice calculation syntax flag.
+    /** Admit only the two observed inert LibreOffice calculation syntax flags.
      * No arbitrary extensions, nested markup, formulas or external references. */
     private static void inspectCalcExtension(XMLStreamReader reader,Budget budget)throws XMLStreamException{
         if(reader.getAttributeCount()!=0)throw fail(Code.XLSX_UNSAFE_CONTENT);
@@ -254,7 +254,9 @@ final class ProductWorkbookZip {
             if(phase==0&&e==XMLStreamConstants.START_ELEMENT&&SPREADSHEET.equals(ns)&&"ext".equals(name)
                     &&reader.getAttributeCount()==1&&"{7626C862-2A13-11E5-B345-FEFF819CDC9F}".equals(reader.getAttributeValue(null,"uri")))phase=1;
             else if(phase==1&&e==XMLStreamConstants.START_ELEMENT&&"http://schemas.libreoffice.org/".equals(ns)&&"extCalcPr".equals(name)
-                    &&reader.getAttributeCount()==1&&"ExcelA1".equals(reader.getAttributeValue(null,"stringRefSyntax")))phase=2;
+                    &&reader.getAttributeCount()==1
+                    &&("ExcelA1".equals(reader.getAttributeValue(null,"stringRefSyntax"))
+                        ||"CalcA1ExcelA1".equals(reader.getAttributeValue(null,"stringRefSyntax"))))phase=2;
             else if(phase==2&&e==XMLStreamConstants.END_ELEMENT&&"http://schemas.libreoffice.org/".equals(ns)&&"extCalcPr".equals(name))phase=3;
             else if(phase==3&&e==XMLStreamConstants.END_ELEMENT&&SPREADSHEET.equals(ns)&&"ext".equals(name))phase=4;
             else if(phase==4&&e==XMLStreamConstants.END_ELEMENT&&SPREADSHEET.equals(ns)&&"extLst".equals(name))return;

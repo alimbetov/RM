@@ -43,3 +43,7 @@ Reviewed HEAD `30dfcf294b75d1d304a85d7e4860275193c0f81c`; 26 current push workfl
 ## GREEN-BASELINE-RQ.2 — Actual execution on 58089cb0
 
 Seller Edit run 47405228713 job 145294072689: 88/89, zero skips. Native owner 21/21 including 1000-row collision, repeated 6x100 import, populated candidate, JVM crash/replay and quota tests; measurement 10 rows 219.841 ms, 100 rows 1466.004 ms, 1000 rows 13293.911 ms apply (includes forced contention); not an SLA. Real LibreOffice 26.2.7.3 rejects workbook in inspectCalcExtension; exact extension missing from log. Added bounded diagnostic for synthetic workbook only; parser unchanged fail closed, no fake PASS. Seller evidence checker not reached. Preserve HOLD, no prior SHA evidence inheritance.
+
+## GREEN-BASELINE-RQ.3 — LibreOffice 26.2 exact diagnostic on 2f40f7a4
+
+Seller Edit 47406723059 job 145299146965: 88/89, no skips; synthetic Calc output showed exact extCalcPr stringRefSyntax=CalcA1ExcelA1 with the previously approved extension URI and namespace. Admit only that additional literal alongside ExcelA1, retain strict structure and all existing active-content exclusions. Negative checks added for unknown syntax, extra attributes and nested/sibling content in existing mandatory case. Actual real Office requalification pending. RustFS real infrastructure run 47406722983 success on 2f40f7a4, not transferable to a new SHA. No FAS promotion or activation.
