@@ -62,13 +62,16 @@ jobs:
         run: >-
           mvn -B -ntp clean test
           '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest'
-      - name: Require all 15 seller-edit R0/R1 tests executed without skips or failures
+      - name: Require all 18 seller-edit R0/R1 tests executed without skips or failures
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
           names = {
               'sellerEditR0SameSkuAcrossTenantsUsesEmployeeSpecificGrants',
+              'sellerEditR0EnforcedOwnerHasNoImplicitCatalogWriteOrPriceGrant',
+              'sellerR0PgExistingOwnerCommandsCommitDraftGroupPriceAndReceiptTogether',
+              'sellerR0PgExistingOwnerCommandsRollbackDraftGroupPriceReceiptAndFact',
               'sellerEditR0RevokedPriceGrantCannotAppendAnotherRevision',
               'sellerEditR0PostgresTwoEditorsOneCatalogPriceRevisionWins',
               'sellerEditR1SplitEmployeeGrantsPreserveCatalogVersionsAndImmutablePriceHistory',
@@ -93,7 +96,7 @@ jobs:
               if c.get('name') not in names: continue
               assert not any(c.find(k) is not None for k in ('failure','error','skipped')), (
                   'SELLER_R0_FAILED_OR_SKIPPED: '+str(c.get('name')))
-          print('SELLER_EDIT_R0R1_15_OF_15_REAL_POSTGRESQL_EXECUTED')
+          print('SELLER_EDIT_R0R1_18_OF_18_REAL_POSTGRESQL_EXECUTED')
           PY
       - name: Preserve R0 PostgreSQL evidence
         if: always()

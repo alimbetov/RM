@@ -45,6 +45,8 @@ class SellerWarehouseScopeR0QualificationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired PlatformTransactionManager manager;
+    @Autowired kz.rm.catalog.CatalogItemService catalog;
+    @Autowired kz.rm.catalog.CatalogGroupService groups;
 
     private record Fixture(UUID tenant, UUID staffId, UUID roleId, UUID warehouseA,
                            UUID warehouseB, UUID itemId, VerifiedActor owner, VerifiedActor staff) {}
@@ -366,4 +368,87 @@ class SellerWarehouseScopeR0QualificationTest {
         assertThat(onHand(f,f.warehouseA())).isEqualByComparingTo("0");
         assertThat(movementCount(f)).isZero();
     }
+
+    private record Composition(UUID itemId,UUID movementId) {}
+
+    private Composition composeOwnerCommands(Fixture f,UUID groupId,String sku,String movementKey) {
+        var item=catalog.createDraft(f.staff(),f.tenant(),sku,kz.rm.catalog.CatalogItem.Kind.PRODUCT,
+                "ru","R0 composed draft",null);
+        groups.assign(f.staff(),f.tenant(),item.id(),groupId,0);
+        var priced=catalog.addPriceRevision(f.staff(),f.tenant(),item.id(),
+                new BigDecimal("123.4500"),"KZT",Instant.parse("2026-11-01T00:00:00Z"),item.rowVersion());
+        assertThat(priced.state()).isEqualTo(kz.rm.catalog.CatalogItem.State.DRAFT);
+        assertThat(priced.rowVersion()).isEqualTo(1);
+        var movement=inventory.receive(f.staff(),f.tenant(),f.warehouseA(),item.id(),movementKey,
+                new BigDecimal("2.5000"));
+        assertThat(movement.after()).isEqualByComparingTo("2.5000");
+        return new Composition(item.id(),movement.id());
+    }
+
+    private UUID prepareComposition(Fixture f) {
+        roles.grant(f.owner(),f.tenant(),f.roleId(),DomainPermission.CATALOG_WRITE);
+        roles.grant(f.owner(),f.tenant(),f.roleId(),DomainPermission.CATALOG_PRICE_MANAGE);
+        scopes.assign(f.owner(),f.tenant(),f.warehouseA(),f.staffId());
+        return groups.appendNode(f.staff(),f.tenant(),kz.rm.catalog.CatalogItem.Kind.PRODUCT,
+                "R0-COMPOSITION","Existing group",null,0).id();
+    }
+
+    private void assertComposition(Fixture f,Composition outcome,int expected) {
+        UUID tenant=f.tenant(), item=outcome.itemId();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                Integer.class,tenant,item)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_i18n WHERE tenant_id=? AND item_id=?",
+                Integer.class,tenant,item)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=?",
+                Integer.class,tenant,item)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
+                Integer.class,tenant,item)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+                Integer.class,tenant,item)).isEqualTo(expected*2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                Integer.class,tenant,f.warehouseA(),item)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=?",
+                Integer.class,tenant,item)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=? AND source_id=? AND source_kind='STOCK_MOVEMENT'",
+                Integer.class,tenant,outcome.movementId())).isEqualTo(expected);
+    }
+
+    @Test void sellerR0PgExistingOwnerCommandsCommitDraftGroupPriceAndReceiptTogether() throws Exception {
+        pgOnly();
+        Fixture f=setup(); UUID group=prepareComposition(f);
+        var result=new TransactionTemplate(manager).execute(status->
+                composeOwnerCommands(f,group,"R0-COMMIT-"+UUID.randomUUID(),key()));
+        assertThat(result).isNotNull();
+        assertComposition(f,result,1);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                String.class,f.tenant(),result.itemId())).isEqualTo("DRAFT");
+        assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
+                BigDecimal.class,f.tenant(),result.itemId())).isEqualByComparingTo("123.4500");
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                BigDecimal.class,f.tenant(),f.warehouseA(),result.itemId())).isEqualByComparingTo("2.5000");
+        assertThat(jdbc.queryForObject("SELECT group_id FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND revision=1",
+                UUID.class,f.tenant(),result.itemId())).isEqualTo(group);
+    }
+
+    @Test void sellerR0PgExistingOwnerCommandsRollbackDraftGroupPriceReceiptAndFact() throws Exception {
+        pgOnly();
+        Fixture f=setup(); UUID group=prepareComposition(f);
+        String sku="R0-ROLLBACK-"+UUID.randomUUID(), movementKey=key();
+        var attempted=new java.util.concurrent.atomic.AtomicReference<Composition>();
+        assertThatThrownBy(()->new TransactionTemplate(manager).execute(status->{
+            attempted.set(composeOwnerCommands(f,group,sku,movementKey));
+            throw new IllegalStateException("R0_FORCED_ROLLBACK_AFTER_OWNER_COMMANDS");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("R0_FORCED_ROLLBACK_AFTER_OWNER_COMMANDS");
+        assertThat(attempted.get()).isNotNull();
+        assertComposition(f,attempted.get(),0);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=? AND sku=?",
+                Integer.class,f.tenant(),sku)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND request_key=?",
+                Integer.class,f.tenant(),movementKey)).isZero();
+        // Same legitimate owner commands and movement key are usable after rollback.
+        var committed=new TransactionTemplate(manager).execute(status->composeOwnerCommands(f,group,sku,movementKey));
+        assertThat(committed).isNotNull();
+        assertComposition(f,committed,1);
+    }
+
 }

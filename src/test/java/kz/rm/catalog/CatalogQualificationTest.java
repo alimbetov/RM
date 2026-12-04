@@ -570,4 +570,33 @@ class CatalogQualificationTest {
                 .getContent().getFirst().amount()).isEqualByComparingTo("1");
     }
 
+
+    @Test void sellerEditR0EnforcedOwnerHasNoImplicitCatalogWriteOrPriceGrant() {
+        var t=tenant(); UUID editorId=user(); member(t,editorId);
+        grant(t,editorId,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE);
+        var editor=verified(editorId); var owner=verified(t.owner());
+        var product=commands.createDraft(editor,t.tenant(),"R0-OWNER-GRANTS",
+                CatalogItem.Kind.PRODUCT,"ru","Explicit grants",null);
+        assertThatThrownBy(()->commands.createDraft(owner,t.tenant(),"R0-OWNER-DENIED",
+                CatalogItem.Kind.PRODUCT,"ru","Denied",null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->commands.addPriceRevision(owner,t.tenant(),product.id(),
+                BigDecimal.ONE,"KZT",Instant.parse("2026-11-01T00:00:00Z"),0))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->groups.appendNode(owner,t.tenant(),CatalogItem.Kind.PRODUCT,
+                "R0-OWNER-GROUP","Denied",null,0)).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=?",
+                Integer.class,t.tenant())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                Long.class,t.tenant(),product.id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_price WHERE tenant_id=?",
+                Integer.class,t.tenant())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_node WHERE tenant_id=?",
+                Integer.class,t.tenant())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+                Integer.class,t.tenant(),product.id())).isEqualTo(1);
+        // The explicit employee grant, not membership ownership, permits pricing.
+        assertThat(commands.addPriceRevision(editor,t.tenant(),product.id(),
+                BigDecimal.ONE,"KZT",Instant.parse("2026-11-01T00:00:00Z"),0).rowVersion()).isEqualTo(1);
+    }
+
 }
