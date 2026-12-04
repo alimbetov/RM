@@ -70,6 +70,25 @@ public class WarehouseStaffScopeService {
             throw new SecurityException("WAREHOUSE_INACTIVE");
     }
 
+    /** Capture the versions of already authorized, locked receipt scope. */
+    public record ProductReceiptFence(long warehouseVersion,long scopeVersion) {}
+    @Transactional(propagation=Propagation.MANDATORY)
+    public ProductReceiptFence productReceiptFence(VerifiedActor actor,UUID tenant,UUID warehouse){
+        if(actor==null||!actor.isNativeSession())throw new SecurityException("Native admission required");
+        UUID user=actor.userId();
+        authorization.requireForCommand(user,tenant,DomainPermission.INVENTORY_RECEIVE);
+        requireAssigned(user,tenant,warehouse);
+        var result=jdbc.query("""
+            SELECT l.row_version,s.row_version FROM public.org_location l
+            JOIN public.iam_warehouse_staff_scope s ON s.tenant_id=l.workspace_id AND s.warehouse_id=l.id
+            WHERE l.workspace_id=? AND l.id=? AND l.status='ACTIVE' AND l.location_type='WAREHOUSE'
+              AND s.actor_user_id=? AND s.state='ACTIVE'
+            """,rs->rs.next()?new ProductReceiptFence(rs.getLong(1),rs.getLong(2)):null,tenant,warehouse,user);
+        if(result==null)throw new SecurityException("WAREHOUSE_SCOPE_REQUIRED");
+        actor.userId();
+        return result;
+    }
+
     @Transactional
     public void assign(VerifiedActor owner,UUID tenant,UUID warehouse,UUID staff) {
         if(owner==null||tenant==null)throw new SecurityException("OWNER_REQUIRED");

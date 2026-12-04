@@ -49,6 +49,7 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Autowired CatalogItemService catalog;
     @Autowired CatalogGroupService groups;
     @Autowired TenantAuthorization authorization;
+    @Autowired kz.rm.catalog.CatalogQueryService previewCatalog;
     @Autowired AuthenticatedInventoryCommands inventory;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
@@ -697,6 +698,91 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         });
         assertThatThrownBy(()->sessions.withActor(a.staff().token(),actor->adapter.template(actor,a.tenant(),issued)))
             .isInstanceOf(SecurityException.class);
+    }
+
+
+    private kz.rm.onboard.DurableProductPreview previewEngine(){
+        return new kz.rm.onboard.DurableProductPreview(jdbc,authorization,scopes,previewCatalog,groups);
+    }
+    private void previewSchema(){
+        var populator=new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+            new org.springframework.core.io.ClassPathResource("onboard/r1b-preview-candidate.sql"));
+        populator.execute(dataSource);
+    }
+    private void previewGrant(Fixture f){
+        sessions.withActorAndAccounts(f.owner().token(),Set.of(f.staff().id()),actor->{
+            roles.grant(actor,f.tenant(),f.role(),DomainPermission.CATALOG_READ);return null;
+        });
+    }
+    private byte[] previewInput(byte[] template,String sku,String group,String price,String quantity)throws Exception{
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(template));
+            var out=new java.io.ByteArrayOutputStream()){
+            var row=book.getSheet("RM_DATA").createRow(2);
+            row.createCell(0).setCellValue(sku);row.createCell(1).setCellValue("New draft");
+            row.createCell(3).setCellValue(group);row.createCell(4).setCellValue(price);row.createCell(5).setCellValue(quantity);
+            book.write(out);return out.toByteArray();
+        }
+    }
+    @Test void onboardR1bDurablePreviewRevalidationCancellationAndZeroOwnerWritesPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);
+        var engine=previewEngine();
+        var context=sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"ru"));
+        byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),context.id()));
+        var scanned=kz.rm.files.ProductWorkbookScanFixture.clean(
+            previewInput(template,"000123","R0-NATIVE","123.4500","2.5000"),"ru",context.id().toString());
+        var before=completeFootprint(f.tenant());
+        var settings=new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse()," DOC-1 ",null);
+        var p=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),context.id(),settings,scanned));
+        assertThat(p.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.READY);
+        assertThat(p.canApply()).isFalse();
+        assertThat(p.payload().settings().documentRef()).isEqualTo("DOC-1");
+        assertThat(p.payload().rows().getFirst().groupId()).isEqualTo(f.group());
+        assertThat(p.payload().rows().getFirst().sku()).isEqualTo("000123");
+        assertThat(p.payload().rows().getFirst().unitPrice()).isEqualByComparingTo("123.45");
+        assertThat(p.payload().receipts()).isEqualTo(1);
+        var restarted=previewEngine();
+        var persisted=sessions.withActor(f.staff().token(),actor->restarted.get(actor,f.tenant(),p.validationId()));
+        assertThat(persisted).isEqualTo(p);
+        var replacement=kz.rm.files.ProductWorkbookScanFixture.clean(
+            previewInput(template,"000124","R0-NATIVE","124.50","3"),"ru",context.id().toString());
+        var revised=sessions.withActor(f.staff().token(),actor->restarted.revalidate(actor,f.tenant(),p.validationId(),1,replacement));
+        assertThat(revised.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.READY);
+        assertThat(revised.requestKey()).isNotEqualTo(p.requestKey());
+        assertThat(revised.planDigest()).isNotEqualTo(p.planDigest());
+        var old=sessions.withActor(f.staff().token(),actor->restarted.get(actor,f.tenant(),p.validationId()));
+        assertThat(old.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.SUPERSEDED);
+        assertThat(old.requestKey()).isNull();
+        var canceled=sessions.withActor(f.staff().token(),actor->restarted.cancel(actor,f.tenant(),revised.validationId(),1));
+        assertThat(canceled.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.CANCELED);
+        assertThat(canceled.requestKey()).isNull();
+        assertThat(sessions.withActor(f.staff().token(),actor->restarted.cancel(actor,f.tenant(),revised.validationId(),1))).isEqualTo(canceled);
+        assertThat(completeFootprint(f.tenant())).isEqualTo(before);
+    }
+    @Test void onboardR1bExistingSkuForeignGroupAndRevokedReadFailClosedPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);
+        sessions.withActor(f.staff().token(),actor->catalog.createDraft(actor,f.tenant(),"000123",CatalogItem.Kind.SERVICE,"ru","Existing",null));
+        var before=completeFootprint(f.tenant());var engine=previewEngine();
+        var context=sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"en"));
+        byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),context.id()));
+        var scanned=kz.rm.files.ProductWorkbookScanFixture.clean(
+            previewInput(template,"000123","FOREIGN-GROUP","","1"),"en",context.id().toString());
+        var invalid=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),context.id(),
+                new kz.rm.onboard.ProductPreviewPlan.Settings(null,null,null),scanned));
+        assertThat(invalid.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.INVALID);
+        assertThat(invalid.previewId()).isNull();assertThat(invalid.requestKey()).isNull();
+        assertThat(invalid.payload().issues()).extracting(kz.rm.onboard.ProductPreviewPlan.Issue::code).contains(
+            kz.rm.onboard.ProductPreviewPlan.Code.SKU_ALREADY_EXISTS,kz.rm.onboard.ProductPreviewPlan.Code.GROUP_UNAVAILABLE,
+            kz.rm.onboard.ProductPreviewPlan.Code.WAREHOUSE_REQUIRED,kz.rm.onboard.ProductPreviewPlan.Code.DOCUMENT_REQUIRED);
+        assertThat(completeFootprint(f.tenant())).isEqualTo(before);
+        Fixture foreign=setup();previewGrant(foreign);
+        assertThatThrownBy(()->sessions.withActor(foreign.staff().token(),actor->engine.get(actor,foreign.tenant(),invalid.validationId())))
+            .isInstanceOf(SecurityException.class);
+        sessions.withActorAndAccounts(f.owner().token(),Set.of(f.staff().id()),actor->{
+            roles.revoke(actor,f.tenant(),f.role(),DomainPermission.CATALOG_READ);return null;
+        });
+        assertThatThrownBy(()->sessions.withActor(f.staff().token(),actor->engine.get(actor,f.tenant(),invalid.validationId())))
+            .isInstanceOf(SecurityException.class);
+        assertThat(completeFootprint(f.tenant())).isEqualTo(before);
     }
 
 }

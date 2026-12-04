@@ -200,6 +200,28 @@ public class TenantAuthorization {
         }
     }
 
+    /** Conservative preview snapshot, not an account generation or reusable permit.
+     * Re-read after current Native and explicit CATALOG grants under owner fences. */
+    public record ProductPreviewFence(UUID membershipId,long membershipVersion,long accountVersion) {}
+    @Transactional(propagation=Propagation.MANDATORY)
+    public ProductPreviewFence productPreviewFence(VerifiedActor actor,UUID tenant){
+        if(actor==null||!actor.isNativeSession())throw new SecurityException("Native admission required");
+        UUID user=actor.userId();
+        requireForCommand(user,tenant,DomainPermission.CATALOG_READ);
+        requireForCommand(user,tenant,DomainPermission.CATALOG_WRITE);
+        var result=jdbc.query("""
+            SELECT m.id,m.row_version,u.row_version
+            FROM public.iam_org_membership m
+            JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+            JOIN public.iam_user_account u ON u.id=m.user_id
+            WHERE w.id=? AND w.status='ACTIVE' AND m.user_id=? AND m.status='ACTIVE'
+              AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+            """,rs->rs.next()?new ProductPreviewFence(rs.getObject(1,UUID.class),rs.getLong(2),rs.getLong(3)):null,tenant,user);
+        if(result==null)throw new SecurityException("Preview lifecycle unavailable");
+        actor.userId();
+        return result;
+    }
+
     /**
      * Only for mutating domain transactions. The shared workspace lock is kept
      * until COMMIT, so an OWNER revocation (workspace FOR UPDATE) cannot cross

@@ -12,7 +12,23 @@ public final class ProductWorkbookScanAdmission {
     private final FileScanPort scanner;
     private final ProductWorkbookR1a codec=new ProductWorkbookR1a();
     ProductWorkbookScanAdmission(FileScanPort scanner){this.scanner=Objects.requireNonNull(scanner);}
+    /** Evidence of a CLEAN scan of the exact bytes consumed by the parser.
+     * Never construct from a request DTO or treat as an authorization grant. */
+    public static final class Scanned {
+        private final String fileSha256,locale,marker;
+        private final ProductWorkbookR1a.Parsed parsed;
+        private Scanned(String hash,String locale,String marker,ProductWorkbookR1a.Parsed parsed){
+            this.fileSha256=hash;this.locale=locale;this.marker=marker;this.parsed=parsed;
+        }
+        public String fileSha256(){return fileSha256;}
+        public String locale(){return locale;}
+        public String marker(){return marker;}
+        public ProductWorkbookR1a.Parsed parsed(){return parsed;}
+    }
     public ProductWorkbookR1a.Parsed scanAndParse(byte[] input,String locale,String expectedMarker){
+        return scanBound(input,locale,expectedMarker).parsed();
+    }
+    public Scanned scanBound(byte[] input,String locale,String expectedMarker){
         if(input==null||input.length==0)
             throw new ProductWorkbookR1a.WorkbookRejected(ProductWorkbookR1a.Code.XLSX_INVALID_FORMAT);
         if(input.length>ProductWorkbookR1a.MAX_BYTES)
@@ -24,7 +40,11 @@ public final class ProductWorkbookScanAdmission {
             catch(RuntimeException unavailable){result=FileScanPort.Verdict.ERROR;}
             if(result!=FileScanPort.Verdict.CLEAN)
                 throw new ProductWorkbookR1a.WorkbookRejected(ProductWorkbookR1a.Code.XLSX_SCAN_DENIED);
-            return codec.parseBound(snapshot,locale,expectedMarker);
+            var parsed=codec.parseBound(snapshot,locale,expectedMarker);
+            try{
+                String hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(snapshot));
+                return new Scanned(hash,locale,expectedMarker,parsed);
+            }catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException("SHA-256 unavailable",impossible);}
         }finally{Arrays.fill(snapshot,(byte)0);}
     }
 }
