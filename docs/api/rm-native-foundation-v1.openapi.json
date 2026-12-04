@@ -1139,6 +1139,16 @@
               }
             }
           },
+          "409": {
+            "description": "Optimistic revision conflict: CAT_GROUP_STALE_REVISION",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other errors; inspect the typed code",
             "content": {
@@ -1352,6 +1362,16 @@
           },
           "403": {
             "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Optimistic revision conflict: CAT_ASSIGNMENT_STALE_REVISION",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -24,7 +24,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | CRM | B | FE-CRM-001 repair saved; qualification pending | Pending |
 | Tasks | B | Lifecycle and cross-domain qualification open; coordinate Radar | Pending |
 | Files | B | Review/open | Pending |
-| Catalog | C | FE-CAT-001 repair saved; qualification pending | Pending |
+| Catalog | C | FE-CAT-001 saved; FE-CAT-002 stale group/assignment revision typed 409 candidate; read-only/tenant and concurrent assignment evidence source added; execution pending | [RM-FAS-CATALOG-R1](RM-FAS-CATALOG-R1.md) — NEEDS_REWORK |
 | Storefront | C | FE-STO-001..005 repair checkpoints; execution proof pending | Pending |
 | FX | C | FE-FX-001 repair saved; qualification pending | Pending |
 | Sales | D | Review/open | Pending |

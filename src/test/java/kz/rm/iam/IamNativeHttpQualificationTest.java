@@ -1120,6 +1120,9 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2))
             .andReturn().getResponse().getContentAsString());
         UUID newerId=UUID.fromString(newer.get("id").asText());
+        mvc.perform(write(post(groupRoot),owner,oc)
+            .content("{\"kind\":\"PRODUCT\",\"code\":\"QR_GROUP\",\"label\":\"Stale\",\"expectedRevision\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CAT_GROUP_STALE_REVISION"));
         mvc.perform(get(groupRoot).secure(true).cookie(owner).param("kind","PRODUCT").param("size","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
             .andExpect(jsonPath("$.items[0].id").value(child.get("id").asText()))
@@ -1134,6 +1137,9 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(put(assignmentPath),owner,oc)
             .content(mapper.writeValueAsString(java.util.Map.of("groupId",newerId,"expectedRevision",1))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+        mvc.perform(write(put(assignmentPath),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("groupId",groupId,"expectedRevision",1))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CAT_ASSIGNMENT_STALE_REVISION"));
         mvc.perform(get(assignmentPath).secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(newerId.toString()));
         mvc.perform(get(assignmentPath).secure(true).cookie(owner).param("revision","1"))

@@ -120,7 +120,7 @@ public class CatalogGroupService {
         long actual=jdbc.queryForObject("""
             SELECT COALESCE(MAX(revision),0) FROM crm.cat_group_node WHERE tenant_id=? AND kind=? AND group_code=?
             """,Long.class,tenant,kind.name(),code);
-        if(actual!=expectedRevision)throw new IllegalStateException("CAT_GROUP_STALE_REVISION");
+        if(actual!=expectedRevision)throw new CatalogGroupConflictException(CatalogGroupConflictException.Code.CAT_GROUP_STALE_REVISION);
         // Prevent repeating a logical code in its own ancestor chain, including old revisions.
         if(parent!=null) {
             record Ancestor(String code,UUID parentId,int depth){}
@@ -165,7 +165,7 @@ public class CatalogGroupService {
             """,Boolean.class,tenant,group,kind)))throw new IllegalArgumentException("CAT_ASSIGNMENT_GROUP_NOT_FOUND");
         long actual=jdbc.queryForObject("SELECT COALESCE(MAX(revision),0) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=?",
             Long.class,tenant,item);
-        if(actual!=expectedRevision)throw new IllegalStateException("CAT_ASSIGNMENT_STALE_REVISION");
+        if(actual!=expectedRevision)throw new CatalogGroupConflictException(CatalogGroupConflictException.Code.CAT_ASSIGNMENT_STALE_REVISION);
         var a=new Assignment(item,Math.incrementExact(actual),group);
         jdbc.update("INSERT INTO crm.cat_group_assignment(tenant_id,item_id,revision,kind,group_id) VALUES (?,?,?,?,?)",
             tenant,item,a.revision(),kind,group);

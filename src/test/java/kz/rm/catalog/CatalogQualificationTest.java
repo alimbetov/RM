@@ -131,6 +131,26 @@ class CatalogQualificationTest {
                 "ru","Промышленный датчик","MOD-1");
         var itemB=commands.createDraft(verified(staffB),b.tenant(),"SKU-001",
                 CatalogItem.Kind.PRODUCT,"ru","Other tenant product","MOD-1");
+        // FE-CAT-001: the same human has write permission in A and only read in B.
+        var groupA=groups.appendNode(actor,a.tenant(),CatalogItem.Kind.PRODUCT,"SHARED","A",null,0);
+        var groupB=groups.appendNode(verified(staffB),b.tenant(),CatalogItem.Kind.PRODUCT,"SHARED","B",null,0);
+        groups.assign(actor,a.tenant(),itemA.id(),groupA.id(),0);
+        groups.assign(verified(staffB),b.tenant(),itemB.id(),groupB.id(),0);
+        assertThat(groups.search(actor,b.tenant(),CatalogItem.Kind.PRODUCT,true,0,10).getContent())
+            .extracting(CatalogGroupService.Node::id).containsExactly(groupB.id());
+        assertThat(groups.getNode(actor,b.tenant(),groupB.id())).isEqualTo(groupB);
+        assertThat(groups.getAssignment(actor,b.tenant(),itemB.id(),null).groupId()).isEqualTo(groupB.id());
+        assertThat(queries.get(actor,b.tenant(),itemB.id(),Instant.now()).groupAssignment().groupId()).isEqualTo(groupB.id());
+        assertThatThrownBy(()->groups.getNode(actor,b.tenant(),groupA.id()))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->groups.getAssignment(actor,b.tenant(),itemA.id(),null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->groups.appendNode(actor,b.tenant(),CatalogItem.Kind.PRODUCT,"SHARED","Denied",null,1))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->groups.assign(actor,b.tenant(),itemB.id(),groupB.id(),1))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_node WHERE tenant_id=?",Integer.class,b.tenant())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=?",Integer.class,b.tenant())).isEqualTo(1);
         assertThat(itemA.sku()).isEqualTo("SKU-001");
         assertThat(itemA.modelCode()).isEqualTo("MOD-1");
         assertThat(itemA.rowVersion()).isZero();
@@ -457,6 +477,40 @@ class CatalogQualificationTest {
                 SELECT count(*) FROM crm.cat_item_event
                 WHERE tenant_id=? AND item_id=? AND action_code='PRICE_REVISED'
                 """,Integer.class,t.tenant(),product.id())).isEqualTo(1);
+    }
+
+    @Test void postgresCatalogGroupAssignmentOneRevisionWins() throws Exception {
+        try(var connection=java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()){
+            org.junit.jupiter.api.Assumptions.assumeTrue(connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=tenant();UUID first=user(),second=user();member(t,first);member(t,second);
+        grant(t,first,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE);
+        grant(t,second,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE);
+        var a=verified(first);var b=verified(second);
+        var item=commands.createDraft(a,t.tenant(),"GROUP-RACE",CatalogItem.Kind.PRODUCT,"ru","Product",null);
+        var g1=groups.appendNode(a,t.tenant(),CatalogItem.Kind.PRODUCT,"RACE-A","A",null,0);
+        var g2=groups.appendNode(b,t.tenant(),CatalogItem.Kind.PRODUCT,"RACE-B","B",null,0);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.function.BiFunction<VerifiedActor,UUID,java.util.concurrent.Callable<UUID>> command=(actor,group)->()->{
+            if(!start.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("race start timeout");
+            try{return groups.assign(actor,t.tenant(),item.id(),group,0).groupId();}
+            catch(CatalogGroupConflictException conflict){
+                assertThat(conflict.code()).isEqualTo(CatalogGroupConflictException.Code.CAT_ASSIGNMENT_STALE_REVISION);
+                return null;
+            }
+        };
+        try {
+            var x=pool.submit(command.apply(a,g1.id()));
+            var y=pool.submit(command.apply(b,g2.id()));
+            start.countDown();
+            UUID left=x.get(20,java.util.concurrent.TimeUnit.SECONDS),right=y.get(20,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat((left==null?0:1)+(right==null?0:1)).isEqualTo(1);
+            UUID winner=left==null?right:left;
+            assertThat(groups.getAssignment(a,t.tenant(),item.id(),null)).isEqualTo(new CatalogGroupService.Assignment(item.id(),1,winner));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=?",Integer.class,t.tenant(),item.id())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT group_id FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND revision=1",UUID.class,t.tenant(),item.id())).isEqualTo(winner);
+        }finally{pool.shutdownNow();}
     }
 
     @Test void postgresCatalogPriceAndAuditAreAppendOnly() throws Exception {
