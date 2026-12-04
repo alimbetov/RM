@@ -1,6 +1,6 @@
 {
   "schema": "RM-CI-R3.6A/v1",
-  "reviewedSha": "d946a993a775845758e3c6c5e3d480e5e88f0cb6",
+  "reviewedSha": "800e6983dd22b6fcb9d7c344e26a879939e191b6",
   "admission": "ADVISORY_ONLY",
   "executionPolicy": "UNCHANGED",
   "reuse": "FORBIDDEN",
@@ -24,7 +24,7 @@
   "workflows": [
     {
       "path": ".github/workflows/crm-r12-populated-upgrade.yml",
-      "reviewedBlob": "47f0d7edfb8b1999fb0c76e49b33973ef66cf437",
+      "reviewedBlob": "cec7b6ea3ea2f5c8643b4fb6552d08e741b76840",
       "domainHint": "CRM",
       "mandatoryRelease": true,
       "workflowName": "CRM R1.2 Populated PostgreSQL Upgrade Qualification",
@@ -97,7 +97,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "834199bbf3bda811b00e4bc88ee476c4148110e3",
+      "reviewedBlob": "e57a53f255093b0205a07b92834a2a84c0da037f",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -109,7 +109,8 @@
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
       "prePiiMaven429ReviewedBlob": "b438d3da6f709de55dd023aef01440431816171a",
-      "preSharedMavenPreflightReviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718"
+      "preSharedMavenPreflightReviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718",
+      "preIntegratedRestQ1ReviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40"
     },
     {
       "path": ".github/workflows/rm-ci-impact-shadow.yml",
@@ -125,7 +126,7 @@
     },
     {
       "path": ".github/workflows/rm-cur-r1c-commerce-admission.yml",
-      "reviewedBlob": "ff1d3446f33a78e9e8cb59b49fe7c6053b612a52",
+      "reviewedBlob": "2f7bbf979b44c2658ed57c9d2ed9cc86f8f6e2b3",
       "domainHint": "FX",
       "mandatoryRelease": false,
       "directReview": [
@@ -173,7 +174,7 @@
     },
     {
       "path": ".github/workflows/rm-development-admission.yml",
-      "reviewedBlob": "d9449f5b8e244c0febcc1cf7ed35acddb8bd95a7",
+      "reviewedBlob": "4920b4c214008cdb3e766045f8c76fdb19dc11d8",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -189,7 +190,7 @@
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
-      "reviewedBlob": "dda9dec2d55eb290e316e1e51bdf17a37f8d2f92",
+      "reviewedBlob": "19f19b5081954ff00324d77acfc5e44c7b363872",
       "domainHint": "EVT",
       "mandatoryRelease": false,
       "directReview": [
@@ -198,7 +199,8 @@
         "EXISTING_MANDATORY_RELEASE_SET_UNCHANGED"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preIntegratedRestQ1ReviewedBlob": "dda9dec2d55eb290e316e1e51bdf17a37f8d2f92"
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
@@ -281,7 +283,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-a1-schema.yml",
-      "reviewedBlob": "d7efb8c8e4a03fe39ca01fb7845627ecbfcaae59",
+      "reviewedBlob": "ba7cb261767e586ae3611cdf36facdb7315f5eb9",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": true,
       "workflowName": "RM Intelligence A1 PostgreSQL Source Schema",
@@ -295,7 +297,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-targeted-pg.yml",
-      "reviewedBlob": "4cff0c37f29e9312e1ad531f7623414ae8a7dc6e",
+      "reviewedBlob": "d23d20ab5614a238379c3b1c45f1b9f1025255f3",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": false,
       "directReview": [
@@ -303,7 +305,8 @@
         "ISOLATED_INTELLIGENCE_DIAGNOSTICS_ONLY",
         "LINEAR_HISTORY_SCOPE_GUARD",
         "ARS_NINE_REQUIRED_CASES_ADDED_NO_EXECUTION_POLICY_CHANGE",
-        "D06C_FIXTURE_XLSX_ARTIFACT_AND_CHECKSUM_VALIDATION_NO_GATE_CHANGE"
+        "D06C_FIXTURE_XLSX_ARTIFACT_AND_CHECKSUM_VALIDATION_NO_GATE_CHANGE",
+        "FF03_TARGETED_ABC_XYZ_TEST_ADDITION_ONLY_NO_EXECUTION_POLICY_CHANGE"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED"
@@ -321,7 +324,7 @@
     },
     {
       "path": ".github/workflows/rm-mvp-w23-service-strict-pg.yml",
-      "reviewedBlob": "b2e5bd6db1b799d5948dbc5c0fd9a799e3c3cf61",
+      "reviewedBlob": "13df63d97748edfa86cb10088f1d3043385d0c71",
       "domainHint": "CROSS_DOMAIN",
       "mandatoryRelease": true,
       "workflowName": "RM MVP W2-W5 Service Journeys PostgreSQL Qualification",
@@ -331,7 +334,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preIntegratedRestQ1ReviewedBlob": "b2e5bd6db1b799d5948dbc5c0fd9a799e3c3cf61"
     },
     {
       "path": ".github/workflows/rm-qr06b-pg.yml",
@@ -531,7 +535,7 @@
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",
-      "reviewedBlob": "57f9c15a4a2870259c9450129088c64b42ccc7ef",
+      "reviewedBlob": "ec6c84beba3d332bc413683232af595c349192eb",
       "domainHint": "FILES",
       "mandatoryRelease": false,
       "workflowName": "RM W3-Q1 PostgreSQL Concurrent and Populated Qualification",
@@ -545,7 +549,7 @@
     },
     {
       "path": ".github/workflows/rustfs-real-infra-e2e.yml",
-      "reviewedBlob": "ac82a0c37708c5db28147cba0883f82dc586599f",
+      "reviewedBlob": "ef0ee1e74b40127eb7bd65314ced8c63242a9a7c",
       "domainHint": "FILES",
       "mandatoryRelease": true,
       "workflowName": "RustFS Real Infrastructure E2E",

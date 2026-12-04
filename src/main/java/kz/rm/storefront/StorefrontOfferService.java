@@ -134,11 +134,11 @@ public class StorefrontOfferService {
                                      BigDecimal approvedKzt, long expectedVersion) {
         Offer current=get(actor,tenant,offerId);
         if(current.state()!=State.PUBLISHED)
-            throw new IllegalStateException("FX_SELLER_APPROVAL_PUBLISHED_ONLY");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.FX_SELLER_APPROVAL_PUBLISHED_ONLY);
         if(current.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         if(!"KZT".equals(current.currency()))
-            throw new IllegalStateException("FX_SELLER_APPROVAL_KZT_ONLY");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.FX_SELLER_APPROVAL_KZT_ONLY);
         return updatePrice(actor,tenant,offerId,current.title(),
                 approvedKzt,"KZT",expectedVersion);
     }
@@ -164,6 +164,41 @@ public class StorefrontOfferService {
             throw new SecurityException("Verified actor and selected tenant required");
         authorization.requireForCommand(actor.userId(), tenant, DomainPermission.STOREFRONT_OFFER_MANAGE);
         return fetch(tenant, offerId, false);
+    }
+
+    /** Authorized management collection, including non-public offer states. */
+    @Transactional
+    public org.springframework.data.domain.Page<Offer> search(VerifiedActor actor,UUID tenant,
+            State state,UUID catalogItemId,int page,int size) {
+        admit(actor,tenant,DomainPermission.STOREFRONT_OFFER_MANAGE);
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("Invalid offer page");
+        var where=new StringBuilder(" WHERE tenant_id=?");
+        var args=new java.util.ArrayList<Object>(List.of(tenant));
+        if(state!=null){where.append(" AND state=?");args.add(state.name());}
+        if(catalogItemId!=null){where.append(" AND catalog_item_id=?");args.add(catalogItemId);}
+        // One statement snapshot for count and rows, including an empty page.
+        // Do not use count(*) over the paged rows: an out-of-range page loses its total.
+        args.add(size);args.add((long)page*size);
+        record Counted(long total,Offer offer){}
+        var result=jdbc.query("""
+            WITH matching AS (
+                SELECT tenant_id,id,catalog_item_id,title,unit_price,currency,state,row_version
+                FROM crm.store_offer
+            """+where+"""
+            ), page_rows AS (
+                SELECT * FROM matching ORDER BY id LIMIT ? OFFSET ?
+            )
+            SELECT totals.total,p.tenant_id,p.id,p.catalog_item_id,p.title,p.unit_price,
+                   p.currency,p.state,p.row_version
+            FROM (SELECT count(*) AS total FROM matching) totals
+            LEFT JOIN page_rows p ON TRUE ORDER BY p.id
+            """,(rs,n)->new Counted(rs.getLong(1),rs.getObject(3,UUID.class)==null?null:
+                new Offer(rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
+                    rs.getObject(4,UUID.class),rs.getString(5),rs.getBigDecimal(6),
+                    rs.getString(7),State.valueOf(rs.getString(8)),rs.getLong(9))),args.toArray());
+        var rows=result.stream().map(Counted::offer).filter(java.util.Objects::nonNull).toList();
+        return new org.springframework.data.domain.PageImpl<>(rows,
+            org.springframework.data.domain.PageRequest.of(page,size),result.getFirst().total());
     }
 
     /**
@@ -213,7 +248,7 @@ public class StorefrontOfferService {
             WHERE tenant_id=? AND id=? AND row_version=? AND state='PUBLISHED'
               AND currency='KZT' AND unit_price=?
             """,candidate,tenant,current.id(),current.rowVersion(),current.unitPrice())!=1)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         UUID revision=UUID.randomUUID(),consumption=UUID.randomUUID(),receipt=UUID.randomUUID();
         // In the current release this insert fails closed in PostgreSQL.
         // The exception propagates and rolls back the preceding offer CAS.
@@ -262,15 +297,15 @@ public class StorefrontOfferService {
         Offer current=locked(tenant,offerId,expectedOfferVersion);
         requirePublicCurrency(current.currency());
         if(!"KZT".equals(current.currency()) || current.unitPrice().signum()<=0)
-            throw new IllegalStateException("COMMERCIAL_CONTEXT_KZT_REQUIRED");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.COMMERCIAL_CONTEXT_KZT_REQUIRED);
         validateCatalogProduct(tenant,current.catalogItemId(),true);
         CommercialContext existing=readCommercialContext(tenant,offerId);
         long revision=existing==null?0:existing.revision();
-        if(revision!=expectedContextRevision)throw new IllegalStateException("STALE_COMMERCIAL_CONTEXT");
+        if(revision!=expectedContextRevision)throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_COMMERCIAL_CONTEXT);
         if(existing!=null && existing.unitCode().equals(unitCode) && existing.taxBasis()==taxBasis)
             return existing;
         UUID id=UUID.randomUUID();
-        Instant now=Instant.now();
+        Instant now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         actor.userId();
         jdbc.update("""
             INSERT INTO crm.store_offer_commercial_context
@@ -287,6 +322,15 @@ public class StorefrontOfferService {
         admit(actor,tenant,DomainPermission.STOREFRONT_OFFER_MANAGE);
         fetch(tenant,offerId,false);
         return readCommercialContext(tenant,offerId);
+    }
+
+    /** HTTP-facing read: absence is an explicit onboarding state, not empty JSON. */
+    @Transactional
+    public CommercialContext requireCommercialContext(VerifiedActor actor,UUID tenant,UUID offerId){
+        CommercialContext current=commercialContext(actor,tenant,offerId);
+        if(current==null)throw new StorefrontNotFoundException(
+            StorefrontNotFoundException.Code.COMMERCIAL_CONTEXT_NOT_CONFIGURED,"Commercial context not configured");
+        return current;
     }
 
     private CommercialContext readCommercialContext(UUID tenant,UUID offerId) {
@@ -308,7 +352,7 @@ public class StorefrontOfferService {
         lockStorefront(tenant);
         Offer current = locked(tenant, offerId, expectedVersion);
         if (current.state() == target)
-            throw new IllegalStateException("OFFER_INVALID_STATE");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.OFFER_INVALID_STATE);
         boolean legal = switch (target) {
             case PUBLISHED -> current.state() == State.DRAFT
                     || current.state() == State.PAUSED || current.state() == State.HIDDEN;
@@ -316,13 +360,13 @@ public class StorefrontOfferService {
                     || current.state() == State.PAUSED || current.state() == State.HIDDEN;
             case DRAFT -> false;
         };
-        if (!legal) throw new IllegalStateException("Invalid offer transition");
+        if (!legal) throw new StorefrontConflictException(StorefrontConflictException.Code.OFFER_INVALID_STATE,"Invalid offer transition");
         if (target == State.PUBLISHED) {
             String storeState=jdbc.query("""
                     SELECT state FROM crm.store_front WHERE tenant_id=?
                     """, rs -> rs.next() ? rs.getString(1) : null, tenant);
             if (!"PUBLISHED".equals(storeState))
-                throw new IllegalStateException("STOREFRONT_UNAVAILABLE");
+                throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_UNAVAILABLE);
             requirePublicCurrency(current.currency());
             validateCatalogItem(tenant, current.catalogItemId(), true,true);
         }
@@ -346,7 +390,7 @@ public class StorefrontOfferService {
             throw new IllegalArgumentException("Expected offer version required");
         Offer current = fetch(tenant, id, true);
         if (current.rowVersion() != expectedVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         return current;
     }
 
@@ -362,7 +406,7 @@ public class StorefrontOfferService {
                 rs.getObject(3, UUID.class), rs.getString(4), rs.getBigDecimal(5),
                 rs.getString(6), State.valueOf(rs.getString(7)), rs.getLong(8)),
                 tenant, id);
-        if (rows.isEmpty()) throw new IllegalArgumentException("Offer not found in tenant");
+        if (rows.isEmpty()) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Offer not found in tenant");
         return rows.getFirst();
     }
 
@@ -415,7 +459,7 @@ public class StorefrontOfferService {
         UUID id = jdbc.query("""
                 SELECT id FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenant);
-        if (id == null) throw new IllegalStateException("Tenant storefront required");
+        if (id == null) throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_UNAVAILABLE,"Tenant storefront required");
     }
 
     private void validateCatalogProduct(UUID tenant, UUID catalogItemId,
@@ -435,7 +479,7 @@ public class StorefrontOfferService {
         if (product == null || !("PRODUCT".equals(product.kind())||(allowService&&"SERVICE".equals(product.kind())))
                 || "ARCHIVED".equals(product.state())
                 || (requirePublished && !"PUBLISHED".equals(product.state())))
-            throw new IllegalStateException("Offer requires eligible catalog PRODUCT");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.CATALOG_ITEM_NOT_ELIGIBLE,"Offer requires eligible catalog PRODUCT");
     }
 
     private static void validatePrice(String title, BigDecimal amount, String currency) {

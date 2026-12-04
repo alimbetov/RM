@@ -59,6 +59,30 @@ class KmsCryptoQualificationTest {
     }
 
     @Test
+    void boundedBatchPreservesOrderAuthenticationAndTenantIsolation(){
+        UUID tenant=UUID.randomUUID(),other=UUID.randomUUID();
+        keyService.provision(tenant);keyService.provision(other);
+        var a=new CryptoContext(tenant,"crm_contact",UUID.randomUUID(),"name");
+        var b=new CryptoContext(tenant,"crm_contact",a.entityId(),"email");
+        var first=crypto.encrypt(a,"name");
+        var second=crypto.encrypt(b,"email");
+        var r=new TenantCryptoPort.Read(a,first);
+        var s=new TenantCryptoPort.Read(b,second);
+        assertThat(crypto.decryptBatch(tenant,java.util.List.of(r,s,r))).containsExactly("name","email","name");
+        assertThat(crypto.decryptBatch(tenant,java.util.List.of())).isEmpty();
+        assertThatThrownBy(()->crypto.decryptBatch(tenant,java.util.Collections.nCopies(401,r)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->crypto.decryptBatch(other,java.util.List.of(r)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->crypto.decryptBatch(tenant,java.util.List.of(r,new TenantCryptoPort.Read(b,first))))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(()->crypto.decryptBatch(tenant,java.util.List.of(new TenantCryptoPort.Read(a,
+            new EncryptedValue(1,999,first.nonce(),first.ciphertextAndTag())))))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(crypto.decryptBatch(tenant,java.util.List.of(r))).containsExactly("name");
+    }
+
+    @Test
     void envelopeDefensivelyCopiesArrays() {
         var nonce = new byte[12];
         var ct = new byte[16];

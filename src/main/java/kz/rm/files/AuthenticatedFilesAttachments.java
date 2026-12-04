@@ -10,6 +10,14 @@ import java.util.UUID;
 public class AuthenticatedFilesAttachments {
     private final FileAttachmentService service;
     public AuthenticatedFilesAttachments(FileAttachmentService service){this.service=service;}
+    public AvatarReference avatar(VerifiedActor actor,UUID tenant,AvatarOwner type,UUID ownerId){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return service.avatar(actor,tenant,type,ownerId);
+    }
+    public AvatarReference changeAvatar(VerifiedActor actor,UUID tenant,AvatarOwner type,UUID ownerId,UUID fileId,long expectedVersion){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return service.changeAvatar(actor,tenant,type,ownerId,fileId,expectedVersion);
+    }
     public UUID attachCustomer(VerifiedActor actor,UUID tenant,UUID fileId,
                                UUID customerId,String purpose){
         if(actor==null)throw new SecurityException("Verified actor required");

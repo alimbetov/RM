@@ -7,7 +7,7 @@ public record LocationSearch(OrganizationLocationEntity.Type type,
                              OrganizationLocationEntity.Status status, String name) {
     public LocationSearch {
         if (name != null) {
-            name = name.trim();
+            name = java.text.Normalizer.normalize(name.strip(),java.text.Normalizer.Form.NFC);
             if (name.length() > 100) throw new IllegalArgumentException("Name filter too long");
             if (name.isEmpty()) name = null;
         }

@@ -21,6 +21,7 @@ jobs:
       - name: Verify contract and negative evidence scenarios
         run: |
           python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+          python3 -m unittest discover -s .github/scripts -p 'test_verify_rm_ci_workflow_inventory.py' -v
           python3 -m unittest discover -s .github/scripts -p 'test_verify_rm_development_admission.py' -v
       - name: Verify independent live GitHub evidence
         id: admission

@@ -15,6 +15,8 @@ import java.time.*;
 import java.util.*;
 
 /** Qualification-only native adapter; verified service owns all authority. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-CRM-001"},journeys={"CRM_CUSTOMER_CONTACT_LIFECYCLE"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/crm/customers")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")

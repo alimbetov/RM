@@ -892,4 +892,118 @@ class StorefrontManagementQualificationTest {
         }
     }
 
+    // THIRD-Q-D: owner context requires explicit operational MANAGE as well as ownership.
+    private SellerPriceR0 contextFixture() {
+        var x=sellerPriceR0();
+        roles.assignOwnWorkingRole(x.owner(),x.fixture().tenant(),x.roleId());
+        return x;
+    }
+
+    private StorefrontOfferService.CommercialContext context(SellerPriceR0 x,long revision,String unit) {
+        return offers.confirmCommercialContext(x.owner(),x.fixture().tenant(),x.offerId(),
+                x.version(),revision,unit,StorefrontOfferService.TaxBasis.NONE);
+    }
+
+    private void assertContext(SellerPriceR0 x,int revisions,String unit) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_commercial_context WHERE tenant_id=? AND offer_id=?",
+                Integer.class,x.fixture().tenant(),x.offerId())).isEqualTo(revisions);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code='STOREFRONT_COMMERCIAL_CONTEXT_CONFIRMED'",
+                Integer.class,x.fixture().tenant(),x.offerId())).isEqualTo(revisions);
+        if(revisions>0) {
+            assertThat(jdbc.queryForObject("SELECT unit_code FROM crm.store_offer_commercial_context WHERE tenant_id=? AND offer_id=? AND revision=?",
+                    String.class,x.fixture().tenant(),x.offerId(),revisions)).isEqualTo(unit);
+            assertThat(jdbc.queryForObject("SELECT approved_by FROM crm.store_offer_commercial_context WHERE tenant_id=? AND offer_id=? AND revision=?",
+                    UUID.class,x.fixture().tenant(),x.offerId(),revisions)).isEqualTo(x.fixture().owner());
+        }
+    }
+
+    // The first command holds its transaction open while the second is attempted.
+    // Both commands use independently committed service transactions.
+    private <A,B> void contextRace(java.util.concurrent.Callable<A> first,
+            java.util.concurrent.Callable<B> second,java.util.function.Consumer<A> firstCheck,
+            java.util.function.Consumer<B> secondCheck) throws Exception {
+        var committedWork=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var attempted=new java.util.concurrent.CountDownLatch(1);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var a=pool.submit(()->tx.execute(status->{
+                try {
+                    A result=first.call();
+                    committedWork.countDown();
+                    awaitR0(release);
+                    return result;
+                } catch(RuntimeException e) { throw e; }
+                catch(Exception e) { throw new IllegalStateException(e); }
+            }));
+            try {
+                assertThat(committedWork.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                var b=pool.submit(()->{attempted.countDown();return second.call();});
+                assertThat(attempted.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->b.get(250,java.util.concurrent.TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                release.countDown();
+                firstCheck.accept(a.get(20,java.util.concurrent.TimeUnit.SECONDS));
+                secondCheck.accept(b.get(20,java.util.concurrent.TimeUnit.SECONDS));
+            } finally { release.countDown(); }
+        }
+    }
+
+    @Test void fasContextConcurrentWritersOneRevisionWinsPg() throws Exception {
+        postgresOnly();
+        var x=contextFixture();
+        contextRace(()->context(x,0,"PIECE"),()->{
+            try { context(x,0,"BOX"); throw new AssertionError("Stale context accepted"); }
+            catch(StorefrontConflictException e) {return e.code();}
+        },a->assertThat(a.revision()).isEqualTo(1),
+          b->assertThat(b).isEqualTo(StorefrontConflictException.Code.STALE_COMMERCIAL_CONTEXT));
+        assertContext(x,1,"PIECE");
+        assertR0Price(x,"100",x.version(),1);
+    }
+
+    @Test void fasContextVersusPriceUpdatePg() throws Exception {
+        postgresOnly();
+        var x=contextFixture();
+        contextRace(()->offers.updatePrice(x.seller(),x.fixture().tenant(),x.offerId(),
+                "Changed",new java.math.BigDecimal("125"),"KZT",x.version()),()->{
+            try { context(x,0,"PIECE"); throw new AssertionError("Stale offer accepted"); }
+            catch(StorefrontConflictException e) {return e.code();}
+        },a->assertThat(a.rowVersion()).isEqualTo(x.version()+1),
+          b->assertThat(b).isEqualTo(StorefrontConflictException.Code.STALE_OFFER_VERSION));
+        assertContext(x,0,null);
+        assertR0Price(x,"125",x.version()+1,2);
+
+        var y=contextFixture();
+        contextRace(()->context(y,0,"PIECE"),
+                ()->offers.updatePrice(y.seller(),y.fixture().tenant(),y.offerId(),
+                        "Changed",new java.math.BigDecimal("125"),"KZT",y.version()),
+                a->assertThat(a.revision()).isEqualTo(1),
+                b->assertThat(b.rowVersion()).isEqualTo(y.version()+1));
+        assertContext(y,1,"PIECE");
+        assertR0Price(y,"125",y.version()+1,2);
+    }
+
+    @Test void fasContextVersusRoleRevocationPg() throws Exception {
+        postgresOnly();
+        var x=contextFixture();
+        contextRace(()->context(x,0,"PIECE"),()->{
+            roles.revoke(x.owner(),x.fixture().tenant(),x.roleId(),DomainPermission.STOREFRONT_OFFER_MANAGE);
+            return true;
+        },a->assertThat(a.revision()).isEqualTo(1),b->assertThat(b).isTrue());
+        assertThatThrownBy(()->context(x,1,"BOX")).isInstanceOf(SecurityException.class);
+        assertContext(x,1,"PIECE");
+        assertR0Price(x,"100",x.version(),1);
+
+        var y=contextFixture();
+        contextRace(()->{
+            roles.revoke(y.owner(),y.fixture().tenant(),y.roleId(),DomainPermission.STOREFRONT_OFFER_MANAGE);
+            return true;
+        },()->{
+            try { context(y,0,"PIECE"); return false; }
+            catch(SecurityException denied) { return true; }
+        },a->assertThat(a).isTrue(),b->assertThat(b).isTrue());
+        assertContext(y,0,null);
+        assertR0Price(y,"100",y.version(),1);
+    }
+
 }

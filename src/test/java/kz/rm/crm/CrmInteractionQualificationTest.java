@@ -63,6 +63,501 @@ class CrmInteractionQualificationTest {
         return new OidcActorResolver(decoder,users).resolve("synthetic-only");
     }
 
+
+    /**
+     * Dedicated PostgreSQL rehearsal only: actual schema and service SQL, populated
+     * copy/swap, then transaction rollback. No persistent partition migration.
+     */
+    @Test void perfR36PopulatedInteractionEventHash16Rehearsal() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("rm.perf.r36.required"),
+            "dedicated populated migration rehearsal");
+        assertThat(jdbc.queryForObject("SHOW server_version_num",Integer.class)).isBetween(170000,179999);
+        var a=tenant();var b=tenant();
+        var actor=verified(a.actorId());var other=verified(b.actorId());
+        var ca=customers.createCompany(actor,a.tenantId(),"Partition A",null);
+        var cb=customers.createCompany(other,b.tenantId(),"Partition B",null);
+        var when=Instant.parse("2026-11-21T10:00:00Z");
+        var live=interactions.record(actor,a.tenantId(),ca.id(),null,
+            CrmInteractionService.Kind.NOTE,null,when,null,"perf-live-"+UUID.randomUUID());
+        var bulkA=interactions.record(actor,a.tenantId(),ca.id(),null,
+            CrmInteractionService.Kind.NOTE,null,when,null,"perf-bulk-"+UUID.randomUUID());
+        var bulkB=interactions.record(other,b.tenantId(),cb.id(),null,
+            CrmInteractionService.Kind.NOTE,null,when,null,"perf-bulk-"+UUID.randomUUID());
+        long original=eventCount("crm.customer_interaction_event");
+        var originalHistory=interactions.history(actor,a.tenantId(),live.id(),100);
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status->{
+            // Dedicated CI database, no external callers. Access-exclusive lock
+            // ensures the copy cannot miss an event during the rehearsal.
+            jdbc.execute("LOCK TABLE crm.customer_interaction_event IN ACCESS EXCLUSIVE MODE");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_constraint WHERE contype='f'
+                AND confrelid='crm.customer_interaction_event'::regclass
+                """,Long.class)).as("inbound FK must be explicitly migrated").isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_depend d JOIN pg_rewrite r ON r.oid=d.objid
+                WHERE d.classid='pg_rewrite'::regclass
+                  AND d.refobjid='crm.customer_interaction_event'::regclass
+                  AND d.refclassid='pg_class'::regclass
+                """,Long.class)).as("dependent views must be explicitly migrated").isZero();
+            // Synthetic storage stress, not a claim of 100k real lifecycle transitions.
+            seedHistory(a,bulkA.id(),75000);
+            seedHistory(b,bulkB.id(),25000);
+            long populated=eventCount("crm.customer_interaction_event");
+            assertThat(populated).isEqualTo(original+100000);
+            jdbc.execute("ANALYZE crm.customer_interaction_event");
+            var before=interactions.history(actor,a.tenantId(),bulkA.id(),100);
+            assertThat(before).hasSize(100);
+            measureHistory("ordinary",a.tenantId(),bulkA.id());
+            var fks=jdbc.queryForList("""
+                SELECT conname,pg_get_constraintdef(oid) AS definition FROM pg_constraint
+                WHERE conrelid='crm.customer_interaction_event'::regclass AND contype='f'
+                ORDER BY conname
+                """);
+            assertThat(fks).hasSize(2);
+            var triggers=jdbc.queryForList("""
+                SELECT pg_get_triggerdef(oid) FROM pg_trigger
+                WHERE tgrelid='crm.customer_interaction_event'::regclass AND NOT tgisinternal
+                ORDER BY tgname
+                """,String.class);
+            assertThat(triggers).hasSize(1);
+            // LIKE copies PK, UNIQUE, CHECK and ordinary/partial indexes, but
+            // deliberately does not copy FKs or triggers. Recreate these explicitly.
+            jdbc.execute("""
+                CREATE TABLE crm.rm_perf_interaction_event_candidate
+                (LIKE crm.customer_interaction_event INCLUDING ALL) PARTITION BY HASH(tenant_id)
+                """);
+            for(int i=0;i<16;i++)jdbc.execute("CREATE TABLE crm.rm_perf_interaction_event_p"+i+
+                " PARTITION OF crm.rm_perf_interaction_event_candidate FOR VALUES WITH (MODULUS 16, REMAINDER "+i+")");
+            for(var fk:fks){
+                String name=(String)fk.get("conname");
+                assertThat(name).matches("[a-z_][a-z0-9_]*");
+                jdbc.execute("ALTER TABLE crm.rm_perf_interaction_event_candidate ADD CONSTRAINT "+name+" "+fk.get("definition"));
+            }
+            jdbc.update("INSERT INTO crm.rm_perf_interaction_event_candidate SELECT * FROM crm.customer_interaction_event");
+            assertThat(eventCount("crm.rm_perf_interaction_event_candidate")).isEqualTo(populated);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM (
+                    (SELECT * FROM crm.customer_interaction_event EXCEPT ALL
+                     SELECT * FROM crm.rm_perf_interaction_event_candidate)
+                    UNION ALL
+                    (SELECT * FROM crm.rm_perf_interaction_event_candidate EXCEPT ALL
+                     SELECT * FROM crm.customer_interaction_event)
+                ) diff
+                """,Long.class)).as("exact bidirectional row equality").isZero();
+            jdbc.execute("ALTER TABLE crm.customer_interaction_event RENAME TO rm_perf_interaction_event_original");
+            jdbc.execute("ALTER TABLE crm.rm_perf_interaction_event_candidate RENAME TO customer_interaction_event");
+            for(String trigger:triggers)jdbc.execute(trigger);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_partition_tree('crm.customer_interaction_event'::regclass) WHERE isleaf
+                """,Integer.class)).isEqualTo(16);
+            assertThat(jdbc.queryForList("""
+                SELECT contype::text||':'||pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid='crm.customer_interaction_event'::regclass ORDER BY 1
+                """,String.class)).containsExactlyElementsOf(jdbc.queryForList("""
+                SELECT contype::text||':'||pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid='crm.rm_perf_interaction_event_original'::regclass ORDER BY 1
+                """,String.class));
+            // Compare index definitions independent of generated names and table names.
+            String indexShape="""
+                SELECT substring(pg_get_indexdef(indexrelid) from ' USING .*') FROM pg_index
+                WHERE indrelid=?::regclass ORDER BY 1
+                """;
+            assertThat(jdbc.queryForList(indexShape,String.class,"crm.customer_interaction_event"))
+                .containsExactlyElementsOf(jdbc.queryForList(indexShape,String.class,"crm.rm_perf_interaction_event_original"));
+            jdbc.execute("ANALYZE crm.customer_interaction_event");
+            assertThat(interactions.history(actor,a.tenantId(),bulkA.id(),100)).isEqualTo(before);
+            assertThat(interactions.history(actor,a.tenantId(),bulkB.id(),100)).isEmpty();
+            measureHistory("hash16",a.tenantId(),bulkA.id());
+            jdbc.execute("SET LOCAL plan_cache_mode=force_generic_plan");
+            jdbc.execute("SET LOCAL enable_partition_pruning=on");
+            jdbc.execute("""
+                PREPARE rm_perf_r36_history(uuid,uuid) AS
+                SELECT id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at
+                FROM crm.customer_interaction_event WHERE tenant_id=$1 AND interaction_id=$2
+                ORDER BY occurred_at DESC,id DESC LIMIT 100
+                """);
+            try{
+                var plan=String.join("\n",jdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE rm_perf_r36_history('"+
+                    a.tenantId()+"','"+bulkA.id()+"')",String.class));
+                assertThat(plan).contains("Subplans Removed: 15");
+                System.out.println("PERF-R36-PRUNING\n"+plan);
+            }finally{jdbc.execute("DEALLOCATE rm_perf_r36_history");}
+            // Assert each original invariant with its own savepoint, so the
+            // negative statement cannot abort the enclosing rehearsal.
+            String base="INSERT INTO crm.customer_interaction_event(tenant_id,id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP)";
+            var first=originalHistory.getFirst();
+            rejectEventSql("23505",base,a.tenantId(),first.id(),live.id(),a.actorId(),"CREATED",null,900000L);
+            rejectEventSql("23505",base,a.tenantId(),UUID.randomUUID(),live.id(),a.actorId(),"CREATED",null,0L);
+            rejectEventSql("23503",base,a.tenantId(),UUID.randomUUID(),bulkB.id(),a.actorId(),"CREATED",null,900000L);
+            rejectEventSql("23503",base,a.tenantId(),UUID.randomUUID(),live.id(),UUID.randomUUID(),"CREATED",null,900000L);
+            rejectEventSql("23514",base,a.tenantId(),UUID.randomUUID(),live.id(),a.actorId(),"INVALID",null,900000L);
+            rejectEventSql("P0001","UPDATE crm.customer_interaction_event SET action_code='CANCELLED' WHERE tenant_id=? AND id=?",a.tenantId(),first.id());
+            rejectEventSql("P0001","DELETE FROM crm.customer_interaction_event WHERE tenant_id=? AND id=?",a.tenantId(),first.id());
+            // Real business writer and real history read against swapped table.
+            var completed=interactions.complete(actor,a.tenantId(),live.id(),0);
+            assertThat(completed.rowVersion()).isEqualTo(1);
+            assertThat(interactions.history(actor,a.tenantId(),live.id(),100))
+                .extracting(CrmInteractionService.Event::action).containsExactlyInAnyOrder("CREATED","COMPLETED");
+            assertThat(eventCount("crm.customer_interaction_event")).isEqualTo(populated+1);
+            System.out.printf("PERF-R36-REHEARSAL rows=%d partitions=16 exactRows=true constraints=true realWriter=true%n",populated);
+            status.setRollbackOnly();
+        });
+        assertThat(eventCount("crm.customer_interaction_event")).isEqualTo(original);
+        assertThat(interactions.get(actor,a.tenantId(),live.id()).rowVersion()).isZero();
+        assertThat(interactions.history(actor,a.tenantId(),live.id(),100)).isEqualTo(originalHistory);
+        assertThat(jdbc.queryForObject("SELECT relkind::text FROM pg_class WHERE oid='crm.customer_interaction_event'::regclass",String.class)).isEqualTo("r");
+        assertThat(jdbc.queryForObject("SELECT to_regclass('crm.rm_perf_interaction_event_original')::text",String.class)).isNull();
+        System.out.println("PERF-R36-ROLLBACK restored=true");
+    }
+
+    private long eventCount(String table){
+        return jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class);
+    }
+    private void seedHistory(Tenant t,UUID interaction,int count){
+        jdbc.update("""
+            INSERT INTO crm.customer_interaction_event
+            (tenant_id,id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at)
+            SELECT ?,md5(?::text||':'||g)::uuid,?,?,'NEXT_ACTION_SET',g+999,g+1000,
+                   TIMESTAMP WITH TIME ZONE '2026-11-21 12:00:00+00'+g*INTERVAL '1 second'
+            FROM generate_series(1,?) g
+            """,t.tenantId(),interaction,interaction,t.actorId(),count);
+    }
+    private void measureHistory(String layout,UUID tenant,UUID interaction){
+        String sql="""
+            SELECT id,interaction_id,actor_id,action_code,previous_version,new_version,occurred_at
+            FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?
+            ORDER BY occurred_at DESC,id DESC LIMIT 100
+            """;
+        var times=new java.util.ArrayList<Long>();
+        for(int i=0;i<35;i++){
+            long start=System.nanoTime();
+            assertThat(jdbc.queryForList(sql,tenant,interaction)).hasSize(100);
+            if(i>=5)times.add(System.nanoTime()-start);
+        }
+        times.sort(Long::compare);
+        System.out.printf(java.util.Locale.ROOT,"PERF-R36-BENCH layout=%s p50Ms=%.3f p95Ms=%.3f%n",layout,times.get(14)/1e6,times.get(28)/1e6);
+        System.out.println("PERF-R36-PLAN "+layout+"\n"+String.join("\n",
+            jdbc.queryForList("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+sql,String.class,tenant,interaction)));
+    }
+    private void rejectEventSql(String state,String sql,Object... args){
+        jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) c->{
+            var save=c.setSavepoint();
+            try(var stmt=c.prepareStatement(sql)){
+                for(int i=0;i<args.length;i++)stmt.setObject(i+1,args[i]);
+                try{
+                    stmt.executeUpdate();
+                    throw new AssertionError("Expected SQLSTATE "+state);
+                }catch(java.sql.SQLException ex){
+                    assertThat(ex.getSQLState()).isEqualTo(state);
+                }
+            }finally{c.rollback(save);c.releaseSavepoint(save);}
+            return null;
+        });
+    }
+
+
+    @Autowired javax.sql.DataSource perfDataSource;
+
+    @Test void perfR37SecurityConcurrentWriterAndDisconnectQualification() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("rm.perf.r37.required"),
+            "dedicated PostgreSQL DDL rehearsal");
+        assertThat(jdbc.queryForObject("SHOW server_version_num",Integer.class)).isBetween(170000,179999);
+        String schema="rm_perf_"+UUID.randomUUID().toString().replace("-","");
+        String table=schema+".events";
+        String role="rm_perf_reader_"+UUID.randomUUID().toString().replace("-","");
+        try {
+            jdbc.execute("CREATE SCHEMA "+schema);
+            jdbc.execute("CREATE ROLE "+role+" NOLOGIN");
+            jdbc.execute("GRANT USAGE ON SCHEMA "+schema+" TO "+role);
+            jdbc.execute("CREATE TABLE "+table+" (tenant_id uuid NOT NULL,id bigint NOT NULL,revision bigint NOT NULL, PRIMARY KEY(tenant_id,id), UNIQUE(tenant_id,revision))");
+            jdbc.execute("GRANT SELECT ON "+table+" TO "+role);
+            UUID tenant=UUID.randomUUID(),other=UUID.randomUUID();
+            jdbc.update("INSERT INTO "+table+" VALUES (?,?,?)",tenant,1L,1L);
+            String owner=jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid=?::regclass",String.class,table);
+            // Preflight rejects unsupported RLS, column grants, inbound FK,
+            // views and publication membership rather than silently dropping them.
+            jdbc.execute("ALTER TABLE "+table+" ENABLE ROW LEVEL SECURITY");
+            assertThatThrownBy(()->perfR37Preflight(table)).isInstanceOf(IllegalStateException.class);
+            jdbc.execute("ALTER TABLE "+table+" DISABLE ROW LEVEL SECURITY");
+            perfR37Preflight(table);
+            // Writer commits BEFORE the exclusive lock is granted.
+            try(var writer=perfDataSource.getConnection();var migration=perfDataSource.getConnection();
+                var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+                writer.setAutoCommit(false);migration.setAutoCommit(false);
+                perfR37Insert(writer,table,tenant,2);
+                int writerPid=perfR37Pid(writer),migrationPid=perfR37Pid(migration);
+                var waiting=pool.submit(()->{
+                    try(var st=migration.createStatement()){
+                        st.execute("SET LOCAL lock_timeout='15s'");
+                        st.execute("LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE");
+                    }
+                    return true;
+                });
+                try{
+                    perfR37AwaitBlocked(migrationPid,writerPid);
+                    writer.commit();
+                    assertThat(waiting.get(20,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    perfR37Swap(migration,schema,role,owner);
+                    // Simulate loss of the migration database session before COMMIT.
+                    assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)",Boolean.class,migrationPid)).isTrue();
+                    perfR37AwaitGone(migrationPid);
+                    perfR37AssertDisconnected(migration);
+                }finally{if(!writer.isClosed())writer.rollback();}
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class)).isEqualTo(2L);
+            assertThat(jdbc.queryForObject("SELECT relkind::text FROM pg_class WHERE oid=?::regclass",String.class,table)).isEqualTo("r");
+            assertThat(jdbc.queryForObject("SELECT to_regclass(?)::text",String.class,schema+".events_old")).isNull();
+            System.out.println("PERF-R37-PRECOMMIT-DISCONNECT restored=true");
+            // A writer that starts before migration and executes a previously
+            // prepared statement after COMMIT must resolve the new parent.
+            try(var migration=perfDataSource.getConnection();var writer=perfDataSource.getConnection();
+                var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+                migration.setAutoCommit(false);writer.setAutoCommit(false);
+                try(var st=writer.createStatement()){
+                    st.execute("PREPARE rm_perf_r37_write(uuid,bigint,bigint) AS INSERT INTO "+table+" VALUES ($1,$2,$3)");
+                }
+                writer.commit();
+                int migrationPid=perfR37Pid(migration),writerPid=perfR37Pid(writer);
+                try(var st=migration.createStatement()){
+                    st.execute("SET LOCAL lock_timeout='15s'");
+                    st.execute("LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE");
+                }
+                perfR37Swap(migration,schema,role,owner);
+                var pending=pool.submit(()->{
+                    try(var st=writer.createStatement()){
+                        st.execute("SET LOCAL lock_timeout='15s'");
+                        st.execute("EXECUTE rm_perf_r37_write('"+other+"',3,3)");
+                        writer.commit();
+                    }
+                    return true;
+                });
+                try{
+                    perfR37AwaitBlocked(writerPid,migrationPid);
+                    migration.commit();
+                    assertThat(pending.get(20,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)",Boolean.class,migrationPid)).isTrue();
+                    perfR37AwaitGone(migrationPid);
+                    perfR37AssertDisconnected(migration);
+                }finally{
+                    if(!migration.isClosed())migration.rollback();
+                    if(!writer.isClosed())try(var st=writer.createStatement()){st.execute("DEALLOCATE rm_perf_r37_write");writer.commit();}
+                }
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class)).isEqualTo(3L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+schema+".events_old",Long.class)).isEqualTo(2L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_partition_tree(?::regclass) WHERE isleaf",Integer.class,table)).isEqualTo(16);
+            assertThat(jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid=?::regclass",String.class,table)).isEqualTo(owner);
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'SELECT')",Boolean.class,role,table)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'INSERT')",Boolean.class,role,table)).isFalse();
+            // Verify effective role access, not just a catalog ACL string.
+            try(var c=perfDataSource.getConnection();var st=c.createStatement()){
+                c.setAutoCommit(false);
+                try{
+                    st.execute("SET LOCAL ROLE "+role);
+                    try(var rs=st.executeQuery("SELECT count(*) FROM "+table)){
+                        assertThat(rs.next()).isTrue();assertThat(rs.getLong(1)).isEqualTo(3L);
+                    }
+                    assertThatThrownBy(()->st.executeUpdate("INSERT INTO "+table+" VALUES ('"+tenant+"',4,4)"))
+                        .isInstanceOfSatisfying(java.sql.SQLException.class,e->assertThat(e.getSQLState()).isEqualTo("42501"));
+                }finally{c.rollback();}
+            }
+            System.out.println("PERF-R37-POSTCOMMIT-DISCONNECT retained=true");
+            System.out.println("PERF-R37-CONCURRENT-WRITER beforeAndAfter=true prepared=true acl=true");
+        }finally{
+            jdbc.execute("DROP SCHEMA IF EXISTS "+schema+" CASCADE");
+            jdbc.execute("DROP ROLE IF EXISTS "+role);
+        }
+    }
+
+    private void perfR37Preflight(String table){
+        Boolean supported=jdbc.queryForObject("""
+            SELECT c.relkind='r' AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity
+              AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid=c.oid)
+              AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=c.oid AND attacl IS NOT NULL)
+              AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE confrelid=c.oid AND contype='f')
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.refobjid=c.oid
+                  AND d.refclassid='pg_class'::regclass AND d.classid='pg_rewrite'::regclass)
+              AND NOT EXISTS (SELECT 1 FROM pg_publication_tables p JOIN pg_namespace n ON n.oid=c.relnamespace
+                  WHERE p.schemaname=n.nspname AND p.tablename=c.relname)
+            FROM pg_class c WHERE c.oid=?::regclass
+            """,Boolean.class,table);
+        if(!Boolean.TRUE.equals(supported))throw new IllegalStateException("Unsupported partition dependency");
+    }
+    private void perfR37AssertDisconnected(java.sql.Connection c){
+        assertThatThrownBy(()->{try(var st=c.createStatement()){st.execute("SELECT 1");}})
+            .isInstanceOfSatisfying(java.sql.SQLException.class,e->assertThat(e.getSQLState()).isIn("57P01","08006","08003"));
+    }
+    private int perfR37Pid(java.sql.Connection c)throws java.sql.SQLException{
+        try(var st=c.createStatement();var rs=st.executeQuery("SELECT pg_backend_pid()")){rs.next();return rs.getInt(1);}
+    }
+    private void perfR37Insert(java.sql.Connection c,String table,UUID tenant,long id)throws java.sql.SQLException{
+        try(var st=c.prepareStatement("INSERT INTO "+table+" VALUES (?,?,?)")){
+            st.setObject(1,tenant);st.setLong(2,id);st.setLong(3,id);st.executeUpdate();
+        }
+    }
+    private void perfR37AwaitBlocked(int waiting,int blocker)throws InterruptedException{
+        long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while(System.nanoTime()<until){
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT ?=ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiting)))return;
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Expected PostgreSQL blocker "+blocker+" for "+waiting);
+    }
+    private void perfR37AwaitGone(int pid)throws InterruptedException{
+        long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while(System.nanoTime()<until){
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=?)",Boolean.class,pid)))return;
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Backend did not terminate: "+pid);
+    }
+    private void perfR37Swap(java.sql.Connection c,String schema,String role,String owner)throws java.sql.SQLException{
+        String table=schema+".events",candidate=schema+".candidate";
+        // Fixture-specific ACL policy: exactly one explicit reader and owner.
+        // Not a general-purpose migration utility.
+        try(var st=c.createStatement()){
+            st.execute("CREATE TABLE "+candidate+" (LIKE "+table+" INCLUDING ALL) PARTITION BY HASH(tenant_id)");
+            for(int i=0;i<16;i++)st.execute("CREATE TABLE "+schema+".p"+i+" PARTITION OF "+candidate+
+                " FOR VALUES WITH (MODULUS 16, REMAINDER "+i+")");
+            st.execute("INSERT INTO "+candidate+" SELECT * FROM "+table);
+            st.execute("ALTER TABLE "+candidate+" OWNER TO \""+owner.replace("\"","\"\"")+"\"");
+            st.execute("GRANT SELECT ON "+candidate+" TO "+role);
+            st.execute("ALTER TABLE "+table+" RENAME TO events_old");
+            st.execute("ALTER TABLE "+candidate+" RENAME TO events");
+        }
+    }
+
+
+    /** Destructive only to the disposable CI database, never run in normal suites. */
+    @Test void perfR37qCommittedCrmSwapAndConcurrentBusinessCommands() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("rm.perf.r37q.required"),
+            "dedicated disposable CI database");
+        assertThat(System.getenv("GITHUB_ACTIONS")).isEqualTo("true");
+        assertThat(jdbc.queryForObject("SELECT current_database()",String.class)).isEqualTo("rm_test");
+        assertThat(jdbc.queryForObject("SHOW server_version_num",Integer.class)).isBetween(170000,179999);
+        String table="crm.customer_interaction_event";
+        var a=tenant();var b=tenant();
+        var actor=verified(a.actorId());var other=verified(b.actorId());
+        var ca=customers.createCompany(actor,a.tenantId(),"Committed A",null);
+        var cb=customers.createCompany(other,b.tenantId(),"Committed B",null);
+        Instant when=Instant.parse("2026-11-21T10:00:00Z");
+        String request="perf-q-"+UUID.randomUUID();
+        var first=interactions.record(actor,a.tenantId(),ca.id(),null,CrmInteractionService.Kind.NOTE,null,when,null,request);
+        var second=interactions.record(other,b.tenantId(),cb.id(),null,CrmInteractionService.Kind.NOTE,null,when,null,request);
+        var historyA=interactions.history(actor,a.tenantId(),first.id(),100);
+        long count=eventCount(table);
+        String owner=jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid=?::regclass",String.class,table);
+        String role="rm_perf_q_"+UUID.randomUUID().toString().replace("-","");
+        String delegate=role+"_d";
+        try {
+            jdbc.execute("CREATE ROLE "+role+" NOLOGIN");
+            jdbc.execute("CREATE ROLE "+delegate+" NOLOGIN");
+            jdbc.execute("GRANT USAGE ON SCHEMA crm TO "+role+","+delegate);
+            jdbc.execute("GRANT SELECT ON "+table+" TO "+role+" WITH GRANT OPTION");
+            jdbc.execute("GRANT INSERT ON "+table+" TO "+delegate);
+            var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            tx.executeWithoutResult(status->{
+                jdbc.execute("SET LOCAL lock_timeout='10s'");
+                // Aggregate before history: service transitions lock the aggregate first.
+                jdbc.execute("LOCK TABLE crm.customer_interaction IN ACCESS EXCLUSIVE MODE");
+                jdbc.execute("LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE");
+                perfR37Preflight(table);
+                assertThat(jdbc.queryForObject("SELECT current_user",String.class)).isEqualTo(owner);
+                var grants=perfR37qAcl(table);
+                // Fail closed for grant chains: replay only grants issued by the table owner.
+                assertThat(grants).allSatisfy(g->assertThat(g.get("grantor_name")).isEqualTo(owner));
+                var fks=jdbc.queryForList("SELECT conname,pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid=?::regclass AND contype='f'",table);
+                var triggers=jdbc.queryForList("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid=?::regclass AND NOT tgisinternal",String.class,table);
+                assertThat(fks).hasSize(2);assertThat(triggers).hasSize(1);
+                String candidate="crm.rm_perf_q_candidate";
+                jdbc.execute("CREATE TABLE "+candidate+" (LIKE "+table+" INCLUDING ALL) PARTITION BY HASH(tenant_id)");
+                for(int i=0;i<16;i++)jdbc.execute("CREATE TABLE crm.rm_perf_q_p"+i+" PARTITION OF "+candidate+
+                    " FOR VALUES WITH (MODULUS 16, REMAINDER "+i+")");
+                for(var fk:fks)jdbc.execute("ALTER TABLE "+candidate+" ADD CONSTRAINT "+
+                    perfR37qQuote((String)fk.get("conname"))+" "+fk.get("definition"));
+                jdbc.update("INSERT INTO "+candidate+" SELECT * FROM "+table);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM ((SELECT * FROM "+table+" EXCEPT ALL SELECT * FROM "+candidate+
+                    ") UNION ALL (SELECT * FROM "+candidate+" EXCEPT ALL SELECT * FROM "+table+")) diff",Long.class)).isZero();
+                // Default privileges must not leak into any new relation.
+                for(String relation:java.util.stream.Stream.concat(java.util.stream.Stream.of(candidate),
+                        java.util.stream.IntStream.range(0,16).mapToObj(i->"crm.rm_perf_q_p"+i)).toList()){
+                    var initial=perfR37qAcl(relation);
+                    for(var g:initial){
+                        if(!owner.equals(g.get("grantee_name")))
+                            jdbc.execute("REVOKE ALL PRIVILEGES ON "+relation+" FROM "+perfR37qGrantee(g));
+                    }
+                    assertThat(jdbc.queryForObject("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid=?::regclass",String.class,relation)).isEqualTo(owner);
+                }
+                // Parent privileges apply to routed operations. Direct leaf access
+                // is deliberately not granted, to avoid introducing a new access path.
+                for(var g:grants){
+                    if(owner.equals(g.get("grantee_name")))continue;
+                    String privilege=(String)g.get("privilege_type");
+                    assertThat(privilege).isIn("SELECT","INSERT","UPDATE","DELETE","TRUNCATE","REFERENCES","TRIGGER","MAINTAIN");
+                    jdbc.execute("GRANT "+privilege+" ON "+candidate+" TO "+perfR37qGrantee(g)+
+                        (Boolean.TRUE.equals(g.get("is_grantable"))?" WITH GRANT OPTION":""));
+                }
+                assertThat(perfR37qAcl(candidate)).containsExactlyInAnyOrderElementsOf(grants);
+                jdbc.execute("ALTER TABLE "+table+" RENAME TO rm_perf_q_old");
+                jdbc.execute("ALTER TABLE "+candidate+" RENAME TO customer_interaction_event");
+                for(String trigger:triggers)jdbc.execute(trigger);
+                // RESTRICT is the final dependency fence. Never retain writable old OID.
+                jdbc.execute("DROP TABLE crm.rm_perf_q_old RESTRICT");
+            });
+            assertThat(eventCount(table)).isEqualTo(count);
+            assertThat(interactions.history(actor,a.tenantId(),first.id(),100)).isEqualTo(historyA);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_partition_tree(?::regclass) WHERE isleaf",Integer.class,table)).isEqualTo(16);
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'SELECT WITH GRANT OPTION')",Boolean.class,role,table)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'INSERT')",Boolean.class,delegate,table)).isTrue();
+            for(int i=0;i<16;i++){
+                String leaf="crm.rm_perf_q_p"+i;
+                assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'SELECT')",Boolean.class,role,leaf)).isFalse();
+                assertThat(jdbc.queryForObject("SELECT has_table_privilege(?,?,'INSERT')",Boolean.class,delegate,leaf)).isFalse();
+            }
+            // Real independent transactions in the existing service. One CAS
+            // winner for the same aggregate; unrelated tenant also commits.
+            var start=new java.util.concurrent.CountDownLatch(1);
+            try(var pool=java.util.concurrent.Executors.newFixedThreadPool(3)){
+                java.util.concurrent.Callable<Boolean> same=()->{
+                    if(!start.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                    try{interactions.complete(actor,a.tenantId(),first.id(),0);return true;}
+                    catch(CrmConflictException expected){return false;}
+                };
+                var x=pool.submit(same);var y=pool.submit(same);
+                var z=pool.submit(()->{if(!start.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("start timeout");
+                    return interactions.complete(other,b.tenantId(),second.id(),0);});
+                start.countDown();
+                assertThat(java.util.List.of(x.get(30,java.util.concurrent.TimeUnit.SECONDS),y.get(30,java.util.concurrent.TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true,false);
+                assertThat(z.get(30,java.util.concurrent.TimeUnit.SECONDS).rowVersion()).isEqualTo(1);
+            }
+            assertThat(interactions.record(actor,a.tenantId(),ca.id(),null,CrmInteractionService.Kind.NOTE,null,when,null,request).id()).isEqualTo(first.id());
+            assertThat(eventCount(table)).isEqualTo(count+2);
+            assertThat(interactions.history(actor,a.tenantId(),second.id(),100)).isEmpty();
+            assertThat(interactions.history(actor,a.tenantId(),first.id(),100)).extracting(CrmInteractionService.Event::action)
+                .containsExactlyInAnyOrder("CREATED","COMPLETED");
+            System.out.println("PERF-R37Q-COMMITTED realCrm=true acl=true children=true concurrentCas=true replay=true");
+        }finally{
+            jdbc.execute("REVOKE ALL PRIVILEGES ON "+table+" FROM "+role+","+delegate);
+            jdbc.execute("REVOKE USAGE ON SCHEMA crm FROM "+role+","+delegate);
+            jdbc.execute("DROP ROLE IF EXISTS "+role+","+delegate);
+        }
+    }
+
+    private java.util.List<java.util.Map<String,Object>> perfR37qAcl(String relation){
+        return jdbc.queryForList("""
+            SELECT pg_get_userbyid(a.grantor) AS grantor_name,
+                   CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee_name,
+                   a.grantee=0 AS is_public,a.privilege_type,a.is_grantable
+            FROM pg_class c CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,acldefault('r',c.relowner))) a
+            WHERE c.oid=?::regclass
+            """,relation);
+    }
+    private static String perfR37qQuote(String name){return "\""+name.replace("\"","\"\"")+"\"";}
+    private static String perfR37qGrantee(java.util.Map<String,Object> grant){
+        return Boolean.TRUE.equals(grant.get("is_public"))?"PUBLIC":perfR37qQuote((String)grant.get("grantee_name"));
+    }
+
     @Test void interactionLifecycleIsIdempotentTenantScopedAndHistoryImmutable() {
         var a=tenant();var b=tenant();
         var actorA=verified(a.actorId());var actorB=verified(b.actorId());

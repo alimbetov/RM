@@ -69,6 +69,8 @@ class QrMvpServiceJourneyQualificationTest {
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired kz.rm.crm.AuthenticatedCrmCommands crm;
     @Autowired kz.rm.crm.CrmBuyerLinkService links;
+    @Autowired kz.rm.fx.SkuFxSellerApprovalService fx;
+    @Autowired kz.rm.fx.NbrkRateRevisionWriter fxRates;
     @Autowired kz.rm.security.kms.TenantKeyService tenantKeys;
 
     private record Scenario(UUID tenant,UUID warehouse,UUID sku,UUID offer,
@@ -165,7 +167,7 @@ class QrMvpServiceJourneyQualificationTest {
                 reference.publicRef(),published.rowVersion(),owner,staff,buyer);
     }
 
-    private void linkBuyer(Scenario s,UUID order){
+    private kz.rm.crm.CrmBuyerLinkService.Link linkBuyer(Scenario s,UUID order){
         var customer=crm.createCompany(s.staff(),s.tenant(),"QR linked customer",null);
         var link=links.propose(s.staff(),s.tenant(),customer.id(),s.buyer().userId(),key());
         assertThat(links.orderHistory(s.staff(),s.tenant(),customer.id(),20)).isEmpty();
@@ -177,6 +179,7 @@ class QrMvpServiceJourneyQualificationTest {
         assertThat(links.confirm(s.buyer(),s.tenant(),link.id(),0).state()).isEqualTo(kz.rm.crm.CrmBuyerLinkService.State.CONFIRMED);
         assertThat(links.orderHistory(s.staff(),s.tenant(),customer.id(),20))
             .extracting(kz.rm.crm.CrmBuyerLinkService.BuyerOrder::orderId).containsExactly(order);
+        return links.linkForCustomer(s.staff(),s.tenant(),customer.id());
     }
 
     private long orderVersion(Scenario s,UUID orderId) {
@@ -397,5 +400,138 @@ class QrMvpServiceJourneyQualificationTest {
         assertThat(JourneySqlEvidence.invoices(jdbc,s.tenant())).isEqualTo(invoicesBefore);
         kz.rm.iam.CanonicalProducerEvidence.assertSales(jdbc,s.tenant());
         kz.rm.iam.CanonicalProducerEvidence.assertInventory(jdbc,s.tenant());
+    }
+
+    @Test void r1bcFxRepriceQrCheckoutHandoverReturnAndCrmHistoryPg() throws Exception {
+        Scenario s=setup();
+        var candidate=fxCandidate(s);
+        String approvalKey=key();
+        var approval=fx.decide(s.staff(),s.tenant(),candidate.id(),true,approvalKey);
+        assertThat(approval.priceRevisionId()).isNotNull();
+        assertThat(fx.decide(s.staff(),s.tenant(),candidate.id(),true,approvalKey).id()).isEqualTo(approval.id());
+        var card=publicCards.findPublished(s.publicQr(),"ru");
+        assertThat(card.unitPrice()).isEqualByComparingTo("500");
+        assertThat(card.offerRowVersion()).isGreaterThan(s.offerVersion());
+        assertThat(card.currency()).isEqualTo("KZT");
+        var beforeOrders=jdbc.queryForList("SELECT id,status FROM crm.sales_order WHERE tenant_id=? ORDER BY id",s.tenant());
+        String checkoutKey=key();
+        assertThatThrownBy(()->listCheckout.checkoutVerified(s.buyer(),s.publicQr(),3,
+                s.offerVersion(),new BigDecimal("100.0000"),"KZT",checkoutKey))
+                .hasMessageContaining("PRICE_RECONFIRM_REQUIRED");
+        assertThat(jdbc.queryForList("SELECT id,status FROM crm.sales_order WHERE tenant_id=? ORDER BY id",s.tenant())).isEqualTo(beforeOrders);
+        assertThat(sellable(s)).isEqualByComparingTo("10");
+        UUID order=listCheckout.checkoutVerified(s.buyer(),s.publicQr(),3,
+                card.offerRowVersion(),card.unitPrice(),card.currency(),checkoutKey).order().orderId();
+        assertThat(listCheckout.checkoutVerified(s.buyer(),s.publicQr(),3,
+                card.offerRowVersion(),card.unitPrice(),card.currency(),checkoutKey).order().orderId()).isEqualTo(order);
+        var link=linkBuyer(s,order);
+        var invoicesBefore=JourneySqlEvidence.invoices(jdbc,s.tenant());
+        UUID line=handover(s,order,3,true);
+        returnAndInspect(s,order,line,2,SalesReturnPhysicalService.Disposition.RESTOCK);
+        assertThat(sellable(s)).isEqualByComparingTo("9");
+        assertThat(jdbc.queryForObject("SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND id=?",
+                BigDecimal.class,s.tenant(),line)).isEqualByComparingTo("500");
+        assertThat(links.orderHistory(s.staff(),s.tenant(),link.customerId(),20))
+                .extracting(kz.rm.crm.CrmBuyerLinkService.BuyerOrder::status).containsExactly("COMPLETED");
+        var beforeRevoke=JourneySqlEvidence.orderAndStock(jdbc,s.tenant(),order,s.warehouse(),s.sku());
+        assertThat(links.revokeByBuyer(s.buyer(),s.tenant(),link.id(),link.rowVersion()).state())
+                .isEqualTo(kz.rm.crm.CrmBuyerLinkService.State.REVOKED);
+        assertThat(links.orderHistory(s.staff(),s.tenant(),link.customerId(),20)).isEmpty();
+        assertThat(JourneySqlEvidence.orderAndStock(jdbc,s.tenant(),order,s.warehouse(),s.sku())).isEqualTo(beforeRevoke);
+        assertThat(JourneySqlEvidence.invoices(jdbc,s.tenant())).isEqualTo(invoicesBefore);
+        kz.rm.iam.CanonicalProducerEvidence.assertSales(jdbc,s.tenant());
+        kz.rm.iam.CanonicalProducerEvidence.assertInventory(jdbc,s.tenant());
+    }
+
+    private kz.rm.fx.SkuFxSellerApprovalService.Calculation fxCandidate(Scenario s) {
+        var currencyPolicy=currencies.get(s.owner(),s.tenant());
+        currencies.setCurrencyEnabled(s.owner(),s.tenant(),"USD","SALES_INTERNAL",true,currencyPolicy.rowVersion());
+        var day=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Almaty")).minusDays(1);
+        fxRates.persist(day,List.of(new kz.rm.fx.FxRateProvider.Rate(
+                "USD","KZT",new BigDecimal("500"),BigDecimal.ONE,day,"NBRK")),"f".repeat(64));
+        UUID rate=jdbc.queryForObject("""
+                SELECT id FROM crm.fx_official_rate_snapshot
+                WHERE provider_code='NBRK' AND base_currency='USD' AND valid_date=?
+                ORDER BY source_revision DESC LIMIT 1
+                """,UUID.class,java.sql.Date.valueOf(day));
+        var policy=fx.configure(s.staff(),s.tenant(),s.offer(),"USD",BigDecimal.ONE,
+                BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ONE,0);
+        var candidate=fx.calculate(s.staff(),s.tenant(),policy.id(),rate);
+        assertThat(candidate.suggestedKzt()).isEqualByComparingTo("500");
+        return candidate;
+    }
+
+    private void requirePg() throws Exception {
+        try(var connection=dataSource.getConnection()){
+            org.junit.jupiter.api.Assumptions.assumeTrue(connection.getMetaData()
+                .getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql"));
+        }
+    }
+
+    @Test void r1bcFxApprovalAndQrCheckoutBothCommitOrdersPg() throws Exception {
+        requirePg();
+        for(boolean approvalFirst:List.of(true,false)){
+            Scenario s=setup();
+            var candidate=fxCandidate(s);
+            String approvalKey=key(), checkoutKey=key();
+            var order=new java.util.concurrent.atomic.AtomicReference<UUID>();
+            Runnable approve=()->fx.decide(s.staff(),s.tenant(),candidate.id(),true,approvalKey);
+            Runnable checkout=()->order.set(listCheckout.checkoutVerified(s.buyer(),s.publicQr(),3,
+                    s.offerVersion(),new BigDecimal("100.0000"),"KZT",checkoutKey).order().orderId());
+            if(approvalFirst){
+                PgCommitOrderEvidence.run(jdbc,transactionManager,approve,checkout,
+                        CommercialConflictException.class,"PRICE_RECONFIRM_REQUIRED");
+                assertThat(order.get()).isNull();
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",
+                        Long.class,s.tenant())).isZero();
+                var card=publicCards.findPublished(s.publicQr(),"ru");
+                order.set(listCheckout.checkoutVerified(s.buyer(),s.publicQr(),3,
+                        card.offerRowVersion(),card.unitPrice(),card.currency(),checkoutKey).order().orderId());
+            }else{
+                PgCommitOrderEvidence.run(jdbc,transactionManager,checkout,approve,
+                        IllegalStateException.class,null);
+                assertThat(listCheckout.checkoutVerified(s.buyer(),s.publicQr(),3,
+                        s.offerVersion(),new BigDecimal("100.0000"),"KZT",checkoutKey)
+                        .order().orderId()).isEqualTo(order.get());
+            }
+            assertThat(publicCards.findPublished(s.publicQr(),"ru").unitPrice()).isEqualByComparingTo("500");
+            assertThat(jdbc.queryForObject("SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                    BigDecimal.class,s.tenant(),order.get())).isEqualByComparingTo(approvalFirst?"500":"100");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",
+                    Long.class,s.tenant())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=?",
+                    Long.class,s.tenant())).isEqualTo(1);
+            assertThat(sellable(s)).isEqualByComparingTo("10");
+            assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    BigDecimal.class,s.tenant(),s.warehouse(),s.sku())).isEqualByComparingTo("0");
+            kz.rm.iam.CheckoutCanonicalEvidence.assertPlaced(jdbc,s.tenant(),order.get());
+        }
+    }
+
+    @Test void r1bcConcurrentReservationCannotOversellPg() throws Exception {
+        requirePg();
+        Scenario s=setup();
+        UUID first=listCheckout.checkoutVerified(s.buyer(),s.publicQr(),10,s.offerVersion(),
+                new BigDecimal("100.0000"),"KZT",key()).order().orderId();
+        UUID second=listCheckout.checkoutVerified(s.buyer(),s.publicQr(),1,s.offerVersion(),
+                new BigDecimal("100.0000"),"KZT",key()).order().orderId();
+        var deniedBefore=jdbc.queryForList("SELECT status,row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",s.tenant(),second);
+        PgCommitOrderEvidence.run(jdbc,transactionManager,
+                ()->sales.confirm(s.staff(),s.tenant(),first,s.warehouse()),
+                ()->sales.confirm(s.staff(),s.tenant(),second,s.warehouse()),
+                IllegalStateException.class,"Insufficient available inventory");
+        assertThat(jdbc.queryForList("SELECT status,row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",s.tenant(),second)).isEqualTo(deniedBefore);
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                String.class,s.tenant(),first)).isEqualTo("CONFIRMED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?",
+                Long.class,s.tenant(),second)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? AND state='ACTIVE'",
+                Long.class,s.tenant(),first)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                BigDecimal.class,s.tenant(),s.warehouse(),s.sku())).isEqualByComparingTo("10");
+        assertThat(sellable(s)).isEqualByComparingTo("10");
+        assertThat(sales.confirm(s.staff(),s.tenant(),first,s.warehouse()).status()).isEqualTo("CONFIRMED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?",
+                Long.class,s.tenant(),first)).isEqualTo(1);
     }
 }

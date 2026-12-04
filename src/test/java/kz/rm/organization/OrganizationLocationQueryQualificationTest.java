@@ -109,6 +109,23 @@ class OrganizationLocationQueryQualificationTest {
     }
 
 
+    @Test void nameSearchIsLiteralNormalizedAndTenantScoped() {
+        var a=setup();var b=setup();String region=kato();
+        var literal=create.create(a.actor(),a.tenant(),OrganizationLocationEntity.Type.WAREHOUSE,
+            "Café 100%_Stock",region,null);
+        create.create(a.actor(),a.tenant(),OrganizationLocationEntity.Type.WAREHOUSE,
+            "Cafe 100AXStock",region,null);
+        create.create(b.actor(),b.tenant(),OrganizationLocationEntity.Type.WAREHOUSE,
+            "Café 100%_Stock",region,null);
+        for(String term:java.util.List.of("%","_","100%_","  CAFE\u0301  ")){
+            var rows=query.search(a.actor(),a.tenant(),new LocationSearch(null,null,term),0,10);
+            assertThat(rows.getContent()).extracting(x->x.id()).containsExactly(literal.getId());
+            assertThat(rows.getTotalElements()).isEqualTo(1);
+        }
+        assertThat(query.search(a.actor(),a.tenant(),new LocationSearch(null,null,"  "),0,10)
+            .getTotalElements()).isEqualTo(2);
+    }
+
     @Test void verifiedLocationFacadeAndTransactionRollback() {
         var a=setup();
         var b=setup();

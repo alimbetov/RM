@@ -57,10 +57,14 @@ class FilesR10bQualificationTest {
     @Autowired SyntheticScanner scanner;
     @Autowired FileRecoveryService recovery;
     @Autowired AuthenticatedCrmCommands crm;
+    @Autowired kz.rm.crm.AuthenticatedCrmQueries crmQueries;
+    @Autowired IamManagementQueryService management;
     @Autowired AuthenticatedFilesAttachments attachments;
+    @Autowired FileAttachmentService attachmentService;
     @Autowired FileMetadataService metadata;
     @Autowired AuthenticatedFilesBinaryReads binaryReads;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.context.ApplicationContext applicationContext;
     @Value("${rm.files.local-root:${java.io.tmpdir}/rm-files-synthetic}") String localRoot;
 
     private record Setup(UUID owner,UUID uploader,UUID tenant,VerifiedActor actor) {}
@@ -620,6 +624,254 @@ class FilesR10bQualificationTest {
                 a.actor(),a.tenant(),link,piiDeniedSink))
                 .isInstanceOf(SecurityException.class);
         assertThat(piiDeniedSink.size()).isZero();
+    }
+
+    @Test void crmAvatarVisibilityAndReplacementReusePrivateFileLifecycle() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();var b=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Avatar customer",null);
+        var reader=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"avatar-reader-"+UUID.randomUUID(),"Avatar reader"));
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,a.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,reader.getId(),OrganizationMembershipEntity.Role.MEMBER));
+        var readerRole=roles.createRole(verified(a.owner()),a.tenant(),"AVATAR_READER","Avatar reader");
+        roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.FILES_READ);
+        roles.assign(verified(a.owner()),a.tenant(),reader.getId(),readerRole.id());
+        var coworker=verified(reader.getId());
+
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        byte[] bytes=png.toByteArray();
+        UUID first=uploadAvatarFixture(a,bytes);
+        UUID second=uploadAvatarFixture(a,bytes);
+        UUID third=uploadAvatarFixture(a,bytes);
+        var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,0);
+        var tenantOwner=verified(a.owner());
+        assertThat(management.members(tenantOwner,a.tenant(),a.uploader(),null,null,0,10).items())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
+        roles.assignOwnWorkingRole(tenantOwner,a.tenant(),readerRole.id());
+        assertThat(management.members(tenantOwner,a.tenant(),a.uploader(),null,null,0,10).items())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isEqualTo(employee));
+        assertThat(management.member(tenantOwner,a.tenant(),a.uploader()).member().avatar()).isEqualTo(employee);
+        assertThat(management.members(verified(b.owner()),b.tenant(),a.uploader(),null,null,0,10).items()).isEmpty();
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
+        assertThat(attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()).fileId()).isEqualTo(first);
+        assertThatThrownBy(()->attachments.avatar(b.actor(),b.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->attachments.changeAvatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,employee.rowVersion()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,0))
+                .isInstanceOf(SecurityException.class);
+        var logo=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,0);
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id()))
+                .isInstanceOf(SecurityException.class);
+        roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_READ);
+        var filter=new kz.rm.crm.dto.CustomerSearch("COMPANY",null,null,"Avatar customer");
+        assertThat(crmQueries.customers(coworker,a.tenant(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
+        roles.grant(verified(a.owner()),a.tenant(),readerRole.id(),DomainPermission.CRM_PII_READ);
+        assertThat(crmQueries.customers(coworker,a.tenant(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isEqualTo(logo));
+        assertThat(crmQueries.customers(b.actor(),b.tenant(),filter,0,10).getContent()).isEmpty();
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(logo);
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,0))
+                .isInstanceOf(GalleryConflict.class);
+        var replaced=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),third,logo.rowVersion());
+        assertThat(logo.rowVersion()).isEqualTo(1);
+        assertThat(replaced.rowVersion()).isEqualTo(3);
+        assertThat(replaced.attachmentId()).isNotEqualTo(logo.attachmentId());
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),logo.attachmentId(),null))
+                .isInstanceOf(IllegalArgumentException.class);
+        var removed=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,replaced.rowVersion());
+        assertThat(removed.attachmentId()).isNull();
+        assertThat(removed.rowVersion()).isEqualTo(4);
+        assertThat(crmQueries.customers(coworker,a.tenant(),filter,0,10).getContent())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
+        assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(removed);
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,0))
+                .isInstanceOf(GalleryConflict.class);
+        assertThat(attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),null,removed.rowVersion())).isEqualTo(removed);
+        assertThatThrownBy(()->attachments.attachCustomer(a.actor(),a.tenant(),second,customer.id(),"DOCUMENT"))
+                .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND detached_at IS NOT NULL",
+                Long.class,a.tenant(),customer.id())).isEqualTo(2);
+        roles.revoke(tenantOwner,a.tenant(),readerRole.id(),DomainPermission.FILES_READ);
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(management.member(tenantOwner,a.tenant(),a.uploader()).member().avatar()).isNull();
+        roles.grant(tenantOwner,a.tenant(),readerRole.id(),DomainPermission.FILES_READ);
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
+        // Status guard regression (not a full separation/rehire workflow).
+        jdbc.update("UPDATE public.iam_org_membership SET status='SUSPENDED' WHERE organization_id=? AND user_id=?",org,a.uploader());
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isInstanceOf(SecurityException.class);
+        jdbc.update("UPDATE public.iam_org_membership SET status='LEFT' WHERE organization_id=? AND user_id=?",org,a.uploader());
+        assertThatThrownBy(()->attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isInstanceOf(SecurityException.class);
+        jdbc.update("UPDATE public.iam_org_membership SET status='ACTIVE' WHERE organization_id=? AND user_id=?",org,a.uploader());
+        assertThat(attachments.avatar(coworker,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader())).isEqualTo(employee);
+        jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=?",a.uploader());
+        assertThat(management.members(tenantOwner,a.tenant(),a.uploader(),null,null,0,10).items())
+                .singleElement().satisfies(row->assertThat(row.avatar()).isNull());
+        assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(coworker,a.tenant(),employee.attachmentId(),a.uploader()))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test void concurrentAvatarReplacementAndRemovalPreserveSingleActiveReference() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Concurrent avatar",null);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        UUID first=uploadAvatarFixture(a,png.toByteArray());
+        UUID second=uploadAvatarFixture(a,png.toByteArray());
+        UUID third=uploadAvatarFixture(a,png.toByteArray());
+        var initial=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,0);
+        for(int round=0;round<2;round++){
+            var before=attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id());
+            UUID left=before.fileId().equals(second)?first:second;
+            UUID right=round==0?third:null;
+            CountDownLatch ready=new CountDownLatch(2);
+            CountDownLatch start=new CountDownLatch(1);
+            try(var pool=Executors.newFixedThreadPool(2)){
+                var one=pool.submit(()->raceAvatar(a,customer.id(),left,before.rowVersion(),ready,start));
+                var two=pool.submit(()->raceAvatar(a,customer.id(),right,before.rowVersion(),ready,start));
+                try{
+                    assertThat(ready.await(15,TimeUnit.SECONDS)).isTrue();
+                    start.countDown();
+                    var x=one.get(30,TimeUnit.SECONDS);
+                    var y=two.get(30,TimeUnit.SECONDS);
+                    assertThat((x==null?0:1)+(y==null?0:1)).isEqualTo(1);
+                    var winner=x==null?y:x;
+                    assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(winner);
+                    assertThat(winner.rowVersion()).isEqualTo(before.rowVersion()+(winner.attachmentId()==null?1:2));
+                    assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM crm.file_attachment
+                        WHERE tenant_id=? AND owner_id=? AND purpose='AVATAR' AND detached_at IS NULL
+                        """,Long.class,a.tenant(),customer.id())).isEqualTo(winner.attachmentId()==null?0L:1L);
+                    assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(a.actor(),a.tenant(),before.attachmentId(),null))
+                            .isInstanceOf(IllegalArgumentException.class);
+                }finally{start.countDown();}
+            }
+        }
+        assertThatThrownBy(()->attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,initial.rowVersion()))
+                .isInstanceOf(GalleryConflict.class);
+    }
+
+    private AvatarReference raceAvatar(Setup a,UUID customer,UUID file,long version,
+                                       CountDownLatch ready,CountDownLatch start)throws InterruptedException{
+        ready.countDown();
+        if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Avatar race start timed out");
+        try{return attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer,file,version);}
+        catch(GalleryConflict expected){return null;}
+    }
+
+    @Test void avatarOffboardRacesWithReplacementAndRevokesAccess() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var owner=verified(a.owner());
+        var role=roles.createRole(owner,a.tenant(),"AVATAR_OFFBOARD","Avatar offboard");
+        roles.grant(owner,a.tenant(),role.id(),DomainPermission.FILES_READ);
+        roles.assignOwnWorkingRole(owner,a.tenant(),role.id());
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        UUID first=uploadAvatarFixture(a,png.toByteArray()),second=uploadAvatarFixture(a,png.toByteArray());
+        var old=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),first,0);
+        long version=management.member(owner,a.tenant(),a.uploader()).member().rowVersion();
+        var separation=applicationContext.getBean(TenantEmployeeSeparationService.class);
+        CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var replace=pool.submit(()->{
+                ready.countDown();
+                if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Replacement start timed out");
+                try{return attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),second,old.rowVersion());}
+                catch(SecurityException denied){return null;}
+            });
+            var dismiss=pool.submit(()->{
+                ready.countDown();
+                if(!start.await(15,TimeUnit.SECONDS))throw new AssertionError("Offboard start timed out");
+                return separation.offboard(owner,a.tenant(),a.uploader(),version);
+            });
+            try{
+                assertThat(ready.await(15,TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                var changed=replace.get(30,TimeUnit.SECONDS);
+                assertThat(dismiss.get(30,TimeUnit.SECONDS).rowVersion()).isEqualTo(version+1);
+                var member=management.member(owner,a.tenant(),a.uploader()).member();
+                assertThat(member.status()).isEqualTo("LEFT");
+                assertThat(member.avatar()).isNull();
+                assertThatThrownBy(()->attachments.avatar(owner,a.tenant(),AvatarOwner.EMPLOYEE,a.uploader()))
+                        .isInstanceOf(SecurityException.class);
+                UUID active=changed==null?old.attachmentId():changed.attachmentId();
+                assertThatThrownBy(()->attachmentService.authorizeNativeAttachmentRead(owner,a.tenant(),active,a.uploader()))
+                        .isInstanceOf(SecurityException.class);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+                        Long.class,a.tenant(),a.uploader())).isZero();
+            }finally{start.countDown();}
+        }
+    }
+
+    @Test void avatarProjectionExecutesOneHistoryQueryForEveryBoundedNonemptyPage() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Projection budget",null);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        var expected=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),
+                uploadAvatarFixture(a,png.toByteArray()),0);
+        var employee=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.EMPLOYEE,a.uploader(),
+                uploadAvatarFixture(a,png.toByteArray()),0);
+        var counted=org.mockito.Mockito.spy(new JdbcTemplate(java.util.Objects.requireNonNull(jdbc.getDataSource())));
+        var authorization=applicationContext.getBean(TenantAuthorization.class);
+        var projection=new AvatarProjection(counted,authorization);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        for(var type:AvatarOwner.values()){
+            for(int size:new int[]{0,1,10,25,50,100}){
+                var ids=new java.util.ArrayList<UUID>();
+                if(size>0)ids.add(type==AvatarOwner.CUSTOMER?customer.id():type==AvatarOwner.EMPLOYEE?a.uploader():UUID.randomUUID());
+                while(ids.size()<size)ids.add(UUID.randomUUID());
+                org.mockito.Mockito.clearInvocations(counted);
+                var result=tx.execute(status->projection.read(authorization.requireForCommand(
+                        a.uploader(),a.tenant(),DomainPermission.CRM_READ),type,ids));
+                long queries=org.mockito.Mockito.mockingDetails(counted).getInvocations().stream()
+                        .filter(call->call.getMethod().getName().equals("query") && call.getArguments().length>0
+                                && call.getArgument(0) instanceof String sql && sql.contains("WITH history AS"))
+                        .filter(call->call.getMethod().getParameterCount()==3
+                                && call.getMethod().getParameterTypes()[1]==org.springframework.jdbc.core.RowCallbackHandler.class)
+                        .count();
+                assertThat(queries).as("avatar query budget %s size=%s",type,size).isEqualTo(size==0?0:1);
+                if(size==0 || type==AvatarOwner.CONTACT)assertThat(result).isEmpty();
+                else assertThat(result).containsEntry(ids.getFirst(),type==AvatarOwner.CUSTOMER?expected:employee);
+            }
+        }
+    }
+
+    @Test void avatarReplacementRollbackPreservesReferenceAndHistory() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var a=setup();
+        var customer=crm.createCompany(a.actor(),a.tenant(),"Avatar rollback",null);
+        var png=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(16,16,java.awt.image.BufferedImage.TYPE_INT_RGB),"png",png);
+        UUID first=uploadAvatarFixture(a,png.toByteArray()),second=uploadAvatarFixture(a,png.toByteArray());
+        var before=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),first,0);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+                applicationContext.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        tx.executeWithoutResult(status->{
+            var tentative=attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,before.rowVersion());
+            assertThat(tentative.rowVersion()).isEqualTo(3);
+            assertThat(tentative.fileId()).isEqualTo(second);
+            status.setRollbackOnly();
+        });
+        assertThat(attachments.avatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id())).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND owner_id=? AND purpose='AVATAR'",
+                Long.class,a.tenant(),customer.id())).isEqualTo(1);
+        assertThat(attachmentService.authorizeNativeAttachmentRead(a.actor(),a.tenant(),before.attachmentId(),null).fileId()).isEqualTo(first);
+        assertThat(attachments.changeAvatar(a.actor(),a.tenant(),AvatarOwner.CUSTOMER,customer.id(),second,before.rowVersion()).rowVersion()).isEqualTo(3);
+    }
+
+    private UUID uploadAvatarFixture(Setup setup,byte[] bytes)throws IOException{
+        var draft=files.begin(setup.actor(),setup.tenant(),"image/png",bytes.length,"avatar-"+UUID.randomUUID());
+        return completion.acceptAndComplete(setup.actor(),setup.tenant(),draft.fileId(),new ByteArrayInputStream(bytes)).fileId();
     }
 
 }

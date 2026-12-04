@@ -124,7 +124,7 @@ public class FxAutoPolicyEnrollmentService {
                 },tenant,user.toString(),command.requestKey());
         actor.userId();
         if(old!=null) {
-            if(!hash.equals(old.sha())) throw new IllegalStateException("FX_AUTO_IDEMPOTENCY_CONFLICT");
+            if(!hash.equals(old.sha())) throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_IDEMPOTENCY_CONFLICT);
             return new Receipt(old.policy(),old.id(),old.revision(),old.sha(),command.targets().size());
         }
         Instant now=jdbc.queryForObject("SELECT clock_timestamp()",Timestamp.class).toInstant();
@@ -146,7 +146,7 @@ public class FxAutoPolicyEnrollmentService {
         }
         Long head=jdbc.queryForObject("SELECT coalesce(max(revision),0) FROM crm.fx_auto_policy_revision WHERE tenant_id=? AND policy_id=?",
                 Long.class,tenant,command.policyId());
-        if(head==null || head!=command.expectedRevision()) throw new IllegalStateException("FX_AUTO_STALE_POLICY_REVISION");
+        if(head==null || head!=command.expectedRevision()) throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_STALE_POLICY_REVISION);
         UUID limit=UUID.randomUUID(),revisionId=UUID.randomUUID();
         long revision=head+1; Limits l=command.limits();
         actor.userId();

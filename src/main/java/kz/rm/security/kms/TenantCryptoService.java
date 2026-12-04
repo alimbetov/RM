@@ -54,16 +54,40 @@ public class TenantCryptoService implements TenantCryptoPort {
     @Override
     public String decrypt(CryptoContext context, EncryptedValue encrypted) {
         if (context == null || encrypted == null) throw new IllegalArgumentException("Context and envelope required");
+        long generation=encrypted.keyGeneration();
+        TenantKeyEntity.Slot slot;
+        try{slot=keys.forDecrypt(context.tenantId(),generation);}
+        catch(TenantKeyService.GenerationUnavailable retired){
+            slot=keys.archivedForDecrypt(context.tenantId(),generation);
+        }
+        return decryptWithKey(context,encrypted,resolve(context.tenantId(),slot));
+    }
+
+    /** The registry fence is held throughout this bounded pure-decrypt operation.
+     * Local map only: no thread-local, global cache, callback or raw DEK escape. */
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public java.util.List<String> decryptBatch(UUID tenant,java.util.List<TenantCryptoPort.Read> reads){
+        if(tenant==null||reads==null||reads.size()>400)throw new IllegalArgumentException("Invalid decrypt batch");
+        var copy=java.util.List.copyOf(reads);
+        for(var r:copy)
+            if(r.context()==null||r.encrypted()==null||!tenant.equals(r.context().tenantId()))
+                throw new IllegalArgumentException("Invalid decrypt batch context");
+        if(copy.isEmpty())return java.util.List.of();
+        var generations=copy.stream().map(r->r.encrypted().keyGeneration())
+                .collect(java.util.stream.Collectors.toSet());
+        var slots=keys.fencedDecryptSlots(tenant,generations);
+        var resolved=new java.util.HashMap<Long,SecretKey>();
+        try{
+            for(var entry:slots.entrySet())resolved.put(entry.getKey(),resolve(tenant,entry.getValue()));
+            return copy.stream().map(r->decryptWithKey(r.context(),r.encrypted(),
+                resolved.get(r.encrypted().keyGeneration()))).toList();
+        }finally{resolved.clear();}
+    }
+
+    private String decryptWithKey(CryptoContext context,EncryptedValue encrypted,SecretKey dek){
         try {
-            var generation = encrypted.keyGeneration();
-            TenantKeyEntity.Slot slot;
-            try{slot=keys.forDecrypt(context.tenantId(),generation);}
-            catch(TenantKeyService.GenerationUnavailable retired){
-                // A reader may have selected G1 ciphertext before G1 was drained.
-                // Archive lookup is read-only and AEAD still verifies tenant/field.
-                slot=keys.archivedForDecrypt(context.tenantId(),generation);
-            }
-            var dek=resolve(context.tenantId(),slot);
+            long generation=encrypted.keyGeneration();
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, dek, new GCMParameterSpec(128, encrypted.nonce()));
             cipher.updateAAD(aad(context, generation));

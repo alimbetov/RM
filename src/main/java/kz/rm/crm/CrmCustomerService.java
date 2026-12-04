@@ -37,9 +37,10 @@ public class CrmCustomerService {
         this.crypto=crypto; this.keys=keys; this.history=history;
     }
 
-    public record Customer(UUID tenantId, UUID id, String type, String name, String regionZoneId) {}
+    public record Customer(UUID tenantId, UUID id, String type, String name, String regionZoneId,
+                           String katoCode, String status, long rowVersion, UUID primaryCategoryId) {}
     public record Contact(UUID tenantId, UUID id, UUID customerId, String name,
-                          String email, String phone) {}
+                          String email, String phone, String status, long rowVersion, boolean primary) {}
 
     @Transactional
     Customer createPerson(UUID actorId, UUID tenantId, String fullName, String katoCode) {
@@ -57,7 +58,7 @@ public class CrmCustomerService {
             """,tenantId,id,zone,katoCode,Timestamp.from(Instant.now()));
         jdbc.update("INSERT INTO crm_pii.customer_secret(tenant_id,customer_id,name_envelope) VALUES (?,?,?)",
                 tenantId,id,secret);
-        return new Customer(tenantId,id,"PERSON",fullName,zone);
+        return new Customer(tenantId,id,"PERSON",fullName,zone,katoCode,"ACTIVE",0,null);
     }
 
     @Transactional
@@ -70,15 +71,18 @@ public class CrmCustomerService {
             INSERT INTO crm.customer(tenant_id,id,customer_type,organization_label,region_zone_id,kato_code,status,created_at)
             VALUES (?,?,'COMPANY',?, ?,?,'ACTIVE',?)
             """,tenantId,id,name,zone,katoCode,Timestamp.from(Instant.now()));
-        return new Customer(tenantId,id,"COMPANY",name,zone);
+        return new Customer(tenantId,id,"COMPANY",name,zone,katoCode,"ACTIVE",0,null);
     }
 
     @Transactional
     Customer getCustomer(UUID actorId, UUID tenantId, UUID id) {
         requireOrganizationMember(actorId,tenantId,false);
         return jdbc.query("""
-            SELECT customer_type,organization_label,region_zone_id FROM crm.customer
-            WHERE tenant_id=? AND id=? AND status='ACTIVE'
+            SELECT c.customer_type,c.organization_label,c.region_zone_id,c.kato_code,
+                   c.status,c.row_version,c.primary_category_id,s.name_envelope
+            FROM crm.customer c LEFT JOIN crm_pii.customer_secret s
+              ON s.tenant_id=c.tenant_id AND s.customer_id=c.id
+            WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE'
             """,rs->{
                 if (!rs.next()) throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
                 String type=rs.getString(1);
@@ -86,14 +90,12 @@ public class CrmCustomerService {
                 String zone=rs.getString(3);
                 if ("PERSON".equals(type)) {
                     authorization.requireForCommand(actorId,tenantId,DomainPermission.CRM_PII_READ);
-                    byte[] envelope=jdbc.queryForObject("""
-                        SELECT name_envelope FROM crm_pii.customer_secret
-                        WHERE tenant_id=? AND customer_id=?
-                        """,byte[].class,tenantId,id);
+                    byte[] envelope=rs.getBytes(8);
+                    if(envelope==null)throw new IllegalStateException("Customer secret missing");
                     name=crypto.decrypt(new CryptoContext(tenantId,"crm_customer",id,"name"),
                             EncryptedValueCodec.decode(envelope));
                 }
-                return new Customer(tenantId,id,type,name,zone);
+                return new Customer(tenantId,id,type,name,zone,rs.getString(4),rs.getString(5),rs.getLong(6),rs.getObject(7,UUID.class));
             },tenantId,id);
     }
 
@@ -123,14 +125,14 @@ public class CrmCustomerService {
             VALUES (?,?,?,?,?)
             """,tenantId,id,nameCipher,emailCipher,phoneCipher);
         history.contact(tenantId,id,customerId,actorId,"CREATED",null,0);
-        return new Contact(tenantId,id,customerId,name,email,phone);
+        return new Contact(tenantId,id,customerId,name,email,phone,"ACTIVE",0,false);
     }
 
     @Transactional
     Contact getContact(UUID actorId, UUID tenantId, UUID contactId) {
         authorization.requireForCommand(actorId,tenantId,DomainPermission.CRM_PII_READ);
         return jdbc.query("""
-            SELECT c.customer_id,s.name_envelope,s.email_envelope,s.phone_envelope
+            SELECT c.customer_id,s.name_envelope,s.email_envelope,s.phone_envelope,c.status,c.row_version,c.is_primary
               FROM crm.contact c JOIN crm_pii.contact_secret s
                 ON c.tenant_id=s.tenant_id AND c.id=s.contact_id
                 JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
@@ -141,7 +143,7 @@ public class CrmCustomerService {
                 return new Contact(tenantId,contactId,customerId,
                         open(tenantId,contactId,"name",rs.getBytes(2)),
                         open(tenantId,contactId,"email",rs.getBytes(3)),
-                        open(tenantId,contactId,"phone",rs.getBytes(4)));
+                        open(tenantId,contactId,"phone",rs.getBytes(4)),rs.getString(5),rs.getLong(6),rs.getBoolean(7));
             },tenantId,contactId);
     }
 
@@ -155,18 +157,13 @@ public class CrmCustomerService {
         requireOrganizationMember(actorId,tenantId,true);
         if(purpose==null||purpose.isBlank()||policyVersion==null||policyVersion.isBlank()
                 ||source==null||source.isBlank()) throw new IllegalArgumentException("Consent evidence required");
-        Integer count=jdbc.queryForObject("""
-            SELECT count(*) FROM crm.contact c
-            JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
-            WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
-            """,Integer.class,tenantId,contactId);
-        if(count==null||count!=1) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
+        lockConsentContact(tenantId,contactId);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.email_consent_event
             (tenant_id,id,contact_id,granted,purpose,policy_version,source,occurred_at)
             VALUES (?,?,?,?,?,?,?,?)
-            """,tenantId,id,contactId,granted,purpose,policyVersion,source,Timestamp.from(Instant.now()));
+            """,tenantId,id,contactId,granted,purpose,policyVersion,source,nextConsentTime(tenantId,contactId,purpose));
         return id;
     }
 
@@ -212,20 +209,59 @@ public class CrmCustomerService {
                 throw new IllegalArgumentException("Consent idempotency key reused with different payload");
             return previous.id();
         }
-        Integer count=jdbc.queryForObject("""
-            SELECT count(*) FROM crm.contact c
-            JOIN crm.customer u ON u.tenant_id=c.tenant_id AND u.id=c.customer_id
-            WHERE c.tenant_id=? AND c.id=? AND c.status='ACTIVE' AND u.status='ACTIVE'
-            """,Integer.class,tenantId,contactId);
-        if(count==null || count!=1) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
+        lockConsentContact(tenantId,contactId);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.email_consent_event
             (tenant_id,id,contact_id,granted,purpose,policy_version,source,occurred_at,request_key)
             VALUES (?,?,?,?,?,?,?,?,?)
             """,tenantId,id,contactId,granted,purpose,policyVersion,source,
-                Timestamp.from(Instant.now()),requestKey);
+                nextConsentTime(tenantId,contactId,purpose),requestKey);
         return id;
+    }
+
+    /** Same parent -> contact row fence as archive/restore/update.
+     * A keyed command holds its request stripe before these locks; a prior
+     * exact replay is historical evidence, not a new consent or eligibility.
+     */
+    private void lockConsentContact(UUID tenant,UUID contact) {
+        lockConsentContact(tenant,contact,true);
+    }
+
+    // Package-private capability boundary. Caller owns a writable transaction.
+    // A recipient may revoke even while the parent/contact is archived.
+    void lockConsentContact(UUID tenant,UUID contact,boolean requireActive) {
+        UUID customer=jdbc.query("""
+            SELECT customer_id FROM crm.contact WHERE tenant_id=? AND id=?
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,contact);
+        if(customer==null) throw consentContactNotFound();
+        String parent=jdbc.query("""
+            SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenant,customer);
+        if(parent==null || (requireActive && !"ACTIVE".equals(parent))) throw consentContactNotFound();
+        String state=jdbc.query("""
+            SELECT status FROM crm.contact
+            WHERE tenant_id=? AND id=? AND customer_id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenant,contact,customer);
+        if(state==null || (requireActive && !"ACTIVE".equals(state))) throw consentContactNotFound();
+    }
+
+    private static CrmNotFoundException consentContactNotFound(){
+        return new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,
+                "Contact not found in tenant");
+    }
+
+    // Row locks serialize consent writes. Ensure deterministic event order even
+    // across nodes with clock skew or timestamps rounded to database precision.
+    Timestamp nextConsentTime(UUID tenant,UUID contact,String purpose) {
+        Timestamp prior=jdbc.queryForObject("""
+            SELECT MAX(occurred_at) FROM crm.email_consent_event
+            WHERE tenant_id=? AND contact_id=? AND purpose=?
+            """,Timestamp.class,tenant,contact,purpose);
+        Instant now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if(prior!=null && !now.isAfter(prior.toInstant()))
+            now=prior.toInstant().plusNanos(1000);
+        return Timestamp.from(now);
     }
 
     private record ConsentReplay(UUID id,UUID contactId,boolean granted,String purpose,
@@ -265,7 +301,7 @@ public class CrmCustomerService {
           """,newName.strip(),katoCode,zone,tenantId,customerId,expectedVersion);
         if(n!=1) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_STATE_OR_VERSION_CONFLICT,"Customer not found, archived or stale");
         history.customer(tenantId,customerId,actorId,"METADATA_UPDATED",expectedVersion,expectedVersion+1);
-        return new Customer(tenantId,customerId,"COMPANY",newName.strip(),zone);
+        return changedCustomer(tenantId,customerId,"COMPANY",newName.strip(),zone,katoCode,expectedVersion+1);
     }
 
     /** Re-encrypt same stable AAD identity and change metadata atomically. No plaintext audit payloads. */
@@ -290,7 +326,16 @@ public class CrmCustomerService {
           """,envelope,tenantId,customerId);
         if(changed!=1) throw new IllegalStateException("Customer secret missing");
         history.customer(tenantId,customerId,actorId,"NAME_UPDATED",expectedVersion,expectedVersion+1);
-        return new Customer(tenantId,customerId,"PERSON",fullName.strip(),zone);
+        return changedCustomer(tenantId,customerId,"PERSON",fullName.strip(),zone,katoCode,expectedVersion+1);
+    }
+
+    /** Called only after successful CAS, while the customer row is locked. */
+    private Customer changedCustomer(UUID tenant,UUID id,String type,String name,String zone,
+                                     String kato,long version){
+        UUID category=jdbc.queryForObject("""
+            SELECT primary_category_id FROM crm.customer WHERE tenant_id=? AND id=?
+            """,UUID.class,tenant,id);
+        return new Customer(tenant,id,type,name,zone,kato,"ACTIVE",version,category);
     }
 
     /** Soft archive retains contacts, consent, contracts and historic evidence. */
@@ -329,6 +374,14 @@ public class CrmCustomerService {
         var emailCipher=email==null?null:seal(tenant,id,"email",email);
         var phoneCipher=phone==null?null:seal(tenant,id,"phone",phone);
         UUID customer=lockActiveContact(tenant,id,"ACTIVE",expectedVersion);
+        // Compare the actual mailbox, not randomized ciphertext. This read
+        // and all consent writers are fenced by the same parent/contact locks.
+        byte[] previousEnvelope=jdbc.queryForObject("""
+            SELECT email_envelope FROM crm_pii.contact_secret
+            WHERE tenant_id=? AND contact_id=?
+            """,byte[].class,tenant,id);
+        String previousEmail=open(tenant,id,"email",previousEnvelope);
+        boolean mailboxChanged=!java.util.Objects.equals(previousEmail,email);
         int changed=jdbc.update("""
             UPDATE crm.contact SET row_version=row_version+1
             WHERE tenant_id=? AND id=? AND row_version=? AND status='ACTIVE'
@@ -340,8 +393,36 @@ public class CrmCustomerService {
             WHERE tenant_id=? AND contact_id=?
             """,nameCipher,emailCipher,phoneCipher,tenant,id);
         if(secrets!=1) throw new IllegalStateException("Contact secret missing");
+        if(mailboxChanged)invalidateEmailConsents(tenant,id);
         history.contact(tenant,id,customer,actor,"UPDATED",expectedVersion,expectedVersion+1);
-        return new Contact(tenant,id,customer,trimmedName,email,phone);
+        Boolean primary=jdbc.queryForObject("""
+            SELECT is_primary FROM crm.contact WHERE tenant_id=? AND id=?
+            """,Boolean.class,tenant,id);
+        return new Contact(tenant,id,customer,trimmedName,email,phone,"ACTIVE",expectedVersion+1,Boolean.TRUE.equals(primary));
+    }
+
+    /** Invalidate existing grants for the old mailbox without erasing evidence.
+     * All purposes are email consents, including legacy free-form purposes.
+     * Independent transactional-notification admission is not decided here.
+     * Caller holds parent/contact locks; failure rolls back the profile too.
+     */
+    private void invalidateEmailConsents(UUID tenant,UUID contact){
+        var purposes=jdbc.query("""
+            SELECT purpose FROM (
+                SELECT purpose,granted,ROW_NUMBER() OVER (
+                    PARTITION BY purpose ORDER BY occurred_at DESC,id DESC
+                ) AS rn
+                FROM crm.email_consent_event
+                WHERE tenant_id=? AND contact_id=?
+            ) ranked WHERE rn=1 AND granted=TRUE ORDER BY purpose
+            """,(rs,n)->rs.getString(1),tenant,contact);
+        for(String purpose:purposes){
+            jdbc.update("""
+                INSERT INTO crm.email_consent_event
+                (tenant_id,id,contact_id,granted,purpose,policy_version,source,occurred_at)
+                VALUES (?,?,?,FALSE,?,'RM-MAILBOX-CHANGE-V1','CONTACT_EMAIL_CHANGED',?)
+                """,tenant,UUID.randomUUID(),contact,purpose,nextConsentTime(tenant,contact,purpose));
+        }
     }
 
     @Transactional
@@ -371,6 +452,10 @@ public class CrmCustomerService {
     @Transactional
     void restoreCustomer(UUID actor, UUID tenant, UUID customer, long expectedVersion) {
         requireOrganizationMember(actor,tenant,true);
+        Integer present=jdbc.query("""
+            SELECT 1 FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getInt(1):null,tenant,customer);
+        if(present==null)throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
         int changed=jdbc.update("""
             UPDATE crm.customer SET status='ACTIVE', row_version=row_version+1
             WHERE tenant_id=? AND id=? AND status='ARCHIVED' AND row_version=?
@@ -399,7 +484,7 @@ public class CrmCustomerService {
         var parents=jdbc.query("""
             SELECT customer_id FROM crm.contact WHERE tenant_id=? AND id=?
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,id);
-        if(parents.isEmpty()) throw new IllegalStateException("Contact not found in tenant");
+        if(parents.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
         UUID customer=parents.getFirst();
         var state=jdbc.query("""
             SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE

@@ -1,0 +1,3 @@
+# Organization MVP — location search correction
+
+Qualified starting SHA a8bab3bd (40 successful checks, 1 skipped). Main merge bff0843c. Existing location create/update/deactivate/reactivate/close and native adapters already exist; older interim review is historical. Fixed location search interpreting percent and underscore as LIKE wildcards: literal JPQL LOCATE with case-insensitive matching, strip/NFC filter normalization matching profile normalization. Preserve tenant/type/status predicates, pagination, authorization. Added positive/negative regression with foreign tenant and wildcard characters. Runtime NOT_EXECUTED for this new commit. No schema or new business features.

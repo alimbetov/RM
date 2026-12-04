@@ -75,7 +75,7 @@ class StockEligibility {
         }
     }
 
-    private void requireWarehouse(UUID tenant,UUID location) {
+    void requireWarehouse(UUID tenant,UUID location) {
         if(tenant==null||location==null)throw new IllegalArgumentException("Warehouse required");
         String[] status=jdbc.query(locationLockSql,
                 rs->rs.next()?new String[]{rs.getString(1),rs.getString(2)}:null,
@@ -83,7 +83,7 @@ class StockEligibility {
         if(status==null || !"WAREHOUSE".equals(status[0]) || !"ACTIVE".equals(status[1]))
             throw new IllegalArgumentException("Active tenant WAREHOUSE required");
     }
-    private void requireProduct(UUID tenant,UUID item,boolean forReservation) {
+    void requireProduct(UUID tenant,UUID item,boolean forReservation) {
         if(item==null)throw new IllegalArgumentException("SKU required");
         String[] status=jdbc.query(itemLockSql,
                 rs->rs.next()?new String[]{rs.getString(1),rs.getString(2)}:null,

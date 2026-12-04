@@ -65,10 +65,12 @@ public class PublishedOfferQrService {
         String storeState = lockStore(tenant);
         OfferState offer = lockOffer(tenant, offerId);
         if (offer.version() != expectedOfferVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         requirePublished(storeState, offer, tenant);
         Reference existing = active(tenant, offerId);
         if (existing != null) return existing;
+        if(latest(tenant,offerId)!=null)
+            throw new StorefrontConflictException(StorefrontConflictException.Code.QR_REISSUE_REQUIRED);
         return insert(tenant, offerId, user);
     }
 
@@ -79,51 +81,83 @@ public class PublishedOfferQrService {
         lockStore(tenant);
         lockOffer(tenant, offerId);
         Reference existing = active(tenant, offerId);
-        if (existing == null) throw new IllegalStateException("QR_NOT_ISSUED");
+        if (existing == null) throw new StorefrontConflictException(StorefrontConflictException.Code.QR_NOT_ISSUED);
         return existing;
+    }
+
+    /** Legacy service callers can revoke generation one only; no version-only ABA bypass. */
+    @Deprecated
+    @Transactional
+    public Reference revoke(VerifiedActor actor, UUID tenant, UUID offerId,
+                            long expectedQrVersion) {
+        return revoke(actor,tenant,offerId,1,expectedQrVersion);
     }
 
     @Transactional
     public Reference revoke(VerifiedActor actor, UUID tenant, UUID offerId,
-                            long expectedQrVersion) {
+                            int expectedGeneration,long expectedQrVersion) {
         UUID user = admit(actor, tenant);
+        if(expectedGeneration<1||expectedQrVersion<0)
+            throw new IllegalArgumentException("QR_REQUEST_INVALID");
         lockStore(tenant);
         lockOffer(tenant, offerId);
         Reference existing = active(tenant, offerId);
-        if (existing == null) throw new IllegalStateException("QR_NOT_ISSUED");
+        if (existing == null) throw new StorefrontConflictException(StorefrontConflictException.Code.QR_NOT_ISSUED);
+        if (existing.generation() != expectedGeneration)
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_QR_GENERATION);
         if (existing.rowVersion() != expectedQrVersion)
-            throw new IllegalStateException("STALE_QR_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_QR_VERSION);
         int changed = jdbc.update("""
                 UPDATE crm.store_offer_qr_ref
                 SET state='REVOKED',active_offer_id=NULL,revoked_at=?,
                     row_version=row_version+1
                 WHERE tenant_id=? AND offer_id=? AND state='ACTIVE'
-                  AND row_version=?
-                """, Timestamp.from(Instant.now()), tenant, offerId, expectedQrVersion);
-        if (changed != 1) throw new IllegalStateException("STALE_QR_VERSION");
+                  AND generation=? AND row_version=?
+                """, Timestamp.from(Instant.now()), tenant, offerId, expectedGeneration, expectedQrVersion);
+        if (changed != 1) throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_QR_VERSION);
         audit(tenant, user, offerId, "PRODUCT_QR_REVOKED");
         return new Reference(offerId, existing.publicRef(), existing.generation(),
                 State.REVOKED, existing.rowVersion() + 1, existing.issuedAt());
     }
 
-    /** After an explicit revoke, a new random alias gets the next generation. */
+    /** A fresh editor can recover the last generation, even after revocation. */
+    @Transactional
+    public List<Reference> status(VerifiedActor actor,UUID tenant,UUID offerId){
+        admit(actor,tenant);
+        lockStore(tenant);
+        lockOffer(tenant,offerId);
+        Reference last=latest(tenant,offerId);
+        return last==null?List.of():List.of(last);
+    }
+
+    /** Legacy callers may reissue after generation one only. */
+    @Deprecated
     @Transactional
     public Reference reissue(VerifiedActor actor, UUID tenant, UUID offerId,
                              long expectedOfferVersion) {
+        return reissue(actor,tenant,offerId,1,expectedOfferVersion);
+    }
+
+    /** A new alias is authorized only by the specified last revoked generation. */
+    @Transactional
+    public Reference reissue(VerifiedActor actor, UUID tenant, UUID offerId,
+                             int expectedGeneration,long expectedOfferVersion) {
         UUID user = admit(actor, tenant);
+        if(expectedGeneration<1||expectedOfferVersion<0)
+            throw new IllegalArgumentException("QR_REQUEST_INVALID");
         lockCurrencyForIssue(tenant);
         String storeState = lockStore(tenant);
         OfferState offer = lockOffer(tenant, offerId);
         if (offer.version() != expectedOfferVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         requirePublished(storeState, offer, tenant);
         if (active(tenant, offerId) != null)
-            throw new IllegalStateException("QR_ALREADY_ACTIVE");
-        Integer last = jdbc.queryForObject("""
-                SELECT COALESCE(MAX(generation),0)
-                FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?
-                """, Integer.class, tenant, offerId);
-        if (last == null || last == 0) throw new IllegalStateException("QR_NOT_ISSUED");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.QR_ALREADY_ACTIVE);
+        Reference last=latest(tenant,offerId);
+        if(last==null)throw new StorefrontConflictException(StorefrontConflictException.Code.QR_NOT_ISSUED);
+        if(last.generation()!=expectedGeneration)
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_QR_GENERATION);
+        if(last.state()!=State.REVOKED)throw new IllegalStateException("QR_GENERATION_STATE_INCONSISTENT");
         return insert(tenant, offerId, user);
     }
 
@@ -136,24 +170,38 @@ public class PublishedOfferQrService {
     public Reference issueOrGet(VerifiedActor actor, UUID tenant, UUID offerId,
                                 long expectedOfferVersion, String requestKey) {
         return executeRecorded(actor, tenant, offerId, "ISSUE",
-                expectedOfferVersion, requestKey,
+                expectedOfferVersion, null, requestKey,
                 () -> issueOrGet(actor, tenant, offerId, expectedOfferVersion));
+    }
+
+    @Deprecated
+    @Transactional
+    public Reference revoke(VerifiedActor actor, UUID tenant, UUID offerId,
+                            long expectedQrVersion, String requestKey) {
+        return revoke(actor,tenant,offerId,1,expectedQrVersion,requestKey);
     }
 
     @Transactional
     public Reference revoke(VerifiedActor actor, UUID tenant, UUID offerId,
-                            long expectedQrVersion, String requestKey) {
-        return executeRecorded(actor, tenant, offerId, "REVOKE",
-                expectedQrVersion, requestKey,
-                () -> revoke(actor, tenant, offerId, expectedQrVersion));
+                            int expectedGeneration,long expectedQrVersion,String requestKey) {
+        if(expectedGeneration<1)throw new IllegalArgumentException("QR_REQUEST_INVALID");
+        return executeRecorded(actor,tenant,offerId,"REVOKE",expectedQrVersion,expectedGeneration,requestKey,
+            ()->revoke(actor,tenant,offerId,expectedGeneration,expectedQrVersion));
     }
 
+    @Deprecated
     @Transactional
     public Reference reissue(VerifiedActor actor, UUID tenant, UUID offerId,
                              long expectedOfferVersion, String requestKey) {
-        return executeRecorded(actor, tenant, offerId, "REISSUE",
-                expectedOfferVersion, requestKey,
-                () -> reissue(actor, tenant, offerId, expectedOfferVersion));
+        return reissue(actor,tenant,offerId,1,expectedOfferVersion,requestKey);
+    }
+
+    @Transactional
+    public Reference reissue(VerifiedActor actor,UUID tenant,UUID offerId,
+                             int expectedGeneration,long expectedOfferVersion,String requestKey){
+        if(expectedGeneration<1)throw new IllegalArgumentException("QR_REQUEST_INVALID");
+        return executeRecorded(actor,tenant,offerId,"REISSUE",expectedOfferVersion,expectedGeneration,requestKey,
+            ()->reissue(actor,tenant,offerId,expectedGeneration,expectedOfferVersion));
     }
 
     private record Recorded(String hash, UUID offerId, UUID actorId,
@@ -161,23 +209,27 @@ public class PublishedOfferQrService {
 
     private Reference executeRecorded(VerifiedActor actor, UUID tenant, UUID offerId,
                                       String action, long expectedVersion,
-                                      String requestKey,
+                                      Integer expectedGeneration,String requestKey,
                                       java.util.function.Supplier<Reference> execute) {
         if (requestKey == null || !requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("QR_REQUEST_KEY_INVALID");
         if (offerId == null || expectedVersion < 0)
             throw new IllegalArgumentException("QR_REQUEST_INVALID");
         UUID user = admit(actor, tenant);
-        String fingerprint = fingerprint(tenant, user, offerId, action, expectedVersion);
+        String legacyFingerprint = fingerprint(tenant,user,offerId,action,expectedVersion,null);
+        String fingerprint = fingerprint(tenant,user,offerId,action,expectedVersion,expectedGeneration);
         // An immutable receipt is safe to replay even when policy is on HOLD.
         // A new ISSUE/REISSUE must lock currency BEFORE storefront/offer.
         Recorded earlier = recorded(tenant, requestKey);
         if (earlier != null) {
-            if (!fingerprint.equals(earlier.hash())
+            boolean sameFingerprint=fingerprint.equals(earlier.hash())
+                || (legacyGenerationMatches(action,expectedGeneration,earlier.reference())
+                    && legacyFingerprint.equals(earlier.hash()));
+            if (!sameFingerprint
                     || !offerId.equals(earlier.offerId())
                     || !user.equals(earlier.actorId())
                     || !action.equals(earlier.action()))
-                throw new IllegalStateException("QR_IDEMPOTENCY_CONFLICT");
+                throw new StorefrontConflictException(StorefrontConflictException.Code.QR_IDEMPOTENCY_CONFLICT);
             return earlier.reference();
         }
         if ("ISSUE".equals(action) || "REISSUE".equals(action))
@@ -187,11 +239,14 @@ public class PublishedOfferQrService {
         // issuer could have committed a receipt between the two reads.
         Recorded receipt = recorded(tenant, requestKey);
         if (receipt != null) {
-            if (!fingerprint.equals(receipt.hash())
+            boolean sameFingerprint=fingerprint.equals(receipt.hash())
+                || (legacyGenerationMatches(action,expectedGeneration,receipt.reference())
+                    && legacyFingerprint.equals(receipt.hash()));
+            if (!sameFingerprint
                     || !offerId.equals(receipt.offerId())
                     || !user.equals(receipt.actorId())
                     || !action.equals(receipt.action()))
-                throw new IllegalStateException("QR_IDEMPOTENCY_CONFLICT");
+                throw new StorefrontConflictException(StorefrontConflictException.Code.QR_IDEMPOTENCY_CONFLICT);
             return receipt.reference();
         }
         Reference result = execute.get();
@@ -208,6 +263,13 @@ public class PublishedOfferQrService {
                 """, tenant, requestKey, offerId, user, action, fingerprint, refId,
                 result.state().name(), result.rowVersion(), Timestamp.from(Instant.now()));
         return result;
+    }
+
+    // A legacy reissue result identifies the successor of the expected generation.
+    private static boolean legacyGenerationMatches(String action,Integer expected,Reference result){
+        if(expected==null)return false;
+        return ("REVOKE".equals(action)&&result.state()==State.REVOKED&&result.generation()==expected)
+            ||("REISSUE".equals(action)&&result.state()==State.ACTIVE&&result.generation()==(long)expected+1);
     }
 
     private Recorded recorded(UUID tenant, String requestKey) {
@@ -228,9 +290,10 @@ public class PublishedOfferQrService {
     }
 
     private static String fingerprint(UUID tenant, UUID actor, UUID offer,
-                                      String action, long version) {
-        String canonical = "RM/PRODUCT_OFFER/QR-R1B|" + tenant + "|" + actor + "|"
-                + offer + "|" + action + "|" + version;
+                                      String action, long version,Integer generation) {
+        String canonical = (generation==null?"RM/PRODUCT_OFFER/QR-R1B|":"RM/PRODUCT_OFFER/QR-R1C|")
+                + tenant + "|" + actor + "|" + offer + "|" + action + "|" + version
+                + (generation==null?"":"|"+generation);
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(canonical.getBytes(StandardCharsets.UTF_8)));
@@ -244,7 +307,7 @@ public class PublishedOfferQrService {
                 SELECT COALESCE(MAX(generation),0)
                 FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?
                 """, Integer.class, tenant, offerId);
-        int generation = (last == null ? 0 : last) + 1;
+        int generation = Math.incrementExact(last == null ? 0 : last);
         byte[] bytes = new byte[24]; // 192 bits of unpredictable public reference.
         RANDOM.nextBytes(bytes);
         String ref = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -278,7 +341,7 @@ public class PublishedOfferQrService {
         String state = jdbc.query("""
                 SELECT state FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """, rs -> rs.next() ? rs.getString(1) : null, tenant);
-        if (state == null) throw new IllegalArgumentException("Storefront not found");
+        if (state == null) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Storefront not found");
         return state;
     }
 
@@ -290,7 +353,7 @@ public class PublishedOfferQrService {
                 """, rs -> rs.next()
                 ? new OfferState(rs.getLong(1), rs.getString(2),
                         rs.getObject(3, UUID.class),rs.getString(4)) : null, tenant, offer);
-        if (row == null) throw new IllegalArgumentException("Offer not found in tenant");
+        if (row == null) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Offer not found in tenant");
         return row;
     }
 
@@ -298,14 +361,23 @@ public class PublishedOfferQrService {
         if (currencyAdmission != null) currencyAdmission.assertKzt(offer.currency());
         if (!"PUBLISHED".equals(storeState) || !"PUBLISHED".equals(offer.state())
                 || offer.catalogItemId() == null)
-            throw new IllegalStateException("QR_OFFER_NOT_PUBLISHED");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.QR_OFFER_NOT_PUBLISHED);
         String product = jdbc.query("""
                 SELECT kind || ':' || state FROM crm.cat_item
                 WHERE tenant_id=? AND id=? FOR UPDATE
                 """, rs -> rs.next() ? rs.getString(1) : null,
                 tenant, offer.catalogItemId());
         if (!"PRODUCT:PUBLISHED".equals(product)&&!"SERVICE:PUBLISHED".equals(product))
-            throw new IllegalStateException("QR_PRODUCT_NOT_PUBLISHED");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.QR_PRODUCT_NOT_PUBLISHED);
+    }
+
+    private Reference latest(UUID tenant,UUID offerId){
+        return jdbc.query("""
+            SELECT public_ref,generation,state,row_version,issued_at
+            FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?
+            ORDER BY generation DESC LIMIT 1
+            """,rs->rs.next()?new Reference(offerId,rs.getString(1),rs.getInt(2),
+                State.valueOf(rs.getString(3)),rs.getLong(4),rs.getTimestamp(5).toInstant()):null,tenant,offerId);
     }
 
     private Reference active(UUID tenant, UUID offerId) {

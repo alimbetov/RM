@@ -108,6 +108,21 @@ jobs:
           RM_CLAMAV_LIVE_E2E: "true"
         run: mvn -B -ntp test -Dtest=RustFsRealClamAvE2ETest
 
+      - name: FAS evidence verifier unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_verify_fas_storefront_pg.py' -v
+      - name: Real Storefront public image qualification
+        env:
+          RM_CLAMAV_LIVE_E2E: "true"
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/fas-storefront-real-infra
+          printf '%s\n' "$GITHUB_SHA" > target/fas-storefront-real-infra/exact-sha.txt
+          rm -f target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml
+          mvn -B -ntp -Dtest=StorefrontRealMediaInfrastructureE2ETest test 2>&1 | tee target/fas-storefront-real-infra/console.log
+          cp target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml target/fas-storefront-real-infra/
+          python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/fas-storefront-real-infra --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --real-infra
+
       - name: Seed an object for a real daemon restart
         env:
           RM_RUSTFS_E2E_PHASE: seed
@@ -203,6 +218,14 @@ jobs:
           name: rustfs-real-infra-e2e-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
           if-no-files-found: warn
+
+      - name: Preserve FAS Storefront real-infrastructure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fas-storefront-real-infra-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/fas-storefront-real-infra/
+          if-no-files-found: error
 
       - name: Container diagnostics on failure
         if: failure()

@@ -28,23 +28,29 @@ public class NativeBinaryReads {
         this.storage=storage;this.metadata=metadata;this.jdbc=jdbc;
     }
     public byte[] media(String token,UUID tenant,EnterpriseMediaLibrary.Scope scope,UUID id) throws IOException{
-        return read(token,tenant,a->library.authorizeRead(a,tenant,scope,id));
+        return read(token,tenant,java.util.Set.of(),a->library.authorizeRead(a,tenant,scope,id));
     }
     public byte[] customer(String token,UUID tenant,UUID attachmentId) throws IOException{
-        return read(token,tenant,a->{
-            var ref=attachments.authorizeCustomerBinaryRead(a.userId(),tenant,attachmentId);
+        // Tenant-scoped immutable owner hint, never returned to the caller.
+        // Session admission locks participants in canonical UUID order.
+        UUID employee=jdbc.query("""
+            SELECT owner_id FROM crm.file_attachment WHERE tenant_id=? AND id=?
+                AND owner_type='IAM_EMPLOYEE_AVATAR' AND purpose='AVATAR' AND detached_at IS NULL
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,attachmentId);
+        return read(token,tenant,employee==null?java.util.Set.of():java.util.Set.of(employee),a->{
+            var ref=attachments.authorizeNativeAttachmentRead(a,tenant,attachmentId,employee);
             // CRM owner lock precedes the FILES row lock, as in attach/detach.
             jdbc.queryForObject("SELECT id FROM crm.file_object WHERE tenant_id=? AND id=? FOR UPDATE",
                 UUID.class,tenant,ref.fileId());
-            var current=attachments.authorizeCustomerBinaryRead(a.userId(),tenant,attachmentId);
+            var current=attachments.authorizeNativeAttachmentRead(a,tenant,attachmentId,employee);
             if(!ref.equals(current))throw new SecurityException("Attachment changed");
             return current;
         });
     }
-    private byte[] read(String token,UUID tenant,Function<VerifiedActor,FileAttachmentService.VerifiedRead> admit) throws IOException{
+    private byte[] read(String token,UUID tenant,java.util.Set<UUID> participants,Function<VerifiedActor,FileAttachmentService.VerifiedRead> admit) throws IOException{
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Native read requires independent transactions");
-        var before=sessions.withActor(token,admit);
+        var before=sessions.withActorAndAccounts(token,participants,admit);
         if(before.size()<1||before.size()>FileUploadCompletionService.MAX_TRANSPORT_BYTES||
             before.sha256()==null||!before.sha256().matches("[0-9a-f]{64}"))
             throw new IOException("Invalid binary metadata");
@@ -62,7 +68,7 @@ public class NativeBinaryReads {
             metadata.quarantineIntegrityFailure(tenant,before.fileId(),before.key());
             throw new IOException("Binary integrity verification failed");
         }
-        var after=sessions.withActor(token,admit);
+        var after=sessions.withActorAndAccounts(token,participants,admit);
         if(!before.equals(after))throw new SecurityException("Binary authorization changed");
         return bytes;
     }

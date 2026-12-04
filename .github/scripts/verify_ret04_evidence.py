@@ -12,6 +12,115 @@ import xml.etree.ElementTree as ET
 from decimal import Decimal
 
 SUITE = "kz.rm.sales.QrWarehouseHandoverQualificationTest"
+
+# Frozen named contract for the QR-07 targeted suite, including ORG-F5.
+# Update atomically with reviewed Java test additions; never infer from XML.
+TARGET_METHODS = frozenset((
+    "qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity",
+    "qr07R0RejectsUncompletedOrForeignBuyerBeforeAnyReturnWrite",
+    "qr07R0ReturnPartialReplayAndOverReturnProtectsReceipt",
+    "qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision",
+    "qr07R1DecisionEventsRejectSqlTamperingAndConflictingReplays",
+    "qr07R1FailsClosedWithoutGrantOrForCrossTenantReviewer",
+    "qr07R1RejectReleasesAllocatedPartialReturnCapacity",
+    "qr07R1RejectsStalePolicyWrongVersionAndIllegalTransition",
+    "qr07R1ReviewApproveAndImmutableDecisionReplay",
+    "qr07R1RevokedReviewerGrantImmediatelyDeniesFurtherTransitions",
+    "qr07R25ConcurrentQuarantineRestockVsDisposeSettlesExactlyOnce",
+    "qr07R25ConcurrentRet04E25RestockThenWarehouseRevoke",
+    "qr07R25ConcurrentRet04E26WarehouseRevokeThenRestock",
+    "qr07R25ConcurrentRet04E27DisposeThenWarehouseRevoke",
+    "qr07R25ConcurrentRet04E28WarehouseRevokeThenDispose",
+    "qr07R25ConcurrentRet04E29RestockThenPermissionRevoke",
+    "qr07R25ConcurrentRet04E30PermissionRevokeThenRestock",
+    "qr07R25ConcurrentRet04E31DisposeThenPermissionRevoke",
+    "qr07R25ConcurrentRet04E32PermissionRevokeThenDispose",
+    "qr07R25ConcurrentReturnPostingAndWarehouseRevocationIsAtomic",
+    "qr07R25CoreRet04B01RestockDistinctKeys",
+    "qr07R25CoreRet04B02DisposeDistinctKeys",
+    "qr07R25CoreRet04B03RestockIdenticalReplay",
+    "qr07R25CoreRet04B04DisposeIdenticalReplay",
+    "qr07R25CoreRet04B05ChangedAction",
+    "qr07R25CoreRet04B06ChangedEvidence",
+    "qr07R25CoreRet04B07StaleVersionBeforeResolution",
+    "qr07R25CoreRet04B08ChangedVersionAfterResolution",
+    "qr07R25CoreRet04B09ResolutionInsertRollback",
+    "qr07R25CoreRet04B10TerminalEventInsertRollback",
+    "qr07R25CoreRet04B11ResolutionInsertSameKeyRetry",
+    "qr07R25CoreRet04B12TerminalEventInsertSameKeyRetry",
+    "qr07R25CoreRet04C01RestockCrashBeforeCommit",
+    "qr07R25CoreRet04C02RestockCrashAfterCommit",
+    "qr07R25CoreRet04C03DisposeCrashBeforeCommit",
+    "qr07R25CoreRet04C04DisposeCrashAfterCommit",
+    "qr07R25CoreRet04C05TwoJvmIdenticalRestock",
+    "qr07R25CoreRet04C06TwoJvmRestockVsDispose",
+    "qr07R25CoreRet04C07SharedSkuRestockRestock",
+    "qr07R25CoreRet04C08SharedSkuDisposeDispose",
+    "qr07R25CoreRet04C09SharedSkuRestockDispose",
+    "qr07R25CoreRet04C10SharedSkuDisposeRestock",
+    "qr07R25CoreRet04DisposeFirst",
+    "qr07R25CoreRet04RestockFirst",
+    "qr07R25OrgFinalPauseWinsAndReceptionCanRetryAfterReactivation",
+    "qr07R25OrgFinalQuarantineResolutionCommitReleasesWarehousePause",
+    "qr07R25OrgFinalQuarantineResolutionRollbackRetainsWarehouseCommitment",
+    "qr07R25OrgFinalReceptionWinsAndBlocksWarehousePause",
+    "qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce",
+    "qr07R25QuarantineDisposalCannotLeakIntoSellableStock",
+    "qr07R25QuarantineLedgerConservesSameSkuAcrossReturns",
+    "qr07R25QuarantineReleaseRestocksExactlyOnceAndLeavesOriginalReceipt",
+    "qr07R25QuarantineResolutionTenantAndWarehouseScopeCannotCross",
+    "qr07R25RevokedPostIamCannotCreateQuarantineMovement",
+    "qr07R25StrictRet04E01TrustedRestock",
+    "qr07R25StrictRet04E02TrustedDispose",
+    "qr07R25StrictRet04E03UntrustedSignature",
+    "qr07R25StrictRet04E04WrongIssuer",
+    "qr07R25StrictRet04E05WrongAudience",
+    "qr07R25StrictRet04E06IdToken",
+    "qr07R25StrictRet04E07RefreshToken",
+    "qr07R25StrictRet04E08ExpiredBearer",
+    "qr07R25StrictRet04E09SpoofedClaims",
+    "qr07R25StrictRet04E10UnknownSubject",
+    "qr07R25StrictRet04E11ForeignTenant",
+    "qr07R25StrictRet04E12ForeignReturn",
+    "qr07R25StrictRet04E13WrongWarehouse",
+    "qr07R25StrictRet04E14InactiveWarehouse",
+    "qr07R25StrictRet04E15MissingPostRestock",
+    "qr07R25StrictRet04E16MissingPostDispose",
+    "qr07R25StrictRet04E17MissingReceive",
+    "qr07R25StrictRet04E18MissingAdjust",
+    "qr07R25StrictRet04E19ReceivePostOnly",
+    "qr07R25StrictRet04E20AdjustPostOnly",
+    "qr07R25StrictRet04E21RoleUnassigned",
+    "qr07R25StrictRet04E22RoleDeactivated",
+    "qr07R25StrictRet04E23AccountSuspended",
+    "qr07R25StrictRet04E24MembershipSuspended",
+    "qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception",
+    "qr07R2DeniedScopesAndPrematurePostingHaveNoSideEffects",
+    "qr07R2JvmHardCrashAfterPostCommitReplaysOriginalMovement",
+    "qr07R2JvmHardCrashBeforePostCommitRollsBackAndRetryPostsOnce",
+    "qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection",
+    "qr07R2TwoIndependentJvmsCannotDoubleRestockOneReturn",
+    "qr07R2WriteOffAndQuarantineNeverIncreaseSellableStock",
+))
+TARGET_BAD_TAGS = frozenset(("failure", "error", "skipped", "flakyFailure",
+                             "flakyError", "rerunFailure", "rerunError"))
+
+def verify_target_methods(root, exact=True):
+    cases = root.findall("testcase")
+    names = [case.get("name") for case in cases]
+    require(root.tag == "testsuite" and root.get("name") == SUITE and
+            root.get("tests") == str(len(cases)) and
+            root.get("failures") == root.get("errors") == "0", "QR07 invalid suite")
+    require(all(names) and len(names) == len(set(names)), "QR07 duplicate/unnamed testcase")
+    require(TARGET_METHODS <= set(names), "QR07 required named test missing")
+    if exact:
+        require(set(names) == TARGET_METHODS and root.get("skipped") == "0",
+                "QR07 target method set mismatch")
+    require(all(case.get("classname") == SUITE and
+                not any(child.tag in TARGET_BAD_TAGS for child in case)
+                for case in cases if case.get("name") in TARGET_METHODS),
+            "QR07 required testcase not clean")
+    return len(TARGET_METHODS)
 METHODS = (
     "qr07R25CoreRet04RestockFirst",
     "qr07R25CoreRet04DisposeFirst",

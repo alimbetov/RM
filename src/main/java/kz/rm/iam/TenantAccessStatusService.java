@@ -78,7 +78,7 @@ public class TenantAccessStatusService {
         if (desired.equals(target.status())) return;
         if (!("ACTIVE".equals(target.status()) && !restore
                 || "SUSPENDED".equals(target.status()) && restore))
-            throw new IllegalStateException("Invalid membership status transition");
+            throw new IamLifecycleException(IamLifecycleException.Code.IAM_MEMBERSHIP_STATUS_CONFLICT,"Invalid membership status transition");
 
         if (!restore && "OWNER".equals(target.role())) {
             Integer activeOwners = jdbc.queryForObject("""

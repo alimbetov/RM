@@ -20,11 +20,19 @@ public class TenantEmployeeDirectory {
     private final JdbcTemplate jdbc;
     private final TenantRoleService roles;
     private final TenantCryptoService crypto;
-    public TenantEmployeeDirectory(JdbcTemplate jdbc,TenantRoleService roles,TenantCryptoService crypto){
-        this.jdbc=jdbc;this.roles=roles;this.crypto=crypto;
+    private final kz.rm.files.AvatarProjection avatars;
+    public TenantEmployeeDirectory(JdbcTemplate jdbc,TenantRoleService roles,TenantCryptoService crypto,kz.rm.files.AvatarProjection avatars){
+        this.jdbc=jdbc;this.roles=roles;this.crypto=crypto;this.avatars=avatars;
     }
     public record Employee(UUID userId,String employeeNumber,String lastName,String firstName,String middleName,
-                           String membershipRole,String status,long rowVersion){
+                           String membershipRole,String status,long rowVersion,kz.rm.files.AvatarReference avatar){
+        public Employee(UUID userId,String employeeNumber,String lastName,String firstName,String middleName,
+                        String membershipRole,String status,long rowVersion){
+            this(userId,employeeNumber,lastName,firstName,middleName,membershipRole,status,rowVersion,null);
+        }
+        Employee withAvatar(kz.rm.files.AvatarReference picture){
+            return new Employee(userId,employeeNumber,lastName,firstName,middleName,membershipRole,status,rowVersion,picture);
+        }
         @Override public String toString(){return "Employee[REDACTED]";}
     }
     private record Stored(UUID userId,byte[] number,byte[] last,byte[] first,byte[] middle,
@@ -59,6 +67,10 @@ public class TenantEmployeeDirectory {
     private String dec(UUID tenant,UUID user,String field,byte[] value){
         return value==null?null:crypto.decrypt(new CryptoContext(tenant,"IAM_EMPLOYEE",user,field),EncryptedValueCodec.decode(value));
     }
+    private static void addRead(List<TenantCryptoPort.Read> reads,UUID tenant,UUID user,String field,byte[] value){
+        if(value!=null)reads.add(new TenantCryptoPort.Read(new CryptoContext(tenant,"IAM_EMPLOYEE",user,field),
+                EncryptedValueCodec.decode(value)));
+    }
     private Employee view(UUID tenant,Stored row){
         return new Employee(row.userId(),dec(tenant,row.userId(),"employee_number",row.number()),
                 dec(tenant,row.userId(),"last_name",row.last()),dec(tenant,row.userId(),"first_name",row.first()),
@@ -71,7 +83,7 @@ public class TenantEmployeeDirectory {
         owner(actor,tenant);
         var row=stored(tenant,user);
         if(row==null)throw new IamManagementNotFoundException("IAM_EMPLOYEE_PROFILE_NOT_FOUND");
-        return view(tenant,row);
+        return view(tenant,row).withAvatar(avatars.employees(actor,tenant,List.of(user)).get(user));
     }
     public Employee save(VerifiedActor actor,UUID tenant,UUID user,String employeeNumber,
                          String lastName,String firstName,String middleName,long expectedVersion){
@@ -114,7 +126,7 @@ public class TenantEmployeeDirectory {
             INSERT INTO iam_pii.tenant_employee_event(tenant_id,id,user_id,actor_user_id,action_code,row_version,occurred_at)
             VALUES (?,?,?,?,?,?,?)
             """,tenant,UUID.randomUUID(),user,actor.userId(),old==null?"CREATED":"UPDATED",next,now);
-        return view(tenant,Objects.requireNonNull(stored(tenant,user)));
+        return view(tenant,Objects.requireNonNull(stored(tenant,user))).withAvatar(avatars.employees(actor,tenant,List.of(user)).get(user));
     }
     /** Exact number, exact normalized FIO or individual name component. No fuzzy
      * or prefix indexes and no scan/decryption of nonmatching personnel rows. */
@@ -135,8 +147,21 @@ public class TenantEmployeeDirectory {
         long offset=(long)page*size,pages=total/size+(total%size==0?0:1);
         if(offset>=total)return new IamManagementQueryService.Page<>(List.of(),page,size,total,pages);
         args.add(size);args.add(offset);
-        var result=jdbc.query(SELECT+from+" ORDER BY p.user_id LIMIT ? OFFSET ?",MAPPER,args.toArray())
-                .stream().map(row->view(tenant,row)).toList();
-        return new IamManagementQueryService.Page<>(result,page,size,total,pages);
+        var storedRows=jdbc.query(SELECT+from+" ORDER BY p.user_id LIMIT ? OFFSET ?",MAPPER,args.toArray());
+        var reads=new ArrayList<TenantCryptoPort.Read>();
+        for(var row:storedRows){
+            addRead(reads,tenant,row.userId(),"employee_number",row.number());
+            addRead(reads,tenant,row.userId(),"last_name",row.last());
+            addRead(reads,tenant,row.userId(),"first_name",row.first());
+            addRead(reads,tenant,row.userId(),"middle_name",row.middle());
+        }
+        var plaintext=crypto.decryptBatch(tenant,reads).iterator();
+        var result=storedRows.stream().map(row->new Employee(row.userId(),
+                row.number()==null?null:plaintext.next(),row.last()==null?null:plaintext.next(),
+                row.first()==null?null:plaintext.next(),row.middle()==null?null:plaintext.next(),
+                row.role(),row.status(),row.version())).toList();
+        var pictures=avatars.employees(actor,tenant,result.stream().map(Employee::userId).toList());
+        var enriched=result.stream().map(row->row.withAvatar(pictures.get(row.userId()))).toList();
+        return new IamManagementQueryService.Page<>(enriched,page,size,total,pages);
     }
 }

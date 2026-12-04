@@ -161,6 +161,25 @@ public class AuthenticatedInventoryReconciliationRuns {
         return load(tenant,runId,false);
     }
 
+    /** Discover durable runs without retaining a prior command response.
+     * Newest first, with an explicit stable identity tie-breaker. Live pages
+     * do not claim a frozen cross-request inventory snapshot.
+     */
+    @Transactional
+    public List<Run> list(VerifiedActor actor,UUID tenant,Status status,int page,int size){
+        admit(actor,tenant);
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("Invalid run page");
+        String predicate=status==null?"":" AND status=?";
+        Object[] args=status==null?new Object[]{tenant,size,(long)page*size}:
+            new Object[]{tenant,status.name(),size,(long)page*size};
+        return jdbc.query("""
+            SELECT id,status,inspected_positions,finding_count,cursor_location_id,cursor_item_id
+            FROM crm.inv_reconciliation_run WHERE tenant_id=?
+            """+predicate+" ORDER BY started_at DESC,id DESC LIMIT ? OFFSET ?",
+            (rs,n)->new Run(rs.getObject(1,UUID.class),tenant,Status.valueOf(rs.getString(2)),
+                rs.getLong(3),rs.getLong(4),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class)),args);
+    }
+
     /** Bounded tenant-authorized access to saved diagnostic findings. */
     @Transactional
     public List<Finding> findings(VerifiedActor actor,UUID tenant,UUID runId,int page,int size) {
@@ -187,7 +206,7 @@ public class AuthenticatedInventoryReconciliationRuns {
                 FROM crm.inv_reconciliation_run WHERE tenant_id=? AND id=?
                 """+(lock?" FOR UPDATE":""),
                 rs->{
-                    if(!rs.next())throw new IllegalArgumentException("Run not found in tenant");
+                    if(!rs.next())throw new InventoryReconciliationNotFoundException();
                     return new Run(rs.getObject(1,UUID.class),tenant,
                             Status.valueOf(rs.getString(2)),rs.getLong(3),rs.getLong(4),
                             rs.getObject(5,UUID.class),rs.getObject(6,UUID.class));

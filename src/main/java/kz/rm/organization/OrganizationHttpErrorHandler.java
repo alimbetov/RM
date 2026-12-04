@@ -6,7 +6,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 /** Only expected typed organization conflicts; unknown runtime failures stay internal. */
-@RestControllerAdvice(assignableTypes={OrganizationLocationController.class,OrganizationCurrencyPolicyController.class})
+@RestControllerAdvice(assignableTypes={OrganizationLocationController.class,OrganizationCurrencyPolicyController.class,kz.rm.inventory.WarehouseIntelligenceController.class})
 @Order(0)
 public class OrganizationHttpErrorHandler {
     @ExceptionHandler(OrganizationNotFoundException.class)

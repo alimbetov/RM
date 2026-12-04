@@ -20,6 +20,14 @@ class SalesOrderRepository {
     private final JdbcTemplate jdbc;
     public SalesOrderRepository(JdbcTemplate jdbc) {this.jdbc=jdbc;}
 
+    public void requireExists(UUID tenant,UUID orderId) {
+        Boolean found=jdbc.queryForObject("""
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM crm.sales_order WHERE tenant_id=? AND id=?)
+                THEN TRUE ELSE FALSE END
+            """,Boolean.class,tenant,orderId);
+        if(!Boolean.TRUE.equals(found))throw new IllegalArgumentException("Order not found in tenant");
+    }
+
     public SalesOrderDetail detail(UUID tenant, UUID orderId) {
         List<SalesOrderDto> headers=jdbc.query("""
                 SELECT id,status,total_amount,currency,created_at,row_version

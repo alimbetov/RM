@@ -1,0 +1,6 @@
+# RM-FAS-CI-RECOVERY-R1
+
+Baseline 072434f1d5f267b31a19043af36337b1fde0cd11. Eight failed jobs grouped into two CRM assertions (five jobs), two workflow blob drifts (two jobs) and six Intelligence source drifts (one job). Correct exact exception type and CONTACT_NOT_FOUND code; leave foreign actor denial and stale/archive tests unchanged. Review of both workflow blob diffs shows additive fail-closed FAS evidence steps, no removed original test or release gate. Workflow registry only updates two reviewed blobs, no policy change. Six source diffs reviewed: CRM buyer link, sales order and task lifecycle exception subtypes retain IllegalStateException; task timing distinguishes inaccessible from duplicate, no query changes; inventory adds bounded tenant-authorized stocktake read only. Preserve previous source blobs and HOLD/NOT_EXECUTED. No runtime source changes. No tests disabled. Prior accepted FAS rows retained. Actual new SHA execution pending; no GREEN claim.
+
+## Qualification closure
+Exact SHA 229927bb5d7b4cd392b050d4dcbfed19cd109f19: all 25 returned push workflows completed successfully; all eight previously failing checks recovered. R1Q GREEN. Historical accepted baseline, not a claim of admission for the subsequent documentation-only commit. No production admission granted.

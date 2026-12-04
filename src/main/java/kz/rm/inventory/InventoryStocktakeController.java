@@ -14,6 +14,8 @@ import java.time.*;
 import java.util.*;
 import kz.rm.inventory.dto.InventoryStocktakeDto;
 /** Qualification-only adapter; existing services enforce domain authorization. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-INV-002"},journeys={"INVENTORY_STOCKTAKE_REOPEN"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/inventory/stocktakes")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
@@ -34,6 +36,15 @@ public class InventoryStocktakeController {
     @PostMapping
     public InventoryStocktakeDto start(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Start body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->commands.startStocktake(a,tenantId,body.locationId(),body.itemIds(),body.requestKey()));
+    }
+
+    @GetMapping
+    public List<kz.rm.inventory.dto.InventoryStocktakeSummary> list(HttpServletRequest request,
+            @PathVariable UUID tenantId,@RequestParam(required=false) UUID locationId,
+            @RequestParam(required=false) kz.rm.inventory.dto.InventoryStocktakeSummary.Status status,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.stocktakes(a,tenantId,locationId,status,page,size));
     }
 
     @GetMapping("/{stocktakeId}")

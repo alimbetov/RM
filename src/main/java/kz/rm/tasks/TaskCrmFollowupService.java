@@ -113,4 +113,33 @@ public class TaskCrmFollowupService {
                 rs.getTimestamp(5).toInstant()),tenant,taskId);
         return rows.isEmpty()?null:rows.getFirst();
     }
+    public record CustomerTask(UUID taskId,UUID interactionId,TaskState state,Instant dueAt,
+                               long rowVersion,Instant linkedAt){}
+    public record CustomerTaskPage(List<CustomerTask> items,UUID nextAfterTaskId){}
+    /** Personal visibility only, matching TaskService.getMine; never tenant-wide task disclosure. */
+    @Transactional
+    public CustomerTaskPage listCustomerMine(VerifiedActor actor,UUID tenant,UUID customer,int limit,UUID after){
+        if(actor==null||tenant==null)throw new SecurityException("TASK_CRM_VERIFIED_ACTOR_REQUIRED");
+        UUID user=actor.userId();
+        authorization.requireForCommand(user,tenant,DomainPermission.CRM_READ);
+        authorization.requireForCommand(user,tenant,DomainPermission.TASK_READ);
+        if(customer==null||limit<1||limit>100)throw new IllegalArgumentException("Invalid customer task page");
+        String sql="""
+            SELECT t.id,l.interaction_id,t.status,t.due_at,t.row_version,l.linked_at
+            FROM crm.task_crm_followup l
+            JOIN crm.customer_interaction i ON i.tenant_id=l.tenant_id AND i.id=l.interaction_id
+            JOIN crm.task_item t ON t.tenant_id=l.tenant_id AND t.id=l.task_id
+            WHERE l.tenant_id=? AND i.customer_id=? AND (t.created_by=? OR t.assignee_user_id=?)
+            """+(after==null?"":" AND t.id>?")+" ORDER BY t.id LIMIT ?";
+        var args=new java.util.ArrayList<Object>(List.of(tenant,customer,user,user));
+        if(after!=null)args.add(after);
+        args.add(limit+1);
+        var rows=jdbc.query(sql,(rs,n)->{
+            Timestamp due=rs.getTimestamp(4);
+            return new CustomerTask(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                TaskState.valueOf(rs.getString(3)),due==null?null:due.toInstant(),rs.getLong(5),rs.getTimestamp(6).toInstant());
+        },args.toArray());
+        var items=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new CustomerTaskPage(items,rows.size()>limit?items.getLast().taskId():null);
+    }
 }

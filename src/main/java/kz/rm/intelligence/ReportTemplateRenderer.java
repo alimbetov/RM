@@ -293,6 +293,41 @@ final class ReportTemplateRenderer {
             meta(book,"Actual cutoff",current.endExclusive().isAfter(snapshot.asOf())?snapshot.asOf().toString():current.endExclusive().toString());
         });
     }
+    static byte[] renderAbcXyz(ReportTemplateOwnerBindings.Snapshot snapshot,AuthorizedAbcXyzService.Result result){
+        return ownerWorkbook("RM-R08",snapshot,"Warehouse="+result.warehouseId(),result.currency(),
+            result.quality().name()+" — observed fulfillment only",book->{
+            var dashboard=book.getSheet("Dashboard");
+            kpi(dashboard,0,"OBSERVED SKU",result.quality()==DataQuality.MISSING?null:BigDecimal.valueOf(result.items().size()),"COUNT");
+            kpi(dashboard,3,"XYZ","UNKNOWN","");
+            kpi(dashboard,6,"ADMISSION","HOLD","");
+            // The retained mock Details/Matrix tables have fixed ranges and
+            // insufficient width. Keep their charts, tables and ranges intact,
+            // and add a separate diagnostic evidence sheet with the complete DTO.
+            if(result.items().size()>500)throw new IllegalStateException("REPORT_R08_DETAIL_CAPACITY");
+            var details=book.createSheet("ObservedEvidence");
+            details.createRow(0);
+            var headers=List.of("SKU","Observed amount "+result.currency(),"Observed ABC","Observed weeks",
+                "Missing weeks","Observed zero weeks","Observed CV","XYZ","Quality");
+            for(int i=0;i<headers.size();i++)put(details,0,i,headers.get(i));
+            for(int i=0;i<result.items().size();i++){
+                var item=result.items().get(i);
+                details.createRow(i+1);
+                Object[] values={item.sku().toString(),item.observedFulfilledAmount(),item.observedAbc(),
+                    BigDecimal.valueOf(item.observedWeeks()),BigDecimal.valueOf(item.missingWeeks()),
+                    BigDecimal.valueOf(item.observedZeroWeeks()),item.observedCv(),item.xyz(),result.quality().name()};
+                for(int j=0;j<values.length;j++)put(details,i+1,j,values[j]);
+            }
+            details.createFreezePane(0,1);
+            details.setColumnWidth(0,38*256);
+            for(int i=1;i<headers.size();i++)details.setColumnWidth(i,22*256);
+            meta(book,"Diagnostic detail sheet","ObservedEvidence");
+            meta(book,"Method version",Integer.toString(result.methodVersion()));
+            meta(book,"Period bounds",result.fromInclusive()+" / "+result.toExclusive());
+            meta(book,"Time zone","UTC");meta(book,"Metric code","FULFILLED_AMOUNT");
+            meta(book,"Coverage",result.reason());
+            meta(book,"Limits","Observed ABC only; XYZ not admitted; observed/missing/zero week counts are not proof of demand continuity. No publication.");
+        });
+    }
     static byte[] renderGated(String code,ReportTemplateOwnerBindings.Snapshot snapshot,String reason){
         return ownerWorkbook(code,snapshot,"No owner source admitted","NOT_AVAILABLE","MISSING / HOLD",book->{
             var d=book.getSheet("Dashboard");kpi(d,0,"DATA STATUS","MISSING","");kpi(d,3,"SOURCE","NOT_ADMITTED","");kpi(d,6,"ADMISSION","HOLD","");

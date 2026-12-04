@@ -231,6 +231,24 @@ final class TaskTimingEngine {
             """.formatted(terminalAggregates(),scoped?"JOIN calendar_candidates k ON k.tenant_id=e.tenant_id AND k.id=e.task_id":"");
     }
 
+    // All terminal events for the exact candidate, including evidence
+    // outside the requested date range. Reuse the canonical aggregates.
+    static String terminalCandidateSummary() {
+        return """
+            SELECT %s FROM crm.task_event e
+            WHERE e.tenant_id=ce.tenant_id AND e.task_id=ce.task_id AND (
+                e.action_code IN ('COMPLETED','ARCHIVED','CANCELLED')
+                OR e.to_state IN ('COMPLETED','ARCHIVED','CANCELLED')
+                OR e.from_state IN ('COMPLETED','ARCHIVED','CANCELLED'))
+            """.formatted(terminalAggregates());
+    }
+
+    static String validTerminalCandidate() {
+        // The candidate event itself is cutoff-filtered. Require the sole
+        // structurally valid completion to be that same event.
+        return "("+completionEvidence(false)+")='VALID' AND ev.completion_time=ce.occurred_at";
+    }
+
     private static String transition() {
         return """
             (e.action_code='STARTED' AND e.from_state='OPEN' AND e.to_state='IN_PROGRESS')

@@ -122,6 +122,37 @@ public class ReportFilePublicationGate {
         return new VerifiedFile(actual.fileId(),actual.rowVersion(),proof.report.sha256(),proof.report.size());
     }
 
+    /** Receipt replay is owner-authorized; this does not grant a binary read. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void admitReceiptReplay(VerifiedActor actor,TrustedReportFile report){
+        admitOwner(actor,report);
+    }
+
+    /** FILES-owned attachment under the current publication permit. The caller
+     * must already hold the intended consumer lock and commit the owner receipt
+     * in this same transaction. No general attachment or download API. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public UUID attachForPublication(Permit permit,UUID consumer,UUID worker,long token){
+        permit.requireCurrent();
+        var r=permit.evidence.report;
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM reporting.int_report_consumer
+              WHERE tenant_id=? AND instance_id=? AND consumer_id=? AND dataset_id=?
+                AND staging_date=? AND state='ACTIVE' AND lease_owner=? AND token=?
+                AND lease_until>clock_timestamp())
+            """,Boolean.class,r.tenant(),r.instance(),consumer,r.dataset(),r.stagingDate(),worker,token)))
+            throw denied("CONSUMER_FENCE");
+        var file=lockVerified(permit);
+        UUID attachment=UUID.randomUUID();
+        if(jdbc.update("""
+            INSERT INTO crm.file_attachment
+              (tenant_id,id,file_id,owner_type,owner_id,purpose,created_at,created_by)
+            VALUES (?,?,?,'REPORT_INSTANCE',?,'REPORT_XLSX',clock_timestamp(),?)
+            """,r.tenant(),attachment,file.fileId(),r.instance(),permit.actor.userId())!=1)
+            throw new IllegalStateException("REPORT_ATTACHMENT_INSERT");
+        return attachment;
+    }
+
     private List<TenantAuthorization.Decision> admitOwner(VerifiedActor actor,TrustedReportFile report){
         if(!TransactionSynchronizationManager.isActualTransactionActive()
             ||!"read committed".equals(jdbc.queryForObject("SHOW transaction_isolation",String.class)))

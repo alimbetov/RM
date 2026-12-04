@@ -35,7 +35,7 @@ final class NativeRuntimeContractQualification {
 
     private static String materialize(String path){
         return path.replace("{publicRef}","A".repeat(32))
-            .replace("{currency}","USD").replace("{purpose}","ACCOUNTING")
+            .replace("{currency}","USD").replace("{purpose}","ACCOUNTING").replace("{ownerType}","CUSTOMER")
             .replace("{code}",path.contains("/packaging-catalog/")?"PACK01":"750000000")
             .replaceAll("\\{[^}]+\\}",ID);
     }
@@ -89,10 +89,10 @@ final class NativeRuntimeContractQualification {
                 }
             }
         }
-        assertThat(routes).isEqualTo(309);
-        assertThat(session).isEqualTo(302);
-        assertThat(unsafe).isEqualTo(189);
-        assertThat(checks).isEqualTo(1109);
+        assertThat(routes).isEqualTo(341);
+        assertThat(session).isEqualTo(334);
+        assertThat(unsafe).isEqualTo(193);
+        assertThat(checks).isEqualTo(1209);
     }
 
     static void malformedRequests(MockMvc mvc,RequestMappingHandlerMapping mappings,Cookie session,Cookie csrf) throws Exception {
@@ -139,7 +139,7 @@ final class NativeRuntimeContractQualification {
         fields(mapper,new GlobalUserProfileService.Profile(id,"Synthetic", "+77000000000",3),
             "userId","displayName","phoneE164","rowVersion");
         fields(mapper,new TenantEmployeeDirectory.Employee(id,"EMP01","Synthetic","Employee","Middle","MEMBER","ACTIVE",3),
-            "userId","employeeNumber","lastName","firstName","middleName","membershipRole","status","rowVersion");
+            "userId","employeeNumber","lastName","firstName","middleName","membershipRole","status","rowVersion","avatar");
         fields(mapper,new EmailIdentityService.EmailVerificationStatus(true),"emailVerified");
         fields(mapper,new EmailIdentityService.EmailChangeStatus(true,false),"currentEmailVerified","pendingEmailVerified");
         fields(mapper,new TenantInvitationCodeService.ShareCode(proof,time),"token","expiresAt");
@@ -150,6 +150,51 @@ final class NativeRuntimeContractQualification {
             "fileId","state","scanStatus","mimeType","declaredSizeBytes");
         fields(mapper,new kz.rm.files.FileAttachmentSummary(id,id,id,"CRM","image/png",100,time),
             "attachmentId","fileId","customerId","purpose","mimeType","sizeBytes","createdAt");
+        var period=new kz.rm.intelligence.PeriodResolver.Period(time,time.plusSeconds(86400),"UTC",1);
+        var query=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Query(
+            kz.rm.intelligence.AuthorizedAnalyticalReadService.Metric.BOOKED_ORDERS,1,
+            kz.rm.intelligence.PeriodResolver.Code.D,java.time.LocalDate.of(2026,1,1),null,null,null,List.of(),null);
+        var metric=new kz.rm.intelligence.AuthorizedAnalyticalReadService.Result(query.metric(),1,period,null,
+            kz.rm.intelligence.DataQuality.MISSING,kz.rm.intelligence.AuthorizedAnalyticalReadService.Route.L0,
+            "NO_MATCHING_ACTIVE_GENERATION","NO_QUALIFIED_OBSERVATION","COUNT",null,null,null,0,time);
+        var metricJson=mapper.readTree(mapper.writeValueAsString(metric));
+        assertThat(metricJson.path("quality").asText()).isEqualTo("MISSING");
+        assertThat(metricJson.path("value").isNull()||metricJson.path("value").isMissingNode()).isTrue();
+        assertThat(metricJson.path("generation").isNull()||metricJson.path("generation").isMissingNode()).isTrue();
+        var conclusion=new kz.rm.intelligence.BusinessConclusionService.Conclusion(2,id,id,
+            new kz.rm.intelligence.BusinessConclusionService.Policy(1,BigDecimal.ONE,BigDecimal.ZERO,null,null,null),
+            List.of(new kz.rm.intelligence.BusinessConclusionService.Evidence(query,List.of(metric))),List.of(),
+            kz.rm.intelligence.BusinessConclusionService.DecisionEligibility.BLOCKED);
+        fields(mapper,conclusion,"version","tenant","actor","policy","evidence","findings","decisionEligibility");
+        var conclusionJson=mapper.readTree(mapper.writeValueAsString(conclusion));
+        assertThat(conclusionJson.path("decisionEligibility").asText()).isEqualTo("BLOCKED");
+        assertThat(conclusionJson.path("evidence").get(0).path("points").get(0).path("quality").asText()).isEqualTo("MISSING");
+        // Wire allowlists for domain projections, not persistence entities.
+        fields(mapper,new CrmCustomerService.Customer(id,id,"COMPANY","Synthetic","ZONE","750000000","ACTIVE",3,id),
+            "tenantId","id","type","name","regionZoneId","katoCode","status","rowVersion","primaryCategoryId");
+        fields(mapper,new CrmCustomerService.Contact(id,id,id,"Synthetic","synthetic@example.test","+77000000000","ACTIVE",3,true),
+            "tenantId","id","customerId","name","email","phone","status","rowVersion","primary");
+        fields(mapper,new CrmBuyerLinkService.Link(id,id,id,id,CrmBuyerLinkService.State.CONFIRMED,3),
+            "tenantId","id","customerId","buyerUserId","state","rowVersion");
+        fields(mapper,new CrmBuyerLinkService.BuyerOrder(id,"COMPLETED",time),"orderId","status","createdAt");
+        fields(mapper,new kz.rm.sales.dto.SalesOrderDto(id,"COMPLETED",BigDecimal.TEN,"KZT",time,3),
+            "id","status","totalAmount","currency","createdAt","rowVersion");
+        fields(mapper,new kz.rm.inventory.dto.StockBalanceDto(id,id,id,BigDecimal.TEN,BigDecimal.ONE,new BigDecimal("9"),3),
+            "tenantId","locationId","itemId","onHand","reserved","available","rowVersion");
+        fields(mapper,new kz.rm.inventory.dto.InventoryMovementDto(id,id,id,id,BigDecimal.ONE,BigDecimal.ONE,BigDecimal.TEN,
+            "RECEIPT","RECEIPT","RECEIPT",id,"ORDER",id,id,time),
+            "id","tenantId","locationId","itemId","delta","beforeQuantity","afterQuantity","movementKind","reasonCode",
+            "businessReasonCode","actorUserId","sourceType","sourceId","reservationId","recordedAt");
+        fields(mapper,new kz.rm.organization.dto.LocationDto(id,id,OrganizationLocationEntity.Type.WAREHOUSE,
+            "Synthetic","750000000","Address",OrganizationLocationEntity.Status.ACTIVE,time,time,3),
+            "id","workspaceId","type","name","katoCode","addressLine","status","createdAt","updatedAt","rowVersion");
+        fields(mapper,new kz.rm.fx.auto.FxAutoDraftApprovalService.Receipt(id,id,id,"a".repeat(64),"b".repeat(64),time,1),
+            "approvalId","policyId","revisionId","payloadSha256","scopeSha256","expiresAt","targetCount");
+        fields(mapper,new kz.rm.tasks.TaskCalendarHttpPage.Cursor(time,id),"lastDate","lastTaskId");
+        fields(mapper,new kz.rm.tasks.TaskReadModelController.OverdueCursor(time,id),"lastDueAt","lastTaskId");
+        fields(mapper,new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id),"afterDueAt","afterTaskId");
+        fields(mapper,new kz.rm.tasks.TaskManagementController.OverduePage(time,List.of(),
+            new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id)),"evaluatedAt","items","nextCursor");
         var proposal=new SalesPriceProposalService.Result(id,id,id,"AGREED",2,1,
             new BigDecimal("90.0000"),1,"KZT",null,time);
         // nextActor may be null; the accessor is separately required in the serialized result.

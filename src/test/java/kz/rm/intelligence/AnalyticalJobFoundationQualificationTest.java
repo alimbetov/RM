@@ -1,6 +1,8 @@
 package kz.rm.intelligence;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -517,7 +519,8 @@ class AnalyticalJobFoundationQualificationTest {
     }
 
 
-    private record OwnerFacts(UUID tenant,UUID warehouse,UUID sku,String slug,UUID offer) {}
+    private record OwnerFacts(UUID tenant,UUID warehouse,UUID sku,String slug,UUID offer,
+                              kz.rm.iam.VerifiedActor staff) {}
 
     // Same actual owner commands and signed actor/email fixtures as BUS-MVP.
     // No direct mutation of SALES, INVENTORY, facts, receipts or projection rows.
@@ -544,11 +547,11 @@ class AnalyticalJobFoundationQualificationTest {
             var roles=context.getBean(kz.rm.iam.VerifiedTenantRoleCommands.class);
             var role=roles.createRole(owner,t,"SCH_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(java.util.Locale.ROOT),
                 "Scheduler owner facts fixture");
-            for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE",
+            for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","ORGANIZATION_LOCATION_READ","CATALOG_WRITE",
                     "CATALOG_PRICE_MANAGE","CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE",
                     "STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE","INVENTORY_STOCK_READ",
                     "SALES_ORDER_CONFIRM","INVENTORY_RESERVE","SALES_ORDER_FULFILL",
-                    "INVENTORY_FULFILL","SALES_ORDER_READ","SALES_ORDER_CANCEL","INVENTORY_RELEASE"))
+                    "INVENTORY_FULFILL","SALES_ORDER_READ","SALES_ORDER_CANCEL","INVENTORY_RELEASE","REPORT_GENERATE"))
                 roles.grant(owner,t,role.id(),kz.rm.iam.DomainPermission.valueOf(permission));
             roles.assign(owner,t,staffId,role.id());roles.enable(owner,t);
             context.getBean(kz.rm.organization.TenantCurrencyPolicyService.class).initialize(owner,t);
@@ -575,7 +578,7 @@ class AnalyticalJobFoundationQualificationTest {
                 "night-receipt-"+UUID.randomUUID(),new java.math.BigDecimal("10"));
             if(!createOrders){
                 context.getBean(CalendarPolicyService.class).append(owner,t,zone,0);
-                return new OwnerFacts(t,warehouse.id(),sku.id(),store.slug(),offer.id());
+                return new OwnerFacts(t,warehouse.id(),sku.id(),store.slug(),offer.id(),staff);
             }
             var checkout=context.getBean(kz.rm.autoorder.AutoOrderService.class);
             var sales=context.getBean(kz.rm.sales.AuthenticatedSalesCommands.class);
@@ -590,7 +593,7 @@ class AnalyticalJobFoundationQualificationTest {
             context.getBean(CalendarPolicyService.class).append(owner,t,zone,0);
             kz.rm.iam.IntelligenceSourceOracle.assertTenantFacts(jdbc,t,warehouse.id(),sku.id(),
                 2,"375",2,1,1,"10","3","7");
-            return new OwnerFacts(t,warehouse.id(),sku.id(),store.slug(),offer.id());
+            return new OwnerFacts(t,warehouse.id(),sku.id(),store.slug(),offer.id(),staff);
         }
     }
 
@@ -715,6 +718,7 @@ class AnalyticalJobFoundationQualificationTest {
             day.plusDays(1).atStartOfDay(tz).toOffsetDateTime())).isZero();
 
         kz.rm.iam.IntelligenceSourceOracle.assertTenantFacts(jdbc,t,f.warehouse(),f.sku(),2,"375",2,1,1,"10","3","7");
+        verifyQualifiedReadBoundary(f, day);
         assertThat(jobService.runNext(UUID.randomUUID(),pilot,limits)).isEqualTo(AnalyticalJobService.RunResult.NO_WORK);
     }
 
@@ -740,6 +744,204 @@ class AnalyticalJobFoundationQualificationTest {
                 jdbc.execute(statement);
             })).isInstanceOf(org.springframework.dao.DataAccessException.class).hasStackTraceContaining("permission denied");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_roles WHERE rolname=?",Integer.class,role)).isZero();
+        }
+    }
+
+    @Test void abcXyzClosedWindowWithLiveOwnerFactsDoesNotInventHistoricalZeroPg() throws Exception {
+        var source=ownerFacts("Etc/UTC");
+        var other=ownerFacts("Etc/UTC",false);
+        LocalDate end=LocalDate.now(java.time.ZoneOffset.UTC)
+            .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        var service=context.getBean(AuthorizedAbcXyzService.class);
+        var result=service.read(source.staff(),source.tenant(),source.warehouse(),"KZT",end);
+        // Actual checkout, confirm, fulfillment and cancellation took place after
+        // this closed window. SQL owner-source population must be empty.
+        Long observed=jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_l2_expected_source
+            WHERE tenant_id=? AND warehouse_id=? AND currency='KZT' AND stream_code='FULFILLED'
+              AND item_kind='PRODUCT' AND event_at>=? AND event_at<?
+            """,Long.class,source.tenant(),source.warehouse(),
+                java.sql.Timestamp.from(result.fromInclusive()),java.sql.Timestamp.from(result.toExclusive()));
+        assertThat(observed).isZero();
+        assertFulfillmentOwnerParity(source,result.fromInclusive(),result.toExclusive(),0,null,null);
+        // A genuinely populated source slice: live operations are not moved
+        // into the closed window and the cancelled order must not contribute.
+        var liveFrom=result.toExclusive();
+        var liveUntil=java.time.Instant.now().plusSeconds(86400);
+        assertFulfillmentOwnerParity(source,liveFrom,liveUntil,1,"225","3");
+        assertFulfillmentOwnerParity(other,liveFrom,liveUntil,0,null,null);
+        assertThat(result.quality()).isEqualTo(DataQuality.MISSING);
+        assertThat(result.items()).isEmpty();assertThat(result.matrix()).isEmpty();
+        assertThatThrownBy(()->service.read(source.staff(),other.tenant(),other.warehouse(),"KZT",end))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->service.read(source.staff(),source.tenant(),other.warehouse(),"KZT",end))
+            .isInstanceOf(SecurityException.class);
+        byte[] bytes=context.getBean(ReportTemplateOwnerBindings.class)
+            .abcXyz(source.staff(),source.tenant(),source.warehouse(),"KZT",end);
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))){
+            assertThat(book.getSheet("ObservedEvidence").getLastRowNum()).isZero();
+            assertThat(book.getSheet("Dashboard").getRow(2).getCell(0).getStringCellValue()).contains("MISSING");
+        }
+    }
+
+    /**
+     * Independent owner-table FULFILLED oracle. Compare exact movement identity,
+     * business timestamp, SKU, line currency, amount and quantity, not merely
+     * aggregates. Parity is necessary but never proves historical continuity.
+     */
+    private void assertFulfillmentOwnerParity(OwnerFacts source,java.time.Instant from,java.time.Instant until,
+                                              long expectedRows,String expectedAmount,String expectedUnits){
+        var tx=new org.springframework.transaction.support.TransactionTemplate(
+            context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tx.setReadOnly(true);
+        tx.executeWithoutResult(status->{
+            var oracle=jdbc.queryForMap("""
+                WITH scope AS (SELECT CAST(? AS uuid) tenant,CAST(? AS uuid) warehouse,
+                    CAST(? AS timestamptz) lo,CAST(? AS timestamptz) hi),
+                owner_rows AS (
+                    SELECT m.id movement_id,l.id line_id,l.order_id,m.item_id sku_id,
+                           e.occurred_at event_at,trim(l.currency)::varchar currency,
+                           abs(m.delta_quantity)*l.unit_price_snapshot amount,
+                           -m.delta_quantity units
+                    FROM crm.inv_stock_movement m
+                    JOIN crm.inv_stock_reservation r ON r.tenant_id=m.tenant_id AND r.id=m.reservation_id
+                        AND r.location_id=m.location_id AND r.item_id=m.item_id
+                    JOIN crm.sales_order_line l ON l.tenant_id=r.tenant_id AND l.id=r.order_line_id
+                        AND l.order_id=r.order_id
+                    JOIN crm.sales_order_status_event e ON e.tenant_id=l.tenant_id AND e.order_id=l.order_id
+                        AND e.event_type='COMPLETED'
+                    JOIN crm.int_sales_line_dimension d ON d.tenant_id=l.tenant_id AND d.line_id=l.id
+                    CROSS JOIN scope p
+                    WHERE m.tenant_id=p.tenant AND m.location_id=p.warehouse
+                        AND m.movement_kind='FULFILLMENT' AND d.item_kind='PRODUCT' AND trim(l.currency)='KZT'
+                        AND e.occurred_at>=p.lo AND e.occurred_at<p.hi
+                        AND NOT EXISTS (SELECT 1 FROM crm.sales_order_status_event duplicate
+                            WHERE duplicate.tenant_id=e.tenant_id AND duplicate.order_id=e.order_id
+                              AND duplicate.event_type='COMPLETED' AND duplicate.id<>e.id)
+                ), source_rows AS (
+                    SELECT s.movement_id,s.line_id,s.order_id,s.sku_id,s.event_at,trim(s.currency)::varchar,
+                           s.amount,s.product_order_units
+                    FROM crm.int_l2_expected_source s CROSS JOIN scope p
+                    WHERE s.tenant_id=p.tenant AND s.warehouse_id=p.warehouse AND s.currency='KZT'
+                        AND s.stream_code='FULFILLED' AND s.item_kind='PRODUCT'
+                        AND s.event_at>=p.lo AND s.event_at<p.hi
+                ), differences AS (
+                    (SELECT * FROM owner_rows EXCEPT ALL SELECT * FROM source_rows)
+                    UNION ALL
+                    (SELECT * FROM source_rows EXCEPT ALL SELECT * FROM owner_rows)
+                )
+                SELECT (SELECT count(*) FROM differences) mismatches,
+                       count(*) observed,sum(amount) amount,sum(units) units
+                FROM owner_rows
+                """,source.tenant(),source.warehouse(),java.sql.Timestamp.from(from),java.sql.Timestamp.from(until));
+            assertThat(((Number)oracle.get("mismatches")).longValue()).isZero();
+            assertThat(((Number)oracle.get("observed")).longValue()).isEqualTo(expectedRows);
+            if(expectedAmount==null)assertThat(oracle.get("amount")).isNull();
+            else assertThat((BigDecimal)oracle.get("amount")).isEqualByComparingTo(expectedAmount);
+            if(expectedUnits==null)assertThat(oracle.get("units")).isNull();
+            else assertThat((BigDecimal)oracle.get("units")).isEqualByComparingTo(expectedUnits);
+        });
+    }
+
+    @Test void virtualEnterpriseReplaysTwoClosedMonthsFromHistoricalOwnerFactsPg() throws Exception {
+        var source = ownerFacts("Etc/UTC");
+        UUID tenant = source.tenant();
+        UUID template = jdbc.queryForObject("""
+                SELECT id FROM crm.sales_order WHERE tenant_id = ? ORDER BY created_at, id LIMIT 1
+                """, UUID.class, tenant);
+        LocalDate currentMonth = LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1);
+        LocalDate firstMonth = currentMonth.minusMonths(2);
+        LocalDate secondMonth = currentMonth.minusMonths(1);
+        var transactionManager = context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        var history = new SalesReportMaterializationEvidence(context, jdbc, transactionManager);
+
+        // Seed legacy owner records with their own historical dates. The fixture appends canonical
+        // facts through the production appender. Live sale timestamps are preserved.
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            history.historicalOrder(tenant, template, firstMonth.plusDays(2), "KZT", "40", "60");
+            history.historicalOrder(tenant, template, firstMonth.plusDays(3), "KZT", "200");
+            history.historicalOrder(tenant, template, secondMonth.plusDays(5), "KZT", "150");
+        });
+
+        UUID generation = UUID.randomUUID();
+        var request = new GenerationRebuildService.Request(tenant, generation, 1, firstMonth, currentMonth);
+        GenerationRebuildService.Progress progress = null;
+        for (int i = 0; i < 100; i++) {
+            progress = rebuild.step(request, 500, 8);
+            if (progress.state() == GenerationRebuildService.State.READY) break;
+            assertThat(progress.state()).as("historical replay %s", progress.reason())
+                    .isIn(GenerationRebuildService.State.REPLAY_PENDING, GenerationRebuildService.State.ROLLUP_PENDING);
+        }
+        assertThat(progress).isNotNull();
+        assertThat(progress.state()).isEqualTo(GenerationRebuildService.State.READY);
+        assertThat(coverage.status(tenant, generation, progress.proof()))
+                .isEqualTo(MultidimensionalCoverageService.Status.CURRENT);
+        assertHistoricalMonth(tenant, generation, firstMonth, "300", 2);
+        assertHistoricalMonth(tenant, generation, secondMonth, "150", 1);
+        assertThat(l1.buckets(tenant, generation, firstMonth)).isEmpty();
+        assertThat(rebuild.step(request, 500, 8).proof()).isEqualTo(progress.proof());
+    }
+
+    private void assertHistoricalMonth(UUID tenant, UUID generation, LocalDate month,
+                                       String expectedAmount, int expectedOrders) {
+        LocalDate until = month.plusMonths(1);
+        BigDecimal booked = month.datesUntil(until).flatMap(day -> l1.buckets(tenant, generation, day).stream())
+                .filter(bucket -> bucket.metric() == MetricRegistry.Code.BOOKED_ORDER_AMOUNT)
+                .map(L1ProjectionService.Bucket::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(booked).isEqualByComparingTo(expectedAmount);
+        assertThat(jdbc.queryForObject("""
+                SELECT SUM(amount) FROM crm.int_l2_contribution
+                WHERE tenant_id = ? AND generation_id = ? AND stream_code = 'BOOKED'
+                  AND local_day >= ? AND local_day < ?
+                """, BigDecimal.class, tenant, generation, month, until)).isEqualByComparingTo(expectedAmount);
+        assertThat(jdbc.queryForObject("""
+                SELECT SUM(amount) FROM crm.int_l3_cell
+                WHERE tenant_id = ? AND generation_id = ? AND stream_code = 'BOOKED'
+                  AND period_code = 'M' AND from_day = ?
+                """, BigDecimal.class, tenant, generation, month)).isEqualByComparingTo(expectedAmount);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT o.order_id) FROM crm.int_l3_cell_order o
+                JOIN crm.int_l3_cell x USING (tenant_id, generation_id, period_code, from_day, cell_id)
+                WHERE o.tenant_id = ? AND o.generation_id = ? AND x.stream_code = 'BOOKED'
+                  AND x.period_code = 'M' AND x.from_day = ?
+                """, Integer.class, tenant, generation, month)).isEqualTo(expectedOrders);
+    }
+
+    private void verifyQualifiedReadBoundary(OwnerFacts source, LocalDate day) throws Exception {
+        var reader = context.getBean(AuthorizedAnalyticalReadService.class);
+        var days = List.of(day.minusDays(1), day);
+        var query = new AuthorizedAnalyticalReadService.Query(AuthorizedAnalyticalReadService.Metric.BOOKED_AMOUNT,
+                1, PeriodResolver.Code.D, day, null, null, null, List.of(), "KZT");
+        var results = reader.readWindow(source.staff(), source.tenant(), query, days);
+        var historical = results.getFirst();
+        assertThat(historical.quality()).isEqualTo(DataQuality.MISSING);
+        assertThat(historical.value()).isNull();
+        var current = results.getLast();
+        assertThat(current.route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L0);
+        assertThat(current.reason()).isEqualTo("OPEN_PERIOD");
+        assertThat(current.value()).isEqualByComparingTo("375");
+        assertThat(current.quality()).isEqualTo(DataQuality.PARTIAL);
+        assertThat(historical.period().endExclusive()).isEqualTo(current.period().startInclusive());
+
+        var conclusion = context.getBean(BusinessConclusionService.class).concludePattern(
+                source.staff(), source.tenant(), query, days, 1, BigDecimal.ONE, new BigDecimal("0.05"),
+                1, BigDecimal.valueOf(3), new BigDecimal("0.5"));
+        assertThat(conclusion.evidence().getFirst().points()).extracting(AuthorizedAnalyticalReadService.Result::quality)
+                .containsExactly(DataQuality.MISSING, DataQuality.PARTIAL);
+        assertThat(conclusion.findings()).allMatch(finding -> finding.disposition()
+                == BusinessConclusionService.Disposition.ABSTAINED);
+        assertThat(conclusion.decisionEligibility()).isEqualTo(BusinessConclusionService.DecisionEligibility.BLOCKED);
+
+        byte[] gated = context.getBean(ReportTemplateOwnerBindings.class).gated(source.staff(), source.tenant(), "RM-R08");
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(gated))) {
+            assertThat(workbook.getSheet("Dashboard").getRow(2).getCell(0).getStringCellValue())
+                    .contains("MISSING / HOLD");
+            var metadata = workbook.getSheet("Metadata");
+            assertThat(metadata).anySatisfy(row -> {
+                assertThat(row.getCell(0).getStringCellValue()).isEqualTo("Limits");
+                assertThat(row.getCell(1).getStringCellValue()).contains("METHOD_GATED: W3 ABC/XYZ");
+            });
         }
     }
 

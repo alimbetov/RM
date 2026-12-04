@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.util.*;
 
 /** Qualification-only REST adapter. Authorization and invariants remain in existing services. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-STO-001","FE-STO-003","FE-STO-005"},journeys={"SELLER_STOREFRONT_REOPEN"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/storefront")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
@@ -33,6 +35,11 @@ public class StorefrontManagementController {
     @ResponseStatus(HttpStatus.CREATED)
     public StorefrontManagementService.Storefront create(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Create body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->storefronts.createDraft(a,tenantId,body.slug()));
+    }
+
+    @GetMapping
+    public List<StorefrontManagementService.Storefront> discover(HttpServletRequest request,@PathVariable UUID tenantId) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->storefronts.discover(a,tenantId));
     }
 
     @GetMapping("/{storefrontId}")

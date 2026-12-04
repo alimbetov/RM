@@ -3,13 +3,24 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/bin"
+mkdir "$work/bin" "$work/project"
+touch "$work/project/pom.xml"
+cd "$work/project"
 cat > "$work/bin/mvn" <<'MOCK'
 #!/usr/bin/env bash
 set -eu
 n=$(cat "$MOCK_COUNT")
 n=$((n+1)); echo "$n" > "$MOCK_COUNT"
-[[ "$*" == '-B -ntp -U clean test-compile' ]] || exit 99
+[[ ! -e target ]] || exit 98
+mkdir target
+expected='-B -ntp'
+if [[ "$n" != 1 ]]; then expected+=' -U'; fi
+if [[ "${MOCK_PREFLIGHT_MODE:-test-compile}" == skip-tests ]]; then
+  expected+=' -DskipTests test'
+else
+  expected+=' test-compile'
+fi
+[[ "$*" == "$expected" ]] || exit 99
 if [[ "$MOCK_MODE" == compile ]]; then
   echo '[ERROR] Compilation failure'; exit 7
 fi
@@ -39,7 +50,7 @@ run_case() {
   export MOCK_MODE="$1"
   echo 0 > "$MOCK_COUNT"; : > "$MOCK_DELAYS"
   local rc=0
-  bash "$script_dir/rm-maven-preflight.sh" > "$work/output" 2>&1 || rc=$?
+  bash "$script_dir/rm-maven-preflight.sh" "${MOCK_PREFLIGHT_MODE:-test-compile}" > "$work/output" 2>&1 || rc=$?
   [[ "$rc" == "$2" && "$(cat "$MOCK_COUNT")" == "$3" ]]
   [[ "$(wc -l < "$MOCK_DELAYS")" -eq $(($3-1)) ]]
   local delay base=30
@@ -48,10 +59,14 @@ run_case() {
     base=$((base*2))
   done < "$MOCK_DELAYS"
 }
+unset MOCK_PREFLIGHT_MODE
 run_case recover 0 3
 run_case exhausted 8 4
 run_case compile 7 1
 run_case unavailable 0 3
 run_case timeout 0 3
 run_case missing 9 1
-printf 'Maven preflight: 6/6 mock cases passed\n'
+export MOCK_PREFLIGHT_MODE=skip-tests
+run_case recover 0 3
+run_case compile 7 1
+printf 'Maven preflight: 8/8 mock cases passed\n'

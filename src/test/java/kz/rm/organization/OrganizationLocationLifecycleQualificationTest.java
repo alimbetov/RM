@@ -36,6 +36,7 @@ class OrganizationLocationLifecycleQualificationTest {
     @Autowired OrganizationMembershipRepository memberships;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired TenantAccessStatusService tenantStatus;
 
     private record Tenant(UUID id, UUID employee, UUID owner) {}
 
@@ -184,6 +185,29 @@ class OrganizationLocationLifecycleQualificationTest {
     }
 
     @Test
+    void branchAndPointOfSaleHaveCompleteLifecycleButNeverAdmitWarehouseStock(){
+        var t=tenant();var who=actor(t.employee());UUID item=product(t);
+        for(var type:List.of(OrganizationLocationEntity.Type.BRANCH,OrganizationLocationEntity.Type.POINT_OF_SALE)){
+            var loc=locations.create(who,t.id(),new LocationCreateRequest(type,"Office "+type,kato(),null));
+            assertThatThrownBy(()->inventory.receive(who,t.id(),loc.id(),item,"wrongType"+type,BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->locations.close(who,t.id(),loc.id(),0)).isInstanceOf(IllegalStateException.class);
+            var paused=locations.deactivate(who,t.id(),loc.id(),0);
+            var active=locations.reactivate(who,t.id(),loc.id(),paused.rowVersion());
+            var secondPause=locations.deactivate(who,t.id(),loc.id(),active.rowVersion());
+            var closed=locations.close(who,t.id(),loc.id(),secondPause.rowVersion());
+            assertThat(closed.status()).isEqualTo(OrganizationLocationEntity.Status.CLOSED);
+            assertThat(closed.type()).isEqualTo(type);
+            assertThat(closed.rowVersion()).isEqualTo(4);
+            assertThatThrownBy(()->locations.reactivate(who,t.id(),loc.id(),closed.rowVersion())).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(()->locations.update(who,t.id(),loc.id(),new LocationUpdateRequest("Closed rename",kato(),null,closed.rowVersion())))
+                .isInstanceOf(IllegalStateException.class);
+            assertThat(audit(t,loc.id())).isEqualTo(5);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=?",Long.class,t.id(),loc.id())).isZero();
+        }
+    }
+
+    @Test
     void stockBearingWarehouseCanPauseButCannotCloseUntilLawfulWriteOff() {
         var t=tenant();
         var who=actor(t.employee());
@@ -276,6 +300,31 @@ class OrganizationLocationLifecycleQualificationTest {
         assertThatThrownBy(()->locations.update(actor(b.employee()),b.id(),location.id(),
                 new LocationUpdateRequest("Foreign",alt,null,1)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void enterpriseSuspensionFencesStockAndLocationsWithoutAffectingOtherTenant(){
+        var a=tenant();var b=tenant();var who=actor(a.employee());var other=actor(b.employee());
+        var warehouse=locations.create(who,a.id(),new LocationCreateRequest(
+            OrganizationLocationEntity.Type.WAREHOUSE,"Suspension warehouse",kato(),null));
+        var remote=locations.create(other,b.id(),new LocationCreateRequest(
+            OrganizationLocationEntity.Type.WAREHOUSE,"Other enterprise warehouse",kato(),null));
+        UUID item=product(a);
+        inventory.receive(who,a.id(),warehouse.id(),item,"orgSuspendInitial",BigDecimal.TEN);
+        tenantStatus.suspendTenant(actor(a.owner()),a.id());
+        assertThatThrownBy(()->locations.get(who,a.id(),warehouse.id())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->locations.deactivate(who,a.id(),warehouse.id(),0)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->inventory.receive(who,a.id(),warehouse.id(),item,"orgSuspendRetry",BigDecimal.ONE))
+            .isInstanceOf(SecurityException.class);
+        assertThat(audit(a,warehouse.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",BigDecimal.class,a.id(),warehouse.id(),item)).isEqualByComparingTo("10");
+        assertThat(locations.get(other,b.id(),remote.id()).status()).isEqualTo(OrganizationLocationEntity.Status.ACTIVE);
+        assertThatThrownBy(()->tenantStatus.restoreTenant(other,a.id())).isInstanceOf(SecurityException.class);
+        tenantStatus.restoreTenant(actor(a.owner()),a.id());
+        assertThat(locations.get(who,a.id(),warehouse.id()).rowVersion()).isZero();
+        inventory.receive(who,a.id(),warehouse.id(),item,"orgSuspendRetry",BigDecimal.ONE);
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",BigDecimal.class,a.id(),warehouse.id(),item)).isEqualByComparingTo("11");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND location_id=?",Long.class,a.id(),warehouse.id())).isEqualTo(2L);
     }
 
     @Test

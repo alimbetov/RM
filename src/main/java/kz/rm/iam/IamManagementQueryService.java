@@ -17,13 +17,21 @@ public class IamManagementQueryService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
     private final MyAccessService access;
-    public IamManagementQueryService(JdbcTemplate jdbc,TenantAuthorization authorization,MyAccessService access){
-        this.jdbc=jdbc;this.authorization=authorization;this.access=access;
+    private final kz.rm.files.AvatarProjection avatars;
+    public IamManagementQueryService(JdbcTemplate jdbc,TenantAuthorization authorization,MyAccessService access,kz.rm.files.AvatarProjection avatars){
+        this.jdbc=jdbc;this.authorization=authorization;this.access=access;this.avatars=avatars;
     }
     public enum MemberStatus { INVITED,ACTIVE,SUSPENDED,LEFT }
     public enum ScopeState { ACTIVE,REVOKED }
     public record Page<T>(List<T> items,int page,int size,long totalElements,long totalPages){}
-    public record Member(UUID userId,String membershipRole,String status,Instant joinedAt,long rowVersion){}
+    public record Member(UUID userId,String membershipRole,String status,Instant joinedAt,long rowVersion,kz.rm.files.AvatarReference avatar){
+        public Member(UUID userId,String membershipRole,String status,Instant joinedAt,long rowVersion){
+            this(userId,membershipRole,status,joinedAt,rowVersion,null);
+        }
+        Member withAvatar(kz.rm.files.AvatarReference picture){
+            return new Member(userId,membershipRole,status,joinedAt,rowVersion,picture);
+        }
+    }
     public record MemberDetail(Member member,List<AssignedRole> roles){}
     public record AssignedRole(UUID roleId,String code,String displayName,boolean active){}
     public record WarehouseScope(UUID warehouseId,UUID userId,String state,String warehouseStatus,
@@ -60,7 +68,10 @@ public class IamManagementQueryService {
         if(userId!=null){where+=" AND m.user_id=?";args.add(userId);}
         if(status!=null){where+=" AND m.status=?";args.add(status.name());}
         if(role!=null){where+=" AND m.role=?";args.add(role.name());}
-        return paged(MEMBER_COLUMNS,where," ORDER BY m.user_id",args,MEMBER_MAPPER,page,size);
+        var base=paged(MEMBER_COLUMNS,where," ORDER BY m.user_id",args,MEMBER_MAPPER,page,size);
+        var pictures=avatars.employees(actor,tenant,base.items().stream().map(Member::userId).toList());
+        return new Page<>(base.items().stream().map(row->row.withAvatar(pictures.get(row.userId()))).toList(),
+                base.page(),base.size(),base.totalElements(),base.totalPages());
     }
     public MemberDetail member(VerifiedActor actor,UUID tenant,UUID userId){
         owner(actor,tenant);
@@ -71,7 +82,7 @@ public class IamManagementQueryService {
             JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id
             WHERE a.tenant_id=? AND a.user_id=? ORDER BY r.role_code,r.id
             """,(rs,i)->new AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getBoolean(4)),tenant,userId);
-        return new MemberDetail(member,List.copyOf(roles));
+        return new MemberDetail(member.withAvatar(avatars.employees(actor,tenant,List.of(userId)).get(userId)),List.copyOf(roles));
     }
     private Member requireMember(UUID tenant,UUID userId){
         return jdbc.query(MEMBER_COLUMNS+MEMBER_FROM+" AND m.user_id=?",MEMBER_MAPPER,tenant,userId)

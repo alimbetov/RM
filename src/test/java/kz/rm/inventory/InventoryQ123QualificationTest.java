@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** INV-Q1/Q2/Q3: real authenticated service entrypoints, no direct stock setup. */
 @SpringBootTest
+@org.springframework.context.annotation.Import(kz.rm.tasks.PerfSqlProbeConfig.class)
 class InventoryQ123QualificationTest {
     @Autowired AuthenticatedInventoryCommands commands;
     @Autowired AuthenticatedInventoryQueries queries;
@@ -102,6 +103,48 @@ class InventoryQ123QualificationTest {
                 """,BigDecimal.class,t.tenant(),t.location(),t.item());
     }
 
+    @Test void perfInventoryPopulatedPageBudget(){
+        UUID staff=user("inv-perf");
+        var t=tenant(staff,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_STOCK_READ);
+        var actor=verified(staff);
+        for(int i=0;i<100;i++){
+            UUID item=i==0?t.item():UUID.randomUUID();
+            if(i!=0)jdbc.update("""
+                INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
+                VALUES (?,?,?,'PRODUCT','ru','DRAFT',CURRENT_TIMESTAMP)
+                """,t.tenant(),item,"perf-"+item);
+            commands.receive(actor,t.tenant(),t.location(),item,"perf-receive-"+i,BigDecimal.ONE);
+        }
+        long total=-1;
+        for(int size:new int[]{1,10,25,50,100}){
+            try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                var page=queries.search(actor,t.tenant(),new StockSearch(t.location(),null,true),0,size);
+                assertThat(page.getTotalElements()).isEqualTo(100);
+                assertThat(page.getContent()).hasSize(size);
+                assertThat(trace.relationStatements("crm.inv_stock_balance")).isEqualTo(2);
+                if(total<0)total=trace.executions();
+                assertThat(trace.executions()).isEqualTo(total);
+                System.out.printf("PERF-R53 inventory size=%d total=%d business=2%n",size,total);
+            }
+        }
+        total=-1;
+        for(int size:new int[]{1,10,25,50,100}){
+            try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+                var page=queries.searchMovements(actor,t.tenant(),null,0,size);
+                assertThat(page.getTotalElements()).isEqualTo(100);
+                assertThat(page.getContent()).hasSize(size);
+                assertThat(trace.relationStatements("crm.inv_stock_movement")).isEqualTo(2);
+                if(total<0)total=trace.executions();
+                assertThat(trace.executions()).isEqualTo(total);
+                System.out.printf("PERF-R53D movements size=%d total=%d business=2%n",size,total);
+            }
+        }
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(queries.reservationHistory(actor,t.tenant(),UUID.randomUUID(),0,100).getTotalElements()).isZero();
+            assertThat(trace.relationStatements("crm.inv_reservation_event")).isEqualTo(2);
+        }
+    }
+
     @Test void firstReceiptCreatesExactlyOnePositionAndOldReceiptReplaysAfterArchive() {
         UUID staff=user("inv-first");
         Tenant a=tenant(staff,DomainPermission.INVENTORY_RECEIVE,
@@ -115,7 +158,7 @@ class InventoryQ123QualificationTest {
         assertThat(initial.reservationMode())
                 .isEqualTo(AuthenticatedInventorySettings.ReservationMode.MANDATORY_ON_CONFIRM);
         assertThat(initial.pickingReadiness())
-                .isEqualTo(AuthenticatedInventorySettings.PickingReadiness.NOT_IMPLEMENTED);
+                .isEqualTo(AuthenticatedInventorySettings.PickingReadiness.QR_ORDER_PICKING);
         assertThat(initial.valuationReadiness())
                 .isEqualTo(AuthenticatedInventorySettings.ValuationReadiness.NOT_CONFIGURED);
         var approved=settings.approveCostPolicy(actor,a.tenant(),

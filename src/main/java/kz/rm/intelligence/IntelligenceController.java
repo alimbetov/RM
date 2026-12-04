@@ -1,0 +1,85 @@
+package kz.rm.intelligence;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import kz.rm.iam.NativeSessionCookie;
+import kz.rm.iam.NativeSessionService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** Qualification-only read operations. No projection mutation or decision execution. */
+@RestController
+@RequestMapping("/api/v1/tenants/{tenantId}/intelligence")
+@ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
+public class IntelligenceController {
+    private final NativeSessionService sessions;
+    private final AuthorizedAnalyticalReadService reader;
+    private final BusinessConclusionService conclusions;
+    private final AuthorizedAbcXyzService classification;
+
+    public IntelligenceController(NativeSessionService sessions,AuthorizedAnalyticalReadService reader,
+                                  BusinessConclusionService conclusions,AuthorizedAbcXyzService classification) {
+        this.sessions=sessions;this.reader=reader;this.conclusions=conclusions;this.classification=classification;
+    }
+
+    public record MetricInput(@NotNull AuthorizedAnalyticalReadService.Metric metric,
+        @NotNull @Positive Long calendarVersion,@NotNull PeriodResolver.Code period,
+        @NotNull LocalDate anchor,@Pattern(regexp="[0-9]{9}") String region,UUID group,UUID sku,
+        @NotNull @Size(max=100) List<@NotNull UUID> warehouses,
+        @Pattern(regexp="[A-Z]{3}") String currency) {
+        AuthorizedAnalyticalReadService.Query query(){
+            return new AuthorizedAnalyticalReadService.Query(metric,calendarVersion,period,anchor,
+                region,group,sku,warehouses,currency);
+        }
+    }
+
+    public record PatternInput(@NotNull @Valid MetricInput scope,
+        @NotNull @Size(min=2,max=12) List<@NotNull LocalDate> anchors,
+        @NotNull @Positive Integer policyVersion,
+        @NotNull @PositiveOrZero @Digits(integer=18,fraction=8) BigDecimal absoluteThreshold,
+        @NotNull @PositiveOrZero @Digits(integer=18,fraction=8) BigDecimal relativeThreshold,
+        @NotNull @Positive Integer anomalyPolicyVersion,
+        @NotNull @Positive @Digits(integer=8,fraction=8) BigDecimal sigmaMultiplier,
+        @NotNull @PositiveOrZero @Digits(integer=8,fraction=8) BigDecimal maxBaselineCv) {}
+
+    public record FactorInput(@NotNull @Valid MetricInput scope,@NotNull LocalDate prior,
+        @NotNull @Positive Integer policyVersion,
+        @NotNull @PositiveOrZero @Digits(integer=18,fraction=8) BigDecimal absoluteThreshold,
+        @NotNull @PositiveOrZero @Digits(integer=18,fraction=8) BigDecimal relativeThreshold) {}
+
+    @PostMapping("/metrics/query")
+    public AuthorizedAnalyticalReadService.Result metric(HttpServletRequest request,
+            @PathVariable UUID tenantId,@Valid @RequestBody MetricInput input){
+        return sessions.withActorReadCommitted(NativeSessionCookie.require(request),
+            actor->reader.read(actor,tenantId,input.query()));
+    }
+
+    @PostMapping("/conclusions/pattern")
+    public BusinessConclusionService.Conclusion pattern(HttpServletRequest request,
+            @PathVariable UUID tenantId,@Valid @RequestBody PatternInput input){
+        return sessions.withActorReadCommitted(NativeSessionCookie.require(request),
+            actor->conclusions.concludePattern(actor,tenantId,input.scope().query(),input.anchors(),
+                input.policyVersion(),input.absoluteThreshold(),input.relativeThreshold(),
+                input.anomalyPolicyVersion(),input.sigmaMultiplier(),input.maxBaselineCv()));
+    }
+
+    @PostMapping("/conclusions/factors")
+    public BusinessConclusionService.Conclusion factors(HttpServletRequest request,
+            @PathVariable UUID tenantId,@Valid @RequestBody FactorInput input){
+        return sessions.withActorReadCommitted(NativeSessionCookie.require(request),
+            actor->conclusions.concludeFactors(actor,tenantId,input.scope().query(),input.prior(),
+                input.policyVersion(),input.absoluteThreshold(),input.relativeThreshold()));
+    }
+    @GetMapping("/warehouses/{warehouseId}/abc-xyz")
+    public AuthorizedAbcXyzService.Result abcXyz(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID warehouseId,@RequestParam @Pattern(regexp="[A-Z]{3}") String currency,
+            @RequestParam LocalDate endExclusive){
+        return sessions.withActor(NativeSessionCookie.require(request),
+            actor->classification.read(actor,tenantId,warehouseId,currency,endExclusive));
+    }
+}

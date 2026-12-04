@@ -76,6 +76,13 @@ public class NativeSessionService {
         return withActorAndAccounts(token,java.util.Set.of(),operation);
     }
 
+    /** Native analytical admission retains the account fence across the bounded snapshot. */
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED,
+            propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,timeout=180)
+    public <T> T withActorReadCommitted(String token,Function<VerifiedActor,T> operation) {
+        return withActorAndAccounts(token,java.util.Set.of(),operation);
+    }
+
     /** Dedicated synchronous diagnostic admission. No actor escapes this transaction. */
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ,
             propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)

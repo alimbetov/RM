@@ -17,6 +17,12 @@ server:
 # Nightly audit history retention: deliberately opt-in until tenant approvals and
 # PostgreSQL upgrade/backup qualification are complete.
 rm:
+  cache:
+    reference:
+      ttl: ${RM_CACHE_REFERENCE_TTL:24h}
+    metadata:
+      ttl: ${RM_CACHE_METADATA_TTL:60s}
+      maximum-entries: ${RM_CACHE_METADATA_MAXIMUM_ENTRIES:1024}
   kms:
     rotation:
       enabled: ${RM_KMS_ROTATION_ENABLED:true}

@@ -8,7 +8,7 @@ import java.util.UUID;
 @Service
 public class AuthenticatedInventorySettings {
     public enum ReservationMode { MANDATORY_ON_CONFIRM }
-    public enum PickingReadiness { NOT_IMPLEMENTED }
+    public enum PickingReadiness { QR_ORDER_PICKING }
     public enum ValuationReadiness { NOT_CONFIGURED, POLICY_ONLY }
     public enum ValuationMethod { FIFO, MOVING_WEIGHTED_AVERAGE, SPECIFIC_IDENTIFICATION }
     public record OperationalSettings(UUID tenantId,ReservationMode reservationMode,
@@ -38,7 +38,7 @@ public class AuthenticatedInventorySettings {
     }
     private static OperationalSettings project(InventoryTenantSettingsService.Settings s){
         return new OperationalSettings(s.tenantId(),ReservationMode.MANDATORY_ON_CONFIRM,
-                PickingReadiness.NOT_IMPLEMENTED,
+                PickingReadiness.QR_ORDER_PICKING,
                 s.activePolicyId()==null?ValuationReadiness.NOT_CONFIGURED:
                         ValuationReadiness.POLICY_ONLY,
                 s.activePolicyId(),s.functionalCurrency(),s.policyRevision(),s.rowVersion());

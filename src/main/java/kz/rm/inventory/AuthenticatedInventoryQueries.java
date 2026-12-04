@@ -46,7 +46,13 @@ public class AuthenticatedInventoryQueries {
             VerifiedActor actor,UUID tenant,UUID reservationId,int page,int size) {
         if(actor==null)throw new SecurityException("Verified actor required");
         return history.reservationHistory(actor.userId(),tenant,reservationId,page,size);
-    }    public InventoryStocktakeDto stocktake(VerifiedActor actor,UUID tenant,UUID id) {
+    }
+    public java.util.List<kz.rm.inventory.dto.InventoryStocktakeSummary> stocktakes(VerifiedActor actor,UUID tenant,
+            UUID location,kz.rm.inventory.dto.InventoryStocktakeSummary.Status status,int page,int size){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.stocktakes(actor.userId(),tenant,location,status,page,size);
+    }
+    public InventoryStocktakeDto stocktake(VerifiedActor actor,UUID tenant,UUID id) {
         if(actor==null)throw new SecurityException("Verified actor required");
         return history.stocktake(actor.userId(),tenant,id);
     }

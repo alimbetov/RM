@@ -30,7 +30,7 @@
 | Scheduler — вычислительный контур | — | [RM-SFC-SCHEDULER-R1.md](RM-SFC-SCHEDULER-R1.md) |
 | Radar — контроль сроков | — | [RM-SFC-RADAR-R1.md](RM-SFC-RADAR-R1.md) |
 | Reporting — отчётность | — | [RM-SFC-REPORTING-R1.md](RM-SFC-REPORTING-R1.md) |
-| EVT — Event Builder | — | [RM-SFC-EVT-R1.md](RM-SFC-EVT-R1.md) |
+| EVT — Event Builder (first-class business automation) | — | [RM-SFC-EVT-R1.md](RM-SFC-EVT-R1.md) |
 | Marketing — post-MVP | — | [RM-SFC-MARKETING-R1.md](RM-SFC-MARKETING-R1.md) |
 | Subscription — post-MVP | — | [RM-SFC-SUBSCRIPTION-R1.md](RM-SFC-SUBSCRIPTION-R1.md) |
 | **Всего базовых BSR** | **59** | 15 групп, остальные модули вне данного знаменателя |
@@ -125,3 +125,10 @@ Baseline `61431ae872cc6e3c4bb64a4738fad1bea18c7726`. **INVENTORY COMPLETE / SEMA
 ## RM-BPC-R1 — Business Process Closure
 
 На baseline `b0e697475ee2cd119b189e0176ca5d339943e676` в существующий canonical index добавлена секция `businessProcessClosure`: 25 пакетов (23 в очереди проверки действующего scope, 2 POST-MVP), 181 кандидатных процессных групп и точное взаимно однозначное распределение 59 обязательных BSR по 15 модулям. Процессные группы не являются новым знаменателем покрытия. Для каждого пакета сохраняются исходное ТЗ, ограничения scope, кандидаты сервисов/контроллеров/DTO, M0–M10 и существующие gates. Новая работа только после method-level gap review; отсутствие отдельного контроллера не считается дефектом для internal-only capability. No scope or admission change. Next: DTO/controller/validation/service sufficiency review in this same index.
+
+
+## Owner decision 2026-12-03 — first-class Event Builder
+EVT (BPC-23) is a first-class business automation module with independent RM-EVT-FINAL assessment, not a Reporting or Intelligence submodule. All 25 existing canonical modules plus COMMON remain in the closure inventory, including Finance, GEO, Audit, Cross-domain, Marketing and Subscription. Each receives a separate scope/contract/implementation/evidence/admission assessment; post-MVP entries remain visible without automatic implementation authority. Notification & Email Delivery is a separately assessed EVT capability shared through explicit owner ports, not a duplicate domain registry entry. Marketing owns campaigns, CRM owns contact/consent, IAM owns identity messages. Advertising, external email and broader automation are product roadmap targets, not authorization to send now. Existing EVT-01 in-app/mock scope, 59 base BSR, historical evidence and release gates unchanged. PERF expansion remains frozen.
+
+## One RM — integrated closure direction
+See [RM-BACKEND-CLOSURE-R1](RM-BACKEND-CLOSURE-R1.md) and [Cross-domain](RM-SFC-CROSS-DOMAIN-R1.md). Canonical index backendClosureNavigation.integrationPolicy maps all 25 existing modules plus separate EVT delivery capability and COMMON, preserving scope, 59 BSR, existing gates and historical evidence. Independent module review plus end-to-end owner/consumer reconciliation; no new runtime admission.

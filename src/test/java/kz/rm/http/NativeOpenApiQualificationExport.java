@@ -123,7 +123,9 @@ public final class NativeOpenApiQualificationExport {
     }
 
     public static void export(RequestMappingHandlerMapping mapping,Path output) throws Exception {
-        var mapper=new ObjectMapper();
+        export(mapping,output,new ObjectMapper());
+    }
+    public static void export(RequestMappingHandlerMapping mapping,Path output,ObjectMapper mapper) throws Exception {
         var frozen=new TreeMap<String,String>();
         try(var input=NativeOpenApiQualificationExport.class.getResourceAsStream("/contracts/native-v1.routes")){
             require(input!=null,"Missing Native route baseline");
@@ -144,9 +146,20 @@ public final class NativeOpenApiQualificationExport {
         }
         require(handlers.keySet().equals(frozen.keySet()),"Native MVC/frozen route mismatch");
 
+        var allowedExposure = new TreeSet<String>();
+        try (var input = NativeOpenApiQualificationExport.class.getResourceAsStream("/contracts/native-v1.response-exposure")) {
+            require(input != null, "Missing native response exposure baseline");
+            for (String line : new String(input.readAllBytes(), StandardCharsets.UTF_8).lines().toList()) {
+                if (line.isBlank() || line.startsWith("#")) continue;
+                require(allowedExposure.add(line), "Duplicate reviewed response exposure " + line);
+            }
+        }
+        var observedExposure = new TreeSet<String>();
+
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
-        for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json")){
+        for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
+                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json")){
             var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
             for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
                 Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
@@ -163,10 +176,12 @@ public final class NativeOpenApiQualificationExport {
         statusInventory.addAll(EMPTY_204);statusInventory.addAll(NO_STORE_200);statusInventory.addAll(EMPTY_404);
         statusInventory.addAll(AUTH_STATUSES.keySet());
         statusInventory.addAll(IAM_RATE_LIMITED);statusInventory.addAll(IAM_LIFECYCLE_CONFLICT);
+        require(frozen.keySet().containsAll(COMMERCE_EVIDENCE.keySet()),"Stale commerce evidence routes");
         require(frozen.keySet().containsAll(statusInventory),"Stale explicit status inventory");
         var paths=new TreeMap<String,Object>();
         var ids=new HashSet<String>();
         var review=new TreeMap<String,Object>();
+        var reconciliation=new TreeMap<String,Object>();
         for(var e:handlers.entrySet()){
             String key=e.getKey(),verb=key.substring(0,key.indexOf(' ')),path=key.substring(key.indexOf(' ')+1);
             require(VERBS.contains(verb),"Unsupported HTTP method "+verb);
@@ -178,6 +193,11 @@ public final class NativeOpenApiQualificationExport {
                 require(frozen.get(key).equals("SESSION"),"Reviewed security needs explicit reconciliation "+key);
                 require(!manual.containsKey("security")||manual.get("security").equals(List.of(obj("nativeSession",List.of()))),
                     "Reviewed session override mismatch "+key);
+            }
+            if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed CRM contract "+key);
+                verifyCrmContract(key,manual,inferred);
             }
             require(ids.add((String)op.get("operationId")),"Duplicate operationId "+key);
             op.put("x-rm-contract-status",manual==null?"STRUCTURAL_DRAFT":"REVIEWED_DOCUMENT");
@@ -226,8 +246,21 @@ public final class NativeOpenApiQualificationExport {
                     iamProblem(responses,"503","Authentication or credential processing unavailable");
                     retryAfter(responses,"503");
                 }
+                if(key.equals("GET /api/v1/iam/me/profile"))
+                    iamProblem(responses,"404","PROFILE_NOT_PROVISIONED; initialize with PUT expectedVersion=0");
+                if(key.equals("POST /api/v1/tenants/{tenantId}/iam/roles"))
+                    iamProblem(responses,"409","IAM_ROLE_CODE_CONFLICT");
+                if(key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel")||key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}")
+                    ||key.equals("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access"))
+                    iamProblem(responses,"404","Tenant member or personnel profile not found");
+                if(key.equals("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel"))
+                    iamProblem(responses,"409","Personnel version or employee number conflict");
                 if(IAM_LIFECYCLE_CONFLICT.contains(key))
                     iamProblem(responses,"409","IAM lifecycle conflict; inspect Problem.code");
+            }
+            if(key.equals("PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager")||key.equals("DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager")){
+                iamProblem(responses,"409","REPORTING_VERSION_CONFLICT or REPORTING_CYCLE");
+                iamProblem(responses,"400","Invalid reporting line input");
             }
             for(Object response:responses.values()){
                 var responseObject=map(response);
@@ -239,6 +272,67 @@ public final class NativeOpenApiQualificationExport {
                 op.put("x-rm-review-gaps",List.copyOf(gaps));
                 review.put(key,List.copyOf(gaps));
             }
+            var handler=e.getValue();
+            var requestTypes=Arrays.stream(handler.getMethod().getParameters())
+                .filter(p->p.isAnnotationPresent(RequestBody.class)||p.isAnnotationPresent(RequestPart.class)||p.isAnnotationPresent(ModelAttribute.class))
+                .map(p->p.getParameterizedType().getTypeName()).toList();
+            reconciliation.put(key,obj("controller",handler.getBeanType().getName(),
+                "handler",handler.getMethod().getName(),"requestDtoTypes",requestTypes,
+                "returnType",handler.getMethod().getGenericReturnType().getTypeName(),
+                "operationId",op.get("operationId"),"contractStatus",op.get("x-rm-contract-status"),
+                "transportAdmission",frozen.get(key),"businessOperationEvidence","OPEN",
+                "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
+                "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
+            var exposure=NativeResponseExposureInventory.inspect(handler.getMethod(),mapper,key);
+            var exposureRow=map(reconciliation.get(key));
+            exposureRow.put("responseTypes",exposure.types());
+            exposureRow.put("responseFields",exposure.fields());
+            exposureRow.put("responseExposureFindings",exposure.findings());
+            exposureRow.put("responseExposureStatus",exposure.status());
+            exposureRow.put("contextualExposureApprovals",exposure.approvedFields());
+            for (String finding : exposure.findings()) {
+                require(finding.endsWith(": SENSITIVE_FIELD_REVIEW") || finding.endsWith(": BINARY_CONTRACT_REVIEW"),
+                    "Unsupported native response exposure " + key + " | " + finding);
+                observedExposure.add(key + " | " + finding);
+            }
+            exposureRow.put("tenantScopeEvidence","OPEN");
+            exposureRow.put("objectScopeEvidence","OPEN");
+            exposureRow.put("negativeDomainEvidence","OPEN");
+            exposureRow.put("revocationEvidence","OPEN");
+            if (OWNER_MEMBER_READS.contains(key)) {
+                exposureRow.put("tenantScopeEvidence", OWNER_TRANSFER_TEST + " — foreign tenant owner denied");
+                exposureRow.put("objectScopeEvidence", OWNER_TRANSFER_TEST + " — member from another tenant denied");
+                exposureRow.put("negativeDomainEvidence", OWNER_TRANSFER_TEST + " — same-tenant employee denied");
+                exposureRow.put("revocationEvidence", OWNER_TRANSFER_TEST + " — former owner denied with the same session");
+            }
+            exposureRow.put("runtimeSerializationEvidence","NOT_ASSERTED");
+            // Preserve controller findings even if an individual method is reviewed.
+            var controllerAudit=handler.getBeanType().getAnnotation(BusinessApiAudit.class);
+            var methodAudit=handler.getMethod().getAnnotation(BusinessApiAudit.class);
+            var findings=new TreeSet<String>();var journeys=new TreeSet<String>();
+            boolean needsRework=false,sourceReviewed=false;
+            for(var annotation:Arrays.asList(controllerAudit,methodAudit)){
+                if(annotation==null)continue;
+                findings.addAll(Arrays.asList(annotation.findings()));
+                journeys.addAll(Arrays.asList(annotation.journeys()));
+                needsRework|=annotation.status()==BusinessApiAudit.Status.NEEDS_REWORK;
+                sourceReviewed|=annotation.status()==BusinessApiAudit.Status.SOURCE_REVIEWED;
+            }
+            require(!needsRework||!findings.isEmpty(),"Audit finding missing "+key);
+            exposureRow.put("businessApiAuditStatus",needsRework?"NEEDS_REWORK":sourceReviewed?"SOURCE_REVIEWED":"NOT_AUDITED");
+            exposureRow.put("businessApiAuditFindings",List.copyOf(findings));
+            exposureRow.put("businessApiAuditJourneys",List.copyOf(journeys));
+            exposureRow.put("businessApiAuditExecution","NOT_ASSERTED");
+            var evidence=IAM_SELF_EVIDENCE.get(key);
+            if(evidence==null)evidence=COMMERCE_EVIDENCE.get(key);
+            if(evidence!=null){
+                var row=map(reconciliation.get(key));
+                row.put("businessOperationEvidence",evidence.operation());
+                row.put("serviceEvidence",evidence.service());
+                row.put("domainPermissionEvidence",evidence.admission());
+                row.put("positiveJourneyEvidence",evidence.test());
+                row.put("semanticReview","SOURCE_REVIEWED_TEST_EXECUTION_PENDING");
+            }
             map(paths.computeIfAbsent(path,p->new TreeMap<String,Object>())).put(verb.toLowerCase(Locale.ROOT),op);
         }
         var spec=obj("openapi","3.1.0","info",obj("title","RM Native REST qualification contract",
@@ -246,12 +340,20 @@ public final class NativeOpenApiQualificationExport {
             "security",List.of(obj("nativeSession",List.of())),"paths",paths,
             "components",obj("securitySchemes",obj("nativeSession",obj("type","apiKey","in","cookie","name","__Host-rm-session")),
                 "schemas",schemas));
+        var unreviewedExposure = new TreeSet<>(observedExposure);
+        unreviewedExposure.removeAll(allowedExposure);
+        var obsoleteExposure = new TreeSet<>(allowedExposure);
+        obsoleteExposure.removeAll(observedExposure);
+        require(unreviewedExposure.isEmpty() && obsoleteExposure.isEmpty(),
+            "Native response exposure drift. Unreviewed " + unreviewedExposure + "; obsolete " + obsoleteExposure);
         validateRefs(spec,schemas.keySet());
         var report=obj("routes",handlers.size(),"reviewedDocuments",reviewed.size(),
             "structuralDrafts",review.size(),"productionAdmission","HOLD","reviewGaps",review);
         Files.createDirectories(output);
         Files.writeString(output.resolve("rm-native-v1.openapi.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(spec)+"\n");
         Files.writeString(output.resolve("rm-native-v1-review.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report)+"\n");
+        require(reconciliation.keySet().equals(frozen.keySet()),"Backend reconciliation inventory mismatch");
+        Files.writeString(output.resolve("rm-native-v1-reconciliation.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(obj("routes",reconciliation.size(),"productionAdmission","HOLD","operations",reconciliation))+"\n");
     }
 
     private static Map<String,Object> operation(String key,String verb,String path,HandlerMethod handler,
@@ -335,6 +437,150 @@ public final class NativeOpenApiQualificationExport {
         return op;
     }
 
+    private record SelfEvidence(String operation,String service,String admission,String test){}
+    private static final Map<String,SelfEvidence> COMMERCE_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/abc-xyz",new SelfEvidence("Observed ABC and coverage-gated XYZ","AuthorizedAbcXyzService#read -> AbcXyzClassifier#classify","ORGANIZATION_LOCATION_READ; SALES_ORDER_READ; INVENTORY_STOCK_READ; active warehouse assignment","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity",new SelfEvidence("Customer activity timeline","NativeCustomerActivityTimeline#read","CRM_READ; SALES_ORDER_READ; TASK_READ; customer projection PII gate; task creator/assignee; current confirmed buyer","IamNativeHttpQualificationTest#nativeIntelligenceOverviewChecksDtoAndFreshPermissions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary",new SelfEvidence("Recorded ledger historical SKU and fulfillment turnover","WarehouseHistoricalAnalytics#read","INVENTORY_STOCK_READ; ORGANIZATION_LOCATION_READ; active warehouse assignment","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",new SelfEvidence("Customer contracts with expiry evaluation","AuthenticatedCrmQueries#getCustomer -> CrmContractService#list","CRM_READ; CRM_PII_READ where customer projection requires; tenant/customer","IamNativeHttpQualificationTest#nativeIntelligenceOverviewChecksDtoAndFreshPermissions (empty/deny)")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",new SelfEvidence("Customer personal linked tasks","AuthenticatedCrmQueries#getCustomer -> TaskCrmFollowupService#listCustomerMine","CRM_READ; TASK_READ; creator or assignee; CRM_PII_READ where customer projection requires","IamNativeHttpQualificationTest#nativeIntelligenceOverviewChecksDtoAndFreshPermissions (empty/deny/revoke)")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary",new SelfEvidence("Recorded SKU movement totals","WarehouseReservationAnalytics#movements","INVENTORY_STOCK_READ; ORGANIZATION_LOCATION_READ; active warehouse assignment","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",new SelfEvidence("Customer order creation cohort","NativeCustomerOrderAnalytics#read -> CrmBuyerLinkService#confirmedBuyerForHistory / AuthenticatedCrmQueries#getCustomer","CRM_READ; SALES_ORDER_READ; CRM_PII_READ where customer projection requires; current confirmed buyer and active customer/account","IamNativeHttpQualificationTest#nativeIntelligenceOverviewChecksDtoAndFreshPermissions (unlinked/deny only)")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",new SelfEvidence("Live SKU reservation summary","WarehouseReservationAnalytics#read","INVENTORY_STOCK_READ; ORGANIZATION_LOCATION_READ; active warehouse assignment","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/calendar", new SelfEvidence(
+            "Read own calendar", "TaskReadModelController#calendar -> TaskCalendarQueryService#listMineAfter",
+            "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/manager/calendar", new SelfEvidence(
+            "Read manager calendar", "TaskManagementController#calendar -> TaskCalendarQueryService#listManagedAfter",
+            "TASK_MANAGE + TASK_READ; managerial membership and hierarchy", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/overdue", new SelfEvidence(
+            "Read own overdue tasks", "TaskReadModelController#overdue -> TaskOverdueQueryService#listMine",
+            "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/{taskId}/timing", new SelfEvidence(
+            "Read own task timing", "TaskReadModelController#timing -> TaskTimingQueryService#getMine",
+            "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/manager/overdue", new SelfEvidence(
+            "Read overdue tasks", "TaskManagementController#overdue -> TaskCalendarQueryService#listManagedAfter",
+            "Native session; TASK_MANAGE and TASK_READ; managerial membership and hierarchy",
+            "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders",new SelfEvidence("Search orders","AuthenticatedSalesQueries#search -> SalesOrderQueryService#search","SALES_ORDER_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}",new SelfEvidence("Read order","AuthenticatedSalesQueries#detail -> SalesOrderQueryService#detail","SALES_ORDER_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",new SelfEvidence("Read order history","AuthenticatedSalesQueries#history -> SalesOrderQueryService#history","SALES_ORDER_READ; tenant","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",new SelfEvidence("Confirm and reserve","AuthenticatedSalesCommands#confirm -> SalesInventoryCommandService#confirm","SALES_ORDER_CONFIRM + INVENTORY_RESERVE; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",new SelfEvidence("Cancel and release","AuthenticatedSalesCommands#cancel -> SalesInventoryCommandService#cancel","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse scope where required; reverse-pick guard","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",new SelfEvidence("Fulfill non-proof order","AuthenticatedSalesCommands#fulfill -> SalesInventoryCommandService#fulfill","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse scope where required; pickup proof guard","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/positions",new SelfEvidence("search","AuthenticatedInventoryQueries#search -> StockBalanceQueryService#search","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",new SelfEvidence("getPosition","AuthenticatedInventoryQueries#getPosition -> InventoryHistoryQueryService#getPosition","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/movements",new SelfEvidence("searchMovements","AuthenticatedInventoryQueries#searchMovements -> InventoryHistoryQueryService#searchMovements","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",new SelfEvidence("reservationHistory","AuthenticatedInventoryQueries#reservationHistory -> InventoryHistoryQueryService#reservationHistory","INVENTORY_STOCK_READ; tenant","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/receipts",new SelfEvidence("receive","AuthenticatedInventoryCommands#receive -> InventoryAuthorizedCommandService#receive","INVENTORY_RECEIVE; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/corrections",new SelfEvidence("correct","AuthenticatedInventoryCommands#correct -> InventoryAuthorizedCommandService#correct","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/write-offs",new SelfEvidence("writeOff","AuthenticatedInventoryCommands#writeOff -> InventoryAuthorizedCommandService#writeOff","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/inventory/transfers",new SelfEvidence("transfer","AuthenticatedInventoryCommands#transfer -> InventoryAuthorizedCommandService#transfer","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy",new SelfEvidence("configure","SkuFxSellerApprovalService#configure","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails",new SelfEvidence("configureGuardrails","SkuFxSellerApprovalService#configureGuardrails","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/fx/calculations",new SelfEvidence("calculate","SkuFxSellerApprovalService#calculate","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision",new SelfEvidence("decide","SkuFxSellerApprovalService#decide","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",new SelfEvidence("progress","SalesOrderPreparationService#progress","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee",new SelfEvidence("assignPicker","SalesOrderPreparationService#assignPicker","Picking assignment authority; both warehouse scopes; participant fence","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",new SelfEvidence("startPreparing","SalesOrderPreparationService#startPreparing","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",new SelfEvidence("confirmPicked","SalesOrderPreparationService#confirmPicked","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",new SelfEvidence("markReadyForPickup","SalesOrderPreparationService#markReadyForPickup","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",new SelfEvidence("Preview pickup proof","SalesPickupHandoverService#preview","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse; proof","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",new SelfEvidence("Complete pickup once","SalesPickupHandoverService#complete","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse; proof; explicit confirmation","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",new SelfEvidence("warehouseList","SalesReturnQueryService#warehouseList","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",new SelfEvidence("warehouseDetail","SalesReturnQueryService#warehouseDetail","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",new SelfEvidence("receive","SalesReturnPhysicalService#receive","SALES_RETURN_RECEIVE; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/inspect",new SelfEvidence("inspect","SalesReturnPhysicalService#inspect","SALES_RETURN_INSPECT; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/post",new SelfEvidence("post","SalesReturnPhysicalService#post","SALES_RETURN_POST; assigned warehouse","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve",new SelfEvidence("resolve","SalesReturnQuarantineResolutionService#resolve","SALES_RETURN_POST + INVENTORY_RECEIVE or INVENTORY_ADJUST by action; assigned warehouse","OPEN")));
+    private static final String OWNER_TRANSFER_TEST = "recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions";
+    private static final Set<String> OWNER_MEMBER_READS = Set.of(
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding"
+    );
+
+    private static final Map<String,SelfEvidence> IAM_SELF_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/iam/auth/csrf",new SelfEvidence("CSRF bootstrap","IamAuthController#csrf / CookieCsrfTokenRepository","CSRF_ONLY; no actor","loginCookieTenantReadAndLogout")),
+        Map.entry("POST /api/v1/iam/auth/registrations",new SelfEvidence("Request registration","NativeAuthHttpAdmission#register -> EmailIdentityService#registerNativeEmail","CSRF_ONLY; rate budget; mailbox proof required","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/auth/registrations/verify",new SelfEvidence("Confirm registration","NativeAuthHttpAdmission#confirmRegistration -> EmailIdentityService#confirmNativeRegistration","CSRF_ONLY; rate budget; purpose-bound proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/auth/login",new SelfEvidence("Login","NativeAuthHttpAdmission#login -> NativeSessionService#login","CSRF_ONLY; rate budget; active verified native credential","loginCookieTenantReadAndLogout")),
+        Map.entry("POST /api/v1/iam/auth/logout",new SelfEvidence("Logout","NativeSessionService#logout","CSRF_ONLY; optional own cookie; idempotent","loginCookieTenantReadAndLogout")),
+        Map.entry("POST /api/v1/iam/auth/password-reset-requests",new SelfEvidence("Request reset","NativeAuthHttpAdmission#requestReset -> EmailIdentityService#requestNativePasswordReset","CSRF_ONLY; rate budget; no actor","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/auth/password-reset-confirmations",new SelfEvidence("Confirm reset","NativeAuthHttpAdmission#confirmReset -> EmailIdentityService#confirmNativePasswordReset","CSRF_ONLY; rate budget; purpose-bound proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("GET /api/v1/iam/me/profile",new SelfEvidence("Read own profile","NativeSessionService#withActor -> GlobalUserProfileService#myProfile","SESSION; active self only; no tenant grant","selfProfileAndSessionContract")),
+        Map.entry("PUT /api/v1/iam/me/profile",new SelfEvidence("Save own profile","NativeSessionService#withActor -> GlobalUserProfileService#saveOwnProfile","SESSION; active self only; expectedVersion CAS","selfProfileAndSessionContract")),
+        Map.entry("GET /api/v1/iam/me/email-verification",new SelfEvidence("Read email verification","NativeSessionService#withActor -> EmailIdentityService#myVerificationStatus","SESSION; active self","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/me/password/change",new SelfEvidence("Change own password","NativeAuthHttpAdmission#changePassword -> NativeSessionService#changePassword","SESSION; self; rate budget; credential proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/me/email-change-requests",new SelfEvidence("Request email change","NativeAuthHttpAdmission#requestEmailChange -> NativeSessionService#requestEmailChange","SESSION; self; rate budget; email stripe","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("POST /api/v1/iam/me/email-change-confirmations",new SelfEvidence("Confirm email change","NativeAuthHttpAdmission#confirmEmailChange -> NativeSessionService#confirmEmailChange","SESSION; self; rate budget; purpose proof","nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp")),
+        Map.entry("DELETE /api/v1/iam/me/email-change-requests",new SelfEvidence("Cancel email change","NativeSessionService#cancelEmailChange -> EmailIdentityService#cancelEmailChange","SESSION; self","OPEN")),
+        Map.entry("GET /api/v1/iam/me/sessions",new SelfEvidence("List own sessions","NativeSessionService#mySessions","SESSION; own account only","selfProfileAndSessionContract")),
+        Map.entry("DELETE /api/v1/iam/me/sessions/{sessionId}",new SelfEvidence("Revoke own session","NativeSessionService#revokeOwnSession","SESSION; own session ID only","selfProfileAndSessionContract")),
+        Map.entry("DELETE /api/v1/iam/me/sessions",new SelfEvidence("Revoke all own sessions","NativeSessionService#logoutAll","SESSION; own account only","selfProfileAndSessionContract")),
+        Map.entry("POST /api/v1/iam/me/tenants",new SelfEvidence("Create enterprise","SelfServiceTenantOnboardingService#createFirstTenant/createAdditionalTenant -> TenantReadinessService#prepare","SESSION; verified self; owner replay; KMS/currency in same transaction","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/iam/me/tenants",new SelfEvidence("List active enterprises","MyAccessService#myTenants","SESSION; own active memberships","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/iam/me/tenants/{tenantId}/select",new SelfEvidence("Select enterprise","SelfServiceTenantOnboardingService#selectTenant","SESSION; active membership; informational selection, no grants","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/iam/me/global-roles",new SelfEvidence("List global roles","MyAccessService#myGlobalRoles","SESSION; own roles","OPEN")),
+        Map.entry("GET /api/v1/iam/me/invitations",new SelfEvidence("Legacy invitation list","MyAccessService#myPendingInvitations","SESSION; own invited memberships; compatibility projection","OPEN")),
+        Map.entry("GET /api/v1/iam/me/invitations/versioned",new SelfEvidence("List live invitations","TenantMemberEnrollmentService#pendingInvitations","SESSION; recipient only; expiry filter","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations",new SelfEvidence("Invite existing account","TenantMemberEnrollmentService#invite","SESSION; owner; target account fence; enforced RBAC","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/accept",new SelfEvidence("Accept legacy first invitation","TenantMemberEnrollmentService#accept","SESSION; recipient; generation 1 compatibility only","concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",new SelfEvidence("Issue versioned invitation","TenantMemberEnrollmentService#inviteVersioned","SESSION; owner; active target; existing pending replay","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",new SelfEvidence("Accept exact invitation","TenantMemberEnrollmentService#acceptVersioned","SESSION; recipient; generation/version/expiry; recovery fence","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",new SelfEvidence("Cancel exact invitation","TenantEmployeeSeparationService#cancelVersioned","SESSION; owner; target fence; invitation and membership CAS","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/iam/me/invitation-code",new SelfEvidence("Issue recipient code","TenantInvitationCodeService#issue","SESSION; native recipient; tenant-bound short-lived code","invitationCodeRevocationRotationExpiryAndTenantBinding")),
+        Map.entry("DELETE /api/v1/iam/me/invitation-code",new SelfEvidence("Revoke recipient code","TenantInvitationCodeService#revoke","SESSION; native self","invitationCodeRevocationRotationExpiryAndTenantBinding")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",new SelfEvidence("Redeem recipient code","TenantInvitationCodeService#redeem -> TenantMemberEnrollmentService#invite","SESSION; owner; one-use tenant-bound code","concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members",new SelfEvidence("List members","TenantMemberEnrollmentService#list","SESSION; owner; RBAC enforced","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/me/access",new SelfEvidence("Read own effective grants","MyAccessService#myEffectiveAccess","SESSION; active membership; navigation not command authority","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/me/roles",new SelfEvidence("Read own roles","MyAccessService#myFunctionalRoles","SESSION; active membership","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",new SelfEvidence("Suspend member","TenantAccessStatusService#suspendMember","SESSION; owner; active member; same-state replay","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",new SelfEvidence("Restore member","TenantAccessStatusService#restoreMember","SESSION; owner; active target account; suspended member","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/suspend",new SelfEvidence("Suspend tenant","TenantAccessStatusService#suspendTenant","SESSION; owner; active workspace; repeat while suspended denied","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/restore",new SelfEvidence("Restore tenant","TenantAccessStatusService#restoreTenant","SESSION; owner; suspended workspace recovery; active replay","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",new SelfEvidence("Prepare tenant","TenantReadinessService#prepare","SESSION; owner; key and currency initialization","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles",new SelfEvidence("List roles","VerifiedTenantRoleCommands#listRoles -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/roles",new SelfEvidence("Create role","VerifiedTenantRoleCommands#createRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",new SelfEvidence("Activate/deactivate role","VerifiedTenantRoleCommands#activateRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","enterpriseVersionedInvitationAndDomainAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",new SelfEvidence("List grants","VerifiedTenantRoleCommands#listGrants -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",new SelfEvidence("Grant permission","VerifiedTenantRoleCommands#grant -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",new SelfEvidence("Revoke permission","VerifiedTenantRoleCommands#revoke -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/assignments",new SelfEvidence("List assignments","VerifiedTenantRoleCommands#listAssignments -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",new SelfEvidence("Assign role","VerifiedTenantRoleCommands#assign -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",new SelfEvidence("Unassign role","VerifiedTenantRoleCommands#unassign -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",new SelfEvidence("Owner working role opt-in","VerifiedTenantRoleCommands#assignOwnWorkingRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",new SelfEvidence("Owner working role opt-out","VerifiedTenantRoleCommands#unassignOwnWorkingRole -> TenantRoleService","SESSION; owner; tenant-scoped role; nondelegable management/worker permissions","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",new SelfEvidence("Tenant personnel get","TenantEmployeeDirectory#get","SESSION; owner; tenant-local encrypted personnel; no global PII","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",new SelfEvidence("Tenant personnel save","TenantEmployeeDirectory#save","SESSION; owner; tenant-local encrypted personnel; no global PII","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/search",new SelfEvidence("Tenant personnel search","TenantEmployeeDirectory#search","SESSION; owner; tenant-local encrypted personnel; no global PII","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",new SelfEvidence("Warehouse scope assign","WarehouseStaffScopeService#assign","SESSION; owner; warehouse and tenant member; no functional grant","OPEN")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",new SelfEvidence("Warehouse scope revoke","WarehouseStaffScopeService#revoke","SESSION; owner; warehouse and tenant member; no functional grant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line GET","ReportingHierarchyService#get","SESSION; owner; direct line; version and cycle checks; no implicit grant","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line PUT","ReportingHierarchyService#setManager","SESSION; owner; direct line; version and cycle checks; no implicit grant","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",new SelfEvidence("Reporting line DELETE","ReportingHierarchyService#setManager","SESSION; owner; direct line; version and cycle checks; no implicit grant","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/search",new SelfEvidence("Management members","IamManagementQueryService#members","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}",new SelfEvidence("Management member","IamManagementQueryService#member","SESSION; TENANT_RBAC_MANAGE; target membership","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",new SelfEvidence("Management memberAccess","IamManagementQueryService#memberAccess","SESSION; TENANT_RBAC_MANAGE; target membership","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/page",new SelfEvidence("Management roles","IamManagementQueryService#roles","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",new SelfEvidence("Management assignments","IamManagementQueryService#assignments","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/management-audit",new SelfEvidence("Management managementAudit","IamManagementQueryService#managementAudit","SESSION; owner; tenant scoped projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",new SelfEvidence("Management scopes","IamManagementQueryService#scopes","SESSION; owner; tenant scoped projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",new SelfEvidence("Management scopes","IamManagementQueryService#scopes","SESSION; owner; tenant scoped projection","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/audit-events",new SelfEvidence("Management audit","IamManagementQueryService#audit","SESSION; owner; tenant scoped projection","OPEN")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",new SelfEvidence("Offboard member","TenantEmployeeSeparationService#offboard","SESSION; owner; membership CAS; revoke roles/scopes; preserve owner facts","readyPickerOffboardingAndRehireUseNativeHttp")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",new SelfEvidence("Rehire member","TenantMemberEnrollmentService#rehire","SESSION; owner; recovery clear; requestId and membership CAS; new invitation","readyPickerOffboardingAndRehireUseNativeHttp")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",new SelfEvidence("Review outstanding responsibility","EmployeeResponsibilityRecoveryService#review","SESSION; owner; target membership; CRM/TASKS/QR probes","readyPickerOffboardingAndRehireUseNativeHttp")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/responsibility/tasks",new SelfEvidence("List unavailable assignee tasks","TaskService#ownerUnavailableAssigneeTasks","SESSION; owner recovery; domain grants; unavailable assignee","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/stop",new SelfEvidence("Stop unavailable work","TaskService#stopUnavailableAssigneeWork","SESSION; owner recovery; domain grants; expected assignee/version/requestKey","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/requeue",new SelfEvidence("Requeue unavailable work","TaskService#ownerRequeueForRecovery","SESSION; owner recovery; domain grants; version/requestKey","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("PUT /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/assignee",new SelfEvidence("Reassign unavailable work","TaskService#ownerAssignForRecovery","SESSION; owner recovery; domain grants; target eligibility/version/requestKey","suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",new SelfEvidence("Request ownership transfer","TenantOwnershipTransferService#requestTransfer","SESSION; owner; target membership","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",new SelfEvidence("Accept ownership transfer","TenantOwnershipTransferService#acceptTransfer","SESSION; designated successor; participant locks","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")),
+        Map.entry("DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",new SelfEvidence("Cancel ownership transfer","TenantOwnershipTransferService#cancelTransfer","SESSION; participant admission","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",new SelfEvidence("List current transfers","IamManagementQueryService#ownership","SESSION; participant/owner projection","organizationLifecycleAndCurrencyPolicyUseNativeAdmission")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",new SelfEvidence("Read transfer","IamManagementQueryService#ownership","SESSION; participant/owner projection","recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions")));
     private static final Set<String> IAM_RATE_LIMITED=Set.of(
         "POST /api/v1/iam/auth/login",
         "POST /api/v1/iam/auth/registrations",
@@ -352,7 +598,10 @@ public final class NativeOpenApiQualificationExport {
         "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
         "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
         "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
-        "PUT /api/v1/iam/me/profile");
+        "PUT /api/v1/iam/me/profile",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code");
     private static void iamProblem(Map<String,Object> responses,String status,String description){
         responses.putIfAbsent(status,obj("description",description,
             "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
@@ -368,6 +617,22 @@ public final class NativeOpenApiQualificationExport {
     private static void addHeader(List<Map<String,Object>> params,String name,Map<String,Object> schema){
         if(params.stream().noneMatch(p->"header".equals(p.get("in"))&&name.equalsIgnoreCase((String)p.get("name"))))
             params.add(obj("name",name,"in","header","required",true,"schema",schema));
+    }
+
+    // Explicit reviewed nullable response fields; do not infer nullability for
+    // unrelated response records or relax manually reviewed OpenAPI.
+    private static boolean analyticalNullableResponse(Class<?> type,String name){
+        if(type==kz.rm.intelligence.AuthorizedAnalyticalReadService.Result.class)
+            return Set.of("value","currency","generation","proof").contains(name);
+        if(type==kz.rm.intelligence.AuthorizedAnalyticalReadService.Query.class)
+            return Set.of("region","group","sku","currency").contains(name);
+        if(type==kz.rm.intelligence.BusinessConclusionService.Policy.class)
+            return Set.of("anomalyVersion","sigmaMultiplier","maxBaselineCv").contains(name);
+        if(type==kz.rm.intelligence.BusinessConclusionService.Measure.class)
+            return name.equals("currency");
+        if(type==kz.rm.crm.CustomerIntelligenceController.Overview.class)
+            return name.equals("buyerLink");
+        return false;
     }
 
     private static Map<String,Object> schema(ResolvableType t,boolean request,Set<String> gaps,Set<String> active){
@@ -424,13 +689,25 @@ public final class NativeOpenApiQualificationExport {
                     boolean nonNull=accessor.isAnnotationPresent(NotNull.class)||accessor.isAnnotationPresent(NotBlank.class)||
                         accessor.isAnnotationPresent(NotEmpty.class)||json!=null&&json.required();
                     if(nonNull)required.add(name);
-                    if(component.getType()==java.util.List.class&&"array".equals(value.get("type")))
+                    if(component.getType()==java.util.List.class&&"array".equals(value.get("type"))){
                         value.merge("maxItems",100,(a,b)->Math.min(((Number)a).intValue(),100));
+                        // Native preflight rejects null elements in every admitted list, even
+                        // where a DTO does not repeat @NotNull on its generic argument.
+                        value.put("x-rm-null-elements","REJECT");
+                        if(component.getAnnotatedType() instanceof java.lang.reflect.AnnotatedParameterizedType listType){
+                            var itemType=listType.getAnnotatedActualTypeArguments()[0];
+                            constraints(map(value.get("items")),itemType,gaps);
+                        }
+                    }
                     // Native preflight accepts explicit null for nonprimitive fields; Bean Validation decides requiredness.
                     if(!nonNull&&!component.getType().isPrimitive())
                         value=obj("anyOf",List.of(value,obj("type","null")));
                     if(component.getType().isPrimitive())gaps.add("Primitive omission/default semantics: "+name);
                 }
+                if(!request&&analyticalNullableResponse(c,name))
+                    value=obj("anyOf",List.of(value,obj("type","null")));
+                if(!request&&c==kz.rm.intelligence.BusinessConclusionService.Conclusion.class&&name.equals("decisionEligibility"))
+                    value.put("const","BLOCKED");
                 require(props.put(name,value)==null,"Duplicate JSON property "+c.getName()+" "+name);
             }
             var result=obj("type","object","properties",props);
@@ -469,6 +746,10 @@ public final class NativeOpenApiQualificationExport {
                 else schema.put("pattern",portable);
             }else gaps.add("Java regex requires ECMA-262 compatibility review");
         }
+        if(type.equals("boolean")){
+            if(element.isAnnotationPresent(AssertTrue.class))schema.put("const",true);
+            if(element.isAnnotationPresent(AssertFalse.class))schema.put("const",false);
+        }
         var min=element.getAnnotation(Min.class);if(min!=null)schema.put("minimum",min.value());
         var max=element.getAnnotation(Max.class);if(max!=null)schema.put("maximum",max.value());
         var dmin=element.getAnnotation(DecimalMin.class);if(dmin!=null)schema.put(dmin.inclusive()?"minimum":"exclusiveMinimum",new BigDecimal(dmin.value()));
@@ -489,6 +770,56 @@ public final class NativeOpenApiQualificationExport {
             }
             gaps.add("Decimal lexical scale and numeric coercion require review");
         }
+    }
+
+    private static void verifyCrmContract(String key,Map<String,Object> manual,Map<String,Object> inferred){
+        require(crmParameterKeys(manual).equals(crmParameterKeys(inferred)),"CRM parameter drift "+key);
+        require(manual.containsKey("requestBody")==inferred.containsKey("requestBody"),"CRM body drift "+key);
+        if(manual.containsKey("requestBody")){
+            var m=map(manual.get("requestBody"));var i=map(inferred.get("requestBody"));
+            require(Objects.equals(m.get("required"),i.get("required")),"CRM body required drift "+key);
+            verifyCrmShape(crmJsonSchema(m),crmJsonSchema(i),key+" request",true);
+        }
+        var m=map(manual.get("responses"));var i=map(inferred.get("responses"));
+        var success=i.keySet().stream().filter(k->k.startsWith("2")).findFirst().orElseThrow();
+        require(m.containsKey(success),"CRM success status drift "+key);
+        var mr=map(m.get(success));var ir=map(i.get(success));
+        require(mr.containsKey("content")==ir.containsKey("content"),"CRM response body drift "+key);
+        if(ir.containsKey("content"))verifyCrmShape(crmJsonSchema(mr),crmJsonSchema(ir),key+" response",false);
+        for(String status:List.of("400","401","403","503","default"))
+            require(map(map(m.get(status)).get("content")).containsKey("application/problem+json"),"CRM problem response missing "+key+" "+status);
+        if(EMPTY_404.contains(key))require(!map(m.get("404")).containsKey("content"),"CRM absent link must have empty 404");
+    }
+    private static Set<String> crmParameterKeys(Map<String,Object> op){
+        var keys=new TreeSet<String>();
+        for(Object p:(List<?>)op.get("parameters")){
+            var parameter=map(p);
+            require(keys.add(parameter.get("in")+" "+parameter.get("name")+" "+parameter.get("required")),"Duplicate CRM parameter");
+        }
+        return keys;
+    }
+    private static Map<String,Object> crmJsonSchema(Map<String,Object> node){
+        return map(map(map(node.get("content")).get("application/json")).get("schema"));
+    }
+    private static Map<String,Object> crmUnwrap(Map<String,Object> schema){
+        if(schema.get("anyOf") instanceof List<?> alternatives)
+            return alternatives.stream().map(NativeOpenApiQualificationExport::map)
+                .filter(s->!"null".equals(s.get("type"))).findFirst().orElseThrow();
+        return schema;
+    }
+    private static void verifyCrmShape(Map<String,Object> manual,Map<String,Object> inferred,String label,boolean request){
+        var m=crmUnwrap(manual);var i=crmUnwrap(inferred);
+        require(Objects.equals(m.get("type"),i.get("type")),"CRM wire type drift "+label);
+        if(i.containsKey("enum"))require(Objects.equals(m.get("enum"),i.get("enum")),"CRM enum drift "+label);
+        if(i.containsKey("format"))require(Objects.equals(m.get("format"),i.get("format")),"CRM format drift "+label);
+        if(i.containsKey("properties")){
+            var mp=map(m.get("properties"));var ip=map(i.get("properties"));
+            require(mp.keySet().equals(ip.keySet()),"CRM record field drift "+label);
+            if(request)require(new HashSet<>((List<?>)m.getOrDefault("required",List.of())).equals(
+                new HashSet<>((List<?>)i.getOrDefault("required",List.of()))),"CRM required field drift "+label);
+            for(String name:ip.keySet())verifyCrmShape(map(mp.get(name)),map(ip.get(name)),label+"."+name,request);
+        }
+        if(i.containsKey("items"))verifyCrmShape(map(m.get("items")),map(i.get("items")),label+"[]",request);
     }
 
     private static void validateRefs(Object node,Set<String> schemas){

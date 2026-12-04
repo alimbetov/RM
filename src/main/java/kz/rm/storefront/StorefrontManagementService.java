@@ -39,10 +39,16 @@ public class StorefrontManagementService {
         if (slug == null || !slug.matches("[a-z0-9][a-z0-9-]{2,99}"))
             throw new IllegalArgumentException("Invalid storefront slug");
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        try{
+            jdbc.update("""
                 INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at,row_version)
                 VALUES (?,?,?,'DRAFT',?,0)
-                """, tenant, id, slug, Timestamp.from(Instant.now()));
+                """,tenant,id,slug,Timestamp.from(Instant.now()));
+        }catch(org.springframework.dao.DuplicateKeyException conflict){
+            // Single store per tenant and globally unique slug. Do not disclose
+            // which constraint or which tenant caused the conflict.
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_CREATE_CONFLICT);
+        }
         audit(tenant, user, id, "STOREFRONT_CREATED");
         return new Storefront(tenant, id, slug, StorefrontSettings.State.DRAFT, 0);
     }
@@ -67,6 +73,17 @@ public class StorefrontManagementService {
         return fetch(tenant, storefront, false);
     }
 
+    /** Single storefront per tenant; an empty collection is a valid onboarding state. */
+    @Transactional
+    public List<Storefront> discover(VerifiedActor actor, UUID tenant) {
+        read(actor, tenant);
+        return List.copyOf(jdbc.query("""
+                SELECT tenant_id,id,slug,state,row_version FROM crm.store_front
+                WHERE tenant_id=? ORDER BY id
+                """, (rs,n)->new Storefront(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getString(3),StorefrontSettings.State.valueOf(rs.getString(4)),rs.getLong(5)),tenant));
+    }
+
     private Storefront transition(VerifiedActor actor, UUID tenant, UUID id,
                                   long expectedVersion, StorefrontSettings.State target) {
         UUID user = admit(actor, tenant, DomainPermission.STOREFRONT_OFFER_PUBLISH);
@@ -74,14 +91,14 @@ public class StorefrontManagementService {
             throw new IllegalArgumentException("Storefront and expected version required");
         Storefront current = fetch(tenant, id, true);
         if (current.rowVersion() != expectedVersion)
-            throw new IllegalStateException("STALE_STOREFRONT_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_STOREFRONT_VERSION);
         if (current.state() == target) return current; // fresh-version no-op, no audit
         boolean legal = (target == StorefrontSettings.State.PUBLISHED
                 && (current.state() == StorefrontSettings.State.DRAFT
                     || current.state() == StorefrontSettings.State.PAUSED))
                 || (target == StorefrontSettings.State.PAUSED
                     && current.state() == StorefrontSettings.State.PUBLISHED);
-        if (!legal) throw new IllegalStateException("Invalid storefront transition");
+        if (!legal) throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_INVALID_STATE,"Invalid storefront transition");
         int updated = jdbc.update("""
                 UPDATE crm.store_front SET state=?,row_version=row_version+1
                 WHERE tenant_id=? AND id=? AND row_version=? AND state=?
@@ -103,7 +120,7 @@ public class StorefrontManagementService {
                 rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
                 rs.getString(3), StorefrontSettings.State.valueOf(rs.getString(4)),
                 rs.getLong(5)), tenant, id);
-        if (rows.isEmpty()) throw new IllegalArgumentException("Storefront not found in tenant");
+        if (rows.isEmpty()) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Storefront not found in tenant");
         return rows.getFirst();
     }
 

@@ -14,6 +14,8 @@ import java.time.*;
 import java.util.*;
 import kz.rm.sales.dto.*;
 /** Qualification-only adapter; existing services enforce domain authorization. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-SAL-001"},journeys={"SELLER_ORDER_LIFECYCLE"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/sales/orders")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")

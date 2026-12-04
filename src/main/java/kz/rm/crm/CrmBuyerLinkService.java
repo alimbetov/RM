@@ -74,7 +74,7 @@ public class CrmBuyerLinkService {
             Link old=byKey.getFirst();
             if(old.customerId().equals(customer) && old.buyerUserId().equals(buyer))
                 return old;
-            throw new IllegalStateException("Request key used for another intent");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_REQUEST_KEY_CONFLICT,"Request key used for another intent");
         }
         Integer existing=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.customer_buyer_link
@@ -82,7 +82,7 @@ public class CrmBuyerLinkService {
                   AND (customer_id=? OR buyer_user_id=?)
                 """,Integer.class,tenant,customer,buyer);
         if(existing!=null && existing>0)
-            throw new IllegalStateException("Customer or buyer already linked in tenant");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_ALREADY_EXISTS,"Customer or buyer already linked in tenant");
         UUID id=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.customer_buyer_link
@@ -116,12 +116,12 @@ public class CrmBuyerLinkService {
         String customerStatus=jdbc.query("""
                 SELECT status FROM crm.customer WHERE tenant_id=? AND id=?
                 """,rs->rs.next()?rs.getString(1):null,tenant,current.customerId());
-        if(!"ACTIVE".equals(customerStatus)) throw new IllegalStateException("Archived customer");
+        if(!"ACTIVE".equals(customerStatus)) throw new CrmConflictException(CrmConflictException.Code.CUSTOMER_ARCHIVED,"Archived customer");
         if(current.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("Stale buyer link revision");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_STALE_VERSION,"Stale buyer link revision");
         if(current.state()==State.CONFIRMED) return current;
         if(current.state()!=State.PENDING)
-            throw new IllegalStateException("Link is no longer awaiting confirmation");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_STATE_CONFLICT,"Link is no longer awaiting confirmation");
         Integer orderCount=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_order
                 WHERE tenant_id=? AND buyer_user_id=?
@@ -263,9 +263,9 @@ public class CrmBuyerLinkService {
         if(reviewerId.equals(proposer) || reviewerId.equals(current.buyerUserId()))
             throw new SecurityException("Independent reviewer required");
         if(expectedVersion<0 || expectedVersion!=current.rowVersion())
-            throw new IllegalStateException("Stale dispute decision");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_STALE_VERSION,"Stale dispute decision");
         if(current.state()!=State.DISPUTED)
-            throw new IllegalStateException("Only disputed links may be adjudicated");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_STATE_CONFLICT,"Only disputed links may be adjudicated");
         jdbc.update("""
                 INSERT INTO crm.customer_buyer_dispute_decision
                 (tenant_id,link_id,reviewer_user_id,reason_code,decided_at)
@@ -321,6 +321,14 @@ public class CrmBuyerLinkService {
                 State.valueOf(rs.getString(3)),rs.getLong(4),rs.getString(5)),user,limit,offset);
     }
 
+    @Transactional
+    public UUID confirmedBuyerForHistory(VerifiedActor seller, UUID tenant, UUID customer) {
+        requireSeller(seller, tenant, DomainPermission.CRM_READ);
+        authorization.requireForCommand(seller.userId(), tenant, DomainPermission.SALES_ORDER_READ);
+        Link current = linkForCustomer(seller, tenant, customer);
+        return current != null && current.state() == State.CONFIRMED ? current.buyerUserId() : null;
+    }
+
     /** Native adapter prelocks the observed buyer; reject a changed mapping before locking another account. */
     @Transactional
     public List<BuyerOrder> orderHistoryObserved(VerifiedActor seller,UUID tenant,UUID customer,UUID expectedBuyer,int limit) {
@@ -364,10 +372,10 @@ public class CrmBuyerLinkService {
                             State[] allowed,State next,String action) {
         if(expectedVersion<0) throw new IllegalArgumentException("Invalid revision");
         if(current.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("Stale buyer link revision");
+            throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_STALE_VERSION,"Stale buyer link revision");
         boolean permitted=false;
         for(State state:allowed) if(current.state()==state) permitted=true;
-        if(!permitted) throw new IllegalStateException("Invalid buyer link transition");
+        if(!permitted) throw new CrmConflictException(CrmConflictException.Code.BUYER_LINK_STATE_CONFLICT,"Invalid buyer link transition");
         int updated=jdbc.update("""
                 UPDATE crm.customer_buyer_link
                 SET status=?,row_version=row_version+1

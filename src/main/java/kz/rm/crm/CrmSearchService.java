@@ -28,14 +28,15 @@ class CrmSearchService {
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
     private final TenantCryptoPort crypto;
+    private final kz.rm.files.AvatarProjection avatars;
 
-    CrmSearchService(JdbcTemplate jdbc,TenantAuthorization authorization,TenantCryptoPort crypto) {
-        this.jdbc=jdbc;this.authorization=authorization;this.crypto=crypto;
+    CrmSearchService(JdbcTemplate jdbc,TenantAuthorization authorization,TenantCryptoPort crypto,kz.rm.files.AvatarProjection avatars) {
+        this.jdbc=jdbc;this.authorization=authorization;this.crypto=crypto;this.avatars=avatars;
     }
 
     @Transactional
     Page<CustomerSummary> customers(UUID actor,UUID tenant,CustomerSearch filter,int page,int size) {
-        authorization.requireForCommand(actor,tenant,DomainPermission.CRM_READ);
+        var admission=authorization.requireForCommand(actor,tenant,DomainPermission.CRM_READ);
         validatePage(page,size);
         CustomerSearch f=filter==null?new CustomerSearch(null,null,null,null):filter;
         var predicate=new StringBuilder(" WHERE c.tenant_id=?");
@@ -103,7 +104,13 @@ class CrmSearchService {
                     rs.getTimestamp(6).toInstant(),rs.getLong(7),rs.getString(8),null),pageArgs.toArray());
         List<CustomerSummary> projected = f.asOfDate()==null || rows.isEmpty()
                 ? rows : enrichContractExpiry(tenant, f.asOfDate(), rows);
-        return new PageImpl<>(projected,PageRequest.of(page,size),count==null?0:count);
+        var ids=projected.stream().map(CustomerSummary::id).toList();
+        var optOuts=latestOptOuts(tenant,ids,true);
+        var pictures=avatars.read(admission,kz.rm.files.AvatarOwner.CUSTOMER,ids);
+        var enriched=projected.stream().map(row->new CustomerSummary(row.id(),row.type(),
+                row.companyLabel(),row.regionZoneId(),row.status(),row.createdAt(),row.rowVersion(),
+                row.categoryCode(),row.contractExpiry(),false,optOuts.getOrDefault(row.id(),List.of()),pictures.get(row.id()))).toList();
+        return new PageImpl<>(enriched,PageRequest.of(page,size),count==null?0:count);
     }
 
 
@@ -207,7 +214,7 @@ class CrmSearchService {
 
     @Transactional
     Page<ContactSummary> contacts(UUID actor,UUID tenant,ContactSearch filter,int page,int size) {
-        authorization.requireForCommand(actor,tenant,DomainPermission.CRM_PII_READ);
+        var admission=authorization.requireForCommand(actor,tenant,DomainPermission.CRM_PII_READ);
         validatePage(page,size);
         ContactSearch f=filter==null?new ContactSearch(null,null,null):filter;
         var predicate=new StringBuilder(" WHERE c.tenant_id=?");
@@ -219,28 +226,81 @@ class CrmSearchService {
                 Long.class,args.toArray());
         var pageArgs=new ArrayList<>(args);
         pageArgs.add(size);pageArgs.add((long)page*size);
-        var rows=jdbc.query("""
+        record StoredContact(UUID id,UUID customer,boolean primary,String status,
+                             java.time.Instant created,long version,byte[] name,byte[] email,byte[] phone){}
+        var stored=jdbc.query("""
                 SELECT c.id,c.customer_id,c.is_primary,c.status,c.created_at,c.row_version,
                        s.name_envelope,s.email_envelope,s.phone_envelope
                 FROM crm.contact c
                 JOIN crm_pii.contact_secret s ON s.tenant_id=c.tenant_id AND s.contact_id=c.id
                 """+predicate+"""
                  ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?
-                """,(rs,n)->{
-                    UUID contact=rs.getObject(1,UUID.class);
-                    return new ContactSummary(contact,rs.getObject(2,UUID.class),
-                            rs.getBoolean(3),rs.getString(4),
-                            open(tenant,contact,"name",rs.getBytes(7)),
-                            open(tenant,contact,"email",rs.getBytes(8)),
-                            open(tenant,contact,"phone",rs.getBytes(9)),
-                            rs.getTimestamp(5).toInstant(),rs.getLong(6));
-                },pageArgs.toArray());
-        return new PageImpl<>(rows,PageRequest.of(page,size),count==null?0:count);
+                """,(rs,n)->new StoredContact(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getBoolean(3),rs.getString(4),rs.getTimestamp(5).toInstant(),rs.getLong(6),
+                    rs.getBytes(7),rs.getBytes(8),rs.getBytes(9)),pageArgs.toArray());
+        var reads=new ArrayList<TenantCryptoPort.Read>();
+        for(var r:stored){
+            addRead(reads,tenant,r.id(),"name",r.name());
+            addRead(reads,tenant,r.id(),"email",r.email());
+            addRead(reads,tenant,r.id(),"phone",r.phone());
+        }
+        var plaintext=crypto.decryptBatch(tenant,reads).iterator();
+        var rows=stored.stream().map(r->new ContactSummary(r.id(),r.customer(),r.primary(),r.status(),
+                r.name()==null?null:plaintext.next(),r.email()==null?null:plaintext.next(),
+                r.phone()==null?null:plaintext.next(),r.created(),r.version())).toList();
+        var ids=rows.stream().map(ContactSummary::id).toList();
+        var optOuts=latestOptOuts(tenant,ids,false);
+        var pictures=avatars.read(admission,kz.rm.files.AvatarOwner.CONTACT,ids);
+        var enriched=rows.stream().map(row->new ContactSummary(row.id(),row.customerId(),row.primary(),
+                row.status(),row.name(),row.email(),row.phone(),row.createdAt(),row.rowVersion(),
+                false,optOuts.getOrDefault(row.id(),List.of()),pictures.get(row.id()))).toList();
+        return new PageImpl<>(enriched,PageRequest.of(page,size),count==null?0:count);
     }
 
-    private String open(UUID tenant,UUID contact,String field,byte[] bytes) {
-        return bytes==null?null:crypto.decrypt(new CryptoContext(tenant,"crm_contact",contact,field),
-                EncryptedValueCodec.decode(bytes));
+    /** One page-bounded projection; no N+1 and no PII lookup.
+     * Latest explicit negative consent wins. No evidence and mailbox-change
+     * invalidation are not recipient opt-outs. Never use this indicator as
+     * positive dispatch authorization. Archived contacts retain their opt-outs.
+     */
+    private Map<UUID,List<String>> latestOptOuts(UUID tenant,List<UUID> ids,boolean byCustomer){
+        if(ids.isEmpty())return Map.of();
+        String owner=byCustomer?"c.customer_id":"c.id";
+        String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+        var categories=CrmEmailUnsubscribeService.Category.values();
+        String categorySlots=String.join(",",Collections.nCopies(categories.length,"?"));
+        var args=new ArrayList<Object>();
+        args.add(tenant);
+        args.addAll(ids);
+        for(var category:categories)args.add(category.name());
+        // owner is selected from two fixed server-side column names only.
+        String sql="""
+                SELECT DISTINCT owner_id,purpose FROM (
+                    SELECT
+                """+owner+"""
+                 AS owner_id,e.purpose,e.granted,e.source,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY e.tenant_id,e.contact_id,e.purpose
+                            ORDER BY e.occurred_at DESC,e.id DESC
+                        ) AS rn
+                    FROM crm.email_consent_event e
+                    JOIN crm.contact c ON c.tenant_id=e.tenant_id AND c.id=e.contact_id
+                    WHERE e.tenant_id=? AND
+                """+owner+" IN ("+placeholders+") AND e.purpose IN ("+categorySlots+"""
+                )
+                ) ranked WHERE rn=1 AND granted=FALSE AND source<>'CONTACT_EMAIL_CHANGED'
+                ORDER BY owner_id,purpose
+                """;
+        Map<UUID,List<String>> result=new HashMap<>();
+        jdbc.query(sql,rs->{
+            result.computeIfAbsent(rs.getObject("owner_id",UUID.class),ignored->new ArrayList<>())
+                    .add(rs.getString("purpose"));
+        },args.toArray());
+        return result;
+    }
+
+    private static void addRead(List<TenantCryptoPort.Read> reads,UUID tenant,UUID contact,String field,byte[] bytes){
+        if(bytes!=null)reads.add(new TenantCryptoPort.Read(new CryptoContext(tenant,"crm_contact",contact,field),
+                EncryptedValueCodec.decode(bytes)));
     }
 
     private static void validatePage(int page,int size) {

@@ -72,9 +72,9 @@ public class AuthenticatedCrmCommands {
      * "not returned by this command", NOT an instruction to clear PII.
      */
     private static CrmCustomerService.Customer safePerson(CrmCustomerService.Customer c) {
-        return new CrmCustomerService.Customer(c.tenantId(),c.id(),c.type(),null,c.regionZoneId());
+        return new CrmCustomerService.Customer(c.tenantId(),c.id(),c.type(),null,c.regionZoneId(),c.katoCode(),c.status(),c.rowVersion(),c.primaryCategoryId());
     }
     private static CrmCustomerService.Contact safeContact(CrmCustomerService.Contact c) {
-        return new CrmCustomerService.Contact(c.tenantId(),c.id(),c.customerId(),null,null,null);
+        return new CrmCustomerService.Contact(c.tenantId(),c.id(),c.customerId(),null,null,null,c.status(),c.rowVersion(),c.primary());
     }
 }

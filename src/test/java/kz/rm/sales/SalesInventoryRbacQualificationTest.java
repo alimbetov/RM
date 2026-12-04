@@ -287,7 +287,7 @@ class SalesInventoryRbacQualificationTest {
                 WHERE tenant_id=? AND order_id=? AND state='ACTIVE'
                 """,Integer.class,c.tenant(),id)).isEqualTo(1);
         assertThat(inventorySettings.get(actor,c.tenant()).pickingReadiness())
-                .isEqualTo(AuthenticatedInventorySettings.PickingReadiness.NOT_IMPLEMENTED);
+                .isEqualTo(AuthenticatedInventorySettings.PickingReadiness.QR_ORDER_PICKING);
     }
 
     @Test void insufficientStockRollsBackStatusAndEveryReservation() {

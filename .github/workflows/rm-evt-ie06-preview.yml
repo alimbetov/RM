@@ -7,6 +7,10 @@ on:
     paths:
       - 'src/main/java/kz/rm/evt/**'
       - 'src/test/java/kz/rm/evt/**'
+      - 'src/test/java/kz/rm/intelligence/ReportDispatchEvidence.java'
+      - 'src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java'
+      - 'src/main/java/kz/rm/files/PublishedReportAccess.java'
+      - 'src/main/java/kz/rm/files/NativeReportController.java'
       - 'src/main/java/kz/rm/iam/EvtPreviewAdmission.java'
       - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
       - 'src/main/java/kz/rm/iam/DomainPermission.java'
@@ -56,7 +60,7 @@ jobs:
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest test
+          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest,IamNativeHttpQualificationTest#reportDispatchRecoveryAndNativeBinaryPg test
       - name: Require actual preview and race execution with no skips
         run: |
           python3 - <<'PY'
@@ -74,7 +78,24 @@ jobs:
               'policyLifecycleAndHistoryAreDatabaseFencedPg',
               'concurrentPolicyRevisionHasOneWinnerPg',
               'simulationEnqueueIsIdempotentAndTenantAuthorizedPg',
+              'simulationOffboardingBeforeClaimAndCompletionPg',
+              'simulationRecipientGrantRevocationBeforeCompletionPg',
+              'simulationGlobalAccountSuspensionBeforeClaimPg',
+              'simulationGlobalAccountSuspensionBeforeCompletePg',
+              'simulationGlobalAccountRestoreDoesNotReviveOldGenerationPg',
+              'simulationRecipientGenerationCannotBeRewrittenPg',
+              'simulationOffboardHoldsFenceBeforeClaimPg',
+              'simulationOffboardHoldsFenceBeforeCompletePg',
+              'simulationCompletionCommittedBeforeOffboardPg',
+              'simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg',
+              'simulationClaimOwnsFenceBeforeConcurrentOffboardPg',
+              'simulationCompleteOwnsFenceBeforeConcurrentOffboardPg',
               'simulationConcurrentClaimAndStaleLeaseFencingPg',
+              'simulationConcurrentConflictingCompletePg',
+              'simulationAuthorizedForeignLeaseOwnerCannotCompletePg',
+              'simulationIndependentJvmClaimCrashPg',
+              'simulationIndependentJvmCompleteCrashPg',
+              'simulationIndependentJvmDurableRetryPg',
               'simulationRetryBudgetAndUnknownOutcomeAreTerminalPg',
               'simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg',
               'canonicalCandidateAndReceiptRollbackTogetherPg',
@@ -103,10 +124,19 @@ jobs:
               'persistedInventoryRuleUsesOwnerProjectionAndCannotDeliverPg',
               'durableSalesEvaluationPinsRevisionAndUnknownPg',
           }
+          reporting = ET.parse(Path('target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml')).getroot()
+          report_cases = reporting.findall('testcase')
+          assert [c.get('name') for c in report_cases] == ['reportDispatchRecoveryAndNativeBinaryPg']
+          assert all(report_cases[0].find(tag) is None for tag in ('skipped', 'error', 'failure'))
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'
           assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
           assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
+          for name in required:
+              assert sum(c.get('name') == name for c in cases) == 1, name
+          output = '\n'.join(root.itertext())
+          for marker in ('CLAIM_PRE 81','CLAIM_POST 82','COMPLETE_PRE 83','COMPLETE_POST 84','RETRY_POST 85','CLAIM_RECOVER 0','COMPLETE_REPLAY 0'):
+              assert 'EVT-JVM-EXIT ' + marker in output, marker
           print('EVT mandatory PostgreSQL test cases:', len(cases))
           PY
       - name: Publish EVT exact-SHA test evidence
@@ -114,5 +144,83 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: evt-ie06-preview-${{ github.sha }}
-          path: target/surefire-reports/TEST-kz.rm.evt.*.xml
+          path: |
+            target/surefire-reports/TEST-kz.rm.evt.*.xml
+            target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+            target/report-dispatch-*.log
           if-no-files-found: warn
+
+  evt-recipient-populated-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Populate disposable PostgreSQL before actual 0294 changeset
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/main/resources/db/changelog/db.changelog-master.sql')
+          text = p.read_text()
+          marker = '--changeset rm:0294-evt-simulation-recipient-lifecycle '
+          assert text.count(marker) == 1
+          p.write_text(text.split(marker)[0])
+          PY
+          mvn -B -ntp -Drm.evt.upgrade.fixture="$RUNNER_TEMP/evt-recipient-fixture.csv" '-Dtest=EvtRecipientPopulatedUpgradeIT#seedBefore0294Pg' clean test
+          mkdir -p "$RUNNER_TEMP/evt-upgrade-evidence"
+          cp target/surefire-reports/TEST-kz.rm.evt.EvtRecipientPopulatedUpgradeIT.xml "$RUNNER_TEMP/evt-upgrade-evidence/seed.xml"
+      - name: Restore exact changelog and apply populated upgrade
+        run: |
+          set -euo pipefail
+          git restore --source="$GITHUB_SHA" -- src/main/resources/db/changelog/db.changelog-master.sql
+          git diff --exit-code
+          mvn -B -ntp -Drm.evt.upgrade.fixture="$RUNNER_TEMP/evt-recipient-fixture.csv" '-Dtest=EvtRecipientPopulatedUpgradeIT#historicalIntentsFailClosedAfter0294Pg' clean test
+          cp target/surefire-reports/TEST-kz.rm.evt.EvtRecipientPopulatedUpgradeIT.xml "$RUNNER_TEMP/evt-upgrade-evidence/upgrade.xml"
+      - name: Require both upgrade cases executed without skips
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          p = Path(os.environ['RUNNER_TEMP']) / 'evt-upgrade-evidence'
+          for name, case in [('seed.xml','seedBefore0294Pg'),('upgrade.xml','historicalIntentsFailClosedAfter0294Pg')]:
+              root = ET.parse(p / name).getroot()
+              cases = root.findall('testcase')
+              assert len(cases) == 1 and cases[0].get('name') == case
+              assert all(cases[0].find(tag) is None for tag in ('skipped','error','failure'))
+          (p / 'sha.txt').write_text(os.environ['GITHUB_SHA'] + '\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evt-recipient-populated-upgrade-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evt-upgrade-evidence/
+          if-no-files-found: error

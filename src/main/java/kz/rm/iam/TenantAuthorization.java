@@ -77,6 +77,31 @@ public class TenantAuthorization {
         fenceActiveParticipants(actor,responsible,"Responsible must be active member of selected tenant");
     }
 
+    /** Avatar operations fence both accounts BEFORE workspace admission.
+     * Native transport must also supply the target to withActorAndAccounts.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void fenceEmployeeAvatarAccounts(VerifiedActor actor,UUID employee){
+        if(actor==null || employee==null)throw new SecurityException("Employee required");
+        fenceActiveParticipants(actor,employee,"Employee unavailable");
+    }
+
+    /** IAM-owned policy; caller has already fenced actor and target accounts. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void requireEmployeeAvatarAccess(UUID actor,UUID tenant,UUID employee,boolean modify){
+        var admission=requireForCommand(actor,tenant,DomainPermission.FILES_READ);
+        if(modify && !actor.equals(employee) && admission.role()!=OrganizationMembershipEntity.Role.OWNER)
+            throw new SecurityException("Employee avatar modification denied");
+        UUID member=jdbc.query("""
+            SELECT user_id FROM public.iam_org_membership
+            WHERE organization_id=? AND user_id=? AND status='ACTIVE' FOR UPDATE
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,admission.organizationId(),employee);
+        String status=jdbc.query("""
+            SELECT status FROM public.iam_user_account WHERE id=? AND principal_kind='HUMAN'
+            """,rs->rs.next()?rs.getString(1):null,employee);
+        if(member==null || !"ACTIVE".equals(status))throw new SecurityException("Employee unavailable");
+    }
+
     private void fenceActiveParticipants(VerifiedActor actor,UUID recipient,String recipientDenial){
         UUID operator=actor.userId();
         var accounts=new java.util.TreeSet<UUID>();

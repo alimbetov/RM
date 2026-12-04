@@ -172,8 +172,14 @@ public class AuthorizedAnalyticalReadService {
         var dates=List.copyOf(anchors);
         if(dates.isEmpty()||dates.size()>(report?24:12)||new HashSet<>(dates).size()!=dates.size())
             throw new IllegalArgumentException("ANALYTICAL_WINDOW_SIZE");
-        if(TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException("ANALYTICAL_OWN_TRANSACTION");
+        // Native sessions already own an account-fenced writable RC transaction.
+        // Never detach the native principal or start another admission transaction.
+        if(TransactionSynchronizationManager.isActualTransactionActive()){
+            if(!actor.isNativeSession() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                || !Objects.equals(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel(),
+                    TransactionDefinition.ISOLATION_READ_COMMITTED))
+                throw new IllegalStateException("ANALYTICAL_OWN_TRANSACTION");
+        }
         var admission=new TransactionTemplate(manager);
         admission.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);admission.setTimeout(180);
         return admission.execute(outer->{
@@ -190,11 +196,12 @@ public class AuthorizedAnalyticalReadService {
                 // still runs the full independent proof validation.
                 var checkedProofs=new HashMap<ProofKey,MultidimensionalCoverageService.Status>();
                 if(report)return readReportSnapshot(tenant,qs,dates,accounting);
+                var context=loadReadSnapshotContext(tenant,q0);
                 return new WindowRead(qs.stream().map(query->{
                     var m=L3DerivedSeriesService.Metric.valueOf(query.metric().name());
                     var f=new L3DerivedSeriesService.Filter(query.region(),query.group(),query.sku(),query.warehouses(),query.currency());
                     return dates.stream().map(anchor->readSnapshot(tenant,new Query(query.metric(),query.calendarVersion(),
-                        query.period(),anchor,query.region(),query.group(),query.sku(),query.warehouses(),query.currency()),m,f,checkedProofs)).toList();
+                        query.period(),anchor,query.region(),query.group(),query.sku(),query.warehouses(),query.currency()),m,f,checkedProofs,context)).toList();
                 }).toList(),null);
             });
             actor.userId();
@@ -359,8 +366,8 @@ public class AuthorizedAnalyticalReadService {
               +(SELECT count(*) FROM crm.int_source_revision_event WHERE tenant_id=?)
             """,Long.class,tenant,tenant));
     }
-    private Result readSnapshot(UUID tenant,Query q,L3DerivedSeriesService.Metric m,L3DerivedSeriesService.Filter f,
-            Map<ProofKey,MultidimensionalCoverageService.Status> checkedProofs){
+    private record ReadSnapshotContext(PeriodResolver.Policy policy,Instant now,long revision,Pointer pointer){}
+    private ReadSnapshotContext loadReadSnapshotContext(UUID tenant,Query q){
         if(!Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) c->
             c.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("postgresql"))))
             throw new IllegalStateException("ANALYTICAL_POSTGRESQL_REQUIRED");
@@ -374,11 +381,8 @@ public class AuthorizedAnalyticalReadService {
             "SELECT EXISTS(SELECT 1 FROM crm.cat_item WHERE tenant_id=? AND id=?)",Boolean.class,tenant,q.sku())))
             throw new IllegalArgumentException("ANALYTICAL_SKU_NOT_FOUND");
         var policy=new PeriodResolver.Policy(ZoneId.of(zone),q.calendarVersion());
-        var period=PeriodResolver.resolve(q.period(),q.anchor(),policy);
         Instant now=Objects.requireNonNull(jdbc.queryForObject("SELECT transaction_timestamp()",Timestamp.class)).toInstant();
         long revision=sourceRevision(tenant);
-        if(period.startInclusive().isAfter(now)||period.startInclusive().equals(now))
-            return result(q,m,period,null,Route.L0,"FUTURE_PERIOD",null,null,revision,now);
         Pointer pointer=jdbc.query("""
             SELECT a.generation_id,a.dim_proof_id,g.from_day,g.until_day,
               d.dirty_revision,d.receipt_revision,d.materialization_revision,l.revision
@@ -392,6 +396,17 @@ public class AuthorizedAnalyticalReadService {
                 new L3DerivedSeriesService.Snapshot(rs.getObject(3,LocalDate.class),rs.getObject(4,LocalDate.class),
                     policy,new L3DerivedSeriesService.Revision(revision,rs.getLong(5),rs.getLong(6),rs.getLong(7),rs.getLong(8)))):null,
             tenant,q.calendarVersion());
+        return new ReadSnapshotContext(policy,now,revision,pointer);
+    }
+    private Result readSnapshot(UUID tenant,Query q,L3DerivedSeriesService.Metric m,L3DerivedSeriesService.Filter f,
+            Map<ProofKey,MultidimensionalCoverageService.Status> checkedProofs,ReadSnapshotContext context){
+        var policy=context.policy();
+        var period=PeriodResolver.resolve(q.period(),q.anchor(),policy);
+        Instant now=context.now();
+        long revision=context.revision();
+        if(!period.startInclusive().isBefore(now))
+            return result(q,m,period,null,Route.L0,"FUTURE_PERIOD",null,null,revision,now);
+        Pointer pointer=context.pointer();
         String reason=period.endExclusive().isAfter(now)?"OPEN_PERIOD":"NO_MATCHING_ACTIVE_GENERATION";
         LocalDate from=period.startInclusive().atZone(policy.zone()).toLocalDate();
         LocalDate until=period.endExclusive().atZone(policy.zone()).toLocalDate();

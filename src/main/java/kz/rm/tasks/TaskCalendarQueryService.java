@@ -124,9 +124,7 @@ public class TaskCalendarQueryService {
     public Page listMineAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
-        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
-        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId);
-        return listMine(actor,tenant,filter,limit,cursor);
+        return listScoped(actor,tenant,filter,limit,null,false,afterDate,afterTaskId);
     }
 
     @Transactional
@@ -138,9 +136,7 @@ public class TaskCalendarQueryService {
     public Page listManagedAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
-        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
-        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId,true);
-        return listScoped(actor,tenant,filter,limit,cursor,true);
+        return listScoped(actor,tenant,filter,limit,null,true,afterDate,afterTaskId);
     }
 
     @Transactional
@@ -149,6 +145,11 @@ public class TaskCalendarQueryService {
     }
 
     private Page listScoped(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after,boolean managed){
+        return listScoped(actor,tenant,filter,limit,after,managed,null,null);
+    }
+
+    private Page listScoped(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after,boolean managed,
+                            Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         UUID user=actor.userId();
         if(managed)hierarchy.requireManagementScope(actor,tenant);else auth.requireTaskRead(user,tenant);
@@ -156,6 +157,9 @@ public class TaskCalendarQueryService {
         Instant cutoff=clock.instant().truncatedTo(ChronoUnit.MICROS);
         TaskTimingQueryService.requireSupported(cutoff);
         AppliedFilter f=normalize(filter,cutoff);
+        // HTTP coordinates are bound to the same admitted cutoff and normalized
+        // filter used by the SQL query, including a default-month rollover.
+        if(afterTaskId!=null)after=new Cursor(tenant,user,f,limit,afterDate,afterTaskId,managed);
         verifyCursor(after,user,tenant,f,limit);
         if(after!=null&&after.managed()!=managed)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
         QueryPlan query=prepareQuery(pg,pg,false,f,cutoff,tenant,user,limit,after,managed);
@@ -234,12 +238,10 @@ public class TaskCalendarQueryService {
         // This is only a necessary-condition semijoin: do not filter the events
         // used by terminalSummary, because conflicts outside the range matter.
         boolean earlyOnly=scopedTerminal&&timing.equals(List.of(TaskTimingSnapshot.Timeliness.EARLY_50));
+        if(earlyOnly)return prepareEarlyCompletionPage(f,cutoff,tenant,user,limit,after,managed,states);
         String completionCandidate=" AND EXISTS (SELECT 1 FROM crm.task_event ce WHERE ce.tenant_id=t.tenant_id AND ce.task_id=t.id"+
             " AND ce.action_code='COMPLETED' AND ce.occurred_at>=? AND ce.occurred_at<? AND ce.occurred_at<=?"+
-            (earlyOnly?" AND t.due_at>t.created_at AND ce.occurred_at>=t.created_at AND 2*("+
-                TaskTimingEngine.signedMicros(true,"t.created_at","ce.occurred_at")+")<=("+
-                TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at")+")":"")+
-            (after==null?"":" AND (ce.occurred_at>? OR (ce.occurred_at=? AND t.id>?))")+")";
+             (after==null?"":" AND (ce.occurred_at>? OR (ce.occurred_at=? AND t.id>?))")+")";
         String candidates=scopedTerminal?"calendar_candidates AS (SELECT t.tenant_id,t.id FROM crm.task_item t WHERE t.tenant_id=? AND "+
             TaskTimingEngine.calendarVisibility(managed)+" AND t.status IN ('COMPLETED','ARCHIVED') AND t.status IN ("+marks(states.size())+")"+
             (f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")+
@@ -307,6 +309,46 @@ public class TaskCalendarQueryService {
                 ps.setObject(i++,user);ps.setObject(i++,user);
                 if(managed)ps.setObject(i,user);
             }
+        });
+    }
+
+    /** Ordered completion-event candidates, exact validation before LIMIT.
+     * The unique valid terminal completion determines the date and task key.
+     * No page truncation before visibility, timing or full terminal evidence.
+     * The independent reference and the general COMPLETED path are unchanged.
+     */
+    private static QueryPlan prepareEarlyCompletionPage(AppliedFilter f,Instant cutoff,UUID tenant,
+            UUID user,int limit,Cursor after,boolean managed,List<TaskState> states){
+        String keys="SELECT t.id,ce.occurred_at AS selected_date FROM crm.task_event ce "+
+            "JOIN crm.task_item t ON t.tenant_id=ce.tenant_id AND t.id=ce.task_id "+
+            "JOIN LATERAL ("+TaskTimingEngine.terminalCandidateSummary()+") ev ON TRUE "+
+            "WHERE ce.tenant_id=? AND ce.action_code='COMPLETED' "+
+            "AND ce.occurred_at>=? AND ce.occurred_at<? AND ce.occurred_at<=? "+
+            (after==null?"":"AND (ce.occurred_at,ce.task_id)>(?,?) ")+
+            "AND t.status IN ('COMPLETED','ARCHIVED') AND t.status IN ("+marks(states.size())+") "+
+            "AND "+TaskTimingEngine.calendarVisibility(managed)+
+            (f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")+
+            " AND t.due_at>t.created_at AND ce.occurred_at>=t.created_at AND 2*("+
+            TaskTimingEngine.signedMicros(true,"t.created_at","ce.occurred_at")+")<=("+
+            TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at")+") "+
+            "AND "+TaskTimingEngine.validTerminalCandidate()+" "+
+            "ORDER BY ce.occurred_at,ce.task_id LIMIT ?";
+        String sql="SELECT result.* FROM (WITH page_keys AS MATERIALIZED ("+keys+
+            "), page_history AS MATERIALIZED ("+TaskTimingEngine.pageEventSummary()+
+            "), enriched AS MATERIALIZED ("+TaskTimingEngine.fullRelation(true,false,true,managed)+") "+
+            "SELECT enriched.*,k.selected_date FROM page_keys k JOIN enriched ON enriched.id=k.id) result "+
+            "ORDER BY selected_date ASC,id ASC";
+        return new QueryPlan(sql,(ps,offset)->{
+            int i=offset+1;
+            ps.setObject(i++,tenant);timestamp(ps,i++,f.fromInclusive());timestamp(ps,i++,f.toExclusive());
+            timestamp(ps,i++,cutoff);
+            if(after!=null){timestamp(ps,i++,after.lastDate());ps.setObject(i++,after.lastTaskId());}
+            for(var state:states)ps.setString(i++,state.name());
+            ps.setObject(i++,user);ps.setObject(i++,user);if(managed)ps.setObject(i++,user);
+            if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
+            ps.setInt(i++,limit+1);
+            ps.setObject(i++,tenant);timestamp(ps,i++,cutoff);ps.setObject(i++,tenant);
+            ps.setObject(i++,user);ps.setObject(i++,user);if(managed)ps.setObject(i,user);
         });
     }
 }

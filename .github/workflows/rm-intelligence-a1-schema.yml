@@ -40,6 +40,7 @@ jobs:
       - name: Verify exact SHA and approved contract
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/test-rm-maven-preflight.sh
           python3 .github/scripts/verify_rm_ie00b_a2_contracts.py
           python3 .github/scripts/verify_rm_ie00b_source_inventory.py
           python3 .github/scripts/test_verify_rm_kato_directory.py
@@ -48,28 +49,9 @@ jobs:
           python3 .github/scripts/verify_rm_canonical_producer_inventory.py
       - name: Preflight Maven dependencies 1 (bounded retry)
         shell: bash
-        run: |
-          set -euo pipefail
-          # Resolve clean, compile and Surefire plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U clean -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 4 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-            echo "::warning::Transient Maven repository/transport failure; preflight retry in ${delay}s (attempt $attempt/4)"
-            sleep "$delay"
-          done
-          exit 1
+        run: bash .github/scripts/rm-maven-preflight.sh skip-tests
       - name: Qualify migrated schema and pure B1 specifications
-        run: mvn -B -ntp clean test '-Dtest=IntelligenceSourceSchemaQualificationTest,IntelligenceB1ContractTest,CanonicalFactEncodingTest,KatoTerritoryQualificationTest'
+        run: mvn -B -ntp test '-Dtest=IntelligenceSourceSchemaQualificationTest,IntelligenceB1ContractTest,CanonicalFactEncodingTest,KatoTerritoryQualificationTest'
       - name: Require executed evidence
         run: |
           python3 - <<'PY'
@@ -120,6 +102,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p "$RUNNER_TEMP/canonical-seal-evidence"
           cp docs/operations/RM-B2-1R-POPULATED-SEAL-*.sql "$RUNNER_TEMP/canonical-seal-evidence/"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - name: Checkout pre-0181 owner-source baseline
         uses: actions/checkout@v4
         with:
@@ -132,30 +115,11 @@ jobs:
           cache: maven
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
-        run: |
-          set -euo pipefail
-          # Resolve clean, compile and Surefire plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U clean -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 4 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-            echo "::warning::Transient Maven repository/transport failure; preflight retry in ${delay}s (attempt $attempt/4)"
-            sleep "$delay"
-          done
-          exit 1
+        run: bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
       - name: Populate old schema through real service journey
         run: |
           test "$(git rev-parse HEAD)" = "143704fda016df99055f10d355cfe6b3f7d5b9aa"
-          mvn -B -ntp clean test '-Dtest=BusMvpServiceJourneyQualificationTest'
+          mvn -B -ntp test '-Dtest=BusMvpServiceJourneyQualificationTest'
           cp target/surefire-reports/TEST-kz.rm.iam.BusMvpServiceJourneyQualificationTest.xml "$RUNNER_TEMP/canonical-seal-evidence/baseline.xml"
       - name: Seed historical edge cases and capture pre-migration state
         env:
@@ -173,30 +137,11 @@ jobs:
           clean: true
       - name: Preflight Maven dependencies 3 (bounded retry)
         shell: bash
-        run: |
-          set -euo pipefail
-          # Resolve clean, compile and Surefire plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U clean -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 4 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-            echo "::warning::Transient Maven repository/transport failure; preflight retry in ${delay}s (attempt $attempt/4)"
-            sleep "$delay"
-          done
-          exit 1
+        run: bash .github/scripts/rm-maven-preflight.sh skip-tests
       - name: Apply Liquibase on populated PostgreSQL
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          time mvn -B -ntp clean test '-Dtest=IntelligenceSourceSchemaQualificationTest'
+          time mvn -B -ntp test '-Dtest=IntelligenceSourceSchemaQualificationTest'
       - name: Require preserved rows and sealed historical snapshots
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}

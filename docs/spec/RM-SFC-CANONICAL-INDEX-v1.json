@@ -10789,7 +10789,10 @@
       {
         "id": "EVT",
         "path": "docs/spec/RM-SFC-EVT-R1.md",
-        "requiredBaseBsr": []
+        "requiredBaseBsr": [],
+        "architectureRole": "FIRST_CLASS_BUSINESS_AUTOMATION",
+        "independentQualification": true,
+        "closurePackage": "RM-EVT-FINAL"
       },
       {
         "id": "MARKETING",
@@ -37829,8 +37832,10 @@
           "controllerSuffix": [],
           "dtoDirectory": []
         },
-        "reviewFocus": "Approved EVT-01 only; no real external delivery or arbitrary expressions.",
-        "status": "INVENTORIED_NOT_QUALIFIED"
+        "reviewFocus": "Independent first-class Event Builder closure; existing approved EVT-01 in-app/mock scope; universal automation and advertising roadmap separately gated.",
+        "status": "INVENTORIED_NOT_QUALIFIED",
+        "closurePackage": "RM-EVT-FINAL",
+        "independentQualification": true
       },
       {
         "id": "BPC-24",
@@ -37890,5 +37895,336 @@
     ],
     "sourceTrace": "docs/spec/RM-BSR-R1-TRACEABILITY-R1.1.json",
     "sharedStandard": "docs/spec/RM-SFC-COMMON-R1.md"
+  },
+  "backendClosureNavigation": {
+    "id": "RM-BACKEND-CLOSURE-R1",
+    "decisionDate": "2026-12-03",
+    "reviewedSha": "30050626f293518b498dab41b71969c387849a64",
+    "scopePolicy": "Preserve all 25 canonical modules and COMMON; independent assessments, no new BSR or release gate. Existing MVP authority and admission unchanged.",
+    "modules": [
+      {
+        "id": "IAM",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "ORG",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "CRM",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "CATALOG",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "STOREFRONT",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "SALES",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "INVENTORY",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "QR",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "PICKING",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "RETURNS",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "TASKS",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "FILES",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "FX",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "FINANCE",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "CROSS-DOMAIN",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "KMS",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "GEO",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "AUDIT",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "INTELLIGENCE",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "SCHEDULER",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "RADAR",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "REPORTING",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "EVT",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "MARKETING",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      },
+      {
+        "id": "SUBSCRIPTION",
+        "assessment": "REQUIRED_SEPARATELY",
+        "qualification": "NOT_ASSERTED"
+      }
+    ],
+    "firstClassEventBuilder": {
+      "id": "EVT",
+      "package": "RM-EVT-FINAL",
+      "authority": "docs/spec/RM-SFC-EVT-R1.md",
+      "approvedScope": "EVT-01 durable in-app and mock delivery",
+      "targetCapabilities": [
+        "typed multi-domain event catalog",
+        "versioned rules and conditions",
+        "audience selection",
+        "templates",
+        "scheduled and event-driven actions",
+        "business notifications",
+        "advertising campaigns through Marketing",
+        "durable delivery and audit",
+        "REST and OpenAPI"
+      ],
+      "delivery": {
+        "owner": "EVT delivery capability; IAM owns identity messages; CRM owns contact and consent; Marketing owns campaign intent",
+        "status": "SEPARATE_CAPABILITY_REVIEW",
+        "externalSending": "HOLD_PENDING_EXPLICIT_SCOPE_AND_ADMISSION",
+        "marketing": "POST_MVP_TARGET",
+        "controls": [
+          "tenant isolation",
+          "purpose-specific consent and suppression at send time",
+          "unsubscribe",
+          "deduplication",
+          "rate limits",
+          "safe template variables",
+          "audit and retry with ambiguous provider outcome handling"
+        ]
+      }
+    },
+    "optimization": "FROZEN_EXCEPT_REGRESSION_OR_REQUIRED_SLA",
+    "production": "HOLD",
+    "integrationPolicy": {
+      "decisionDate": "2026-12-03",
+      "status": "OWNER_DIRECTION_CONTRACT_RECONCILIATION_NOT_QUALIFIED",
+      "functionalGroups": [
+        {
+          "id": "FOUNDATION",
+          "modules": [
+            "IAM",
+            "KMS",
+            "ORG"
+          ],
+          "purpose": "identity, key lifecycle, tenant and organization"
+        },
+        {
+          "id": "CUSTOMER_WORK",
+          "modules": [
+            "CRM",
+            "TASKS",
+            "FILES"
+          ],
+          "purpose": "customer, responsible employee, task and authorized media"
+        },
+        {
+          "id": "OFFER",
+          "modules": [
+            "CATALOG",
+            "STOREFRONT",
+            "FX"
+          ],
+          "purpose": "SKU, price/currency, published offer"
+        },
+        {
+          "id": "COMMERCE",
+          "modules": [
+            "INVENTORY",
+            "SALES",
+            "QR",
+            "PICKING",
+            "RETURNS"
+          ],
+          "purpose": "order, reserve, physical fulfillment and return"
+        },
+        {
+          "id": "INTELLIGENT_MANAGEMENT",
+          "modules": [
+            "INTELLIGENCE",
+            "SCHEDULER",
+            "RADAR",
+            "REPORTING"
+          ],
+          "purpose": "committed facts, calculation, signal and report"
+        },
+        {
+          "id": "AUTOMATION",
+          "modules": [
+            "EVT"
+          ],
+          "purpose": "rule, audience, authorized action and delivery capability"
+        }
+      ],
+      "notificationDelivery": {
+        "parent": "EVT",
+        "independentCapabilityAssessment": true
+      },
+      "supportingCanonicalModules": [
+        "GEO",
+        "AUDIT",
+        "FINANCE",
+        "CROSS-DOMAIN",
+        "MARKETING",
+        "SUBSCRIPTION"
+      ],
+      "sharedKernel": "COMMON",
+      "rules": [
+        "single authoritative owner per business invariant",
+        "explicit provider-consumer contract with tenant/object scope and version",
+        "atomic same-database effects when required; durable receipts and committed facts for asynchronous effects",
+        "no direct bypass of owner commands, grants, consent or lifecycle",
+        "idempotency, concurrency, retry, rollback and independent oracle",
+        "stable REST success/error DTO and OpenAPI semantics",
+        "separate implementation, qualification and scope status"
+      ],
+      "journeys": [
+        {
+          "id": "BUS",
+          "authority": "CORE-XD-01",
+          "chain": [
+            "IAM",
+            "ORG",
+            "CRM",
+            "TASKS",
+            "CATALOG",
+            "STOREFRONT",
+            "INVENTORY",
+            "SALES"
+          ],
+          "oracle": "one tenant-scoped order and stock ledger effect; CRM/task history; no unauthorized effects",
+          "evidence": "NOT_ASSERTED"
+        },
+        {
+          "id": "QR",
+          "authority": "CORE-XD-02",
+          "chain": [
+            "CATALOG",
+            "STOREFRONT",
+            "QR",
+            "IAM",
+            "SALES",
+            "INVENTORY",
+            "PICKING",
+            "RETURNS"
+          ],
+          "oracle": "immutable order snapshot, one reserve/issue/return effect, proof replay and tenant isolation",
+          "evidence": "NOT_ASSERTED"
+        },
+        {
+          "id": "RESPONSIBILITY",
+          "authority": "existing IAM final and HTTP-FINAL.2",
+          "chain": [
+            "IAM",
+            "ORG",
+            "CRM",
+            "TASKS",
+            "PICKING"
+          ],
+          "oracle": "revocation and recovery before rehire; no stale owner command",
+          "evidence": "NOT_ASSERTED"
+        },
+        {
+          "id": "ANALYTICAL",
+          "authority": "approved IE/Reporting/Radar scope",
+          "chain": [
+            "SALES",
+            "INVENTORY",
+            "INTELLIGENCE",
+            "SCHEDULER",
+            "RADAR",
+            "REPORTING",
+            "FILES",
+            "EVT"
+          ],
+          "oracle": "committed canonical facts, independent mathematical parity, authorized report and approved in-app/mock effects only",
+          "evidence": "NOT_ASSERTED"
+        },
+        {
+          "id": "EVT_DELIVERY",
+          "authority": "EVT-01; future capabilities gated",
+          "chain": [
+            "CRM",
+            "SALES",
+            "INVENTORY",
+            "TASKS",
+            "INTELLIGENCE",
+            "SCHEDULER",
+            "RADAR",
+            "REPORTING",
+            "EVT"
+          ],
+          "oracle": "typed policy, pinned revision, audience admission, idempotent in-app/mock delivery; no external send",
+          "evidence": "NOT_ASSERTED"
+        }
+      ],
+      "admission": "Existing BSR/IE/DAG and exact-SHA gates only; no new release gate, scope or BSR denominator. External sending HOLD."
+    }
   }
 }

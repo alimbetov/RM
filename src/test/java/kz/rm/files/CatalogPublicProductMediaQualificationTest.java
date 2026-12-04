@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.*;
 /** QR-02A: real local FILES storage with a synthetic AV verdict; this suite
  * alone does NOT qualify real ClamAV, RustFS, web transport or actual phones. */
 @SpringBootTest
-@Import(CatalogPublicProductMediaQualificationTest.MockScannerConfiguration.class)
+@Import({CatalogPublicProductMediaQualificationTest.MockScannerConfiguration.class,kz.rm.tasks.PerfSqlProbeConfig.class})
 @TestPropertySource(properties={
     "rm.security.public-storefront.qualification-enabled=true",
     "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -184,6 +184,21 @@ class CatalogPublicProductMediaQualificationTest {
         }
         assertThat(blocked).as("actual PostgreSQL blocking edge").isTrue();
         System.out.printf("W3-Q1 blocking holder=%d waiter=%d%n",holder,waiter);
+    }
+
+    @Test void perfPublicCardGalleryUsesOneProjection()throws Exception{
+        var f=setup();
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(cards.findPublished(f.offerRef(),"ru").images()).isEmpty();
+            assertThat(trace.relationStatements("crm.store_offer")).isEqualTo(1);
+        }
+        twoImages(f);
+        try(var trace=kz.rm.tasks.RadarSqlProbe.capture(false)){
+            assertThat(cards.findPublished(f.offerRef(),"ru").images()).hasSize(2);
+            assertThat(trace.relationStatements("crm.store_offer")).isEqualTo(1);
+            assertThat(trace.relationStatements("crm.cat_item")).isEqualTo(1);
+            System.out.printf("PERF-R53D public-card images=2 total=%d%n",trace.executions());
+        }
     }
 
     @Test void w3q1ConcurrentIdenticalReorderCommitsOneReceipt()throws Exception{
@@ -355,6 +370,49 @@ class CatalogPublicProductMediaQualificationTest {
         assertThat(hidden.getStatus()).isEqualTo(404);
         assertThat(new tools.jackson.databind.ObjectMapper().readTree(hidden.getContentAsString()).path("code").asText())
             .isEqualTo("PUBLIC_PUBLICATION_UNAVAILABLE");
+    }
+
+    @Test void fasPublicHttpImageFollowsQrRotationAndMediaRevocation() throws Exception {
+        var f=setup();UUID source=upload(f,jpeg(),"image/jpeg");
+        var image=media.publishSanitized(f.staff(),f.tenant(),f.item(),source,0,
+            "FAS_PUBLIC_"+UUID.randomUUID().toString().replace("-",""),true);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(web).addFilters(security).build();
+        String firstPath="/api/v1/public/storefront/offers/"+f.offerRef();
+        String imagePath="/api/v1/public/storefront/images/"+image.publicRef();
+        var get=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true);
+        var before=mvc.perform(get).andReturn().getResponse();
+        assertThat(before.getStatus()).isEqualTo(200);
+        assertThat(before.getContentType()).isEqualTo("image/png");
+        var first=qr.reprint(f.staff(),f.tenant(),f.offer());
+        qr.revoke(f.staff(),f.tenant(),f.offer(),first.generation(),first.rowVersion(),
+            "FAS_REVOKE_"+UUID.randomUUID());
+        for(String endpoint:java.util.List.of(firstPath,imagePath)){
+            var denied=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(endpoint).secure(true))
+                .andReturn().getResponse();
+            assertThat(denied.getStatus()).isEqualTo(404);
+            assertThat(denied.getContentType()).startsWith("application/problem+json");
+            assertThat(denied.getHeader("Cache-Control")).isEqualTo("no-store");
+        }
+        var next=qr.reissue(f.staff(),f.tenant(),f.offer(),first.generation(),0,
+            "FAS_REISSUE_"+UUID.randomUUID());
+        String nextPath="/api/v1/public/storefront/offers/"+next.publicRef();
+        assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(firstPath).secure(true))
+            .andReturn().getResponse().getStatus()).isEqualTo(404);
+        var restored=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true))
+            .andReturn().getResponse();
+        assertThat(restored.getStatus()).isEqualTo(200);
+        assertThat(restored.getContentAsByteArray()).isEqualTo(before.getContentAsByteArray());
+        media.revoke(f.staff(),f.tenant(),image.publicRef());
+        var denied=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(imagePath).secure(true))
+            .andReturn().getResponse();
+        assertThat(denied.getStatus()).isEqualTo(404);
+        assertThat(denied.getContentType()).startsWith("application/problem+json");
+        var card=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(nextPath).secure(true))
+            .andReturn().getResponse();
+        assertThat(card.getStatus()).isEqualTo(200);
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(card.getContentAsString()).path("images").size()).isZero();
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND public_ref=?",
+            String.class,f.tenant(),image.publicRef())).isEqualTo("REVOKED");
     }
 
     @Test void qr02aApprovedDerivativeIsPublicPNGButOriginalStaysPrivate() throws Exception {

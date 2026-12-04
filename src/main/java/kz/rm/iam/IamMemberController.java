@@ -90,11 +90,23 @@ public class IamMemberController {
         return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
             a->members.rehire(a,tenantId,userId,body.expectedVersion(),body.requestId()));
     }
+    public record PendingResponsibilities(
+            @com.fasterxml.jackson.annotation.JsonProperty("CRM") long crm,
+            @com.fasterxml.jackson.annotation.JsonProperty("TASKS") long tasks,
+            @com.fasterxml.jackson.annotation.JsonProperty("QR") long qr) {}
+
+    public record OffboardingSummary(UUID userId, PendingResponsibilities pending, boolean clear) {}
+
     @GetMapping("/members/{userId}/offboarding")
-    public EmployeeResponsibilityRecoveryService.Summary offboarding(HttpServletRequest request,@PathVariable UUID tenantId,
+    public OffboardingSummary offboarding(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable UUID userId){
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
+        var summary=sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(userId),
             a->recovery.review(a,tenantId,userId));
+        var pending=summary.pending();
+        return new OffboardingSummary(summary.userId(),new PendingResponsibilities(
+            pending.get(EmployeeResponsibilityProbe.Domain.CRM),
+            pending.get(EmployeeResponsibilityProbe.Domain.TASKS),
+            pending.get(EmployeeResponsibilityProbe.Domain.QR)),summary.clear());
     }
     @PostMapping("/members/{userId}/suspend")
     public ResponseEntity<Void> suspend(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID userId){

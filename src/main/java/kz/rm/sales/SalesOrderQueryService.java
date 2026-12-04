@@ -33,7 +33,7 @@ class SalesOrderQueryService {
         authorization.requireForCommand(user,tenant,DomainPermission.SALES_ORDER_READ);
         if(orderId==null||page<0||size<1||size>100)
             throw new IllegalArgumentException("Invalid history page");
-        orders.detail(tenant,orderId); // reject missing or cross-tenant order
+        orders.requireExists(tenant,orderId); // reject missing or cross-tenant order without loading lines
         return orders.history(tenant,orderId,page,size);
     }
 

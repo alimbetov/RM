@@ -9727,3 +9727,266 @@ BEGIN
  RETURN NEW;
 END $$;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PLAIN_POINTER_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0288-task-calendar-completion-order-index dbms:postgresql
+-- Ordered tenant/date/keyset scan; full terminal validation uses 0286.
+CREATE INDEX idx_task_event_completed_calendar_order ON crm.task_event(tenant_id,occurred_at,task_id)
+ WHERE action_code='COMPLETED';
+--rollback DROP INDEX crm.idx_task_event_completed_calendar_order;
+
+--changeset rm:0289-crm-email-unsubscribe-capability
+-- Only a digest of the random capability and a token-keyed mailbox MAC are stored.
+CREATE TABLE crm.email_unsubscribe_token (
+ token_hash VARCHAR(64) PRIMARY KEY,
+ tenant_id UUID NOT NULL,
+ contact_id UUID NOT NULL,
+ purpose VARCHAR(80) NOT NULL CHECK(purpose IN ('MARKETING','COMMERCIAL_OFFER','COMPANY_NEWS','PRODUCT_UPDATES')),
+ mailbox_mac VARCHAR(64) NOT NULL,
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ FOREIGN KEY(tenant_id,contact_id) REFERENCES crm.contact(tenant_id,id)
+);
+CREATE INDEX idx_email_unsubscribe_contact ON crm.email_unsubscribe_token(tenant_id,contact_id);
+--rollback DROP TABLE crm.email_unsubscribe_token;
+
+--changeset rm:0290-crm-email-unsubscribe-capability-immutable dbms:postgresql
+CREATE TRIGGER trg_email_unsubscribe_token_immutable BEFORE UPDATE OR DELETE ON crm.email_unsubscribe_token
+FOR EACH ROW EXECUTE FUNCTION crm.reject_email_consent_mutation();
+CREATE TRIGGER trg_email_unsubscribe_token_no_truncate BEFORE TRUNCATE ON crm.email_unsubscribe_token
+FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_email_consent_mutation();
+--rollback DROP TRIGGER trg_email_unsubscribe_token_no_truncate ON crm.email_unsubscribe_token;
+--rollback DROP TRIGGER trg_email_unsubscribe_token_immutable ON crm.email_unsubscribe_token;
+
+--changeset rm:0291-crm-email-preference-capability
+-- A separate capability is necessary: a category-only one-click link must
+-- never gain permission to inspect or revoke other subscriptions.
+CREATE TABLE crm.email_preference_token (
+ token_hash VARCHAR(64) PRIMARY KEY,
+ tenant_id UUID NOT NULL,
+ contact_id UUID NOT NULL,
+ mailbox_mac VARCHAR(64) NOT NULL,
+ created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+ FOREIGN KEY(tenant_id,contact_id) REFERENCES crm.contact(tenant_id,id)
+);
+CREATE INDEX idx_email_preference_contact ON crm.email_preference_token(tenant_id,contact_id);
+--rollback DROP TABLE crm.email_preference_token;
+
+--changeset rm:0292-crm-email-preference-capability-immutable dbms:postgresql
+CREATE TRIGGER trg_email_preference_token_immutable BEFORE UPDATE OR DELETE ON crm.email_preference_token
+FOR EACH ROW EXECUTE FUNCTION crm.reject_email_consent_mutation();
+CREATE TRIGGER trg_email_preference_token_no_truncate BEFORE TRUNCATE ON crm.email_preference_token
+FOR EACH STATEMENT EXECUTE FUNCTION crm.reject_email_consent_mutation();
+--rollback DROP TRIGGER trg_email_preference_token_no_truncate ON crm.email_preference_token;
+--rollback DROP TRIGGER trg_email_preference_token_immutable ON crm.email_preference_token;
+
+--changeset rm:0293-files-single-active-avatar dbms:postgresql
+-- Fail closed on pre-existing duplicates. Never silently choose a winner.
+CREATE UNIQUE INDEX uk_file_active_avatar
+ ON crm.file_attachment(tenant_id,owner_type,owner_id)
+ WHERE detached_at IS NULL AND purpose='AVATAR'
+ AND owner_type IN ('CRM_CUSTOMER_AVATAR','CRM_CONTACT_AVATAR','IAM_EMPLOYEE_AVATAR');
+--rollback DROP INDEX crm.uk_file_active_avatar;
+
+--changeset rm:0294-evt-simulation-recipient-lifecycle dbms:postgresql splitStatements:false
+-- Legacy intents have no provable generation. Leave NULL and fail closed on execution.
+ALTER TABLE crm.evt_delivery_intent ADD COLUMN recipient_membership_version bigint,
+ ADD COLUMN recipient_account_version bigint,
+ ADD CONSTRAINT ck_evt_recipient_generation CHECK(
+ (recipient_membership_version IS NULL AND recipient_account_version IS NULL) OR
+ (recipient_membership_version IS NOT NULL AND recipient_account_version IS NOT NULL
+  AND recipient_membership_version>=0 AND recipient_account_version>=0));
+CREATE FUNCTION crm.evt_intent_recipient_generation() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='UPDATE' THEN
+   IF (NEW.recipient_membership_version,NEW.recipient_account_version) IS DISTINCT FROM
+      (OLD.recipient_membership_version,OLD.recipient_account_version)
+   THEN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_IMMUTABLE'; END IF;
+   RETURN NEW;
+ END IF;
+ SELECT m.row_version,u.row_version INTO NEW.recipient_membership_version,NEW.recipient_account_version
+ FROM public.iam_user_account u JOIN public.iam_org_membership m ON m.user_id=u.id
+ JOIN public.iam_workspace w ON w.organization_id=m.organization_id
+ WHERE u.id=NEW.recipient_id AND u.status='ACTIVE' AND u.principal_kind='HUMAN'
+   AND m.status='ACTIVE' AND w.id=NEW.tenant_id AND w.kind='ORGANIZATION' AND w.status='ACTIVE';
+ IF NOT FOUND THEN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_DENIED'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_evt_intent_recipient_generation BEFORE INSERT OR UPDATE ON crm.evt_delivery_intent
+ FOR EACH ROW EXECUTE FUNCTION crm.evt_intent_recipient_generation();
+REVOKE ALL ON FUNCTION crm.evt_intent_recipient_generation() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0295-int-report-publication-receipt dbms:postgresql splitStatements:false
+-- Dormant P4.2 owner publication receipt. Not an EVT transport or a download grant.
+CREATE TABLE reporting.int_report_publication (
+ tenant_id uuid NOT NULL, instance_id uuid NOT NULL,
+ format_code varchar(8) NOT NULL CHECK(format_code='XLSX'),
+ consumer_id uuid NOT NULL, file_id uuid NOT NULL, attachment_id uuid NOT NULL,
+ event_id uuid NOT NULL, worker_id uuid NOT NULL,
+ consumer_token bigint NOT NULL CHECK(consumer_token>0),
+ content_digest varchar(64) NOT NULL CHECK(content_digest ~ '^[0-9a-f]{64}$'),
+ published_at timestamptz NOT NULL,
+ event_type varchar(32) NOT NULL DEFAULT 'REPORT_PUBLISHED' CHECK(event_type='REPORT_PUBLISHED'),
+ PRIMARY KEY(tenant_id,instance_id,format_code),
+ UNIQUE(tenant_id,event_id), UNIQUE(tenant_id,file_id), UNIQUE(tenant_id,attachment_id),
+ FOREIGN KEY(tenant_id,instance_id,format_code) REFERENCES reporting.int_report_file_intent(tenant_id,instance_id,format_code),
+ FOREIGN KEY(tenant_id,instance_id,consumer_id) REFERENCES reporting.int_report_consumer(tenant_id,instance_id,consumer_id),
+ FOREIGN KEY(tenant_id,file_id) REFERENCES crm.file_object(tenant_id,id),
+ FOREIGN KEY(tenant_id,attachment_id) REFERENCES crm.file_attachment(tenant_id,id)
+);
+CREATE FUNCTION reporting.int_report_publication_assert() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(
+ SELECT 1 FROM reporting.int_report_file_intent i
+ JOIN reporting.int_report_consumer c ON c.tenant_id=i.tenant_id AND c.instance_id=i.instance_id AND c.dataset_id=i.dataset_id
+ JOIN crm.file_attachment a ON a.tenant_id=i.tenant_id AND a.file_id=i.file_id
+ WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.instance_id AND i.format_code=NEW.format_code
+   AND i.file_id=NEW.file_id AND i.content_digest=NEW.content_digest
+   AND c.consumer_id=NEW.consumer_id AND c.token=NEW.consumer_token
+   AND c.state='PUBLISHED_PENDING_ACK' AND c.publication_digest=NEW.content_digest AND c.published_at=NEW.published_at
+   AND a.id=NEW.attachment_id AND a.owner_type='REPORT_INSTANCE' AND a.owner_id=NEW.instance_id
+   AND a.purpose='REPORT_XLSX' AND a.detached_at IS NULL AND a.created_by=i.requester_id)
+ THEN RAISE EXCEPTION 'REPORT_PUBLICATION_RECEIPT_SCOPE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_publication_assert BEFORE INSERT ON reporting.int_report_publication
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_publication_assert();
+CREATE TRIGGER trg_int_report_publication_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_publication
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_publication_no_truncate BEFORE TRUNCATE ON reporting.int_report_publication
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_publication FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PUBLICATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0296-int-report-publication-integrity dbms:postgresql splitStatements:false
+-- A report attachment is immutable and must have a matching owner receipt at COMMIT.
+CREATE UNIQUE INDEX uk_file_report_instance_xlsx ON crm.file_attachment(tenant_id,owner_id)
+ WHERE owner_type='REPORT_INSTANCE' AND purpose='REPORT_XLSX';
+CREATE FUNCTION reporting.int_report_attachment_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP<>'INSERT' THEN
+   IF OLD.owner_type='REPORT_INSTANCE' THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_IMMUTABLE'; END IF;
+   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+   IF NEW.owner_type='REPORT_INSTANCE' THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_IDENTITY'; END IF;
+   RETURN NEW;
+ END IF;
+ IF NEW.owner_type='REPORT_INSTANCE' AND NOT EXISTS(
+   SELECT 1 FROM reporting.int_report_file_intent i
+   WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.owner_id
+     AND i.file_id=NEW.file_id AND i.requester_id=NEW.created_by
+     AND i.format_code='XLSX' AND NEW.purpose='REPORT_XLSX' AND NEW.detached_at IS NULL)
+ THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_SCOPE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_attachment_guard BEFORE INSERT OR UPDATE OR DELETE ON crm.file_attachment
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_attachment_guard();
+CREATE FUNCTION reporting.int_report_attachment_commit() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.owner_type='REPORT_INSTANCE' AND NOT EXISTS(
+   SELECT 1 FROM reporting.int_report_publication p
+   WHERE p.tenant_id=NEW.tenant_id AND p.instance_id=NEW.owner_id
+     AND p.attachment_id=NEW.id AND p.file_id=NEW.file_id)
+ THEN RAISE EXCEPTION 'REPORT_ATTACHMENT_WITHOUT_PUBLICATION'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_int_report_attachment_commit AFTER INSERT ON crm.file_attachment
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reporting.int_report_attachment_commit();
+CREATE FUNCTION reporting.int_report_consumer_publication_guard() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF OLD.state IN ('PUBLISHED_PENDING_ACK','PUBLISHED_ACK') THEN
+   RAISE EXCEPTION 'REPORT_PUBLISHED_CONSUMER_IMMUTABLE';
+ END IF;
+ IF NEW.state='PUBLISHED_ACK' THEN RAISE EXCEPTION 'REPORT_ACK_NOT_ADMITTED'; END IF;
+ IF NEW.state='PUBLISHED_PENDING_ACK' AND
+    (OLD.state<>'ACTIVE' OR OLD.lease_until<=clock_timestamp() OR NEW.token<>OLD.token)
+ THEN RAISE EXCEPTION 'REPORT_PUBLICATION_CONSUMER_FENCE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_consumer_publication_guard BEFORE UPDATE ON reporting.int_report_consumer
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_consumer_publication_guard();
+CREATE FUNCTION reporting.int_report_consumer_commit() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.state IN ('PUBLISHED_PENDING_ACK','PUBLISHED_ACK') AND NOT EXISTS(
+   SELECT 1 FROM reporting.int_report_publication p WHERE p.tenant_id=NEW.tenant_id
+    AND p.instance_id=NEW.instance_id AND p.consumer_id=NEW.consumer_id
+    AND p.consumer_token=NEW.token AND p.content_digest=NEW.publication_digest
+    AND p.published_at=NEW.published_at)
+ THEN RAISE EXCEPTION 'REPORT_CONSUMER_WITHOUT_PUBLICATION'; END IF;
+ RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER trg_int_report_consumer_commit AFTER INSERT OR UPDATE ON reporting.int_report_consumer
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reporting.int_report_consumer_commit();
+REVOKE ALL ON FUNCTION reporting.int_report_attachment_guard(),reporting.int_report_attachment_commit(),
+ reporting.int_report_consumer_publication_guard(),reporting.int_report_consumer_commit() FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PUBLICATION_INTEGRITY_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0297-report-event-recipient-receipt dbms:postgresql splitStatements:false
+-- Domain-event receipt, not an analytical fact or external-delivery intent.
+-- The existing fact receipt FK cannot represent a Reporting owner source.
+CREATE TABLE reporting.int_report_event_receipt (
+ tenant_id uuid NOT NULL, event_id uuid NOT NULL, recipient_id uuid NOT NULL,
+ membership_version bigint NOT NULL, account_version bigint NOT NULL,
+ received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id,recipient_id),
+ FOREIGN KEY(tenant_id,event_id) REFERENCES reporting.int_report_publication(tenant_id,event_id),
+ FOREIGN KEY(recipient_id) REFERENCES public.iam_user_account(id),
+ CHECK(membership_version>=0 AND account_version>=0)
+);
+CREATE TRIGGER trg_report_event_receipt_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_event_receipt
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_event_receipt_no_truncate BEFORE TRUNCATE ON reporting.int_report_event_receipt
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_event_receipt FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EVENT_RECEIPT_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0298-report-event-discovery dbms:postgresql splitStatements:false
+-- Immutable source discovery only. No notification or retention acknowledgement.
+CREATE TABLE reporting.int_report_event_discovery (
+ tenant_id uuid NOT NULL, event_id uuid NOT NULL,
+ worker_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ discovered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id),
+ FOREIGN KEY(tenant_id,event_id) REFERENCES reporting.int_report_publication(tenant_id,event_id)
+);
+CREATE TRIGGER trg_report_event_discovery_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_event_discovery
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_event_discovery_no_truncate BEFORE TRUNCATE ON reporting.int_report_event_discovery
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_event_discovery FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EVENT_DISCOVERY_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0299-report-bounded-inapp-dispatch dbms:postgresql splitStatements:false
+-- Explicit operator-approved audience for one immutable report event.
+-- No worker delivery authority, no retention or owner ACK.
+CREATE TABLE reporting.int_report_dispatch (
+ tenant_id uuid NOT NULL,event_id uuid NOT NULL,recipient_id uuid NOT NULL,
+ membership_version bigint NOT NULL CHECK(membership_version>=0),
+ account_version bigint NOT NULL CHECK(account_version>=0),
+ approved_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id,recipient_id),
+ FOREIGN KEY(tenant_id,event_id) REFERENCES reporting.int_report_event_discovery(tenant_id,event_id),
+ FOREIGN KEY(recipient_id) REFERENCES public.iam_user_account(id)
+);
+CREATE TABLE reporting.int_report_inapp (
+ tenant_id uuid NOT NULL,event_id uuid NOT NULL,recipient_id uuid NOT NULL,
+ delivered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id,recipient_id),
+ FOREIGN KEY(tenant_id,event_id,recipient_id) REFERENCES reporting.int_report_dispatch(tenant_id,event_id,recipient_id)
+);
+-- The in-app row is both the DB-local effect and its durable delivery receipt.
+CREATE TRIGGER trg_report_dispatch_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_dispatch
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_dispatch_no_truncate BEFORE TRUNCATE ON reporting.int_report_dispatch
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_inapp_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_inapp
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_inapp_no_truncate BEFORE TRUNCATE ON reporting.int_report_inapp
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_dispatch,reporting.int_report_inapp FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_INAPP_FORWARD_ONLY'; END; $$;

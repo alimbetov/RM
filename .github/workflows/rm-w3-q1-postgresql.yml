@@ -8,7 +8,7 @@ permissions:
 jobs:
   w3-q1-postgresql:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     services:
       postgres:
         image: postgres:17
@@ -32,6 +32,67 @@ jobs:
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
       JAVA_TOOL_OPTIONS: '-Dspring.test.context.cache.maxSize=4'
     steps:
+      - name: Checkout historical QR receipt writer
+        uses: actions/checkout@v4
+        with:
+          ref: b4b7236556e961c18647f1d4591e0575c1307684
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Seed receipts with unchanged historical application
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "b4b7236556e961c18647f1d4591e0575c1307684"
+          mkdir -p "$RUNNER_TEMP/qr-upgrade"
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c 'CREATE DATABASE rm_qr_upgrade'
+          export RM_TEST_DB_URL=jdbc:postgresql://localhost:5432/rm_qr_upgrade
+          mvn -B -ntp '-Dtest=PublishedOfferQrQualificationTest#qr01bRevokeReissueAndExactRetriesProduceOneGenerationEach' clean test
+          cp target/surefire-reports/TEST-kz.rm.storefront.PublishedOfferQrQualificationTest.xml "$RUNNER_TEMP/qr-upgrade/seed.xml"
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_qr_upgrade -At -F '|' -c "SELECT r.tenant_id,r.offer_id,r.actor_id,o.row_version,i.request_key,r.request_key,n.request_key,q.public_ref FROM crm.store_offer_qr_receipt r JOIN crm.store_offer_qr_receipt i ON i.tenant_id=r.tenant_id AND i.offer_id=r.offer_id AND i.action_code='ISSUE' JOIN crm.store_offer_qr_receipt n ON n.tenant_id=r.tenant_id AND n.offer_id=r.offer_id AND n.action_code='REISSUE' JOIN crm.store_offer o ON o.tenant_id=r.tenant_id AND o.id=r.offer_id JOIN crm.store_offer_qr_ref q ON q.tenant_id=r.tenant_id AND q.id=r.qr_ref_id WHERE r.action_code='REVOKE'" > "$RUNNER_TEMP/qr-upgrade/fixture.txt"
+          test "$(wc -l < "$RUNNER_TEMP/qr-upgrade/fixture.txt")" -eq 1
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_qr_upgrade -At -c "SELECT to_jsonb(r)::text FROM crm.store_offer_qr_receipt r ORDER BY request_key" > "$RUNNER_TEMP/qr-upgrade/receipts-before.txt"
+          test "$(wc -l < "$RUNNER_TEMP/qr-upgrade/receipts-before.txt")" -eq 3
+          printf '%s\n' "b4b7236556e961c18647f1d4591e0575c1307684" > "$RUNNER_TEMP/qr-upgrade/seed-sha.txt"
+      - name: Checkout candidate for historical QR upgrade
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          clean: true
+      - name: Replay historical receipts on upgraded populated PostgreSQL
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export RM_TEST_DB_URL=jdbc:postgresql://localhost:5432/rm_qr_upgrade
+          mvn -B -ntp -Drm.storefront.upgrade.fixture="$RUNNER_TEMP/qr-upgrade/fixture.txt" '-Dtest=StorefrontHistoricalReceiptUpgradeIT#fasPreviousBinaryReceiptsPopulatedUpgradePg' clean test
+          cp target/surefire-reports/TEST-kz.rm.storefront.StorefrontHistoricalReceiptUpgradeIT.xml "$RUNNER_TEMP/qr-upgrade/upgrade.xml"
+          docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_qr_upgrade -At -c "SELECT to_jsonb(r)::text FROM crm.store_offer_qr_receipt r WHERE request_key LIKE 'QR01B_%' ORDER BY request_key" > "$RUNNER_TEMP/qr-upgrade/receipts-after.txt"
+          cmp "$RUNNER_TEMP/qr-upgrade/receipts-before.txt" "$RUNNER_TEMP/qr-upgrade/receipts-after.txt"
+          python3 - <<'PY'
+          import os, hashlib, json
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          p=Path(os.environ['RUNNER_TEMP'])/'qr-upgrade'
+          for file,name in [('seed.xml','qr01bRevokeReissueAndExactRetriesProduceOneGenerationEach'),('upgrade.xml','fasPreviousBinaryReceiptsPopulatedUpgradePg')]:
+              cases=ET.parse(p/file).getroot().findall('testcase')
+              assert len(cases)==1 and cases[0].get('name')==name
+              assert all(cases[0].find(tag) is None for tag in ('failure','error','skipped'))
+          result={'exactSha':os.environ['GITHUB_SHA'],'seedSha':(p/'seed-sha.txt').read_text().strip(),'runId':os.environ['GITHUB_RUN_ID'],'attempt':os.environ['GITHUB_RUN_ATTEMPT'],'status':'HISTORICAL_QR_UPGRADE_PASSED','reports':{f:hashlib.sha256((p/f).read_bytes()).hexdigest() for f in ('seed.xml','upgrade.xml','receipts-before.txt','receipts-after.txt')}}
+          (p/'verification.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          PY
+      - name: Preserve historical QR upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fas-storefront-qr-upgrade-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qr-upgrade/
+          if-no-files-found: error
       - name: Checkout pre-W3 qualified baseline
         uses: actions/checkout@v4
         with:
@@ -99,6 +160,103 @@ jobs:
           for mode, code in (("GALLERY_PRE",71),("GALLERY_POST",72),("DELETE_PRE_IO",73),("DELETE_POST_IO",74)):
               assert f"W3-Q1.4 process mode={mode} exit={code}" in log, mode
           assert log.count("W3-Q1.4 process mode=RECOVER exit=0") >= 2
+          PY
+      - name: FAS evidence verifier unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_verify_fas_storefront_pg.py' -v
+      - name: FAS Storefront exact-SHA PostgreSQL evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/storefront
+          # Preserve required service/media reports from the preceding populated run.
+          cp target/surefire-reports/TEST-kz.rm.storefront.PublishedOfferQrQualificationTest.xml target/w3-q1/storefront/
+          cp target/surefire-reports/TEST-kz.rm.files.CatalogPublicProductMediaQualificationTest.xml target/w3-q1/storefront/
+          # Do not accept an unrelated or stale report for the targeted Native journey.
+          rm -f target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/surefire-reports/TEST-kz.rm.storefront.StorefrontManagementQualificationTest.xml
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=StorefrontManagementQualificationTest,IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp+reversePickerOffboardingAndRehireUseNativeHttp+catalogOrganizationAndFileMetadataOpenApiMatchesNativeHandlers+fasPublicStorefrontOpenApiMatchesAnonymousHandlers+exportCompleteNativeOpenApiStructuralContract' test 2>&1 | tee target/w3-q1/storefront/console.log
+          cp target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/w3-q1/storefront/
+          cp target/surefire-reports/TEST-kz.rm.storefront.StorefrontManagementQualificationTest.xml target/w3-q1/storefront/
+          cp -r target/qr07-full-pg/native-openapi target/w3-q1/storefront/
+          python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/w3-q1/storefront --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+      - name: FAS R02 Native HTTP exact-SHA qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/r02
+          rm -f target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp+fasInventoryReconciliationDiscoversAndResumesDurableRuns+allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi' test 2>&1 | tee target/w3-q1/r02/console.log
+          cp target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/w3-q1/r02/
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, xml.etree.ElementTree as ET
+          p=pathlib.Path("target/w3-q1/r02/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml")
+          root=ET.parse(p).getroot()
+          names=("readyPickerOffboardingAndRehireUseNativeHttp","fasInventoryReconciliationDiscoversAndResumesDurableRuns","allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi")
+          for name in names:
+              cases=[c for c in root.findall("testcase") if c.attrib["name"]==name]
+              assert len(cases)==1, name
+              assert not any(cases[0].find(x) is not None for x in ("failure","error","skipped")), name
+          evidence={"exactSha":os.environ["GITHUB_SHA"],"runId":os.environ["GITHUB_RUN_ID"],"runAttempt":os.environ["GITHUB_RUN_ATTEMPT"],"passedCases":names,"reportSha256":hashlib.sha256(p.read_bytes()).hexdigest(),"businessAuditStatus":"NOT_ASSERTED","productionAdmission":"HOLD"}
+          pathlib.Path("target/w3-q1/r02/evidence.json").write_text(json.dumps(evidence,indent=2))
+          print(json.dumps(evidence))
+          PY
+      - name: FAS R02 signed OIDC HTTP qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/r02-oidc
+          rm -f target/surefire-reports/TEST-kz.rm.sales.SalesSignedOidcHttpQualificationTest.xml
+          mvn -B -ntp '-Dtest=SalesSignedOidcHttpQualificationTest' test 2>&1 | tee target/w3-q1/r02-oidc/console.log
+          cp target/surefire-reports/TEST-kz.rm.sales.SalesSignedOidcHttpQualificationTest.xml target/w3-q1/r02-oidc/
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, xml.etree.ElementTree as ET
+          p=pathlib.Path("target/w3-q1/r02-oidc/TEST-kz.rm.sales.SalesSignedOidcHttpQualificationTest.xml")
+          name="signedSellerConfirmFulfillAndReplayPreserveSqlInvariants"
+          cases=[c for c in ET.parse(p).getroot().findall("testcase") if c.attrib["name"]==name]
+          assert len(cases)==1, name
+          assert not any(cases[0].find(x) is not None for x in ("failure","error","skipped")), name
+          evidence={"exactSha":os.environ["GITHUB_SHA"],"runId":os.environ["GITHUB_RUN_ID"],"runAttempt":os.environ["GITHUB_RUN_ATTEMPT"],"passedCases":[name],"reportSha256":hashlib.sha256(p.read_bytes()).hexdigest(),"businessAuditStatus":"NOT_ASSERTED","productionAdmission":"HOLD","limitations":["Local test JWKS; external IdP and TLS not established"]}
+          pathlib.Path("target/w3-q1/r02-oidc/evidence.json").write_text(json.dumps(evidence,indent=2))
+          print(json.dumps(evidence))
+          PY
+      - name: Avatar final exact-SHA qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Drm.w3.q1.required=true -Drm.avatar.final.required=true -Drm.avatar.http.clean-fixture=true '-Dtest=FilesR10bQualificationTest#concurrentAvatarReplacementAndRemovalPreserveSingleActiveReference+avatarOffboardRacesWithReplacementAndRevokesAccess+avatarProjectionExecutesOneHistoryQueryForEveryBoundedNonemptyPage+avatarReplacementRollbackPreservesReferenceAndHistory+crmAvatarVisibilityAndReplacementReusePrivateFileLifecycle,IamNativeHttpQualificationTest#avatarNativeHttpReturnsExactBytesAndRejectsDetachedOrRevokedReferences+avatarContactAndEmployeeNativeHttpRespectOwnerLifecycle+avatarFinalPopulatedHttpSqlBudgetAndBinaryUpload' test 2>&1 | tee target/w3-q1/avatar-final.log
+          test "$(grep -c 'AVATAR-FINAL resource=' target/w3-q1/avatar-final.log)" -eq 20
+      - name: FAS R08 Native binary and gallery HTTP qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/r08
+          rm -f target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+          mvn -B -ntp -Drm.w3.q1.required=true -Drm.r08.http.required=true -Drm.avatar.http.clean-fixture=true '-Dtest=IamNativeHttpQualificationTest#r08NativeGalleryAndScannerHttp' test 2>&1 | tee target/w3-q1/r08/console.log
+          cp target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/w3-q1/r08/
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse("target/w3-q1/r08/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml").getroot()
+          cases=[c for c in root.findall("testcase") if c.attrib["name"]=="r08NativeGalleryAndScannerHttp"]
+          assert len(cases)==1
+          assert not any(cases[0].find(x) is not None for x in ("failure","error","skipped"))
+          PY
+      - name: Local cache and partition benchmark qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Drm.perf.r6.required=true '-Dtest=KatoTerritoryQualificationTest,PostgresAuditPartitionQualificationTest,LocalDomainCacheFactoryTest,LocalDomainCachePostgresQualificationTest' test 2>&1 | tee target/w3-q1/perf-r34.log
+          test "$(grep -c 'PERF-HASH-BENCH modulus=' target/w3-q1/perf-r34.log)" -eq 30
+          grep -q 'PERF-R6 PostgreSQL commit=true rollback=true ttl=true tenant=true revision=true independentCaches=true inFlight=true singleLoad=true' target/w3-q1/perf-r34.log
+          grep -q 'PERF-R6-FINAL independentJvm=true revision=true rollback=true ttl=true generationCleanup=true' target/w3-q1/perf-r34.log
+          test "$(grep -c 'PERF-R6-MODE mode=' target/w3-q1/perf-r34.log)" -eq 3
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for cls, names in (
+              ("kz.rm.architecture.PostgresAuditPartitionQualificationTest", ("hash16CompositeGroupingPrunesAndPreservesTenantIsolation","hashLayoutsCompareSameSkewedDatasetAndIndexedQueryResults","partitionReadinessReportsActualTenantConstraintsAndIndexes")),
+              ("kz.rm.geo.KatoTerritoryQualificationTest", ("referenceCacheReusesSnapshotAndExpiresWithoutCachingFailures","referenceCacheDoesNotPublishTransactionLocalSnapshot"))):
+              cases = {x.attrib["name"]:x for x in ET.parse("target/surefire-reports/TEST-"+cls+".xml").getroot().findall("testcase")}
+              for name in names:
+                  assert name in cases, name
+                  assert not any(cases[name].find(x) is not None for x in ("failure","error","skipped")), name
           PY
       - name: Preserve exact-SHA W3-Q1 evidence
         if: always()

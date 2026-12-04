@@ -40,7 +40,9 @@ jobs:
           RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
-        run: mvn -B -ntp clean verify
+        run: |
+          rm -rf -- target
+          mvn -B -ntp verify
       - name: Upload H2 test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -110,7 +112,8 @@ jobs:
             fi
           done
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat "$RUNNER_TEMP/qr06b-classpath.txt")"
-          mvn -B -ntp clean verify
+          rm -rf -- target
+          mvn -B -ntp verify
       - name: Require I01 core and PostgreSQL qualification without skips
         run: |
           python3 - <<'PY'
@@ -136,6 +139,34 @@ jobs:
               assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
               assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
               print(name, 'qualified methods:', len(cases))
+          PY
+      - name: Require integrated employee lifecycle PostgreSQL evidence
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          required = {
+              'kz.rm.evt.AuthorizedPlacedPreviewQualificationTest': {
+                  'simulationOffboardingBeforeClaimAndCompletionPg',
+                  'simulationRecipientGrantRevocationBeforeCompletionPg',
+                  'simulationOffboardHoldsFenceBeforeClaimPg',
+                  'simulationOffboardHoldsFenceBeforeCompletePg',
+                  'simulationCompletionCommittedBeforeOffboardPg',
+                  'simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg',
+                  'simulationClaimOwnsFenceBeforeConcurrentOffboardPg',
+                  'simulationCompleteOwnsFenceBeforeConcurrentOffboardPg',
+              },
+              'kz.rm.iam.VirtualEnterpriseWorkforceSimulationTest': {
+                  'enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer',
+              },
+          }
+          for suite, names in required.items():
+              root = ET.parse(Path('target/surefire-reports') / ('TEST-' + suite + '.xml')).getroot()
+              for name in names:
+                  cases = [c for c in root.findall('testcase') if c.get('name') == name and c.get('classname') == suite]
+                  assert len(cases) == 1, 'Missing or duplicate lifecycle case: ' + suite + '#' + name
+                  assert not any(cases[0].find(tag) is not None for tag in ('skipped', 'error', 'failure')), 'Lifecycle case not passed: ' + name
+          print('Integrated employee lifecycle mandatory cases:', sum(map(len, required.values())))
           PY
       - name: Qualify synthetic least-privilege runtime role
         env:
@@ -190,10 +221,11 @@ jobs:
           RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
-        run: >-
-          mvn -B -ntp clean verify
-          -Dtest=IamPiiPopulatedDatabaseQualificationTest
-          -Drm.pii.populated=true
+        run: |
+          rm -rf -- target
+          mvn -B -ntp verify \
+            -Dtest=IamPiiPopulatedDatabaseQualificationTest \
+            -Drm.pii.populated=true
       - name: Synthetic populated database dump and restore qualification
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}

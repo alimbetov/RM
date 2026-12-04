@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.util.*;
 
 /** Qualification-only REST adapter. Authorization and invariants remain in existing services. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-CAT-003"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/catalog/items")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")

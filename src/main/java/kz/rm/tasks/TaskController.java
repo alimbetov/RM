@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import kz.rm.iam.NativeSessionCookie;
 import kz.rm.iam.NativeSessionService;
+import kz.rm.http.BusinessApiAudit;
 import kz.rm.validation.RmValidationRules;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
@@ -56,36 +57,43 @@ public class TaskController {
         return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.of(body.assigneeUserId()),a->tasks.assignForRecovery(a,tenantId,taskId,body.assigneeUserId(),body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PutMapping("/{taskId}/due-at")
     public TaskService.Task reschedule(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Reschedule body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.reschedule(a,tenantId,taskId,body.dueAt(),body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PostMapping("/{taskId}/start")
     public TaskService.Task start(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Command body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.start(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PostMapping("/{taskId}/block")
     public TaskService.Task block(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Command body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.block(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PostMapping("/{taskId}/resume")
     public TaskService.Task resume(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Command body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.resume(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PostMapping("/{taskId}/complete")
     public TaskService.Task complete(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Command body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.complete(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PostMapping("/{taskId}/cancel")
     public TaskService.Task cancel(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Command body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.cancel(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-002"})
     @PostMapping("/{taskId}/archive")
     public TaskService.Task archive(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId,@Valid @RequestBody Command body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.archive(a,tenantId,taskId,body.expectedVersion(),body.requestKey()));

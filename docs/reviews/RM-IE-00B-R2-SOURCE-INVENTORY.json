@@ -25,7 +25,7 @@
     {
       "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
       "designBlob": "358a01f06b6bf31f049565d2fadd86be7a96cd13",
-      "baselineBlob": "628e8eafcecb644427836160d2675d736fb63fd1",
+      "baselineBlob": "c524594b3fe2f8a7dc4473c2567c1738582d0acc",
       "status": "DRIFT",
       "preIamEffectiveAccessBaselineBlob": "74002ef13cfee24b91b23ee874146798ab0a636f",
       "priorBaselineBlob": "812dbed1121cee7354a914ce2ee962f57bd34887",
@@ -34,7 +34,8 @@
       "preFinal2CommandScopeBaselineBlob": "1ced95373512c1026abe5271038a6320881289c7",
       "lastObservedChangeset": "RM-HTTP-FINAL.2 CRM responsibility participant fencing",
       "preFinal2CrmFenceBlob": "6434ca4145e0611a9e90aad5462c2918c7140d32",
-      "preFinal2QrRecoveryBaselineBlob": "2cd3e8033e1d7a7048c868b44c1dbe7fda122da5"
+      "preFinal2QrRecoveryBaselineBlob": "2cd3e8033e1d7a7048c868b44c1dbe7fda122da5",
+      "preAvatarAccountFenceBaselineBlob": "628e8eafcecb644427836160d2675d736fb63fd1"
     },
     {
       "path": "src/main/java/kz/rm/iam/VerifiedActor.java",
@@ -62,7 +63,8 @@
     {
       "path": "src/main/resources/db/changelog/db.changelog-master.sql",
       "designBlob": "121f3c8929975a673058b95bd90666743be70bd6",
-      "baselineBlob": "89ac82f8681c62c794c8f2c367aad841ff183206",
+      "baselineBlob": "2cc5a3bbc3469806ddf37fd49827cd617ee2a0a8",
+      "preReportingDispatchBaselineBlob": "7b759e0a83339712b62d0d1b9111193c54d82624",
       "status": "DRIFT",
       "preOidcRetirementIndexBlob": "92bf93e115328598ce4d9ba757e8335135163d1a",
       "preOidcRegistrationBaselineBlob": "47d3a123395fece396278ab5aaf1ac44ccbe3993",
@@ -82,7 +84,7 @@
       "preNativeSessionBlob": "0bac0cbde8bb57bb638500c291bb047457e132e9",
       "preNativeHttpAdmissionBlob": "14b1bbab567f9e17413820f7cad7386a7dc96289",
       "prePersonnelDirectoryBaselineBlob": "85d9ccb7d96a28b5884449cec1cdf3d6d0c6ed66",
-      "lastObservedChangeset": "rm:0287-report-plain-pointer-fence",
+      "lastObservedChangeset": "rm:0293-files-single-active-avatar",
       "preInvitationCodeBaselineBlob": "06dccc7bed420202497207d1b786aa204fb2a687",
       "preIndependentSearchKeyBaselineBlob": "f80ebca13eda2bf80a9fed6a58138ef1126ac812",
       "prePromotionAuditBaselineBlob": "b8ad15acba4acb00a75c93dfbc61519f3ab7b938",
@@ -92,7 +94,12 @@
       "preHttpFinalRegressionBaselineBlob": "be6f8b9aebe5a8c41cf4e1e3cde6199520bff6d4",
       "preW3GalleryBaselineBlob": "069012427bde6167f6bf757ac3e89ec5dd7a9221",
       "preRadarCalendarTerminalIndexBlob": "26ac3c6953008add5bdb3765de5a8bbfe3a9b54c",
-      "prePlainReportBaselineBlob": "43a957711db3bdba9e7fb7719201d976b62f8260"
+      "prePlainReportBaselineBlob": "43a957711db3bdba9e7fb7719201d976b62f8260",
+      "preRadarF2OrderedCompletionBaselineBlob": "89ac82f8681c62c794c8f2c367aad841ff183206",
+      "preCrmUnsubscribeBaselineBlob": "3b48c5eacfd35f555a4f4b56f04b0be53ef4e440",
+      "preCrmPreferencesBaselineBlob": "968a21d84f928631675a0c0e8a321aefc61f7086",
+      "preAvatarUniquenessBaselineBlob": "a73f829ae66799442963d86b23d418732b87840c",
+      "preIntegratedRestQ1BaselineBlob": "03491dfc82a49be84295a1ac5e36ce4732f6b508"
     },
     {
       "path": "src/main/java/kz/rm/crm/ContractExpiryPolicy.java",
@@ -110,9 +117,11 @@
     {
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
       "designBlob": "77b61bbde28a1aa47f5c5211b47b9f87da732b58",
-      "baselineBlob": "333563630d9b6c8577d4f58f2dbe8ec8e35bcecb",
+      "baselineBlob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
       "status": "DRIFT",
-      "preHttpFinalRegressionBaselineBlob": "77b61bbde28a1aa47f5c5211b47b9f87da732b58"
+      "preHttpFinalRegressionBaselineBlob": "77b61bbde28a1aa47f5c5211b47b9f87da732b58",
+      "preRestResponseQBaselineBlob": "333563630d9b6c8577d4f58f2dbe8ec8e35bcecb",
+      "preFasCiRecoveryBaselineBlob": "a00030dbee16ac49aa7b0518411e4d13c2ee597a"
     },
     {
       "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
@@ -144,22 +153,25 @@
     {
       "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
       "designBlob": "a572038d74d4d0a15be588a270c11cadcf350407",
-      "baselineBlob": "da6c8b7233e5b4dbf7a26e315116b32aebc86de0",
+      "baselineBlob": "bc5c5aea2b3e517380389c58c413b668f4ccec70",
       "status": "DRIFT",
       "previousBaselineBlob": "e81f26d420ca2e2cf48b2478cac14c62303d33f2",
       "preHttpFinalRegressionBaselineBlob": "7a63fd3dd3c87e9aadad466133f3d0fae75a052d",
       "preFinal2NativeBuyerReviewedBlob": "20274849e5fd293fe784d318997dff533672b8d9",
       "preFinal2Q21LockOrderReviewedBlob": "b2e19023a5decd99f65eef75747cdadeec68dbec",
-      "preFinal2Q24CommercialReviewedBlob": "cac6689f042e3ab1b481eeb96933dcd9739961b0"
+      "preFinal2Q24CommercialReviewedBlob": "cac6689f042e3ab1b481eeb96933dcd9739961b0",
+      "preIntegratedRestQ1BaselineBlob": "da6c8b7233e5b4dbf7a26e315116b32aebc86de0"
     },
     {
       "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
       "designBlob": "54b5c79959458f33e7d640f14bbab06bbaf7bb3f",
-      "baselineBlob": "6910199b5a7008a782058f4722c8fa5f7c7a103f",
+      "baselineBlob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
       "status": "DRIFT",
       "previousBaselineBlob": "54b5c79959458f33e7d640f14bbab06bbaf7bb3f",
       "preXdR10C3QBaselineBlob": "9df98d8d0b4b491dc7c1c08558aade86ce6f4c45",
-      "prePickingExceptionBaselineBlob": "b53ef130336f266d8bf452f5c541c52bfb117215"
+      "prePickingExceptionBaselineBlob": "b53ef130336f266d8bf452f5c541c52bfb117215",
+      "preIntegratedRestQ1BaselineBlob": "6910199b5a7008a782058f4722c8fa5f7c7a103f",
+      "preFasCiRecoveryBaselineBlob": "ef25fe7ecd43542ae89ec4a2126fce8ca1dce112"
     },
     {
       "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
@@ -189,21 +201,24 @@
     {
       "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
       "designBlob": "e29e8b21eb4d03b939ca61302db80d2cf98eecdf",
-      "baselineBlob": "e29e8b21eb4d03b939ca61302db80d2cf98eecdf",
-      "status": "UNCHANGED"
+      "baselineBlob": "3a6159c89864117dddaf6babb305d65fd8f08a14",
+      "status": "DRIFT",
+      "preFasCiRecoveryBaselineBlob": "e29e8b21eb4d03b939ca61302db80d2cf98eecdf"
     },
     {
       "path": "src/main/java/kz/rm/sales/SalesOrderRepository.java",
       "designBlob": "f55cc551dfd5d0eb0a1701f6765b232d7746996a",
-      "baselineBlob": "f55cc551dfd5d0eb0a1701f6765b232d7746996a",
-      "status": "UNCHANGED"
+      "baselineBlob": "989aa1e1bb55d517444f46fbfc64a31783cbe351",
+      "status": "DRIFT",
+      "preIntegratedRestQ1BaselineBlob": "f55cc551dfd5d0eb0a1701f6765b232d7746996a"
     },
     {
       "path": "src/main/java/kz/rm/inventory/InventoryReservationService.java",
       "designBlob": "2e651d2094574a43eb0effd395d6816a911427ed",
-      "baselineBlob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d",
+      "baselineBlob": "e28c82c0d8a682394048f09555e9c72da83780fc",
       "status": "DRIFT",
-      "previousBaselineBlob": "6abaec72cf1f07d8a8e139e859601571a8205a78"
+      "previousBaselineBlob": "6abaec72cf1f07d8a8e139e859601571a8205a78",
+      "preIntegratedRestQ1BaselineBlob": "a5625926b103de602cd5d45eec4cbe92fc1ed27d"
     },
     {
       "path": "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
@@ -214,9 +229,10 @@
     {
       "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
       "designBlob": "2d0eb7f5cc8d7b4d798f14f1db531ae103083fcc",
-      "baselineBlob": "0700b7a8e0b7b3d31d450ef5c2d881740d2280c7",
+      "baselineBlob": "e8938f163d9937ae349679e1f6c9fde30976ca82",
       "status": "DRIFT",
-      "previousBaselineBlob": "b3f2c483e419bd668305df7c47d624047200486b"
+      "previousBaselineBlob": "b3f2c483e419bd668305df7c47d624047200486b",
+      "preIntegratedRestQ1BaselineBlob": "0700b7a8e0b7b3d31d450ef5c2d881740d2280c7"
     },
     {
       "path": "src/main/java/kz/rm/inventory/InventoryPostingVersion.java",
@@ -233,12 +249,12 @@
     {
       "path": "src/main/java/kz/rm/tasks/TaskService.java",
       "designBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
-      "baselineBlob": "0e1fbb55ab24985de44a8cd75890613336c0f885",
+      "baselineBlob": "29aad0d174f2133fa30f7fb2177d1e3f0204e041",
       "status": "DRIFT",
       "preRadarF2HQ0BaselineBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
       "preXdR10C3QBaselineBlob": "348dab73c1e101157c220604c25b89854e162f8a",
       "preResponsibilityHttpBaselineBlob": "0c0043bb34ab131d6cf9d4406f58e74f5cfe8139",
-      "lastObservedChangeset": "RM-HTTP-FINAL.2 locked recovery eligibility",
+      "lastObservedChangeset": "7dc72159ad25ed689475c39698ae61cce109b2c4",
       "preHttpFinalRegressionBaselineBlob": "ec53c0ddf093ebbefeca26964be102d7c04b4b92",
       "preFinal2Q1AReadScopeBlob": "08d28b2e7adae55a2333d632bc56745d29ce2e37",
       "preFinal2CommandScopeBaselineBlob": "a7d67bfc0b6526c54ada948ca181eecb09d0267a",
@@ -247,22 +263,26 @@
       "preFinal2CreateScopeBlob": "c26c7a395c4496f01bd5e25adc063c5d92831a37",
       "preFinal2RecoveryQueryBlob": "785b6328136e4271e99f0db05174fa3a025bb3af",
       "preFinal2RecoveryMutationBlob": "206fc1d20fdbada9c3259268d3af1c121701f6a4",
-      "preFinal2RecoverableAssigneeBlob": "bc65747aeade5df89883d1405f14df39c40dc0fd"
+      "preFinal2RecoverableAssigneeBlob": "bc65747aeade5df89883d1405f14df39c40dc0fd",
+      "preFasCiRecoveryBaselineBlob": "0e1fbb55ab24985de44a8cd75890613336c0f885",
+      "preFasFinalRqBaselineBlob": "e40a27ac8821ff5e0ae3f90d18897d4ebc1806e9"
     },
     {
       "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
       "designBlob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
-      "baselineBlob": "1ba2c939e47ff1ff57d06f18848f61beed79273f",
+      "baselineBlob": "adb3aaa010bfe2bda14504e027b9d77528529c5a",
       "status": "DRIFT",
       "preFinal2CommandScopeBaselineBlob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
-      "lastObservedChangeset": "RM-HTTP-FINAL.2 transport-neutral task creation",
-      "preFinal2CreateScopeBlob": "c645daf9728c3216300f0314609fa9404da1a8fb"
+      "lastObservedChangeset": "FF-01E append-only personal customer task read; original writers and getMine unchanged; tenant/creator/assignee predicates precede LIMIT",
+      "preFinal2CreateScopeBlob": "c645daf9728c3216300f0314609fa9404da1a8fb",
+      "preFf01CustomerReadBaselineBlob": "1ba2c939e47ff1ff57d06f18848f61beed79273f"
     },
     {
       "path": "src/main/java/kz/rm/tasks/TaskTimingQueryService.java",
       "designBlob": "23f5eb809806cc9490a52c9f2bb5c8435ae1a11d",
-      "baselineBlob": "23f5eb809806cc9490a52c9f2bb5c8435ae1a11d",
-      "status": "UNCHANGED"
+      "baselineBlob": "d8b04d85702e93a28aaa0fd54751fde12751f7b2",
+      "status": "DRIFT",
+      "preFasCiRecoveryBaselineBlob": "23f5eb809806cc9490a52c9f2bb5c8435ae1a11d"
     },
     {
       "path": "src/test/java/kz/rm/iam/OidcJwtCryptoQualificationTest.java",
@@ -281,9 +301,10 @@
     {
       "path": "src/test/java/kz/rm/inventory/InventoryTransferStocktakeQualificationTest.java",
       "designBlob": "6995fa323aba6dabba49bdf36a779854bfa11845",
-      "baselineBlob": "ec431a35f98c34b255537f50f1007f008c837eb8",
+      "baselineBlob": "a3c745bf2e9e6c64aaf772bf8cd9d0287cf572ad",
       "status": "DRIFT",
-      "previousBaselineBlob": "6995fa323aba6dabba49bdf36a779854bfa11845"
+      "previousBaselineBlob": "6995fa323aba6dabba49bdf36a779854bfa11845",
+      "preIntegratedRestQ1BaselineBlob": "ec431a35f98c34b255537f50f1007f008c837eb8"
     },
     {
       "path": "src/main/java/kz/rm/iam/OidcJwtConfiguration.java",
@@ -314,7 +335,7 @@
     {
       "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
       "designBlob": "d6edc12766f22e937bf101dfc0262d11eb56ee4e",
-      "baselineBlob": "6392e1a767961cbc9afa52176a542fc91cab18af",
+      "baselineBlob": "b48bb8b9be9d7437413da2ade5ef82519f9bdfa0",
       "status": "DRIFT",
       "previousBaselineBlob": "d7dd0c75de77e66c7c65cd4666057fea51fe9237",
       "preXdR10C3QBaselineBlob": "e0ae0757e99d78aca7a083970f1d38f93572968c",
@@ -325,7 +346,9 @@
       "preFinal2QrRecoveryBaselineBlob": "a610112e706ad4031e32e82b626370446aa08b33",
       "preFinal2ConcurrentRollbackBlob": "2dfa9e181c90b5f4f68fc48db20909f40a2a0334",
       "preFinal2Q21LockOrderReviewedBlob": "77dbd0a359809b441ee420a308e686e43b2c743a",
-      "preFinal2Q22PickupReceiptReviewedBlob": "4ac524d158c15bf913b753370ee897690629ebc2"
+      "preFinal2Q22PickupReceiptReviewedBlob": "4ac524d158c15bf913b753370ee897690629ebc2",
+      "preOrganizationReturnLifecycleReviewedBlob": "6392e1a767961cbc9afa52176a542fc91cab18af",
+      "preOrgFinalBaselineBlob": "95a1e5eec26b74f7aaf02b74eba7bddf5750dd5f"
     },
     {
       "path": "src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java",
@@ -336,8 +359,9 @@
     {
       "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
       "designBlob": "4c6d17ed352371ebac95b4d61c9bac5b24eb923f",
-      "baselineBlob": "4c6d17ed352371ebac95b4d61c9bac5b24eb923f",
-      "status": "UNCHANGED"
+      "baselineBlob": "742b440575b3e10d59fcfbdf77a4332b7700bc69",
+      "status": "DRIFT",
+      "preFasCiRecoveryBaselineBlob": "4c6d17ed352371ebac95b4d61c9bac5b24eb923f"
     },
     {
       "path": "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
@@ -873,6 +897,6 @@
   ],
   "runtimeQualification": "NOT_EXECUTED",
   "admission": "HOLD",
-  "lastObservedChangeset": "9511479f930b35dc62f67d8010ae1b9c2b325408",
-  "sourceInventoryRevision": "B2.1R snapshot sealing and source truncate fences; prior blob recorded; B4.0 inventory qualification fixture repair at 7d818c62: reject booked PRODUCT retyping and separately exercise genuine SERVICE reservation admission; prior blob preserved; B4.1A exact source FK and PostgreSQL insert guards; previous migration blob retained; B4.1B/C generation lifecycle and KATO audit; prior blob retained; B4.1B KATO administrative release 2026-11-17; append-only migration, legacy source IDs retained; B4.2/B4.3 transactional revision fences and inactive pointer; prior blob retained; DEC-B4-GEO-02 explicit administrative semantics and regional admission; B4.3R append-only source revision events to preserve independent late commits; B4.3R2 least-privilege journal trigger repair; B4.3R3 restricted projection receipt and bucket revision triggers, prior migration blob retained; runtime qualification pending; B4.4A/B4.5 storage and dirty revision foundation; previous migration blob retained; runtime pending; B4.4B dedicated consumer binding, source provenance and L3 stamp invalidation; runtime pending; B4.5A/B exact order membership and transactional L3 rollup; runtime pending; B4.5C independent proof and materialization/receipt fences; runtime pending; B4.5D/B4.5E append-only 0214–0220: product units, observation journal, immutable feature candidates, evidence metadata, uniqueness, SHA-256 and payload binding; prior baseline retained; runtime qualification pending; B4.6 append-only controlled L3 activation; source fingerprint updated; runtime pending; B4.8 warehouse location-before-scope lock order with original authorization error precedence; previous baseline and intermediate observed blob retained; runtime pending; RM-INT-SCHED-R1.1A append-only 0224 durable job foundation; previous migration blob retained; runtime qualification pending; RM-INT-SCHED-R1.3-Q1 static review of HUMAN/SERVICE admission, tenant-scoped permit, append-only 0225/0226 and typed INTRADAY result; previous baselines retained; PostgreSQL and statistical runtime qualification pending; no admission granted; RM-ARS-R1 append-only 0227 dormant report storage foundation, prior migration blob be42fcd6c5e578e3f7e2a50fd0de31fd796fbc92 retained; runtime NOT_EXECUTED, admission HOLD; no report grants or cleanup; RM-ARS-R1 append-only 0228 owner-only bounded dataset build and consumer lease primitives; previous blob 3b25d9b9c24db9d3e20abf67eefd137e1c54b881 retained; runtime NOT_EXECUTED; retention NOT_ADMITTED, no runtime grants; RM-ARS-R1 append-only 0229 owner-only bounded batch and partition catalog checks; prior blob bb983dae446ec8fa4541e7448559c8c9fd8a32a6 retained; runtime NOT_EXECUTED, retention NOT_ADMITTED; RM-ARS-R1 explicit REPORT permissions denied by legacy role fallback; prior IAM blobs retained; no automatic grants; report runtime admission HOLD; RM-ARS-R1 append-only 0230 owner-only request/attempt binding and unique result selection; previous migration blob retained; no runtime grants, retention or publication admission; qualification pending; RM-ARS-R1 append-only 0231 immutable framed v1 evidence for owner-side recovery; no runtime grants; qualification pending; RM-ARS-R1 append-only 0232 request seal/allocation serialization with post-lock lease check; no runtime grants; qualification pending; RM-ARS-R1 append-only 0233 owner-only terminal attempt disposition and three-attempt pilot bound; retention NOT_ADMITTED; no runtime grants; qualification pending; RM-ARS-R1 append-only 0234 explicit owner-side disposition and mandatory R02 evidence guard; retention NOT_ADMITTED; no runtime grants; qualification pending; RM-ARS-R1.2B.2 restores unchanged historical 0223 after 0234 and database clock on checkout; previous blobs retained; native capture only, historical/production admission HOLD; runtime NOT_EXECUTED.; D06C approved workbook renderer candidate, runtime NOT_EXECUTED.; IE-06 R1.2C.2Q source reconciliation at 55f25c1914e1b45bfb0133daa20b926a21c72b64: reviewed account-before-workspace warehouse fencing, explicit EVT grants without legacy fallback, additive CRM qualification cases, SQL append-only 0237–0246. Previous baseline blobs retained. Static source inventory only, runtime NOT_EXECUTED and admission HOLD.; I01 R1.0A.2 candidate: append-only 0247 owner-declared new SKU native quantity basis, immutable policy, manual signal state/transition, default OFF. Prior SQL blob preserved; static source reconciliation only, runtime NOT_EXECUTED, admission HOLD.; I01 R1.0A.2Q candidate: unmerged 0247 extended with source/policy/state/history transition binding and independent SQL severity guard. Prior candidate blob retained. Static reconciliation only; runtime NOT_EXECUTED.; I01 R1.0A.2Q repair: failed transactional migration 0247, PostgreSQL syntax error near dollar delimiter in runs 46169170061/46169170110/46169170067. Correct only malformed function/rollback delimiters; no prior applied changeset rewrite, no checksum bypass. Prior failed blob retained; fresh real PG qualification required.; Radar F2H-Q0: append-only 0248–0251, opt-in owner writer hooks at three TASK event insert sites, existing reference read remains authoritative. Prior blobs retained. Static reconciliation only; runtime NOT_EXECUTED, admission HOLD.; XD R1.0C.3Q: reviewed additive 0252–0254, unavailable-assignee recovery, no-show order fence and reverse-pick evidence, second-release fault and immutable evidence qualification candidate. Prior observed blobs retained; static reconciliation only, runtime NOT_EXECUTED, admission HOLD.; XD R1.0C.3Q.2: test-only tagged PL/pgSQL delimiter repair; issue/start, distinct employee, JVM crash/replay and historical migration qualification candidate; prior source blobs retained, runtime NOT_EXECUTED, admission HOLD.; Picking exception hold candidate, append-only 0255–0256; source blobs reconciled, runtime NOT_EXECUTED, admission HOLD.; Picking assignment/handoff and generation candidate, append-only 0257–0260; source blobs reconciled, runtime NOT_EXECUTED, admission HOLD.; RM-QA BSR CRM-02/04 PICK-02 evidence test reconciliation; runtime NOT_EXECUTED, admission HOLD.; IAM effective-access review at 9e550a4d: permitted visibility only, policy body unchanged; prior blob retained, runtime NOT_EXECUTED, admission HOLD.; IAM R3.1A additive 0261–0262 registration receipt and immutable evidence; prior migration blob retained, runtime NOT_EXECUTED, admission HOLD.; R3.1B.1 additive 0263–0264 retirement index and outbox history guard; prior migration blob retained; static review only, admission HOLD.; IAM A1a.4-Q4: reviewed additive 0265 strict email lifecycle CHECK; prior blob retained; runtime NOT_EXECUTED, admission HOLD.; A1a.4-Q4.2 CRM fixture digest consistency and pinned historical seeding workflow reviewed; source hashes reconciled; runtime NOT_EXECUTED for Intelligence, admission HOLD.; M1.1 additive credentials schema and Argon2 provider reviewed; admission unchanged; M1.2 password-reset proof generation reviewed; admission unchanged; M2 native session schema and transaction-bound actor reviewed; admission unchanged; HTTP REV-R1: reviewed CRM contract exception typing only, prior source blob retained; runtime NOT_EXECUTED, admission HOLD.; IAM FINAL-A.1 Q0: reviewed append-only 0277 extending RBAC audit action constraint for separation and invitation cancellation; prior SQL blob retained, no Intelligence source semantics changed; runtime NOT_EXECUTED, admission HOLD.; IAM FINAL-A.2 foundation: append-only 0278 versioned invitation ledger; prior blob retained; runtime NOT_EXECUTED, admission HOLD.; IAM FINAL-A.3: append-only 0279 exact rehire receipt FK and expiration evidence; prior SQL blob retained; runtime NOT_EXECUTED, admission HOLD.; FINAL.2Q.1-R static reconciliation: reviewed eight source deltas (native actor provenance, appended 0280–0282, buyer discovery and observed buyer history, warehouse queue/progress, handover CAS receipt, checkout tenant receipt, task scoped commands and reads, buyer discovery test); prior blobs retained. No runtime admission; non-native authorization remains open.; FINAL.2Q.1A bounded scope: unified manager queue and CRM source cancellation scope; prior TaskService blob preserved; runtime not qualified.; FINAL.2 task account fences and reschedule/cancel/archive scope review; runtime pending.; FINAL.2 locked assignment object scope, explicit legacy recovery and race fixture review; runtime pending.; FINAL.2 assignment recipient live hierarchy and execution grant review; runtime pending.; FINAL.2 task creation and CRM follow-up admission review; runtime pending.; FINAL.2 recovery read scope review; runtime pending.; FINAL.2 recovery mutation and scoped ordinary requeue review; runtime pending.; FINAL.2 recovery state/account fence review; runtime pending.; FINAL.2 CRM responsibility account fence review; runtime pending.; FINAL.2 QR late-state responsibility recovery and rollback/concurrent rehire qualification: reviewed three changed source blobs, previous baselines preserved; static reconciliation only, runtime NOT_EXECUTED, admission HOLD.; FINAL.2 concurrent QR recovery rollback versus rehire: existing qualification extended; prior test blob retained, runtime NOT_EXECUTED, admission HOLD.; FINAL.2 QR native HTTP account-fence and typed preparation conflicts; runtime NOT_EXECUTED, admission HOLD.; FINAL.2 native buyer checkout admission aligned with session-verified IAM; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q typed pickup/reverse conflicts and native HTTP responsibility qualification; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q2.1 checkout account-before-stripe and cross-order preparation receipt conflicts; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q2.2 pickup proof/handover conflicts and Q2.3 native recovery/rehire commit/rollback; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q2.3 scope revoke HTTP fence and Q2.4 commercial conflict / QR diagnostic redaction; runtime NOT_EXECUTED, admission HOLD. RM-P0-Q3: reviewed byte-identical historical SQL prefix and append-only 0283–0285 (gallery revision, tenant/item/actor-scoped command receipts, immutable PostgreSQL receipt trigger); previous blob preserved. W3-Q1 72/72 on cb900d28122ac275f70662dd122d4e4753d88e08; static inventory reconciliation only, Intelligence runtime NOT_EXECUTED, admission HOLD. RM-P0-FINAL.1A append-only 0286 PostgreSQL partial index matching complete terminal evidence predicate, previous migration blob retained. Static reconciliation only; runtime NOT_EXECUTED, admission HOLD."
+  "lastObservedChangeset": "7dc72159ad25ed689475c39698ae61cce109b2c4",
+  "sourceInventoryRevision": "B2.1R snapshot sealing and source truncate fences; prior blob recorded; B4.0 inventory qualification fixture repair at 7d818c62: reject booked PRODUCT retyping and separately exercise genuine SERVICE reservation admission; prior blob preserved; B4.1A exact source FK and PostgreSQL insert guards; previous migration blob retained; B4.1B/C generation lifecycle and KATO audit; prior blob retained; B4.1B KATO administrative release 2026-11-17; append-only migration, legacy source IDs retained; B4.2/B4.3 transactional revision fences and inactive pointer; prior blob retained; DEC-B4-GEO-02 explicit administrative semantics and regional admission; B4.3R append-only source revision events to preserve independent late commits; B4.3R2 least-privilege journal trigger repair; B4.3R3 restricted projection receipt and bucket revision triggers, prior migration blob retained; runtime qualification pending; B4.4A/B4.5 storage and dirty revision foundation; previous migration blob retained; runtime pending; B4.4B dedicated consumer binding, source provenance and L3 stamp invalidation; runtime pending; B4.5A/B exact order membership and transactional L3 rollup; runtime pending; B4.5C independent proof and materialization/receipt fences; runtime pending; B4.5D/B4.5E append-only 0214–0220: product units, observation journal, immutable feature candidates, evidence metadata, uniqueness, SHA-256 and payload binding; prior baseline retained; runtime qualification pending; B4.6 append-only controlled L3 activation; source fingerprint updated; runtime pending; B4.8 warehouse location-before-scope lock order with original authorization error precedence; previous baseline and intermediate observed blob retained; runtime pending; RM-INT-SCHED-R1.1A append-only 0224 durable job foundation; previous migration blob retained; runtime qualification pending; RM-INT-SCHED-R1.3-Q1 static review of HUMAN/SERVICE admission, tenant-scoped permit, append-only 0225/0226 and typed INTRADAY result; previous baselines retained; PostgreSQL and statistical runtime qualification pending; no admission granted; RM-ARS-R1 append-only 0227 dormant report storage foundation, prior migration blob be42fcd6c5e578e3f7e2a50fd0de31fd796fbc92 retained; runtime NOT_EXECUTED, admission HOLD; no report grants or cleanup; RM-ARS-R1 append-only 0228 owner-only bounded dataset build and consumer lease primitives; previous blob 3b25d9b9c24db9d3e20abf67eefd137e1c54b881 retained; runtime NOT_EXECUTED; retention NOT_ADMITTED, no runtime grants; RM-ARS-R1 append-only 0229 owner-only bounded batch and partition catalog checks; prior blob bb983dae446ec8fa4541e7448559c8c9fd8a32a6 retained; runtime NOT_EXECUTED, retention NOT_ADMITTED; RM-ARS-R1 explicit REPORT permissions denied by legacy role fallback; prior IAM blobs retained; no automatic grants; report runtime admission HOLD; RM-ARS-R1 append-only 0230 owner-only request/attempt binding and unique result selection; previous migration blob retained; no runtime grants, retention or publication admission; qualification pending; RM-ARS-R1 append-only 0231 immutable framed v1 evidence for owner-side recovery; no runtime grants; qualification pending; RM-ARS-R1 append-only 0232 request seal/allocation serialization with post-lock lease check; no runtime grants; qualification pending; RM-ARS-R1 append-only 0233 owner-only terminal attempt disposition and three-attempt pilot bound; retention NOT_ADMITTED; no runtime grants; qualification pending; RM-ARS-R1 append-only 0234 explicit owner-side disposition and mandatory R02 evidence guard; retention NOT_ADMITTED; no runtime grants; qualification pending; RM-ARS-R1.2B.2 restores unchanged historical 0223 after 0234 and database clock on checkout; previous blobs retained; native capture only, historical/production admission HOLD; runtime NOT_EXECUTED.; D06C approved workbook renderer candidate, runtime NOT_EXECUTED.; IE-06 R1.2C.2Q source reconciliation at 55f25c1914e1b45bfb0133daa20b926a21c72b64: reviewed account-before-workspace warehouse fencing, explicit EVT grants without legacy fallback, additive CRM qualification cases, SQL append-only 0237–0246. Previous baseline blobs retained. Static source inventory only, runtime NOT_EXECUTED and admission HOLD.; I01 R1.0A.2 candidate: append-only 0247 owner-declared new SKU native quantity basis, immutable policy, manual signal state/transition, default OFF. Prior SQL blob preserved; static source reconciliation only, runtime NOT_EXECUTED, admission HOLD.; I01 R1.0A.2Q candidate: unmerged 0247 extended with source/policy/state/history transition binding and independent SQL severity guard. Prior candidate blob retained. Static reconciliation only; runtime NOT_EXECUTED.; I01 R1.0A.2Q repair: failed transactional migration 0247, PostgreSQL syntax error near dollar delimiter in runs 46169170061/46169170110/46169170067. Correct only malformed function/rollback delimiters; no prior applied changeset rewrite, no checksum bypass. Prior failed blob retained; fresh real PG qualification required.; Radar F2H-Q0: append-only 0248–0251, opt-in owner writer hooks at three TASK event insert sites, existing reference read remains authoritative. Prior blobs retained. Static reconciliation only; runtime NOT_EXECUTED, admission HOLD.; XD R1.0C.3Q: reviewed additive 0252–0254, unavailable-assignee recovery, no-show order fence and reverse-pick evidence, second-release fault and immutable evidence qualification candidate. Prior observed blobs retained; static reconciliation only, runtime NOT_EXECUTED, admission HOLD.; XD R1.0C.3Q.2: test-only tagged PL/pgSQL delimiter repair; issue/start, distinct employee, JVM crash/replay and historical migration qualification candidate; prior source blobs retained, runtime NOT_EXECUTED, admission HOLD.; Picking exception hold candidate, append-only 0255–0256; source blobs reconciled, runtime NOT_EXECUTED, admission HOLD.; Picking assignment/handoff and generation candidate, append-only 0257–0260; source blobs reconciled, runtime NOT_EXECUTED, admission HOLD.; RM-QA BSR CRM-02/04 PICK-02 evidence test reconciliation; runtime NOT_EXECUTED, admission HOLD.; IAM effective-access review at 9e550a4d: permitted visibility only, policy body unchanged; prior blob retained, runtime NOT_EXECUTED, admission HOLD.; IAM R3.1A additive 0261–0262 registration receipt and immutable evidence; prior migration blob retained, runtime NOT_EXECUTED, admission HOLD.; R3.1B.1 additive 0263–0264 retirement index and outbox history guard; prior migration blob retained; static review only, admission HOLD.; IAM A1a.4-Q4: reviewed additive 0265 strict email lifecycle CHECK; prior blob retained; runtime NOT_EXECUTED, admission HOLD.; A1a.4-Q4.2 CRM fixture digest consistency and pinned historical seeding workflow reviewed; source hashes reconciled; runtime NOT_EXECUTED for Intelligence, admission HOLD.; M1.1 additive credentials schema and Argon2 provider reviewed; admission unchanged; M1.2 password-reset proof generation reviewed; admission unchanged; M2 native session schema and transaction-bound actor reviewed; admission unchanged; HTTP REV-R1: reviewed CRM contract exception typing only, prior source blob retained; runtime NOT_EXECUTED, admission HOLD.; IAM FINAL-A.1 Q0: reviewed append-only 0277 extending RBAC audit action constraint for separation and invitation cancellation; prior SQL blob retained, no Intelligence source semantics changed; runtime NOT_EXECUTED, admission HOLD.; IAM FINAL-A.2 foundation: append-only 0278 versioned invitation ledger; prior blob retained; runtime NOT_EXECUTED, admission HOLD.; IAM FINAL-A.3: append-only 0279 exact rehire receipt FK and expiration evidence; prior SQL blob retained; runtime NOT_EXECUTED, admission HOLD.; FINAL.2Q.1-R static reconciliation: reviewed eight source deltas (native actor provenance, appended 0280–0282, buyer discovery and observed buyer history, warehouse queue/progress, handover CAS receipt, checkout tenant receipt, task scoped commands and reads, buyer discovery test); prior blobs retained. No runtime admission; non-native authorization remains open.; FINAL.2Q.1A bounded scope: unified manager queue and CRM source cancellation scope; prior TaskService blob preserved; runtime not qualified.; FINAL.2 task account fences and reschedule/cancel/archive scope review; runtime pending.; FINAL.2 locked assignment object scope, explicit legacy recovery and race fixture review; runtime pending.; FINAL.2 assignment recipient live hierarchy and execution grant review; runtime pending.; FINAL.2 task creation and CRM follow-up admission review; runtime pending.; FINAL.2 recovery read scope review; runtime pending.; FINAL.2 recovery mutation and scoped ordinary requeue review; runtime pending.; FINAL.2 recovery state/account fence review; runtime pending.; FINAL.2 CRM responsibility account fence review; runtime pending.; FINAL.2 QR late-state responsibility recovery and rollback/concurrent rehire qualification: reviewed three changed source blobs, previous baselines preserved; static reconciliation only, runtime NOT_EXECUTED, admission HOLD.; FINAL.2 concurrent QR recovery rollback versus rehire: existing qualification extended; prior test blob retained, runtime NOT_EXECUTED, admission HOLD.; FINAL.2 QR native HTTP account-fence and typed preparation conflicts; runtime NOT_EXECUTED, admission HOLD.; FINAL.2 native buyer checkout admission aligned with session-verified IAM; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q typed pickup/reverse conflicts and native HTTP responsibility qualification; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q2.1 checkout account-before-stripe and cross-order preparation receipt conflicts; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q2.2 pickup proof/handover conflicts and Q2.3 native recovery/rehire commit/rollback; runtime NOT_EXECUTED, admission HOLD.; FINAL.2-Q2.3 scope revoke HTTP fence and Q2.4 commercial conflict / QR diagnostic redaction; runtime NOT_EXECUTED, admission HOLD. RM-P0-Q3: reviewed byte-identical historical SQL prefix and append-only 0283–0285 (gallery revision, tenant/item/actor-scoped command receipts, immutable PostgreSQL receipt trigger); previous blob preserved. W3-Q1 72/72 on cb900d28122ac275f70662dd122d4e4753d88e08; static inventory reconciliation only, Intelligence runtime NOT_EXECUTED, admission HOLD. RM-P0-FINAL.1A append-only 0286 PostgreSQL partial index matching complete terminal evidence predicate, previous migration blob retained. Static reconciliation only; runtime NOT_EXECUTED, admission HOLD.; Radar F2 ordered completion candidate page, append-only 0288, prior blob retained; runtime NOT_EXECUTED, admission HOLD.; REST integrated Q1: reviewed exact three additive workflow evidence changes and seven source changes: append-only 0294 recipient generation, business occurrence vs recording time, tenant-bound order existence query, stocktake SQL evidence. Prior blobs preserved. Static reconciliation only, runtime NOT_EXECUTED, admission HOLD.; REST Q2–Q3C.2-D: reviewed additive authorized confirmed buyer lookup, prior blob retained; runtime NOT_EXECUTED, admission HOLD.; FF-03Q reviewed FF-01E read-only addition, retain DRIFT and HOLD; FAS CI recovery: reviewed six source deltas at 072434f1d5f267b31a19043af36337b1fde0cd11: CRM/Sales/Tasks typed conflicts, timing absence/duplicate distinction, additive tenant-scoped stocktake discovery. Prior blobs preserved; runtime NOT_EXECUTED, admission HOLD.; FAS-FINAL-RQ: reviewed removal of duplicate TASK_MANAGE admission in reschedule; hierarchy retains TASK_MANAGE/TASK_READ and transaction fences; prior blob preserved; static reconciliation only, runtime NOT_EXECUTED, admission HOLD."
 }

@@ -96,7 +96,7 @@ public class FxAutoPersistentDryRunService {
             WHERE s.tenant_id=? AND s.request_key=?
             """,rs->{
                 if(!rs.next())return null;
-                if(!hash.equals(rs.getString(2)))throw new IllegalStateException("FX_AUTO_IDEMPOTENCY_CONFLICT");
+                if(!hash.equals(rs.getString(2)))throw new FxAutoConflictException(FxAutoConflictException.Code.FX_AUTO_IDEMPOTENCY_CONFLICT);
                 if(rs.getString(3)==null)throw new IllegalStateException("FX_AUTO_SIM_UNSEALED");
                 return new Receipt(rs.getObject(1,UUID.class),rs.getString(3),rs.getInt(4));
             },tenant,c.requestKey());

@@ -28,6 +28,24 @@
 - `base_dev`: **single active development branch** for RM-R2 tasks (starting with Inventory), with automatic H2 + PostgreSQL checks on push.
 - Merge from `base_dev` to `main` through a reviewed pull request after exact-head CI; keep historical feature/audit branches read-only. No new feature branches unless explicitly approved for a risky or isolated experiment.
 
+## CI workflow change protocol (mandatory)
+
+- Review the workflow diff, including mandatory test commands, artifact contracts and exact-SHA checks.
+- Stage every changed existing workflow, then explicitly synchronize its reviewed Git blob:
+  ```bash
+  git add .github/workflows/rm-intelligence-a1-schema.yml
+  python3 .github/scripts/sync_rm_ci_workflow_inventory.py .github/workflows/rm-intelligence-a1-schema.yml
+  python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+  python3 -m unittest discover -s .github/scripts -p 'test_verify_rm_ci_workflow_inventory.py' -v
+  git add .github/qualification/rm-ci-workflow-dependencies.json
+  git diff --cached --check
+  git diff --cached
+  # Commit the workflow and registry together; never push an intermediate drift.
+  ```
+- For multiple workflows, pass all explicitly reviewed paths in one invocation. New, deleted or renamed workflows and mandatory gate/identity changes require explicit inventory/contract review; the helper refuses automatic enrollment.
+- For API-based Git writes, create the new workflow blob first and include its SHA in the registry in the same tree/commit. Verify the full inventory against the candidate tree before moving the branch.
+- The helper updates only `reviewedBlob` fields, not qualification status or the historical `reviewedSha` anchor. A matching inventory is not qualification evidence. Keep `ADVISORY_ONLY`, `UNCHANGED`, `FORBIDDEN`, `UNQUALIFIED`, and `EXECUTE_REQUIRED` unchanged.
+
 ## Documentation
 - [RM-R2 unified platform standard — normative](docs/architecture/RM-PLATFORM-STANDARD-R2.md)
 - [Current domain baseline](docs/architecture/RM-DOMAIN-LAYER-BASELINE.md)

@@ -503,6 +503,25 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         self.save()
         self.assertEqual(self.verify_fixture(), 1)
 
+    def test_kms_paired_lifecycle_required_evidence_contract(self):
+        required = gate.REQUIRED_CASES["kms-postgres-surefire"]
+        self.assertIn(("KmsDeploymentGuardTest", "urR34DeploymentConfigurationAcceptsPairedLifecycleFlags"), required)
+        self.assertNotIn(("KmsDeploymentGuardTest", "urR34DeploymentConfigurationAcceptsOnlySafeImmutableKeyModes"), required)
+        for case in (
+            ("KmsFencedJobQualificationTest", "expiredOldWorkerCannotCommitAfterSuccessorAcquiresLease"),
+            ("KmsFencedJobQualificationTest", "concurrentAcquireElectsOnlyOneWinner"),
+            ("KmsFencedJobQualificationTest", "callbackThatOutlivesItsLeaseMustRollbackBeforeCommit"),
+            ("KmsKeyPromotionQualificationTest", "twoContendersCommitExactlyOnePromotion"),
+            ("KmsKeyPromotionQualificationTest", "promotionWaitsForAdmittedWriterCommit"),
+            ("KmsKeyPromotionQualificationTest", "promotionAndAuditAreOneAtomicCommit"),
+            ("KmsRelationalReencryptionQualificationTest", "boundedRestartReplayAndTenantIsolationPg"),
+            ("KmsRelationalReencryptionQualificationTest", "corruptCiphertextRollsBackEntireBatchPg"),
+            ("KmsRelationalReencryptionQualificationTest", "lockedBusinessRowAbortsBatchWithoutOverwritingPg"),
+            ("KmsRelationalReencryptionQualificationTest", "completeMaintenanceResumesFromDatabasePg"),
+            ("KmsRelationalReencryptionQualificationTest", "archiveOnlyAfterMigrationAndReuseSlotPg"),
+        ):
+            self.assertIn(case, required)
+
     def test_required_postgresql_case_skipped_fails_closed(self):
         artifact_id = next(a["id"] for a in self.manifest["required"][0]["artifacts"]
                            if a["name"] == "kms-postgres-surefire")

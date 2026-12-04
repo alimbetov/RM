@@ -41,6 +41,7 @@ public class SalesPriceProposalService {
         /** Revision of the accepted price, not the subsequent AGREED event.
          * The proposal is terminal after acceptance, so the immutable quote
          * always references the immediately preceding revision. */
+        @com.fasterxml.jackson.annotation.JsonProperty("agreedRevision")
         public Long getAgreedRevision(){return quoteId==null?null:revision-1;}
     }
     public record Event(long revision,String eventType,String actorRole,

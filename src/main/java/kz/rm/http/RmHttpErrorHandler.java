@@ -67,12 +67,56 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> pickingConflict(kz.rm.sales.PickingConflictException error) {
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.sales.SalesOrderConflictException.class)
+    ResponseEntity<ProblemDetail> salesOrderConflict(kz.rm.sales.SalesOrderConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
     @ExceptionHandler(kz.rm.sales.CommercialConflictException.class)
     ResponseEntity<ProblemDetail> commercialConflict(kz.rm.sales.CommercialConflictException error) {
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.fx.FxSellerConflictException.class)
+    ResponseEntity<ProblemDetail> fxSellerConflict(kz.rm.fx.FxSellerConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.fx.auto.FxAutoConflictException.class)
+    ResponseEntity<ProblemDetail> fxAutoConflict(kz.rm.fx.auto.FxAutoConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.inventory.InventoryStocktakeConflict.class)
+    ResponseEntity<ProblemDetail> stocktakeConflict(kz.rm.inventory.InventoryStocktakeConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.inventory.InventoryStocktakeNotFound.class)
+    ResponseEntity<ProblemDetail> stocktakeNotFound(kz.rm.inventory.InventoryStocktakeNotFound error){
+        return RmProblems.response(HttpStatus.NOT_FOUND,"STOCKTAKE_NOT_FOUND");
+    }
+    @ExceptionHandler(kz.rm.inventory.InventoryReconciliationNotFoundException.class)
+    ResponseEntity<ProblemDetail> reconciliationNotFound(kz.rm.inventory.InventoryReconciliationNotFoundException error){
+        return RmProblems.response(HttpStatus.NOT_FOUND,"RECONCILIATION_RUN_NOT_FOUND");
+    }
+    @ExceptionHandler(kz.rm.storefront.StorefrontNotFoundException.class)
+    ResponseEntity<ProblemDetail> storefrontNotFound(kz.rm.storefront.StorefrontNotFoundException error){
+        return RmProblems.response(HttpStatus.NOT_FOUND,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.storefront.StorefrontConflictException.class)
+    ResponseEntity<ProblemDetail> storefrontConflict(kz.rm.storefront.StorefrontConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.catalog.CatalogItemConflictException.class)
+    ResponseEntity<ProblemDetail> catalogItemConflict(kz.rm.catalog.CatalogItemConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
+    @ExceptionHandler(kz.rm.catalog.CatalogGroupConflictException.class)
+    ResponseEntity<ProblemDetail> catalogGroupConflict(kz.rm.catalog.CatalogGroupConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
     @ExceptionHandler(kz.rm.files.GalleryConflict.class)
     ResponseEntity<ProblemDetail> galleryConflict(kz.rm.files.GalleryConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code());
+    }
+    @ExceptionHandler(kz.rm.files.FileUploadConflict.class)
+    ResponseEntity<ProblemDetail> fileUploadConflict(kz.rm.files.FileUploadConflict error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code());
     }
     @ExceptionHandler(IllegalStateException.class)
