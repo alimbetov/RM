@@ -50,4 +50,34 @@ class ProductWorkbookScanAdmissionTest {
                 e->assertThat(e.code()).isEqualTo(ProductWorkbookR1a.Code.XLSX_LIMIT_EXCEEDED));
         assertThat(calls.get()).isZero();
     }
+
+    @Test void concurrentScansAreBoundedAndPermitReleasedOnFailure()throws Exception{
+        var bytes=sample();var started=new java.util.concurrent.CountDownLatch(2);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var adapter=new ProductWorkbookScanAdmission(new FileScanPort(){
+            @Override public Verdict scan(String key){throw new AssertionError("No storage");}
+            @Override public Verdict scanProductWorkbook(InputStream in,long count){
+                started.countDown();
+                try{if(!release.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Scan barrier");}
+                catch(InterruptedException e){Thread.currentThread().interrupt();return Verdict.ERROR;}
+                return Verdict.ERROR;
+            }
+        });
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var first=pool.submit(()->adapter.scanBound(bytes,"en","server-marker"));
+            var second=pool.submit(()->adapter.scanBound(bytes,"en","server-marker"));
+            assertThat(started.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(()->adapter.scanBound(bytes,"en","server-marker"))
+                .isInstanceOfSatisfying(ProductWorkbookR1a.WorkbookRejected.class,
+                    e->assertThat(e.code()).isEqualTo(ProductWorkbookR1a.Code.XLSX_BUSY));
+            release.countDown();
+            for(var future:List.of(first,second))
+                assertThatThrownBy(()->future.get(10,java.util.concurrent.TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                    .hasCauseInstanceOf(ProductWorkbookR1a.WorkbookRejected.class);
+            var clean=new ProductWorkbookScanAdmission(scanner(FileScanPort.Verdict.CLEAN,new AtomicInteger()));
+            assertThat(clean.scanBound(bytes,"en","server-marker").parsed().rows()).isEmpty();
+        }finally{release.countDown();pool.shutdownNow();}
+    }
 }

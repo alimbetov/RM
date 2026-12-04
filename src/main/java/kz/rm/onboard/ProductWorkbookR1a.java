@@ -53,7 +53,7 @@ public final class ProductWorkbookR1a {
     }
     public enum Code { XLSX_INVALID_FORMAT, XLSX_LIMIT_EXCEEDED, XLSX_UNSUPPORTED_VERSION,
         XLSX_UNSAFE_CONTENT, XLSX_INVALID_LAYOUT, FIELD_REQUIRED, FIELD_INVALID,
-        DECIMAL_OUT_OF_RANGE, SKU_DUPLICATE_IN_FILE, ZERO_PRICE, TEMPLATE_CONTEXT_CHANGED, XLSX_SCAN_DENIED }
+        DECIMAL_OUT_OF_RANGE, SKU_DUPLICATE_IN_FILE, ZERO_PRICE, TEMPLATE_CONTEXT_CHANGED, XLSX_SCAN_DENIED, XLSX_BUSY }
     public enum Severity { ERROR, WARNING }
     public record Issue(int rowNo,String field,Code code,Severity severity) {}
     public record ProductRow(int rowNo,String sku,String title,String modelCode,String groupCode,
