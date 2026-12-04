@@ -3940,6 +3940,100 @@ class IamNativeHttpQualificationTest {
         assertThat(w3Receipts(foreign,foreignItem,foreignKey)).isZero();
         assertThat(w3GalleryVersion(t,item)).isEqualTo(version+3);
 
+        // FAS Gallery: the same Native HTTP contract for PRODUCT and SERVICE.
+        UUID service=UUID.fromString(mapper.readTree(mvc.perform(write(post(t.root()+"/catalog/items"),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","G-"+UUID.randomUUID(),"kind","SERVICE",
+                "locale","ru","sourceName","FAS gallery service"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        for(UUID galleryItem:java.util.List.of(item,service)){
+            String path=t.root()+"/catalog/items/"+galleryItem+"/gallery";
+            var initial=mapper.readTree(mvc.perform(get(path).secure(true).cookie(t.session()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            long baseVersion=w3GalleryVersion(t,galleryItem);
+            String prefix="FAS_G_"+UUID.randomUUID();
+            if(galleryItem.equals(service)){
+                assertThat(initial.get("images").size()).isZero();
+                String firstBody=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",0,
+                    "requestKey",prefix+"_FIRST","expectedRevision",initial.get("revision").asText(),"sellerApproved",true));
+                String result=mvc.perform(write(post(path+"/images"),t.session(),t.csrf()).content(firstBody))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1))
+                    .andReturn().getResponse().getContentAsString();
+                mvc.perform(write(post(path+"/images"),t.session(),t.csrf()).content(firstBody))
+                    .andExpect(status().isOk()).andExpect(content().json(result));
+                var added=mapper.readTree(result);
+                String firstId=added.get("mainImageId").asText();
+                String replaceBody=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",0,
+                    "requestKey",prefix+"_REPLACE","expectedRevision",added.get("revision").asText(),
+                    "replaceImageId",firstId,"sellerApproved",true));
+                String replaced=mvc.perform(write(post(path+"/images"),t.session(),t.csrf()).content(replaceBody))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1))
+                    .andReturn().getResponse().getContentAsString();
+                mvc.perform(write(post(path+"/images"),t.session(),t.csrf()).content(replaceBody))
+                    .andExpect(status().isOk()).andExpect(content().json(replaced));
+                initial=mapper.readTree(replaced);
+                assertThat(initial.get("mainImageId").asText()).isNotEqualTo(firstId);
+                assertThat(w3GalleryVersion(t,galleryItem)).isEqualTo(baseVersion+3);
+                assertThat(w3Receipts(t,galleryItem,prefix+"_FIRST")).isEqualTo(1);
+                assertThat(w3Receipts(t,galleryItem,prefix+"_REPLACE")).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",
+                    String.class,t.id(),UUID.fromString(firstId))).isEqualTo("REVOKED");
+            }
+            assertThat(initial.get("images").size()).isEqualTo(1);
+            long beforeSecond=w3GalleryVersion(t,galleryItem);
+            String initialRevision=initial.get("revision").asText(), firstId=initial.get("mainImageId").asText();
+            String secondBody=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",1,
+                "requestKey",prefix+"_SECOND","expectedRevision",initialRevision,"sellerApproved",true));
+            mvc.perform(write(post(path+"/images"),t.session(),t.csrf())
+                .content(secondBody.replace("\"sellerApproved\":true","\"sellerApproved\":false")))
+                .andExpect(status().isBadRequest());
+            assertThat(w3GalleryVersion(t,galleryItem)).isEqualTo(beforeSecond);
+            assertThat(w3Receipts(t,galleryItem,prefix+"_SECOND")).isZero();
+            String secondResult=mvc.perform(write(post(path+"/images"),t.session(),t.csrf()).content(secondBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+            var two=mapper.readTree(secondResult);
+            String secondId=two.get("images").get(1).get("id").asText(), twoRevision=two.get("revision").asText();
+            String order=mapper.writeValueAsString(java.util.Map.of("imageIds",java.util.List.of(secondId,firstId),
+                "expectedRevision",twoRevision,"requestKey",prefix+"_ORDER"));
+            String reordered=mvc.perform(write(put(path+"/order"),t.session(),t.csrf()).content(order))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.mainImageId").value(secondId))
+                .andExpect(jsonPath("$.images[0].sortOrder").value(0)).andReturn().getResponse().getContentAsString();
+            mvc.perform(write(put(path+"/order"),t.session(),t.csrf()).content(order))
+                .andExpect(status().isOk()).andExpect(content().json(reordered));
+            mvc.perform(write(put(path+"/order"),t.session(),t.csrf()).content(order.replace(prefix+"_ORDER",prefix+"_STALE")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GALLERY_STALE_REVISION"));
+            String orderedRevision=mapper.readTree(reordered).get("revision").asText();
+            String remove=mapper.writeValueAsString(java.util.Map.of("expectedRevision",orderedRevision,"requestKey",prefix+"_REMOVE"));
+            String removePath=path+"/images/"+secondId+"/remove";
+            String removed=mvc.perform(write(post(removePath),t.session(),t.csrf()).content(remove))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1))
+                .andExpect(jsonPath("$.mainImageId").value(firstId)).andReturn().getResponse().getContentAsString();
+            mvc.perform(write(post(removePath),t.session(),t.csrf()).content(remove))
+                .andExpect(status().isOk()).andExpect(content().json(removed));
+            mvc.perform(write(post(removePath),t.session(),t.csrf()).content(remove.replace(prefix+"_REMOVE",prefix+"_REMOVE_STALE")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GALLERY_STALE_REVISION"));
+            mvc.perform(get(path).secure(true).cookie(t.session())).andExpect(status().isOk()).andExpect(content().json(removed));
+            mvc.perform(get(path).secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).secure(true).cookie(foreign.session())).andExpect(status().isForbidden());
+            mvc.perform(write(post(path+"/images"),foreign.session(),foreign.csrf()).content(secondBody))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(put(path+"/order"),foreign.session(),foreign.csrf()).content(order))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(removePath),foreign.session(),foreign.csrf()).content(remove))
+                .andExpect(status().isForbidden());
+            assertThat(w3GalleryVersion(t,galleryItem)).isEqualTo(beforeSecond+3);
+            for(String suffix:java.util.List.of("_SECOND","_ORDER","_REMOVE"))
+                assertThat(w3Receipts(t,galleryItem,prefix+suffix)).isEqualTo(1);
+            for(String suffix:java.util.List.of("_STALE","_REMOVE_STALE"))
+                assertThat(w3Receipts(t,galleryItem,prefix+suffix)).isZero();
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",
+                String.class,t.id(),UUID.fromString(secondId))).isEqualTo("REVOKED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND item_id=? AND state='ACTIVE'",
+                Integer.class,t.id(),galleryItem)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",
+                String.class,t.id(),source)).isEqualTo("AVAILABLE");
+        }
+
         String privateIntents=t.root()+"/files/upload-intents";
         UUID infected=UUID.fromString(mapper.readTree(mvc.perform(write(post(privateIntents),t.session(),t.csrf())
             .content(mapper.writeValueAsString(java.util.Map.of("mimeType","image/png","declaredSizeBytes",bytes.length,
