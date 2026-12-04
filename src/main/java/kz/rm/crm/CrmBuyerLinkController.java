@@ -12,6 +12,8 @@ import org.springframework.http.*;
 import java.time.*;
 import java.util.*;
 
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
+    findings={"FE-CRM-002"},journeys={"CRM_BUYER_CONSENT_LIFECYCLE"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/crm")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")

@@ -21,7 +21,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | KMS | A | Owner journey qualification open | Pending |
 | COMMON | A | Review/open | Pending |
 | GEO | A | Review/open | Pending |
-| CRM | B | FE-CRM-001 repair saved; qualification pending | Pending |
+| CRM | B | FE-CRM-001 repair saved; FE-CRM-002 buyer-consent lifecycle typed conflict candidate; native replay/revoke/stale/terminal evidence source; execution pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — NEEDS_REWORK |
 | Tasks | B | Lifecycle and cross-domain qualification open; coordinate Radar | Pending |
 | Files | B | Review/open | Pending |
 | Catalog | C | FE-CAT-001/002 saved; FE-CAT-003 item lifecycle typed 409 candidate, reviewed command contracts and HTTP no-effect evidence source; exact-SHA execution pending | [RM-FAS-CATALOG-R1](RM-FAS-CATALOG-R1.md) — NEEDS_REWORK |

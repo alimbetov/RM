@@ -2773,6 +2773,36 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(get(orders).secure(true).cookie(owner).param("expectedBuyerUserId",hint))
                     .andExpect(status().isOk()).andExpect(content().json("[]"));
         }
+        // Existing consent lifecycle: pending -> revoked, with no implicit consent on stale/terminal commands.
+        String buyerLinkPath=prefix+"/crm/customers/"+customer+"/buyer-link";
+        UUID linkedBuyer=nativeSessions.withActor(outsider.getValue(),VerifiedActor::userId);
+        String proposal=mapper.writeValueAsString(java.util.Map.of("buyerUserId",linkedBuyer,"requestKey","crm_int_link_001"));
+        var proposed=mapper.readTree(mvc.perform(write(post(buyerLinkPath),owner,csrf).content(proposal))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PENDING"))
+            .andReturn().getResponse().getContentAsString());
+        UUID linkId=UUID.fromString(proposed.get("id").asText());
+        mvc.perform(write(post(buyerLinkPath),owner,csrf).content(proposal))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(linkId.toString()));
+        mvc.perform(write(post(buyerLinkPath),owner,csrf).content(proposal.replace("crm_int_link_001","crm_int_link_002")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BUYER_LINK_ALREADY_EXISTS"));
+        String revokePath="/api/v1/buyer/tenants/"+tenant+"/crm-links/"+linkId+"/revoke";
+        mvc.perform(write(post(revokePath),outsider,csrf).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BUYER_LINK_STALE_VERSION"));
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.customer_buyer_link WHERE tenant_id=? AND id=?",
+            Long.class,tenant,linkId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_buyer_link_event WHERE tenant_id=? AND link_id=?",
+            Integer.class,tenant,linkId)).isEqualTo(1);
+        mvc.perform(write(post(revokePath),outsider,csrf).content("{\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REVOKED"));
+        mvc.perform(write(post(revokePath),outsider,csrf).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BUYER_LINK_STATE_CONFLICT"));
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.customer_buyer_link WHERE tenant_id=? AND id=?",
+            Long.class,tenant,linkId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_buyer_link_event WHERE tenant_id=? AND link_id=?",
+            Integer.class,tenant,linkId)).isEqualTo(2);
+        mvc.perform(get(buyerLinkPath).secure(true).cookie(owner)).andExpect(status().isNotFound());
+        mvc.perform(get(buyerLinkPath+"/history").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
         String contractView=prefix+"/intelligence/customers/"+customer+"/contracts";
         String taskView=prefix+"/intelligence/customers/"+customer+"/tasks";
         mvc.perform(get(contractView).secure(true).cookie(owner).param("asOf","2026-01-01"))
