@@ -2689,6 +2689,17 @@ class IamNativeHttpQualificationTest {
         String begin="{\"mimeType\":\"application/pdf\",\"declaredSizeBytes\":"+pdf.length+",\"requestKey\":\"native_upload_first\"}";
         UUID first=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf).content(begin))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        mvc.perform(write(post(intent),session,csrf).content(begin))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
+            .andExpect(jsonPath("$.state").value("STAGED"));
+        mvc.perform(get(intent+"/"+first).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
+            .andExpect(jsonPath("$.scanStatus").value("NOT_SCANNED"))
+            .andExpect(jsonPath("$.declaredSizeBytes").value(pdf.length));
+        mvc.perform(write(post(intent),session,csrf).content(begin.replace("application/pdf","image/png")))
+            .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_object WHERE tenant_id=? AND request_key=?",
+            Integer.class,tenant,"native_upload_first")).isEqualTo(1);
         String upload=intent+"/"+first+"/content";
         mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(new byte[]{1}))
             .andExpect(status().isBadRequest());
@@ -2751,6 +2762,18 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
         mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/FILES_READ"),session,csrf)).andExpect(status().isNoContent());
         mvc.perform(write(put(iam+"/roles/"+reader+"/members/"+member),session,csrf)).andExpect(status().isNoContent());
+        String stagedKey="native_upload_reopen";
+        UUID stagedId=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf)
+            .content(begin.replace("native_upload_first",stagedKey)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        mvc.perform(get(intent+"/"+stagedId).secure(true).cookie(colleague)).andExpect(status().isBadRequest());
+        mvc.perform(get(intent+"/"+first).secure(true).cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get(intent+"/"+stagedId).secure(true).cookie(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(stagedId.toString()));
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,stagedId))
+            .isEqualTo("STAGED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,tenant,stagedId))
+            .isZero();
         mvc.perform(get(media).secure(true).cookie(colleague)).andExpect(status().isForbidden());
         mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
         mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague))

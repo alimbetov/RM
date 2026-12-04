@@ -34,7 +34,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | GEO | A | Review/open | Pending |
 | CRM | B | FE-CRM-001 repair saved; two legacy CONTACT_NOT_FOUND assertions reconciled (execution pending); FE-CRM-002 buyer-consent lifecycle typed conflict candidate; native replay/revoke/stale/terminal evidence source; execution pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — NEEDS_REWORK |
 | Tasks | B | Lifecycle and cross-domain qualification open; coordinate Radar | Pending |
-| Files | B | Review/open | Pending |
+| Files | B | R08.2 route inventory 4/23, historical PG and real infra execution verified; Native staged/replay HTTP evidence candidate; exact-SHA execution and OIDC disposition pending | [R08 route report](RM-FAS-RISK-R08.md) — QUALIFICATION_PENDING |
 | Catalog | C | FE-CAT-001/002 saved; FE-CAT-003 item lifecycle typed 409 candidate, reviewed command contracts and HTTP no-effect evidence source; exact-SHA execution pending | [RM-FAS-CATALOG-R1](RM-FAS-CATALOG-R1.md) — NEEDS_REWORK |
 | Storefront | C | PublicStorefrontController AUDITED (2/2); StorefrontManagementController AUDITED (5/5); Offer 0/16; 7/23 accepted operations; integrated CI GREEN at 229927bb | [First acceptance](RM-FAS-STOREFRONT-FIRST-ACCEPTANCE.md); [Second acceptance](RM-FAS-STOREFRONT-SECOND-ACCEPTANCE.md) — PARTIAL / QUALIFICATION_PENDING |
 | FX | C | FE-FX-001 recovery saved; FE-FX-002 typed governance conflict repair; 6 existing governance contracts documented; execution pending | [RM-FAS-FX-R1](RM-FAS-FX-R1.md) — NEEDS_REWORK |
