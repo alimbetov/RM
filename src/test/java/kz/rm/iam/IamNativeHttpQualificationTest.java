@@ -1089,6 +1089,81 @@ class IamNativeHttpQualificationTest {
         assertPickerOffboardingAndRehire(true,true);
     }
 
+    private long fasPickingRecoveryHttp(UUID tenant,UUID warehouse,UUID order,UUID line,UUID item,UUID ownerId,
+            Cookie owner,Cookie oc,Cookie employee,Cookie ec,Cookie buyer,Cookie bc,String kato,String picking,String ref,long v) throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String prefix="/api/v1/tenants/"+tenant, ex=picking+"/exceptions", current=ex+"/current";
+        UUID other=UUID.fromString(mapper.readTree(mvc.perform(write(post(prefix+"/organization/locations"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("type","WAREHOUSE","name","Picking audit secondary","katoCode",kato,"addressLine","Secondary warehouse"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        mvc.perform(write(put(prefix+"/iam/warehouses/"+other+"/staff/"+ownerId),owner,oc)).andExpect(status().isNoContent());
+        String foreign=current.replace(warehouse.toString(),other.toString());
+        var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(get(current).secure(true).cookie(owner)).andExpect(status().isNotFound());
+        mvc.perform(get(foreign).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(foreign.replace(order.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(current).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FE-PICK-001 incident read isolation");
+        var balances=jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,item);
+        var reserves=jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? ORDER BY order_line_id",tenant,order);
+        int gen=jdbc.queryForObject("SELECT picking_generation FROM crm.sales_order WHERE tenant_id=? AND id=?",Integer.class,tenant,order);
+        int moves=jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,tenant);
+        String damage=mapper.writeValueAsString(java.util.Map.of("reason","DAMAGED_ITEM","lineId",line,"expectedVersion",v,"requestKey","fas_pick_damage"));
+        mvc.perform(write(post(ex),employee,ec).content(damage)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        String incident=mapper.readTree(mvc.perform(get(current).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reason").value("DAMAGED_ITEM")).andReturn().getResponse().getContentAsString()).get("id").asText();
+        var held=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(write(post(ex),employee,ec).content(damage)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(v));
+        mvc.perform(get(foreign).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(write(post(ex+"/"+incident+"/resolve-physical"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("verifiedQuantity",1,"expectedVersion",v,"requestKey","fas_pick_bad_qty")))).andExpect(status().isBadRequest());
+        mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof"),buyer,bc)
+            .content("{\"requestKey\":\"fas_pick_held_proof\"}")).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PREPARATION_EXCEPTION_OPEN"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,held,"held picking denials and replay");
+        String resolve=mapper.writeValueAsString(java.util.Map.of("verifiedQuantity",2,"expectedVersion",v,"requestKey","fas_pick_resolve"));
+        mvc.perform(write(post(ex+"/"+incident+"/resolve-physical"),owner,oc).content(resolve)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        mvc.perform(write(post(ex+"/"+incident+"/resolve-physical"),owner,oc).content(resolve)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(v));
+        mvc.perform(write(post(ex),employee,ec).content(mapper.writeValueAsString(java.util.Map.of("reason","INTERRUPTED","expectedVersion",v,"requestKey","fas_pick_interrupt"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        String hold=mapper.readTree(mvc.perform(get(current).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reason").value("INTERRUPTED")).andReturn().getResponse().getContentAsString()).get("id").asText();
+        var beforeRepack=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(write(post(ex+"/"+hold+"/restart"),owner,oc).content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",v,"requestKey","fas_pick_incomplete"))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPACK_RETURN_INCOMPLETE"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeRepack,"restart before physical return");
+        String repack=mapper.writeValueAsString(java.util.Map.of("itemId",item,"quantity",2,"expectedVersion",v,"requestKey","fas_pick_repack"));
+        mvc.perform(write(post(ex+"/"+hold+"/repack/"+line),owner,oc).content(repack)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        mvc.perform(write(post(ex+"/"+hold+"/repack/"+line),owner,oc).content(repack)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(v));
+        String restart=mapper.writeValueAsString(java.util.Map.of("expectedVersion",v,"requestKey","fas_pick_restart"));
+        mvc.perform(write(post(ex+"/"+hold+"/restart"),owner,oc).content(restart)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PREPARING")).andExpect(jsonPath("$.rowVersion").value(++v));
+        mvc.perform(write(post(ex+"/"+hold+"/restart"),owner,oc).content(restart)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(v));
+        mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isOk()).andExpect(jsonPath("$.work.generation").value(gen+1))
+            .andExpect(jsonPath("$.lines[0].picked").value(false)).andExpect(jsonPath("$.lines[0].reversePicked").value(false));
+        mvc.perform(write(post(picking+"/ready"),employee,ec).content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",v,"requestKey","fas_pick_old_gen"))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PICKING_INCOMPLETE"));
+        mvc.perform(write(post(picking+"/lines/"+line+"/confirm"),employee,ec).content(mapper.writeValueAsString(java.util.Map.of("quantity",2,"expectedVersion",v,"requestKey","fas_pick_new_gen"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        mvc.perform(write(post(picking+"/ready"),employee,ec).content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",v,"requestKey","fas_pick_new_ready"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY_FOR_PICKUP")).andExpect(jsonPath("$.rowVersion").value(++v));
+        mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+ref+"/request-change"),buyer,bc).content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",v,"requestKey","fas_pick_change"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        String change=mapper.readTree(mvc.perform(get(current).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reason").value("BUYER_CHANGE")).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String decline=mapper.writeValueAsString(java.util.Map.of("expectedVersion",v,"requestKey","fas_pick_decline"));
+        mvc.perform(write(post(ex+"/"+change+"/decline-buyer-change"),owner,oc).content(decline)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(++v));
+        mvc.perform(write(post(ex+"/"+change+"/decline-buyer-change"),owner,oc).content(decline)).andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(v));
+        mvc.perform(get(current).secure(true).cookie(owner)).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("SELECT picking_generation FROM crm.sales_order WHERE tenant_id=? AND id=?",Integer.class,tenant,order)).isEqualTo(gen+1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_exception WHERE tenant_id=? AND order_id=? AND active_order_id IS NOT NULL",Integer.class,tenant,order)).isZero();
+        assertThat(jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,item)).isEqualTo(balances);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? ORDER BY order_line_id",tenant,order)).isEqualTo(reserves);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(moves);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order)).isEqualTo(v);
+        return v;
+    }
+
     private void assertPickerOffboardingAndRehire(boolean reverse,boolean buyerChange) throws Exception {
         Cookie owner=registeredSession(buyerChange?"192.0.2.77":reverse?"192.0.2.74":"192.0.2.71"),
             employee=registeredSession(buyerChange?"192.0.2.78":reverse?"192.0.2.75":"192.0.2.72"),
@@ -2020,6 +2095,7 @@ class IamNativeHttpQualificationTest {
             SELECT count(*) FROM crm.sales_order_qr_reference
             WHERE tenant_id=? AND order_id=? AND public_ref=? AND state='ACTIVE'
             """,Integer.class,tenant,order,ref)).isEqualTo(1);
+        if(!reverse)readyVersion=fasPickingRecoveryHttp(tenant,warehouse,order,line,itemId,ownerId,owner,oc,employee,ec,buyer,bc,kato,picking,ref,readyVersion);
         String proofPath="/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof";
         String issueBody="{\"requestKey\":\"qr_http_proof_001\"}";
         var beforeIssue=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
