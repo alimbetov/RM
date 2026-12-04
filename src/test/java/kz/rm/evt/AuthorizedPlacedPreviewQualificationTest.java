@@ -255,7 +255,7 @@ class AuthorizedPlacedPreviewQualificationTest {
         try { if(!latch.await(15,TimeUnit.SECONDS)) throw new AssertionError("latch timeout"); }
         catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
     }
-    private void pgOnly() throws Exception {
+    void pgOnly() throws Exception {
         try(var c=dataSource.getConnection()) {
             Assumptions.assumeTrue(c.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT)
                     .contains("postgresql"), "EVT_POSTGRESQL_REQUIRED");
@@ -302,8 +302,8 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     @Autowired EvtSimulationService simulation;
 
-    private record SimulationFixture(Fixture f,UUID rule,Source source,UUID intent) {}
-    private SimulationFixture simulationFixture() throws Exception {
+    record SimulationFixture(Fixture f,UUID rule,Source source,UUID intent) {}
+    SimulationFixture simulationFixture() throws Exception {
         Fixture f=setup();
         Source s=placed(f);
         var rule=eventPolicies.create(f.operator(),f.tenant(),
@@ -312,14 +312,116 @@ class AuthorizedPlacedPreviewQualificationTest {
         UUID intent=simulation.enqueue(f.operator(),f.tenant(),rule.ruleId(),1,s.event(),f.recipient()).orElseThrow();
         return new SimulationFixture(f,rule.ruleId(),s,intent);
     }
-    private String simulationState(SimulationFixture x){
+    String simulationState(SimulationFixture x){
         return jdbc.queryForObject("SELECT state FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?",
             String.class,x.f().tenant(),x.intent());
     }
-    private List<String> simulationHistory(SimulationFixture x){
+    List<String> simulationHistory(SimulationFixture x){
         return jdbc.queryForList("""
             SELECT result FROM crm.evt_delivery_attempt WHERE tenant_id=? AND intent_id=? ORDER BY attempt_no
             """,String.class,x.f().tenant(),x.intent());
+    }
+
+    @Autowired GlobalAccountStatusService globalAccounts;
+
+    private VerifiedActor simulationAdmin(JourneySignedActorFixture issuer) {
+        UUID id=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "evt-admin-"+UUID.randomUUID(),"EVT admin")).getId();
+        jdbc.update("""
+            INSERT INTO public.iam_global_role_assignment(id,user_id,role,granted_at)
+            VALUES (?,?,'PLATFORM_ADMIN',clock_timestamp())
+            """,UUID.randomUUID(),id);
+        return issuer.resolve(jdbc,users,id);
+    }
+
+    private long accountVersion(UUID user) {
+        return jdbc.queryForObject("SELECT row_version FROM public.iam_user_account WHERE id=?",Long.class,user);
+    }
+
+    private List<Long> pinnedGeneration(SimulationFixture x) {
+        return jdbc.queryForObject("""
+            SELECT recipient_membership_version,recipient_account_version
+            FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+            """,(rs,n)->List.of(rs.getLong(1),rs.getLong(2)),x.f().tenant(),x.intent());
+    }
+
+    private void assertRetired(SimulationFixture x, EvtSimulationService.Claim claim) {
+        var f=x.f();
+        assertEquals("DEAD",simulationState(x));
+        assertEquals(claim==null?List.of():List.of("PERMANENT"),simulationHistory(x));
+        assertEquals(1L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+              AND state='DEAD' AND lease_token IS NULL AND lease_actor IS NULL
+              AND leased_until IS NULL AND attempt_count=?
+            """,Long.class,f.tenant(),x.intent(),claim==null?0:1));
+        assertEquals(0L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?
+            """,Long.class,f.tenant()));
+        if(claim!=null)assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+    }
+
+    private void globalAccountLifecycle(boolean leased,boolean restore) throws Exception {
+        var x=simulationFixture();var f=x.f();
+        var claim=leased?simulation.claim(f.operator(),f.tenant()).orElseThrow():null;
+        long old=accountVersion(f.recipient());
+        var generation=pinnedGeneration(x);
+        assertEquals(List.of(membershipVersion(f.tenant(),f.recipient()),old),generation);
+        try(var issuer=new JourneySignedActorFixture()){
+            var admin=simulationAdmin(issuer);
+            globalAccounts.suspendAccount(admin,f.recipient());
+            assertEquals(old+1,accountVersion(f.recipient()));
+            assertEquals("SUSPENDED",jdbc.queryForObject(
+                "SELECT status FROM public.iam_user_account WHERE id=?",String.class,f.recipient()));
+            if(restore){
+                globalAccounts.restoreAccount(admin,f.recipient());
+                assertEquals(old+2,accountVersion(f.recipient()));
+                assertEquals("ACTIVE",jdbc.queryForObject(
+                    "SELECT status FROM public.iam_user_account WHERE id=?",String.class,f.recipient()));
+            }
+            if(leased)assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+            else assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+            assertRetired(x,claim);
+            assertEquals(generation,pinnedGeneration(x));
+            assertEquals(restore?2L:1L,jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_account_status_event WHERE target_user_id=?
+                """,Long.class,f.recipient()));
+            if(restore){
+                var fresh=placed(f);
+                UUID id=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
+                var freshClaim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+                assertEquals(id,freshClaim.intent());
+                assertTrue(simulation.complete(f.operator(),f.tenant(),freshClaim,EvtSimulationService.Result.ACCEPTED));
+                assertEquals("DEAD",simulationState(x));
+            }
+        }
+    }
+
+    @Test void simulationGlobalAccountSuspensionBeforeClaimPg() throws Exception {
+        pgOnly();globalAccountLifecycle(false,false);
+    }
+
+    @Test void simulationGlobalAccountSuspensionBeforeCompletePg() throws Exception {
+        pgOnly();globalAccountLifecycle(true,false);
+    }
+
+    @Test void simulationGlobalAccountRestoreDoesNotReviveOldGenerationPg() throws Exception {
+        pgOnly();globalAccountLifecycle(false,true);globalAccountLifecycle(true,true);
+    }
+
+    @Test void simulationRecipientGenerationCannotBeRewrittenPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var pinned=pinnedGeneration(x);
+        for(String column:List.of("recipient_membership_version","recipient_account_version")){
+            var denied=assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+                "UPDATE crm.evt_delivery_intent SET "+column+"="+column+"+1 WHERE tenant_id=? AND id=?",
+                f.tenant(),x.intent()));
+            assertTrue(denied.getMostSpecificCause().getMessage().contains("EVT_RECIPIENT_GENERATION_IMMUTABLE"));
+        }
+        assertEquals(pinned,pinnedGeneration(x));
+        assertEquals("PENDING",simulationState(x));
+        assertTrue(simulationHistory(x).isEmpty());
     }
 
     @Test void simulationEnqueueIsIdempotentAndTenantAuthorizedPg() throws Exception {
