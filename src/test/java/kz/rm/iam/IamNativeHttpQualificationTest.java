@@ -1190,6 +1190,17 @@ class IamNativeHttpQualificationTest {
         var store=mapper.readTree(mvc.perform(write(post(storeRoot),owner,oc)
             .content("{\"slug\":\"qr-http-"+UUID.randomUUID()+"\"}")).andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString());
+        // A DRAFT cannot be paused; prove typed denial and independent persisted no-effect.
+        UUID draftStoreId=UUID.fromString(store.get("id").asText());
+        mvc.perform(write(post(storeRoot+"/"+draftStoreId+"/pause"),owner,oc)
+            .content("{\"expectedVersion\":0}")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("STOREFRONT_INVALID_STATE"));
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.store_front WHERE tenant_id=? AND id=?",
+            String.class,tenant,draftStoreId)).isEqualTo("DRAFT");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_front WHERE tenant_id=? AND id=?",
+            Long.class,tenant,draftStoreId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('STOREFRONT_CREATED','STOREFRONT_PUBLISHED','STOREFRONT_PAUSED')",
+            Integer.class,tenant,draftStoreId)).isEqualTo(1);
         mvc.perform(write(post(storeRoot+"/"+store.get("id").asText()+"/publish"),owner,oc)
             .content("{\"expectedVersion\":"+store.get("rowVersion").asLong()+"}")).andExpect(status().isOk());
         var offerDraft=mapper.readTree(mvc.perform(write(post(storeRoot+"/offers"),owner,oc)
@@ -1265,6 +1276,10 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(storePath+"/pause"),owner,oc).content("{\"expectedVersion\":0}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_STOREFRONT_VERSION"));
             mvc.perform(write(post(storePath+"/pause"),owner,oc).content("{\"expectedVersion\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PAUSED"))
+                .andExpect(jsonPath("$.rowVersion").value(2));
+            // Same-state pause with the fresh version is a no-op; later audit count remains four.
+            mvc.perform(write(post(storePath+"/pause"),owner,oc).content("{\"expectedVersion\":2}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PAUSED"))
                 .andExpect(jsonPath("$.rowVersion").value(2));
             String secondPath=storeRoot+"/offers/"+another;
