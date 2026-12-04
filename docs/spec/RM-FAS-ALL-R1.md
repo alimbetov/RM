@@ -1,0 +1,52 @@
+# RM-FAS-ALL-R1 — parallel frontend business API audit
+
+Status: STARTED — initial source inventory only. No qualification or production admission asserted.
+Baseline: ebfb6b0a2a670b8bf3ea5c7acbc2106f6e7b7770.
+Authority: RM-FRONTEND-API-BUSINESS-AUDIT-R1, existing 59 BSR and approved extensions.
+
+## Dispatch
+
+FAS! ALL (including case-insensitive Cyrillic Фас! ALL) selects all existing execution waves. FAS! <module> selects an individual module. Parallel independent review is authorized; shared contracts, schema, owner services and cross-domain changes require coordination. This register is not an autonomous worker or CI execution mechanism.
+
+| Track | Scope | First audit target / acceptance |
+|---|---|---|
+| A | IAM, Organization, KMS, COMMON, GEO | Employee lifecycle and personnel reopen, membership/RBAC and warehouse scopes, lifecycle revocation and KMS owner integration |
+| B | CRM, Tasks, Files | Customer discovery/create/reopen/history, communication consent, task lifecycle and responsibility, media lifecycle |
+| C | Catalog, Storefront, FX | FE-CAT-001, FE-STO-001..004, group reads, publication, generation-aware QR commands, price history and FX |
+| D | Sales, Inventory | Order/reserve lifecycle, stock positions and movements, corrections, reconciliation, no-effect negatives |
+| E | Buyer, QR, Picking, Handover, Returns | Checkout to fulfilment and physical return, stale QR, concurrent claims and recovery |
+| F | Intelligence, Radar, Reporting, Scheduler | ABC/XYZ historical coverage and RM-R08, metrics, calendar/overdue queries and persisted report oracle |
+| G | EVT, Notifications | Recipient lifecycle fencing, retry, consent and durable delivery, external proof separate |
+| H | Audit, Cross-domain | Real user journeys, owner-table oracle, independent recovery and consistent error contracts |
+| I | Finance, Marketing, Subscription | Existing MVP boundary and explicit post-MVP disposition; no speculative API additions |
+
+## Initial source inventory (baseline only)
+
+Controller files read directly at the pinned SHA. Annotation presence is not evidence of semantic review or execution; absence means NOT_AUDITED under the existing policy. These are initial samples, not all controllers or findings.
+
+| Controller | Source audit marker | Mapping count (method annotations) |
+|---|---|---:|
+| IamEmployeeController | NOT_AUDITED | 4 |
+| OrganizationLocationController | NOT_AUDITED | 7 |
+| CrmCustomerController | NOT_AUDITED | 10 |
+| TaskController | NOT_AUDITED | 13 |
+| CatalogGroupController | NEEDS_REWORK — FE-CAT-001 | 2 |
+| StorefrontOfferController | NEEDS_REWORK — FE-STO-002, FE-STO-003, FE-STO-004 | 15 |
+| InventoryStockController | NOT_AUDITED | 8 |
+| PickingController | NOT_AUDITED | 5 |
+| IntelligenceController | NOT_AUDITED | 4 |
+
+FE-CAT-001 remains an actual gap: CatalogGroupController has only group append and item assignment commands at this baseline. Existing spec records FE-STO-001 and FE-STO-002..004 repairs/candidate evidence; do not reset or promote these findings without required proof. Reissue intent fencing and exact-SHA qualification remain open in the existing spec.
+
+Observed push workflow snapshot at baseline: 26 runs (2 successful, 5 in progress, 19 queued). Not GREEN; no audited promotion. Subsequent SHA requires its own checks.
+
+## Integration and closure
+
+- Start with NEEDS_REWORK, then unannotated, then SOURCE_REVIEWED; recheck stale AUDITED evidence. Do not infer a defect from annotation absence.
+- Review discover/read/create/change/reopen/history/recover through actual owner service and persisted invariants; positive and negative native HTTP tests, tenant isolation, RBAC, typed Problem Details, paging and applicable concurrency/replay/restart.
+- Maintain stable finding IDs and per-track evidence, reconcile existing OpenAPI and allowlists. Internal-only modules are qualified via owner-facing journeys, not invented REST.
+- Independent fixes can proceed before intermediate GREEN. Before writing shared files re-read head and current blob; coordinate migrations, common DTOs, HTTP qualification and cross-domain services. No force push or gate weakening.
+- SOURCE_REVIEWED is not executed proof; keep unresolved findings NEEDS_REWORK. AUDITED is derived only from complete applicable evidence and successful required exact-SHA checks. No production admission change.
+- Each increment records source SHA, changed files, findings, tests actually executed, CI state and remaining work. Final consolidated FAS report requires all in-scope journeys and current evidence, not a controller count.
+
+Next work: complete controller inventory at current head; prioritize FE-CAT-001 and open Storefront findings; independently review A/B/D/E/F/G/H and reconcile scope I. This document does not claim those workstreams are running unattended.
