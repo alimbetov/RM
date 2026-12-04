@@ -184,4 +184,52 @@ class ProductWorkbookR1aTest {
             .isInstanceOfSatisfying(WorkbookRejected.class,e->assertThat(e.code()).isEqualTo(Code.XLSX_INVALID_LAYOUT));
     }
 
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="RM_ONBOARD_R1D_OFFICE",matches="true")
+    void onboardR1dActualLibreOfficeRoundtripPreservesExactLiteralValues()throws Exception{
+        var dir=java.nio.file.Files.createTempDirectory("rm-onboard-office-");
+        try{
+            var out=java.nio.file.Files.createDirectory(dir.resolve("out"));
+            for(String locale:List.of("ru","kk","en")){
+                byte[] source=edit(template(locale),book->{
+                    fill(book,2,"000123");
+                    var row=book.getSheet("RM_DATA").getRow(2);
+                    row.createCell(3,CellType.STRING).setCellValue("A");
+                    row.createCell(4,CellType.STRING).setCellValue("999999999999999.9999");
+                    row.createCell(5,CellType.STRING).setCellValue("2.5000");
+                });
+                var file=dir.resolve(locale+".xlsx");java.nio.file.Files.write(file,source);
+                var process=new ProcessBuilder("libreoffice","-env:UserInstallation="+dir.resolve("profile").toUri(),
+                    "--headless","--convert-to","xlsx:Calc MS Excel 2007 XML","--outdir",out.toString(),file.toString())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                try{
+                    if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("LibreOffice timeout");
+                    assertThat(process.exitValue()).isZero();
+                }finally{if(process.isAlive()){process.destroyForcibly();process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS);}}
+                var parsed=codec.parseBound(java.nio.file.Files.readAllBytes(out.resolve(file.getFileName())),locale,"diagnostic-context");
+                assertThat(parsed.structurallyValid()).isTrue();
+                var r=parsed.rows().getFirst();assertThat(r.sku()).isEqualTo("000123");
+                assertThat(r.groupCode()).isEqualTo("A");
+                assertThat(r.unitPrice()).isEqualByComparingTo("999999999999999.9999");
+                assertThat(r.quantityDelta()).isEqualByComparingTo("2.5");
+            }
+        }finally{
+            try(var paths=java.nio.file.Files.walk(dir)){
+                for(var path:paths.sorted(Comparator.reverseOrder()).toList())java.nio.file.Files.deleteIfExists(path);
+            }
+        }
+    }
+    @Test void arbitraryConditionalFormattingFormulaAndValidationRangeRemainDenied()throws Exception{
+        String ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        for(String content:List.of(
+            "<conditionalFormatting sqref='A3'><cfRule type='expression' priority='1'><formula>1+1</formula></cfRule></conditionalFormatting>",
+            "<dataValidations><dataValidation type='list' sqref='A3'><formula1>RM_GROUP_CODES</formula1></dataValidation></dataValidations>",
+            "<dataValidations><dataValidation type='list' sqref='D3:D1002'><formula1>RM_GROUP_CODES</formula1><formula2>1+1</formula2></dataValidation></dataValidations>")){
+            var xml=("<worksheet xmlns='"+ns+"'>"+content+"</worksheet>").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            assertThatThrownBy(()->codec.parse(archive("xl/worksheets/sheet1.xml",xml),"en"))
+                .isInstanceOfSatisfying(WorkbookRejected.class,e->assertThat(e.code()).isEqualTo(Code.XLSX_UNSAFE_CONTENT));
+        }
+    }
+
 }

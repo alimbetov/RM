@@ -482,7 +482,7 @@
     },
     {
       "path": ".github/workflows/rm-seller-edit-r0-postgresql.yml",
-      "reviewedBlob": "9370c5be2a16edb67991d9f46a9ce5c7af05fb76",
+      "reviewedBlob": "a334c3cf4583f2124cdc9b7e257362012a8943ce",
       "domainHint": "SECURITY",
       "mandatoryRelease": false,
       "directReview": [

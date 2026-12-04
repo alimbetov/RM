@@ -18,7 +18,7 @@ final class ProductWorkbookZip {
     private static final Set<String> REL_TYPES=Set.of(
         OFFICE_REL+"officeDocument",OFFICE_REL+"worksheet",OFFICE_REL+"styles",OFFICE_REL+"theme",
         OFFICE_REL+"sharedStrings",OFFICE_REL+"extended-properties",OFFICE_REL+"custom-properties",
-        REL+"/metadata/core-properties");
+        REL+"/metadata/core-properties",OFFICE_REL+"metadata/core-properties");
     private static final Set<String> CONTENT_TYPES=Set.of(
         "application/xml","application/vnd.openxmlformats-package.relationships+xml",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
@@ -77,7 +77,8 @@ final class ProductWorkbookZip {
         XMLStreamReader reader=factory.createXMLStreamReader(new ByteArrayInputStream(xml));
         int depth=0;
         boolean worksheet=part.startsWith("xl/worksheets/");
-        int lastRow=0,currentRow=0,lastColumn=0;
+        int lastRow=0,currentRow=0,lastColumn=0,validationDepth=0;
+        boolean validationFormula1=false,validationFormula2=false;
         var names=new HashSet<String>();
         try{
             while(reader.hasNext()){
@@ -86,6 +87,10 @@ final class ProductWorkbookZip {
                     throw fail(Code.XLSX_UNSAFE_CONTENT);
                 if(event==XMLStreamConstants.END_ELEMENT){
                     if(worksheet&&SPREADSHEET.equals(reader.getNamespaceURI())&&"row".equals(reader.getLocalName()))currentRow=0;
+                    if(validationDepth==depth&&SPREADSHEET.equals(reader.getNamespaceURI())&&"dataValidation".equals(reader.getLocalName())){
+                        if(!validationFormula1)throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        validationDepth=0;
+                    }
                     depth--;continue;
                 }
                 if(event!=XMLStreamConstants.START_ELEMENT)continue;
@@ -115,7 +120,13 @@ final class ProductWorkbookZip {
                 }
                 if(TYPES.equals(ns)&&("Override".equals(local)||"Default".equals(local))){
                     String type=reader.getAttributeValue(null,"ContentType");
-                    if(type==null||!CONTENT_TYPES.contains(type))throw fail(Code.XLSX_UNSAFE_CONTENT);
+                    // Calc declares default PNG/JPEG MIME mappings even without
+                    // media. The package part allowlist still prohibits all images.
+                    boolean unusedImageDefault="Default".equals(local)&&
+                        (("image/png".equals(type)&&"png".equals(reader.getAttributeValue(null,"Extension")))
+                        ||("image/jpeg".equals(type)&&"jpeg".equals(reader.getAttributeValue(null,"Extension"))));
+                    if(type==null||(!CONTENT_TYPES.contains(type)&&!unusedImageDefault))
+                        throw fail(Code.XLSX_UNSAFE_CONTENT);
                 }
                 if(SPREADSHEET.equals(ns)){
                     if("definedName".equals(local)){
@@ -125,12 +136,34 @@ final class ProductWorkbookZip {
                             throw fail(Code.XLSX_UNSAFE_CONTENT);
                         continue;
                     }
+                    if("extLst".equals(local)){
+                        if(!part.equals("xl/workbook.xml")||depth!=2)throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        inspectCalcExtension(reader,budget);depth--;continue;
+                    }
+                    if("dataValidation".equals(local)){
+                        if(!worksheet||validationDepth!=0||!"list".equals(reader.getAttributeValue(null,"type"))
+                            ||!validValidationRange(reader.getAttributeValue(null,"sqref")))
+                            throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        validationDepth=depth;validationFormula1=false;validationFormula2=false;
+                    }
                     if("formula1".equals(local)){
+                        if(validationDepth!=depth-1||validationFormula1)throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        validationFormula1=true;
                         String value=reader.getElementText();depth--;
                         if(!"RM_GROUP_CODES".equals(value))throw fail(Code.XLSX_UNSAFE_CONTENT);
                         continue;
                     }
-                    if("formula2".equals(local))throw fail(Code.XLSX_UNSAFE_CONTENT);
+                    if("formula2".equals(local)){
+                        if(validationDepth!=depth-1||!validationFormula1||validationFormula2)
+                            throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        validationFormula2=true;
+                        String value=reader.getElementText();depth--;
+                        // Calc's unused second constant for list validation.
+                        if(!"0".equals(value))throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        continue;
+                    }
+                    if("formula".equals(local)||"conditionalFormatting".equals(local))
+                        throw fail(Code.XLSX_UNSAFE_CONTENT);
                     if(Set.of("f","externalReference","externalReferences","oleObject","oleObjects",
                             "drawing","legacyDrawing","hyperlink","hyperlinks","extLst").contains(local))
                         throw fail(Code.XLSX_UNSAFE_CONTENT);
@@ -174,7 +207,7 @@ final class ProductWorkbookZip {
         if(!allowed(path))return false;
         if(part.equals("_rels/.rels")){
             return (type.equals(OFFICE_REL+"officeDocument")&&path.equals("xl/workbook.xml"))
-                ||(type.equals(REL+"/metadata/core-properties")&&path.equals("docProps/core.xml"))
+                ||((type.equals(REL+"/metadata/core-properties")||type.equals(OFFICE_REL+"metadata/core-properties"))&&path.equals("docProps/core.xml"))
                 ||(type.equals(OFFICE_REL+"extended-properties")&&path.equals("docProps/app.xml"))
                 ||(type.equals(OFFICE_REL+"custom-properties")&&path.equals("docProps/custom.xml"));
         }
@@ -185,13 +218,49 @@ final class ProductWorkbookZip {
             ||(type.equals(OFFICE_REL+"theme")&&path.matches("xl/theme/theme[1-9][0-9]{0,2}\\.xml"));
     }
     private static boolean validDefinedName(String name,String value){
-        if("RM_GROUP_CODES".equals(name))
+        if("RM_GROUP_CODES".equals(name)){
+            if(value.matches("'?RM_DICT'?!\\$A\\$2"))return true;
             return value.matches("'?RM_DICT'?!\\$A\\$2:\\$A\\$[1-9][0-9]{0,3}")
                 &&Integer.parseInt(value.substring(value.lastIndexOf('$')+1))<=MAX_ROWS+1;
+        }
         if("_xlnm._FilterDatabase".equals(name))
             return value.matches("'?RM_DATA'?!\\$A\\$[12]:\\$F\\$[1-9][0-9]{0,3}")
                 &&Integer.parseInt(value.substring(value.lastIndexOf('$')+1))<=MAX_ROWS+2;
         return false;
+    }
+
+
+    private static boolean validValidationRange(String range){
+        if(range==null||!range.matches("D[1-9][0-9]{0,3}(:D[1-9][0-9]{0,3})?"))return false;
+        String[] cells=range.split(":");
+        int start=Integer.parseInt(cells[0].substring(1));
+        int end=Integer.parseInt(cells[cells.length-1].substring(1));
+        return start>=3&&end>=start&&end<=MAX_ROWS+2;
+    }
+    /** Admit only the observed inert LibreOffice calculation syntax flag.
+     * No arbitrary extensions, nested markup, formulas or external references. */
+    private static void inspectCalcExtension(XMLStreamReader reader,Budget budget)throws XMLStreamException{
+        if(reader.getAttributeCount()!=0)throw fail(Code.XLSX_UNSAFE_CONTENT);
+        int phase=0;
+        while(reader.hasNext()){
+            int e=reader.next();
+            if(e==XMLStreamConstants.CHARACTERS||e==XMLStreamConstants.SPACE){
+                if(!reader.isWhiteSpace())throw fail(Code.XLSX_UNSAFE_CONTENT);
+                continue;
+            }
+            String name=(e==XMLStreamConstants.START_ELEMENT||e==XMLStreamConstants.END_ELEMENT)?reader.getLocalName():"";
+            String ns=(e==XMLStreamConstants.START_ELEMENT||e==XMLStreamConstants.END_ELEMENT)?reader.getNamespaceURI():"";
+            if(e==XMLStreamConstants.START_ELEMENT&&++budget.elements>MAX_ELEMENTS)throw fail(Code.XLSX_LIMIT_EXCEEDED);
+            if(phase==0&&e==XMLStreamConstants.START_ELEMENT&&SPREADSHEET.equals(ns)&&"ext".equals(name)
+                    &&reader.getAttributeCount()==1&&"{7626C862-2A13-11E5-B345-FEFF819CDC9F}".equals(reader.getAttributeValue(null,"uri")))phase=1;
+            else if(phase==1&&e==XMLStreamConstants.START_ELEMENT&&"http://schemas.libreoffice.org/".equals(ns)&&"extCalcPr".equals(name)
+                    &&reader.getAttributeCount()==1&&"ExcelA1".equals(reader.getAttributeValue(null,"stringRefSyntax")))phase=2;
+            else if(phase==2&&e==XMLStreamConstants.END_ELEMENT&&"http://schemas.libreoffice.org/".equals(ns)&&"extCalcPr".equals(name))phase=3;
+            else if(phase==3&&e==XMLStreamConstants.END_ELEMENT&&SPREADSHEET.equals(ns)&&"ext".equals(name))phase=4;
+            else if(phase==4&&e==XMLStreamConstants.END_ELEMENT&&SPREADSHEET.equals(ns)&&"extLst".equals(name))return;
+            else throw fail(Code.XLSX_UNSAFE_CONTENT);
+        }
+        throw fail(Code.XLSX_INVALID_FORMAT);
     }
 
 }

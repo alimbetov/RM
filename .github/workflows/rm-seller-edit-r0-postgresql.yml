@@ -59,6 +59,7 @@ jobs:
     env:
       SPRING_PROFILES_ACTIVE: test
       RM_ONBOARD_R1D_HEAVY: 'true'
+      RM_ONBOARD_R1D_OFFICE: 'true'
       RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
       RM_TEST_DB_USERNAME: rm
       RM_TEST_DB_PASSWORD: rm_ci_only
@@ -74,6 +75,13 @@ jobs:
           cache: maven
       - name: Pin exact SHA
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install real LibreOffice Calc for workbook roundtrip
+        run: |
+          if ! command -v libreoffice >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libreoffice-calc
+          fi
+          libreoffice --version
       - name: Qualify tenant catalog, storefront revoke and warehouse scope in PostgreSQL
         run: >-
           mvn -B -ntp clean test
@@ -114,7 +122,9 @@ jobs:
               assert len(by_name) == len(cases)
               if methods is None:
                   methods = set(by_name)
-                  assert len(methods) >= (12 if 'R1aTest' in suite else 2)
+                  assert len(methods) >= (14 if 'R1aTest' in suite else 2)
+                  if 'R1aTest' in suite:
+                      assert 'onboardR1dActualLibreOfficeRoundtripPreservesExactLiteralValues' in methods
               for name in methods:
                   assert name in by_name, (suite, name, 'MISSING')
                   c = by_name[name]
