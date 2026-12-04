@@ -9959,3 +9959,34 @@ CREATE TRIGGER trg_report_event_discovery_no_truncate BEFORE TRUNCATE ON reporti
  FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
 REVOKE ALL ON reporting.int_report_event_discovery FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EVENT_DISCOVERY_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0299-report-bounded-inapp-dispatch dbms:postgresql splitStatements:false
+-- Explicit operator-approved audience for one immutable report event.
+-- No worker delivery authority, no retention or owner ACK.
+CREATE TABLE reporting.int_report_dispatch (
+ tenant_id uuid NOT NULL,event_id uuid NOT NULL,recipient_id uuid NOT NULL,
+ membership_version bigint NOT NULL CHECK(membership_version>=0),
+ account_version bigint NOT NULL CHECK(account_version>=0),
+ approved_by uuid NOT NULL REFERENCES public.iam_user_account(id),
+ approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id,recipient_id),
+ FOREIGN KEY(tenant_id,event_id) REFERENCES reporting.int_report_event_discovery(tenant_id,event_id),
+ FOREIGN KEY(recipient_id) REFERENCES public.iam_user_account(id)
+);
+CREATE TABLE reporting.int_report_inapp (
+ tenant_id uuid NOT NULL,event_id uuid NOT NULL,recipient_id uuid NOT NULL,
+ delivered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id,recipient_id),
+ FOREIGN KEY(tenant_id,event_id,recipient_id) REFERENCES reporting.int_report_dispatch(tenant_id,event_id,recipient_id)
+);
+-- The in-app row is both the DB-local effect and its durable delivery receipt.
+CREATE TRIGGER trg_report_dispatch_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_dispatch
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_dispatch_no_truncate BEFORE TRUNCATE ON reporting.int_report_dispatch
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_inapp_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_inapp
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_inapp_no_truncate BEFORE TRUNCATE ON reporting.int_report_inapp
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_dispatch,reporting.int_report_inapp FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_INAPP_FORWARD_ONLY'; END; $$;
