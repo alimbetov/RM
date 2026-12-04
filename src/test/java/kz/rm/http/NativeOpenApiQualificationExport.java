@@ -305,16 +305,16 @@ public final class NativeOpenApiQualificationExport {
             var controllerAudit=handler.getBeanType().getAnnotation(BusinessApiAudit.class);
             var methodAudit=handler.getMethod().getAnnotation(BusinessApiAudit.class);
             var findings=new TreeSet<String>();var journeys=new TreeSet<String>();
-            boolean needsRework=false,reviewed=false;
+            boolean needsRework=false,sourceReviewed=false;
             for(var annotation:Arrays.asList(controllerAudit,methodAudit)){
                 if(annotation==null)continue;
                 findings.addAll(Arrays.asList(annotation.findings()));
                 journeys.addAll(Arrays.asList(annotation.journeys()));
                 needsRework|=annotation.status()==BusinessApiAudit.Status.NEEDS_REWORK;
-                reviewed|=annotation.status()==BusinessApiAudit.Status.SOURCE_REVIEWED;
+                sourceReviewed|=annotation.status()==BusinessApiAudit.Status.SOURCE_REVIEWED;
             }
             require(!needsRework||!findings.isEmpty(),"Audit finding missing "+key);
-            exposureRow.put("businessApiAuditStatus",needsRework?"NEEDS_REWORK":reviewed?"SOURCE_REVIEWED":"NOT_AUDITED");
+            exposureRow.put("businessApiAuditStatus",needsRework?"NEEDS_REWORK":sourceReviewed?"SOURCE_REVIEWED":"NOT_AUDITED");
             exposureRow.put("businessApiAuditFindings",List.copyOf(findings));
             exposureRow.put("businessApiAuditJourneys",List.copyOf(journeys));
             exposureRow.put("businessApiAuditExecution","NOT_ASSERTED");
