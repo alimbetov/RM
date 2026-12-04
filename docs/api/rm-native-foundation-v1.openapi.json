@@ -9175,6 +9175,637 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy": {
+      "put": {
+        "operationId": "configureFxSellerPolicy",
+        "tags": [
+          "fx"
+        ],
+        "description": "Append immutable seller anchor policy under current offer authority and SALES_INTERNAL currency permission. No price mutation.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxSellerPolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxSellerPolicyReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CUR_R2A_POLICY_STALE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect typed code. Internal invariant failures remain 500.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails": {
+      "put": {
+        "operationId": "configureFxSellerGuardrail",
+        "tags": [
+          "fx"
+        ],
+        "description": "Append immutable guardrail revision; no price mutation.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxSellerGuardrailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxSellerGuardrailReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CUR_R2B_GUARDRAIL_STALE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect typed code. Internal invariant failures remain 500.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/calculations": {
+      "post": {
+        "operationId": "calculateFxSellerPrice",
+        "tags": [
+          "fx"
+        ],
+        "description": "Persist immutable calculation bound to current policy, exact latest official snapshot, offer version and guardrail. Exact digest replay; no price mutation.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxSellerCalculateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxSellerCalculationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CUR_R2A_POLICY_STALE; CUR_R2A_RATE_SUPERSEDED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect typed code. Internal invariant failures remain 500.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision": {
+      "post": {
+        "operationId": "decideFxSellerPrice",
+        "tags": [
+          "fx"
+        ],
+        "description": "Approve or reject an immutable calculation. Approval uses the existing storefront CAS and atomically persists price revision and decision; exact actor/action/key replay. Rejection does not change price.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "calculationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxSellerDecideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxSellerDecisionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CUR_R2A_POLICY_STALE; CUR_R2A_RATE_SUPERSEDED; CUR_R2A_DECISION_CONFLICT; CUR_R2A_REQUEST_KEY_CONFLICT; CUR_R2A_ACTIVE_NEGOTIATION; CUR_R2B_GUARDRAIL_STALE; CUR_R2B_CALCULATION_EXPIRED; CUR_R2B_RATE_TOO_OLD; CUR_R2B_PRICE_OUTSIDE_BOUNDS; CUR_R2B_PRICE_DELTA_EXCEEDED; STALE_OFFER_VERSION",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect typed code. Internal invariant failures remain 500.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reference/fx/nbrk/{currency}": {
+      "get": {
+        "operationId": "getOfficialNbrkRate",
+        "tags": [
+          "fx"
+        ],
+        "description": "Latest immutable official NBRK snapshot for exact date, no fallback. No implicit quote or repricing.",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxOfficialRateRevision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No official revision for the exact date"
+          },
+          "default": {
+            "description": "Other errors; inspect typed code. Internal invariant failures remain 500.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reference/fx/nbrk/{currency}/revisions": {
+      "get": {
+        "operationId": "listOfficialNbrkRateRevisions",
+        "tags": [
+          "fx"
+        ],
+        "description": "All official revisions for exact date, ascending revision; empty array when absent.",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FxOfficialRateRevision"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect typed code. Internal invariant failures remain 500.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11824,6 +12455,317 @@
           "executionEpoch",
           "expiresAt"
         ]
+      },
+      "FxSellerPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "anchorCurrency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "anchor": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "buffer": {
+            "type": "number",
+            "minimum": 0
+          },
+          "markup": {
+            "type": "number",
+            "minimum": 0
+          },
+          "roundingStep": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "expectedPolicyRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "anchorCurrency",
+          "anchor",
+          "buffer",
+          "markup",
+          "roundingStep",
+          "expectedPolicyRevision"
+        ]
+      },
+      "FxSellerGuardrailRequest": {
+        "type": "object",
+        "properties": {
+          "maxIncrease": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxDecrease": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minPrice": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "maxPrice": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "rateCalendarDays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 604800
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "maxIncrease",
+          "maxDecrease",
+          "minPrice",
+          "maxPrice",
+          "rateCalendarDays",
+          "ttlSeconds",
+          "expectedRevision"
+        ]
+      },
+      "FxSellerCalculateRequest": {
+        "type": "object",
+        "properties": {
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rateId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "policyId",
+          "rateId"
+        ]
+      },
+      "FxSellerDecideRequest": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          }
+        },
+        "required": [
+          "approve",
+          "requestKey"
+        ]
+      },
+      "FxSellerPolicyReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "anchor": {
+            "type": "number"
+          },
+          "buffer": {
+            "type": "number"
+          },
+          "markup": {
+            "type": "number"
+          },
+          "step": {
+            "type": "number"
+          }
+        }
+      },
+      "FxSellerGuardrailReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxIncreasePct": {
+            "type": "number"
+          },
+          "maxDecreasePct": {
+            "type": "number"
+          },
+          "minPriceKzt": {
+            "type": "number"
+          },
+          "maxPriceKzt": {
+            "type": "number"
+          },
+          "maxRateCalendarDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "calculationTtlSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FxSellerCalculationReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currentKzt": {
+            "type": "number"
+          },
+          "suggestedKzt": {
+            "type": "number"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "guardrailId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "guardrailRevision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FxSellerDecisionReceipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "calculationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "priceRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "FxOfficialRateRevision": {
+        "type": "object",
+        "properties": {
+          "snapshotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "importRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "nominal": {
+            "type": "number"
+          },
+          "rateKzt": {
+            "type": "number"
+          },
+          "validDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "semanticSha256": {
+            "type": "string"
+          },
+          "rawPayloadSha256": {
+            "type": "string"
+          }
+        }
       }
     }
   }

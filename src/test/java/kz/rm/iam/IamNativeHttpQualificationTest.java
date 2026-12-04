@@ -2400,7 +2400,8 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation)|fx/auto)(/.*)?"))
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation)|fx)(/.*)?")
+                        ||path.startsWith("/api/v1/reference/fx/"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
         var mapper=new tools.jackson.databind.ObjectMapper();
@@ -2441,8 +2442,14 @@ class IamNativeHttpQualificationTest {
             assertThat(response).as(key+" HTTP "+success).isNotNull();
             if(handler.getMethod().getReturnType()==void.class)assertThat(response.containsKey("content")).isFalse();
             else if(handler.getMethod().getReturnType()==org.springframework.http.ResponseEntity.class){
-                assertThat(handler.getMethod().getGenericReturnType().getTypeName()).isEqualTo("org.springframework.http.ResponseEntity<byte[]>");
+                if(key.equals("GET /api/v1/reference/fx/nbrk/{currency}")){
+                    var generic=(java.lang.reflect.ParameterizedType)handler.getMethod().getGenericReturnType();
+                    assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,generic.getActualTypeArguments()[0]);
+                    assertThat(responses).containsKey("404");
+                }else{
+                    assertThat(handler.getMethod().getGenericReturnType().getTypeName()).isEqualTo("org.springframework.http.ResponseEntity<byte[]>");
                 assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("application/octet-stream")).isTrue();
+                }
             }else assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,handler.getMethod().getGenericReturnType());
             var parameters=(java.util.List<?>)operation.get("parameters");
             var documentedParams=new java.util.TreeSet<String>();
@@ -2460,7 +2467,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(86).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(92).containsExactlyElementsOf(handlers.keySet());
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceLimits"),
             schemas,kz.rm.fx.auto.FxAutoGovernanceController.Limits.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceTarget"),
