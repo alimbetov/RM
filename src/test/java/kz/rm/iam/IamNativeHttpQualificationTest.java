@@ -2415,6 +2415,81 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+    @Test void r08NativeGalleryAndScannerHttp()throws Exception{
+        w3Postgres17();
+        boolean fixtureEnabled=Boolean.getBoolean("rm.avatar.http.clean-fixture");
+        if(Boolean.getBoolean("rm.r08.http.required"))assertThat(fixtureEnabled).isTrue();
+        else org.junit.jupiter.api.Assumptions.assumeTrue(fixtureEnabled,"R08 HTTP scanner fixture");
+        var t=w3RaceTenant("192.0.2.171");
+        var foreign=w3RaceTenant("192.0.2.172");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        byte[] bytes=w3Picture();
+        String intents=t.root()+"/files/media/upload-intents";
+        UUID source=UUID.fromString(mapper.readTree(mvc.perform(write(post(intents),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("mimeType","image/png","declaredSizeBytes",bytes.length,
+                "requestKey","R08_HTTP_"+UUID.randomUUID())))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        String upload=t.root()+"/files/upload-intents/"+source+"/content";
+        try(var ignored=kz.rm.files.NativeUploadQualificationFixture.httpScannerError()){
+            mvc.perform(write(put(upload),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("BINARY_IO_UNAVAILABLE"));
+        }
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),source)).isEqualTo("STAGED");
+        assertThat(jdbc.queryForObject("SELECT scan_status FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,t.id(),source)).isEqualTo("NOT_SCANNED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_object WHERE tenant_id=? AND id=? AND processing_token IS NOT NULL",Integer.class,t.id(),source)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),source)).isZero();
+        mvc.perform(write(put(upload),t.session(),t.csrf()).contentType("application/octet-stream").content(bytes))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AVAILABLE")).andExpect(jsonPath("$.scanStatus").value("CLEAN"));
+        mvc.perform(get(t.root()+"/files/media/"+source+"/content").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        UUID item=w3Item(t),foreignItem=w3Item(foreign);
+        String gallery=t.root()+"/catalog/items/"+item+"/gallery";
+        String rev=mapper.readTree(mvc.perform(get(gallery).secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("revision").asText();
+        long version=w3GalleryVersion(t,item);
+        String key="R08_ADD_"+UUID.randomUUID();
+        String add=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",0,"requestKey",key,
+            "expectedRevision",rev,"sellerApproved",true));
+        String first=mvc.perform(write(post(gallery+"/images"),t.session(),t.csrf()).content(add))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1))
+            .andExpect(jsonPath("$.images[0].sourceFileId").value(source.toString())).andReturn().getResponse().getContentAsString();
+        var firstJson=mapper.readTree(first);
+        String old=firstJson.get("mainImageId").asText(),next=firstJson.get("revision").asText();
+        mvc.perform(write(post(gallery+"/images"),t.session(),t.csrf()).content(add))
+            .andExpect(status().isOk()).andExpect(content().json(first));
+        mvc.perform(write(post(gallery+"/images"),t.session(),t.csrf()).content(add.replace(key,"R08_STALE_"+UUID.randomUUID())))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("GALLERY_STALE_REVISION"));
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+1);
+        assertThat(w3Receipts(t,item,key)).isEqualTo(1);
+        String replaceKey="R08_REPLACE_"+UUID.randomUUID();
+        String replace=mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",0,"requestKey",replaceKey,
+            "expectedRevision",next,"replaceImageId",old,"sellerApproved",true));
+        String replacement=mvc.perform(write(post(gallery+"/images"),t.session(),t.csrf()).content(replace))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.images.length()").value(1))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(replacement).get("mainImageId").asText()).isNotEqualTo(old);
+        mvc.perform(write(post(gallery+"/images"),t.session(),t.csrf()).content(replace))
+            .andExpect(status().isOk()).andExpect(content().json(replacement));
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+3);
+        assertThat(w3Receipts(t,item,replaceKey)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND id=?",String.class,t.id(),UUID.fromString(old))).isEqualTo("REVOKED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_catalog_public_variant WHERE tenant_id=? AND item_id=? AND state='ACTIVE'",Integer.class,t.id(),item)).isEqualTo(1);
+        String foreignGallery=foreign.root()+"/catalog/items/"+foreignItem+"/gallery";
+        String foreignRev=mapper.readTree(mvc.perform(get(foreignGallery).secure(true).cookie(foreign.session())).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).get("revision").asText();
+        long foreignVersion=w3GalleryVersion(foreign,foreignItem);
+        String foreignKey="R08_FOREIGN_"+UUID.randomUUID();
+        mvc.perform(write(post(foreignGallery+"/images"),foreign.session(),foreign.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("sourceFileId",source,"sortOrder",0,"requestKey",foreignKey,
+                "expectedRevision",foreignRev,"sellerApproved",true))))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(foreign.root()+"/files/media/"+source+"/content").secure(true).cookie(foreign.session()))
+            .andExpect(status().isForbidden());
+        assertThat(w3GalleryVersion(foreign,foreignItem)).isEqualTo(foreignVersion);
+        assertThat(w3Receipts(foreign,foreignItem,foreignKey)).isZero();
+        assertThat(w3GalleryVersion(t,item)).isEqualTo(version+3);
+    }
+
     @Test void w3q12NativeAddAndReplaceRejectStaleConcurrentWriter()throws Exception{
         w3Postgres17();
         var t=w3RaceTenant("192.0.2.141");var item=w3Item(t);var source=w3Upload(t,w3Picture(),true);

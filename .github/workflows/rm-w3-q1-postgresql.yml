@@ -123,6 +123,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mvn -B -ntp -Drm.w3.q1.required=true -Drm.avatar.final.required=true -Drm.avatar.http.clean-fixture=true '-Dtest=FilesR10bQualificationTest#concurrentAvatarReplacementAndRemovalPreserveSingleActiveReference+avatarOffboardRacesWithReplacementAndRevokesAccess+avatarProjectionExecutesOneHistoryQueryForEveryBoundedNonemptyPage+avatarReplacementRollbackPreservesReferenceAndHistory+crmAvatarVisibilityAndReplacementReusePrivateFileLifecycle,IamNativeHttpQualificationTest#avatarNativeHttpReturnsExactBytesAndRejectsDetachedOrRevokedReferences+avatarContactAndEmployeeNativeHttpRespectOwnerLifecycle+avatarFinalPopulatedHttpSqlBudgetAndBinaryUpload' test 2>&1 | tee target/w3-q1/avatar-final.log
           test "$(grep -c 'AVATAR-FINAL resource=' target/w3-q1/avatar-final.log)" -eq 20
+      - name: FAS R08 Native binary and gallery HTTP qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/r08
+          rm -f target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+          mvn -B -ntp -Drm.w3.q1.required=true -Drm.r08.http.required=true -Drm.avatar.http.clean-fixture=true '-Dtest=IamNativeHttpQualificationTest#r08NativeGalleryAndScannerHttp' test 2>&1 | tee target/w3-q1/r08/console.log
+          cp target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/w3-q1/r08/
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root=ET.parse("target/w3-q1/r08/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml").getroot()
+          cases=[c for c in root.findall("testcase") if c.attrib["name"]=="r08NativeGalleryAndScannerHttp"]
+          assert len(cases)==1
+          assert not any(cases[0].find(x) is not None for x in ("failure","error","skipped"))
+          PY
       - name: Local cache and partition benchmark qualification
         run: |
           set -euo pipefail

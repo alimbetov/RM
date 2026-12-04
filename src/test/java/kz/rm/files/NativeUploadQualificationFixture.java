@@ -8,11 +8,21 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Test-only CLEAN scanner, never installed as an application bean. */
 public final class NativeUploadQualificationFixture {
     private NativeUploadQualificationFixture(){}
+    private static final ThreadLocal<FileScanPort.Verdict> HTTP_VERDICT=
+        ThreadLocal.withInitial(()->FileScanPort.Verdict.CLEAN);
+    public static AutoCloseable httpScannerError(){
+        HTTP_VERDICT.set(FileScanPort.Verdict.ERROR);
+        return HTTP_VERDICT::remove;
+    }
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
     public static class CleanScannerConfig {
         @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
         @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="rm.avatar.http.clean-fixture",havingValue="true")
-        FileScanPort avatarQualificationScanner(){return key->FileScanPort.Verdict.CLEAN;}
+        FileScanPort avatarQualificationScanner(){return key->{
+            if(TransactionSynchronizationManager.isActualTransactionActive())
+                throw new AssertionError("Binary scan held an application transaction");
+            return HTTP_VERDICT.get();
+        };}
     }
     public static FileUploadCompletionService withCleanScanner(ApplicationContext context,Runnable duringScan){
         FileScanPort scanner=key->{
