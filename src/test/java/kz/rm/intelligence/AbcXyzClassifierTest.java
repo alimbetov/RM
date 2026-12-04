@@ -90,5 +90,30 @@ class AbcXyzClassifierTest {
         var incomplete=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed);
         assertThat(incomplete.state()).isEqualTo(FulfillmentCoverageLifecycle.State.POPULATION_INCOMPLETE);
         assertThat(incomplete.units()).isEmpty();
+        // A proof is bound to the whole scope, not merely tenant and time.
+        for(var wrongScope:List.of(
+            new FulfillmentCoverageLifecycle.Scope(scope.tenant(),new UUID(0,98),"KZT",scope.endExclusive()),
+            new FulfillmentCoverageLifecycle.Scope(scope.tenant(),scope.warehouse(),"USD",scope.endExclusive()),
+            new FulfillmentCoverageLifecycle.Scope(scope.tenant(),scope.warehouse(),"KZT",scope.endExclusive().plusWeeks(1)))){
+            var wrongCapture=new FulfillmentCoverageLifecycle.Capture(epoch,wrongScope,scope.from(),scope.until());
+            var denied=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,wrongCapture,weeks);
+            assertThat(denied.state()).isEqualTo(FulfillmentCoverageLifecycle.State.SCOPE_MISMATCH);
+            assertThat(denied.units()).isEmpty();
+        }
+        changed=new ArrayList<>(weeks);
+        changed.set(0,new FulfillmentCoverageLifecycle.Week(new UUID(0,97),scope,revision,
+            scope.week(0),scope.week(1),Set.of(sku,inactive),Map.of(),0,0));
+        var mixedEpoch=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed);
+        assertThat(mixedEpoch.state()).isEqualTo(FulfillmentCoverageLifecycle.State.SCOPE_MISMATCH);
+        assertThat(mixedEpoch.units()).isEmpty();
+        changed.set(0,new FulfillmentCoverageLifecycle.Week(epoch,scope,revision,
+            scope.week(0),scope.week(1),Set.of(sku,inactive),Map.of(),0,1));
+        var populationMismatch=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,capture,changed);
+        assertThat(populationMismatch.state()).isEqualTo(FulfillmentCoverageLifecycle.State.POPULATION_INCOMPLETE);
+        assertThat(populationMismatch.units()).isEmpty();
+        var shortCapture=new FulfillmentCoverageLifecycle.Capture(epoch,scope,scope.from(),scope.until().minusSeconds(1));
+        var shortProof=FulfillmentCoverageLifecycle.evaluate(scope,revision,now,shortCapture,weeks);
+        assertThat(shortProof.state()).isEqualTo(FulfillmentCoverageLifecycle.State.CAPTURE_GAP);
+        assertThat(shortProof.units()).isEmpty();
     }
 }
