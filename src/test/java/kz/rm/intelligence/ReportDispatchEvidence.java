@@ -196,6 +196,17 @@ public final class ReportDispatchEvidence {
             sessions.withActor(readerCookie.getValue(), reader->ctx.getBean(SelfServiceTenantOnboardingService.class)
                 .createAdditionalTenant(reader,isolated,"Isolated report LLP","Isolated report","KZ"));
             String isolatedRoot="/api/v1/tenants/"+isolated;
+            // Ownership is administrative, not an implicit operational RBAC grant.
+            mvc.perform(get(isolatedRoot+"/reports").secure(true).cookie(readerCookie))
+                .andExpect(status().isForbidden());
+            sessions.withActor(readerCookie.getValue(), owner -> {
+                var role = roles.createRole(owner, isolated, "REPORT_READER", "Report recipient").id();
+                for (var permission : List.of(DomainPermission.REPORT_READ, DomainPermission.FILES_READ,
+                        DomainPermission.SALES_ORDER_READ))
+                    roles.grant(owner, isolated, role, permission);
+                roles.assignOwnWorkingRole(owner, isolated, role);
+                return null;
+            });
             mvc.perform(get(isolatedRoot+"/reports").secure(true).cookie(readerCookie))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
             mvc.perform(get(isolatedRoot+"/radar/reports").secure(true).cookie(readerCookie))
