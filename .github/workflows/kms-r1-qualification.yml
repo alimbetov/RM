@@ -159,6 +159,15 @@ jobs:
               'kz.rm.iam.VirtualEnterpriseWorkforceSimulationTest': {
                   'enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer',
               },
+              'kz.rm.iam.IamNativeHttpQualificationTest': {
+                  'suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions',
+                  'readyPickerOffboardingAndRehireUseNativeHttp',
+                  'reversePickerOffboardingAndRehireUseNativeHttp',
+                  'xdTaskOffboardIndependentCommitOrdersPg',
+                  'xdCrmOffboardIndependentCommitOrdersAndKmsContinuityPg',
+                  'xdCommittedPickingDriftBlocksActivationPg',
+                  'reportDispatchRecoveryAndNativeBinaryPg',
+              },
           }
           for suite, names in required.items():
               root = ET.parse(Path('target/surefire-reports') / ('TEST-' + suite + '.xml')).getroot()
