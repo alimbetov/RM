@@ -20,11 +20,12 @@ public class CustomerIntelligenceController {
     private final NativeBuyerOrderHistory orderHistory;
     private final NativeCustomerOrderAnalytics analytics;
     private final CrmContractService contracts;
+    private final NativeCustomerActivityTimeline timeline;
     private final kz.rm.tasks.TaskCrmFollowupService followups;
     public CustomerIntelligenceController(NativeSessionService sessions,AuthenticatedCrmQueries crm,
-            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory,NativeCustomerOrderAnalytics analytics,CrmContractService contracts,kz.rm.tasks.TaskCrmFollowupService followups){
+            CrmInteractionService interactions,CrmBuyerLinkService links, NativeBuyerOrderHistory orderHistory,NativeCustomerOrderAnalytics analytics,CrmContractService contracts,kz.rm.tasks.TaskCrmFollowupService followups,NativeCustomerActivityTimeline timeline){
         this.sessions=sessions;this.crm=crm;this.interactions=interactions;this.links=links;
-        this.orderHistory=orderHistory;this.analytics=analytics;this.contracts=contracts;this.followups=followups;
+        this.orderHistory=orderHistory;this.analytics=analytics;this.contracts=contracts;this.followups=followups;this.timeline=timeline;
     }
     public record Overview(CrmCustomerService.Customer customer,
         BusinessHttpPage<CrmInteractionService.Interaction> interactions,
@@ -69,5 +70,14 @@ public class CustomerIntelligenceController {
             crm.getCustomer(actor,tenantId,customerId);
             return followups.listCustomerMine(actor,tenantId,customerId,limit,afterTaskId);
         });
+    }
+    @GetMapping("/{customerId}/activity")
+    public NativeCustomerActivityTimeline.Page activity(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID customerId,@RequestParam java.time.Instant from,@RequestParam java.time.Instant to,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,
+            @RequestParam(required=false) java.time.Instant afterAt,
+            @RequestParam(required=false) NativeCustomerActivityTimeline.Source afterSource,
+            @RequestParam(required=false) UUID afterId){
+        return timeline.read(NativeSessionCookie.require(request),tenantId,customerId,from,to,limit,afterAt,afterSource,afterId);
     }
 }

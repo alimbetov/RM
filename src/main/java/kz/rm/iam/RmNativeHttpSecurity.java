@@ -43,6 +43,8 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary",
+                        "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity",
+                        "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",

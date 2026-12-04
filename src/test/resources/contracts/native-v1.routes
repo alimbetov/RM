@@ -84,12 +84,14 @@ GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page SESSION
 GET /api/v1/tenants/{tenantId}/iam/roles/page SESSION
 GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions SESSION
 GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId} SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview SESSION

@@ -21,11 +21,12 @@ public class WarehouseIntelligenceController {
     private final AuthenticatedInventoryQueries inventory;
     private final AuthenticatedOrganizationLocations locations;
     private final WarehouseReservationAnalytics analytics;
+    private final WarehouseHistoricalAnalytics historical;
     public WarehouseIntelligenceController(NativeSessionService sessions,TenantAuthorization authorization,
             WarehouseStaffScopeService scopes,AuthenticatedInventoryQueries inventory,
-            AuthenticatedOrganizationLocations locations,WarehouseReservationAnalytics analytics){
+            AuthenticatedOrganizationLocations locations,WarehouseReservationAnalytics analytics,WarehouseHistoricalAnalytics historical){
         this.sessions=sessions;this.authorization=authorization;this.scopes=scopes;
-        this.inventory=inventory;this.locations=locations;this.analytics=analytics;
+        this.inventory=inventory;this.locations=locations;this.analytics=analytics;this.historical=historical;
     }
     public record Overview(LocationDto warehouse,BusinessHttpPage<StockBalanceDto> positions) {}
     public record Position(StockBalanceDto balance,BusinessHttpPage<InventoryMovementDto> movements) {}
@@ -67,5 +68,12 @@ public class WarehouseIntelligenceController {
             @RequestParam java.time.Instant from,@RequestParam java.time.Instant to){
         return sessions.withActor(NativeSessionCookie.require(request),
             actor->analytics.movements(actor,tenantId,warehouseId,itemId,from,to));
+    }
+    @GetMapping("/{warehouseId}/items/{itemId}/historical-summary")
+    public WarehouseHistoricalAnalytics.Result historicalSummary(HttpServletRequest request,
+            @PathVariable UUID tenantId,@PathVariable UUID warehouseId,@PathVariable UUID itemId,
+            @RequestParam java.time.Instant from,@RequestParam java.time.Instant to){
+        return sessions.withActor(NativeSessionCookie.require(request),
+            actor->historical.read(actor,tenantId,warehouseId,itemId,from,to));
     }
 }

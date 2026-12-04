@@ -2163,6 +2163,12 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isNoContent());
         mvc.perform(get(taskView).secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.items").isEmpty());
+        String activity=prefix+"/intelligence/customers/"+customer+"/activity";
+        mvc.perform(get(activity).secure(true).cookie(owner).param("from","2026-01-01T00:00:00Z")
+            .param("to","2027-01-01T00:00:00Z")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items").isArray());
+        mvc.perform(get(activity).secure(true).cookie(outsider).param("from","2026-01-01T00:00:00Z")
+            .param("to","2027-01-01T00:00:00Z")).andExpect(status().isForbidden());
         mvc.perform(write(delete(prefix+"/iam/roles/"+role+"/permissions/TASK_READ"),owner,csrf))
             .andExpect(status().isNoContent());
         mvc.perform(get(taskView).secure(true).cookie(owner)).andExpect(status().isForbidden());
@@ -2262,7 +2268,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(324);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(326);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();
