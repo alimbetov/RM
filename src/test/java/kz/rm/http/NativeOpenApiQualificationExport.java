@@ -146,6 +146,16 @@ public final class NativeOpenApiQualificationExport {
         }
         require(handlers.keySet().equals(frozen.keySet()),"Native MVC/frozen route mismatch");
 
+        var allowedExposure = new TreeSet<String>();
+        try (var input = NativeOpenApiQualificationExport.class.getResourceAsStream("/contracts/native-v1.response-exposure")) {
+            require(input != null, "Missing native response exposure baseline");
+            for (String line : new String(input.readAllBytes(), StandardCharsets.UTF_8).lines().toList()) {
+                if (line.isBlank() || line.startsWith("#")) continue;
+                require(allowedExposure.add(line), "Duplicate reviewed response exposure " + line);
+            }
+        }
+        var observedExposure = new TreeSet<String>();
+
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
         for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
@@ -274,6 +284,11 @@ public final class NativeOpenApiQualificationExport {
             exposureRow.put("responseExposureFindings",exposure.findings());
             exposureRow.put("responseExposureStatus",exposure.status());
             exposureRow.put("contextualExposureApprovals",exposure.approvedFields());
+            for (String finding : exposure.findings()) {
+                require(finding.endsWith(": SENSITIVE_FIELD_REVIEW") || finding.endsWith(": BINARY_CONTRACT_REVIEW"),
+                    "Unsupported native response exposure " + key + " | " + finding);
+                observedExposure.add(key + " | " + finding);
+            }
             exposureRow.put("tenantScopeEvidence","OPEN");
             exposureRow.put("objectScopeEvidence","OPEN");
             exposureRow.put("negativeDomainEvidence","OPEN");
@@ -296,6 +311,12 @@ public final class NativeOpenApiQualificationExport {
             "security",List.of(obj("nativeSession",List.of())),"paths",paths,
             "components",obj("securitySchemes",obj("nativeSession",obj("type","apiKey","in","cookie","name","__Host-rm-session")),
                 "schemas",schemas));
+        var unreviewedExposure = new TreeSet<>(observedExposure);
+        unreviewedExposure.removeAll(allowedExposure);
+        var obsoleteExposure = new TreeSet<>(allowedExposure);
+        obsoleteExposure.removeAll(observedExposure);
+        require(unreviewedExposure.isEmpty() && obsoleteExposure.isEmpty(),
+            "Native response exposure drift. Unreviewed " + unreviewedExposure + "; obsolete " + obsoleteExposure);
         validateRefs(spec,schemas.keySet());
         var report=obj("routes",handlers.size(),"reviewedDocuments",reviewed.size(),
             "structuralDrafts",review.size(),"productionAdmission","HOLD","reviewGaps",review);

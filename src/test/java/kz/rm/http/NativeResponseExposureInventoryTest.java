@@ -28,11 +28,17 @@ class NativeResponseExposureInventoryTest {
             .anyMatch(x->x.contains("passwordHash: FORBIDDEN_SECRET_FIELD"));
     }
     record Sensitive(String passwordHash,String email){}
+    public record Computed(UUID id) {
+        public String getPrivateKey() { return "fixture"; }
+        @com.fasterxml.jackson.annotation.JsonProperty("label")
+        public String label() { return "fixture"; }
+    }
     record Nested(List<Sensitive> items,Map<String,Object> payload){}
-    @jakarta.persistence.Entity static class UnsafeEntity {}
     ResponseEntity<List<Safe>> safe(){return null;}
     Nested nested(){return null;}
-    UnsafeEntity entity(){return null;}
+    Computed computed(){return null;}
+    List<kz.rm.security.kms.EncryptedValue> encrypted(){return null;}
+    kz.rm.iam.OrganizationEntity entity(){return null;}
     @Test void recursiveInventoryDistinguishesFlagsFromSafeShape() throws Exception {
         var safe=NativeResponseExposureInventory.inspect(getClass().getDeclaredMethod("safe"));
         assertThat(safe.findings()).isEmpty();
@@ -43,4 +49,13 @@ class NativeResponseExposureInventoryTest {
         assertThat(NativeResponseExposureInventory.inspect(getClass().getDeclaredMethod("entity")).findings())
             .anyMatch(x->x.contains("JPA_ENTITY"));
     }
+    @Test void detectsAdditionalJacksonGettersAndNestedCryptoMaterial() throws Exception {
+        var result = NativeResponseExposureInventory.inspect(getClass().getDeclaredMethod("computed"));
+        assertThat(result.fields()).contains("$.label : java.lang.String");
+        assertThat(result.findings()).containsExactly(
+            "$.privateKey: ADDITIONAL_JACKSON_PROPERTY", "$.privateKey: FORBIDDEN_SECRET_FIELD");
+        var encrypted = NativeResponseExposureInventory.inspect(getClass().getDeclaredMethod("encrypted"));
+        assertThat(encrypted.findings()).singleElement().asString().contains("CRYPTOGRAPHIC_MATERIAL");
+    }
+
 }

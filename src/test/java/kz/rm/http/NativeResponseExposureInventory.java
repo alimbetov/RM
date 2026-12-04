@@ -5,7 +5,6 @@ import org.springframework.http.ResponseEntity;
 import java.util.*;
 import java.lang.reflect.*;
 import tools.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /** Static inventory: findings require review, never evidence of an executed authorization check. */
@@ -32,6 +31,11 @@ final class NativeResponseExposureInventory {
         if(c.isAnnotationPresent(jakarta.persistence.Entity.class)){
             findings.add(path+": JPA_ENTITY "+c.getName());return;
         }
+        if(java.security.Key.class.isAssignableFrom(c)
+            || c.getName().equals("kz.rm.security.kms.EncryptedValue")
+            || c.getName().startsWith("kz.rm.security.kms.TenantKeyEntity")){
+            findings.add(path+": CRYPTOGRAPHIC_MATERIAL "+c.getName());return;
+        }
         if(c==Void.class||c==void.class||c.isPrimitive()||c.isEnum()||c==String.class||
             c==Boolean.class||c==Character.class||Number.class.isAssignableFrom(c)||c==UUID.class||
             c.getPackageName().equals("java.time"))return;
@@ -56,28 +60,30 @@ final class NativeResponseExposureInventory {
                 var property=component.getAccessor().getAnnotation(JsonProperty.class);
                 declared.add(property!=null&&!property.value().isEmpty()?property.value():component.getName());
             }
-            // Jackson's configured serialization introspector sees getters and mix-ins,
-            // not only record components. Custom serializers still need runtime fixtures.
-            var bean=mapper.serializationConfig().introspect(mapper.constructType(c));
+            var config=mapper.serializationConfig();
+            var introspector=config.classIntrospectorInstance().forOperation(config);
+            var jacksonType=mapper.constructType(c);
+            var annotations=introspector.introspectClassAnnotations(jacksonType);
+            var bean=introspector.introspectForSerialization(jacksonType,annotations);
+            if(bean.findAnyGetter()!=null||bean.findJsonValueAccessor()!=null
+                ||annotations.hasAnnotation(tools.jackson.databind.annotation.JsonSerialize.class))
+                findings.add(path+": CUSTOM_SERIALIZATION_REVIEW");
             for(var property:bean.findProperties()){
                 if(!property.couldSerialize())continue;
                 String name=property.getName();
-                if(!declared.contains(name)){
-                    String p=path+"."+name;
-                    findings.add(p+": ADDITIONAL_JACKSON_PROPERTY");
-                    classify(name,p,findings,c,route,approved);
-                }
-            }
-            for(var component:c.getRecordComponents()){
-                var accessor=component.getAccessor();
-                var ignore=accessor.getAnnotation(JsonIgnore.class);
-                var property=accessor.getAnnotation(JsonProperty.class);
-                if(ignore!=null&&ignore.value()||property!=null&&property.access()==JsonProperty.Access.WRITE_ONLY)continue;
-                String name=property!=null&&!property.value().isEmpty()?property.value():component.getName();
                 String p=path+"."+name;
-                fields.add(p+" : "+component.getGenericType().getTypeName());
+                var member=property.getAccessor();
+                if(member==null)continue;
+                var annotation=member.getAnnotation(JsonProperty.class);
+                if(!declared.contains(name)&&(annotation==null||annotation.value().isEmpty()))
+                    findings.add(p+": ADDITIONAL_JACKSON_PROPERTY");
+                if(member.hasAnnotation(com.fasterxml.jackson.annotation.JsonUnwrapped.class))
+                    findings.add(p+": CUSTOM_SERIALIZATION_REVIEW");
+                var type=member.getAnnotated() instanceof Method method
+                    ? method.getGenericReturnType() : ((Field)member.getAnnotated()).getGenericType();
+                fields.add(p+" : "+type.getTypeName());
                 classify(name,p,findings,c,route,approved);
-                walk(ResolvableType.forType(component.getGenericType(),t),p,active,types,fields,findings,mapper,route,approved);
+                walk(ResolvableType.forType(type,t),p,active,types,fields,findings,mapper,route,approved);
             }
         }finally{active.remove(marker);}
     }
