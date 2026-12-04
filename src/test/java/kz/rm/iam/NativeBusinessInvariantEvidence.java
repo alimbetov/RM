@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Independent PostgreSQL evidence for native HTTP journeys. Compare complete
- * tenant-local row fingerprints, never live payloads, raw credentials or PII.
+ * row fingerprints within the fixed tenant-local table inventory, never live payloads, raw credentials or PII.
  * Session activity, global lock buckets and asynchronous delivery state are
  * intentionally outside the business snapshot.
  */
@@ -22,6 +22,8 @@ final class NativeBusinessInvariantEvidence {
         "crm.customer_interaction","crm.customer_interaction_event");
     private static final List<String> SALES_TABLES=List.of(
         "crm.sales_order","crm.sales_order_line","crm.sales_order_status_event","crm.sales_checkout_receipt",
+        "crm.sales_order_qr_reference","crm.sales_order_pick_confirmation","crm.sales_reverse_pick_line",
+        "crm.inv_stocktake","crm.inv_stocktake_line",
         "crm.sales_preparation_receipt","crm.sales_pickup_credential","crm.sales_pickup_handover",
         "crm.sales_pickup_handover_line","crm.inv_stock_balance","crm.inv_stock_movement",
         "crm.inv_stock_reservation","crm.sales_return_request","crm.sales_return_line",

@@ -72,7 +72,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | EVT | G | R05.1 historical PostgreSQL 48/48, eight mandatory lifecycle cases verified at 42e9ffc6; residual global account and populated 0294 tests saved, execution pending | [R05.1Q.2](RM-FAS-RISK-R05.1Q.2.md); [R05.3Q–5Q](RM-FAS-RISK-R05.3Q-5Q.md) — QUALIFICATION_PENDING |
 | Notifications | G | Owner journey qualification open | Pending |
 | Audit | H | Review/open | Pending |
-| Cross-domain | H | Integrated qualification open | Pending |
+| Cross-domain | H | FE-XD-001: commerce no-effect oracle expanded; integrated qualification OPEN, execution pending | [R1](RM-FAS-CROSS-DOMAIN-R1.md) |
 | Finance | I | Verify approved boundary; post-MVP capabilities excluded | Pending scope disposition |
 | Marketing | I | Verify approved boundary; post-MVP capabilities excluded | Pending scope disposition |
 | Subscription | I | Verify approved boundary; post-MVP capabilities excluded | Pending scope disposition |
