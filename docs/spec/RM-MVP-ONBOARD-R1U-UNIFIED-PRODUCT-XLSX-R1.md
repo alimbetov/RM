@@ -204,7 +204,7 @@ Owner request 2026-12-04: supporting APIs that make uploads easy; align and test
 
 One wizard: configure → download/choose workbook → validate → inspect/fix → confirm → result. Show tenant and selected warehouse prominently. Preserve mode, locale, warehouse, document ref and timing while correcting a file; client-side transient settings scoped to current user/tenant, cleared on logout/switch. No raw workbook, session token or mutable confirmed plan in localStorage. Cross-device preference persistence is not required. After refresh reopen unexpired scoped validationId; if gone, request re-upload, not silent apply. Any changed file/settings create a new validation identity and immutable plan. Only actual upload-byte progress is reported; synchronous apply uses indeterminate progress, no fictitious job percentage or background queue.
 
-The wizard offers a blank template plus a separate sample download (sample rows cannot be mistaken for real goods; example workbook marked SAMPLE and rejected by validate). Existing data export for later edit modes, not mandatory initial release. Provide field-level hints, stable diagnostic codes with localized ru/kk/en messages, page/filter by invalid rows, download correctable workbook, exact result and links to ordinary product/stock screens. Display quantities/prices as exact decimal strings, not JavaScript floating arithmetic. Distinguish catalogue price from offer, receipt from on-hand, DRAFT from sellable. No automatic correction of SKU, price, qty, duplicate or category; present suggestions only, user corrects and revalidates. No arbitrary row editing or per-row writes in initial wizard; Excel remains the editor. No auto-publish, no undo import by deleting stock/catalog.
+The wizard offers a blank template plus a separate sample download (example workbook contains no importable rows in RM_DATA, examples only in RM_GUIDE; SAMPLE marker rejected by validate as an additional advisory safeguard). Existing data export for later edit modes, not mandatory initial release. Provide field-level hints, stable diagnostic codes with localized ru/kk/en messages, page/filter by invalid rows, download correctable workbook, exact result and links to ordinary product/stock screens. Display quantities/prices as exact decimal strings, not JavaScript floating arithmetic. Distinguish catalogue price from offer, receipt from on-hand, DRAFT from sellable. No automatic correction of SKU, price, qty, duplicate or category; present suggestions only, user corrects and revalidates. No arbitrary row editing or per-row writes in initial wizard; Excel remains the editor. No auto-publish, no undo import by deleting stock/catalog.
 
 ### 13.2 Existing endpoint reuse and actual gaps
 
@@ -286,3 +286,157 @@ Actual checks in design review:
 - At 2d6c6c5d current push inventory returned 23 queued runs, no exact-SHA admission. Dedicated seller-edit workflow is path-filtered and workflow_dispatch enabled; a documentation-only push is not a guarantee that the dedicated required run starts. No fresh Java/PG/HTTP test execution or workflow dispatch performed by this review. All applicable exact-SHA G0/R0/U/S/SEC/EDIT checks remain required.
 
 Next gate: establish G0/R0 at accepted SHA; implement and actually execute R1A–D in existing qualification harness, then G2 candidate routes with S01–S14 and U24, including actual workbook, PostgreSQL independent oracles and negative/concurrent/crash/recovery evidence. No AUDITED or PASS promotion. Production HOLD.
+
+
+## 15. ONBOARD-R1U-A — hard architecture review and hardened contract
+
+Owner request 2026-12-04: hard technical audit, improve usability to a high standard, design manual frontend editing in parallel. Static source baseline caaeeb059809a62426ec03d24e748b69c22896ce. This section and §16 are design refinements within original ONBOARD modes, not authorization to implement before G0/R0 or extend the frozen MVP. Existing §0–14 evidence is historical; the following explicit refinements govern the future implementation, subject to owner/architecture review. No new business module, route registration, runtime PASS, or mandatory gate weakening.
+
+### 15.1 Findings and dispositions
+
+| Finding | Severity | Evidence and risk | Required resolution |
+|---|---|---|---|
+| A01 | P0 | §6 protects requestKey and stock document but does not explicitly consume one executable preview once; fresh keys must not permit repeated non-stock effects | Unique successful receipt per executable preview within tenant/actor; exact original key replay, other key returns typed conflict and safe recovery hint |
+| A02 | P0 | §6 optional volatile preview conflicts with §13 refresh recovery, diagnostics and multiple instances | Explicit ephemeral validation lifetime and storage contract; durable success receipts independent of preview; no promise of cross-node preview recovery until proven |
+| A03 | P0 | Catalog item CAS, group assignment CAS and offer CAS are distinct; CatalogGroupService.assign accepts historical node, not current-head fence | Carry separate versions; group head revision race admitted only with qualified owner fence or explicit approved pinned historical contract; no guessed retarget |
+| A04 | P0 | CatalogItemService.lockedDraft restricts model/name edits; price add has different eligibility; existing card form must not imply everything writable | Action-based UI and owner rule parity; PUBLISHED metadata read-only, ARCHIVED not repriced/received; no archive/recreate workaround |
+| A05 | P0 | InventoryMovementService locks request stripe and owner rows; account/workspace/scope and item/stock order can conflict across a batch | Real PG lock DAG, bounded join and rollback proof; no outer TX by assumption or hidden chunking |
+| A06 | P0 | VerifiedActor bound to owning Native transaction; OrganizationMembershipEntity has id/status/@Version; current grants alone cannot prove no offboard/rehire ABA between preview/apply | Fresh trusted actor for every call; bind verified lifecycle incarnation/fence if owner exposes it; qualify dismissal/rehire, no cached actor or replay authorization. If unavailable, HOLD executable plan recovery across lifecycle transition |
+| A07 | P0 | Catalog price and stock DTOs both @Digits(15,4), Storefront positive price; XLSX parser and JS numbers could silently diverge | Shared canonical validation rules and database numeric proof; decimal strings, exact normalization, no binary float |
+| A08 | P0 | Ordinary CatalogItemController.create/price and metadata methods use CAS/constraints but do not expose requestKey receipts | Manual UI must not blindly retry non-idempotent writes or advertise exactly-once; recover via authorized reads and explicit user decision, add owner receipt only via separate approved gap correction |
+| A09 | P1 | CatalogQueryService.search returns Item summary without sourceName/effectivePrice/group; get returns Details with asOf; naive grid produces N+1 and inconsistent snapshot | Existing list + lazy detail first; qualify bounded owner projection only if measured need; no generic data patch API |
+| A10 | P1 | SAMPLE metadata can be modified and Excel list validation is advisory | Example workbook with empty RM_DATA and examples only in RM_GUIDE; no importable sample data by default; SAMPLE marker additionally rejected, never a security control |
+| A11 | P0 | Recoverable error file may contain sensitive or dangerous user input; diagnostic storage and authorization need clear bounds | Bounded normalized safe diagnostics, no raw binary retention by default, current authorization per page/export, TTL and cleanup, existing Files/PII policies |
+| A12 | P0 | Generic editable quantity/price cells confuse receipt, stocktake, correction, catalog price and offer price | Explicit operation-specific forms, old/new data, document reference, scopes; no direct balance mutation, no price rewriting |
+| A13 | P1 | Source document identity only scoped to XLSX; manual receipts lack universal document reference | Explicitly show scope of duplicate detection; do not claim cross-channel dedup. For initial import, no silent merge/splitting; manual source-document feature requires owner decision |
+| A14 | P1 | Form partial success and optimistic updates may misrepresent independent manual operations | One atomic owner action per save, truthful per-action status; compound edits through qualified batch only, reconcile partial results |
+| A15 | P1 | Previous 10/10 static and 16/16 synthetic checks are not runtime evidence | Keep evidence separation; executable parser/PG/HTTP/actual workbook/user journey tests with exact SHA required |
+
+A01–A15 are design findings/risks, not claims of exploitable runtime defects in the unimplemented importer. Actual source observations: CatalogItemService, CatalogGroupService, CatalogQueryService, CatalogItemController, InventoryStockController, InventoryStocktakeController, StorefrontOfferController, VerifiedActor, NativeSessionService, OrganizationMembershipEntity, IamProfileController, IamEmployeeController, TenantEmployeeDirectory. R0 re-read HEAD and qualify applicable owners. Do not mark any as AUDITED from this document.
+
+### 15.2 Single canonical command planning and safe replay
+
+Build an immutable typed plan from XLSX or later approved same-mode UI input. There is exactly one source of owner rule truth; local form checks are hints, server validation is authoritative. Parser maps source to typed candidate values; resolver uses authorized owner reads; planner binds actual owner versions and action semantics; executor calls existing owner services. A workbook row is not a generic JSON patch, and the planner must not duplicate owner domain rules with permissive alternatives. Current DRAFT receipt eligibility verified statically; group version and full file atomicity not yet proven.
+
+Each READY preview has one successful execution maximum. Bind receipt uniqueness to (tenant, actor, previewId), with separate requestKey binding and source-document identity from §6. All uniqueness constraints and owner effects in same transaction. Two tabs with same preview/new keys cannot both execute; same original requestKey + same immutable confirmation returns original receipt with fresh admission; different key for consumed preview returns PREVIEW_ALREADY_APPLIED and safe original receipt reference only if caller has present result visibility. Never reinterpret an already committed preview as a new import. Old preview not accepted with altered settings, warnings, document, new file or new identity. For different previews of same document, DOCUMENT_CONFLICT before effects. No raw cookie, JWT, password, actor or PII in preview identity. Bind authorization context to current actor and tenant and an owner-supported lifecycle incarnation; stale context cannot revive after dismissal/rehire. If a fence is not available and cannot be qualified without prohibited change, HOLD reusable executable previews for that flow. Fresh revalidation creates a new preview. Committed historical result visibility follows current authorization, not expired preview. Distinguish NO_CONFIRMED_RECEIPT from confirmed rollback; do not automatically re-submit with new key.
+
+### 15.3 Recovery, storage, privacy and resources
+
+Validation handle and executable preview distinct, both opaque and bound to actor/tenant. Proposed 30-minute TTL, no renewal merely by GET. While within TTL, support refresh recovery within the qualified deployment; if cache/storage lost or another node lacks it, return typed VALIDATION_UNAVAILABLE and require re-upload, not a blank success or new automatic write. Multi-instance consistent recovery is a release prerequisite only when deployment promises it; minimal short-lived normalized validation persistence if needed, reviewed against KMS/Files/privacy policy; no generic import entity/business ledger. For error workbook use only authorized normalized input and safe diagnostics; dangerous cells replaced with blank or escaped literal; no raw uploaded binary retrieval. Storage limits bound per actor/tenant and global active previews, normalized bytes, retention and cleanup, rate limits and concurrent operations. Candidate caps based on §8, no unlimited list. Quota values and storage implementation need measured qualification. Any canceled or expired plan must not erase committed receipt/document dedup tombstones. Client clears transient settings on logout/switch, does not persist sensitive rows, tokens or IAM data. Local wizard may preserve mode/locale/document/warehouse for correction within active session; recheck on each action. No new async jobs. Actual network upload bytes may show progress; no false server completion percentage.
+
+### 15.4 Advanced usability without generic ETL
+
+- Guided mode cards: New products / Edit product data / Change prices / Receive goods. INITIAL_CREATE first; remaining existing ONBOARD modes separate gates. Clearly show which modes available and reasons without leaking objects. Offer price explicitly distinguished; KZT default fixed, active assigned warehouse selected once; do not guess if multiple.
+- Dynamic blank template, localized descriptions, list of current categories using range/named references instead of fragile inline validation string; dictionary completeness bounded, if too large offer authorized lookup/filter or safe typed code and clear instruction, never truncate silently. Example sheet separate from RM_DATA; explain leading zeros and exact decimal text; frozen header, filters, accessible required labels, column widths, no macros. Provide guide and downloadable errors.
+- Preflight client file size/extension only convenience, authoritative server parser validates OOXML, no hidden/merged/unexpected data. Server processes all rows, stable physical row number. Show distinct row counts, issue counts, command counts, old/new values and actionable localized hints; warnings acknowledge exact digest. Filters and sorting are view only. No auto-fix price/quantity/SKU, no automatic substitution of similar category. Correct in Excel and revalidate same settings.
+- Results: counts of cards, groups, revisions, movement lines separately; row-by-row result, existing detail links under current permission, status DRAFT/non-sellable; show history and exact retry. Sample and protocol export P1. Manual editing form per §16 accessible from same workspace. No undo business ledger; correction via owner commands.
+- Accessibility and responsiveness: keyboard navigation, focus first error, explicit labels, screen-reader live summary, don't rely on color, display localized error text plus stable code, responsive single-row detail on small screen; unsaved change prompt, confirm disabled until authoritative preview; loading/empty/error/expired/conflict/unknown result distinguished. No generic spreadsheet UI or arbitrary source-column mapper in initial release.
+
+### 15.5 Qualification additions to existing U/S/SEC/EDIT
+
+| ID | Mandatory scenario | Independent proof |
+|---|---|---|
+| A-Q01 | same preview, two concurrent different keys, no stock | at most one receipt/effect, safe conflict and retry; SQL unique and history |
+| A-Q02 | same preview, same key, lost response, expired preview | same durable receipt, no duplicate owner effects, fresh grant |
+| A-Q03 | dismissal and safe rehire/account/role change after preview | stale plan cannot revive; new preview required; owner lifecycle evidence |
+| A-Q04 | preview cache expiry/eviction/second node/restart, error export | qualified recovery or explicit unavailable; no writes/leak; committed result independent |
+| A-Q05 | decimal boundaries 15 integer/4 fraction; localized text; zero/blank and precision | XLSX and manual typed commands have parity, no silent rounding |
+| A-Q06 | changed group head vs assign; separate group/item version races | qualified current-head fence or HOLD; no hidden retarget |
+| A-Q07 | sample download, malformed metadata, guide and hidden rows | zero example importable rows, no false execution, all real rows checked |
+| A-Q08 | diagnostics limits, foreign values, unsafe formulas, concurrent quota | bounded processing, no foreign data, safe corrected workbook |
+| A-Q09 | manual non-receipted command timeout | no blind replay, authorized reconciliation; explicit unknown vs success |
+| A-Q10 | batch vs manual writers, movement stripe order, rollback after owner action | real concurrent PG schedules, invariant/ledger and receipts unchanged on failure |
+| A-Q11 | XLSX and manual equivalent business action | same owner permissions, lifecycle constraints and histories; normalized business state equivalent |
+| A-Q12 | accessible wizard and conflict feedback, filtered rows | keyboard/user path; all-or-nothing plan unchanged, no hidden mutations |
+
+These are refinements to existing acceptance matrix; reconcile duplicate invariants, not inflated test counts. Source review is not test execution. No dedicated new CI gate; use existing qualification harness and evidence policy.
+
+## 16. ONBOARD-R1U-M — Manual Frontend Editing Workspace
+
+Design intent: users should not need Excel for routine work. Provide ordinary forms next to import/export in one seller workspace. Use existing owner commands and current authorized read DTOs, not a second product model or generic CRUD. This is frontend design pending G2; no claim that a frontend exists or route is production-admitted. Interpreting owner request as editing business data by users; personal account and employee forms are also covered separately in §16.6, explicitly excluded from XLSX.
+
+### 16.1 Information architecture and forms
+
+One workspace 'Товары и остатки': filters SKU/model/state, current tenant, product list, actions New product / Import / Export (when edit mode qualified) / History. Current list uses CatalogQueryService.search Item summaries; row detail lazy loads CatalogQueryService.get(itemId,asOf) with sourceName, effectivePrice and groupAssignment; list does not promise joined fields unavailable in current DTO. No N+1 calls per visible row. If richer grid needed, bounded tenant-authorized owner read projection after benchmark and review. Mobile detail form as alternative to grid.
+
+| Form/action | Editable inputs | Read-only/context | Owner route relative to /api/v1/tenants/{tenantId} |
+|---|---|---|---|
+| New product | SKU, name/locale, optional model | PRODUCT, tenant, DRAFT | POST /catalog/items |
+| Product metadata | model, localized name, language | immutable SKU/kind, item state, version | PUT /catalog/items/{itemId}/model; PUT /catalog/items/{itemId}/translation |
+| Category | choose existing group code/name | current immutable node and assignment revision | PUT /catalog/groups/items/{itemId}/assignment |
+| Catalogue price | amount KZT, effectiveFrom | current effective price, price history, item rowVersion | POST /catalog/items/{itemId}/prices |
+| Offer price | explicit selected offer, title, positive amount, permitted currency | offer state/version, existing offer history | PUT /storefront/offers/{offerId}/price |
+| Warehouse receipt | assigned active warehouse, positive quantity | product identity, current authorized balance and reserved | POST /inventory/receipts |
+| Stock correction | explicit signed delta, current permissions | before/after illustration not authoritative; reserved and policy | POST /inventory/corrections |
+| Stocktake | selected warehouse/items, actual counted amount >=0 | stocktake state and each line version | POST /inventory/stocktakes; PUT /inventory/stocktakes/{stocktakeId}/lines/{itemId}; POST /inventory/stocktakes/{stocktakeId}/post or /cancel |
+| Product/offer publication | explicit confirmation only | prerequisites/state/version | POST /catalog/items/{itemId}/publish; POST /storefront/offers/{offerId}/publish |
+| Lifecycle archive/pause/hide | separate explicit confirmation | owner blockers/history | existing /archive, /pause, /hide actions |
+
+Exact HTTP methods/DTOs reviewed on baseline; no new route registrations. Storefront creation via existing controller createDisplayDraft and its current rules, not assumption that any service draft is identical to HTTP create. Stocktake current Start max 100 itemIds, preserve limit; not combined import of 1000 counted quantities. Receipt manual DTO currently locationId/itemId/quantity/requestKey, no businessDocumentRef; do not show a required persisted source-document field in this manual form until actual owner contract. Manual correction separate from receipt; use actual permission INVENTORY_ADJUST and ordinary service safeguards, never set onHand directly. Warehouse scope required in strict admitted mode; use §13 context projection or existing qualified scoped query, no owner grant assumption. Currency display/policy consistent with current owner routes; initial KZT import only, no automatic FX.
+
+### 16.2 Field enablement and command parity
+
+| State / action | DRAFT | PUBLISHED | ARCHIVED |
+|---|---|---|---|
+| SKU/kind update | No | No | No |
+| Model/name translation | Yes with CATALOG_WRITE | No (lockedDraft) | No |
+| Catalogue price revision | Yes with grant | Yes with grant | No |
+| Receipt | Yes if owner/scope eligible | Yes if owner/scope eligible | No |
+| Reservation | No | Existing sales/stock rules | No |
+| Publish | If prerequisites + grant | No duplicate publish | No |
+| Category | owner assignment contract and import current-head policy, separate CAS | same | no new archive-edit workflow without explicit owner review |
+
+Category owner currently verifies kind and revision but not a DRAFT-only state or current head; UI should conservatively not offer archived assignment in this workspace. This is UI design choice, not assertion about current service prohibition. No change to existing owner contract unless confirmed gap and review. Read-only disabled fields with explanatory help are advisory; server enforces actual grants/status. Group dropdown search by code and label may require qualified query extension; current owner search supports kind/currentOnly/paging, not arbitrary text search.
+
+### 16.3 Saving and conflict resolution
+
+A manual form opens from fresh authorized detail snapshot. Keep base values and current owner version(s) separately: item rowVersion, assignment revision, offer rowVersion, stocktake line expectedVersion; not one common version. Dirty flags local only. Validate input locally using same display rules; send explicit typed owner DTO on save. For single owner command success refresh affected detail/version from response/read, show actual persisted state and history. No optimistic success before response. On 409 stale version, fetch current authorized detail, show three-way comparison base / attempted / current, preserve unsaved input, offer Reload or explicit Reapply after user reviews newer value; no auto merge/force update. If permission revoked, clear restricted values and disable save. Multiple independent edits: each manual form is one owner operation. If user chooses multiple sequential actions, show separate status and re-read version between calls; do not claim all-or-nothing across HTTP calls. For unified atomic multi-row operations use qualified import plan only. Do not automatically update price after product create or receipt before user confirms respective action.
+
+Request recovery: movement/stocktake commands that have requestKey use stable per-intent key, same payload replay, never new key on timeout. Catalog create/price/metadata and offer update current contracts do not have dedicated request receipts; timeout remains UNKNOWN until authorized current detail/history checked. UI cannot infer authorship from current equal value; no silent replay. For conflict or outcome uncertainty show refresh and safe follow-up; only user-approved new intent after reconciliation. Sensitive data not placed in browser persistent storage. Manual results indicate command, actual status and receipt/owner identity where existing route exposes it; no fake unified import receipt for manual save.
+
+### 16.4 Mass update via Excel, export-edit-reimport
+
+Later original CATALOG_EDIT, PRICE_UPDATE, STOCK_RECEIVE modes, independently qualified. Export only selected authorized PRODUCT rows, explicit action mode, stable target ID/version binding (server-issued manifest or signed/opaque export context, review storage/signing key policy). Version must not be silently replaced with latest at validation. Reordering rows and editing permitted cells fine; identity cannot be forged or changed, duplicates rejected. Do not identify existing item by localized name. Exported row contains human SKU, name, current read-only context and editable columns separated; machine identity protected for usability, server verifies. Candidate per-mode forms:
+
+| Mode | Editable | Non-editable/reference |
+|---|---|---|
+| CATALOG_EDIT | DRAFT model, permitted translation; optional explicit category assignment as separate action | SKU, kind, state, item version, assignment revision |
+| CATALOG_PRICE | new amount, effective date per approved template policy | current price, item version, KZT |
+| OFFER_PRICE | new positive amount, title only if allowed by owner | explicit offer identity/version, current currency/state |
+| STOCK_RECEIVE | positive quantity | SKU, selected warehouse, source-document context; no editable onHand/reserved |
+
+Blank update cell means no action, no implicit clear. If explicit model removal needed manual owner contract supports null only where permitted; Excel CLEAR instruction excluded until explicit versioned action review. Export old/current data is not authority; current version and grants rechecked, unchanged operations not silently converted into new revisions. Price changes with explicit distinct effectiveFrom can be intentional; no best-effort value suppression. If one row invalid/stale, no batch apply; user downloads errors, corrects, revalidates. The currently proposed 13 import routes remain canonical; no new generic patch/bulk user endpoint in this design. Later export selection may need POST bounded read-only request if URL length exceeds safe limits; separate API review, do not register or count now.
+
+### 16.5 Manual form qualification
+
+| ID | Scenario | Expected |
+|---|---|---|
+| M01 | Create DRAFT through ordinary UI | owner DTO, valid SKU, no hidden publication/price/stock |
+| M02 | Edit DRAFT name/model, stale version | authorized save and history; 409 preserves dirty input, no silent overwrite |
+| M03 | Published/archived form | only applicable owner actions, direct invalid request rejected |
+| M04 | Group change with independent assignment revision | no confusion with item version; stale conflict |
+| M05 | Catalogue vs offer price, zero/positive constraints | separate histories, immutable existing orders/quotes |
+| M06 | Receipt, correction, stocktake | quantities/permissions/limits independent, ledger invariant |
+| M07 | Scope revoke/tenant switch while form open | deny server write, clear unauthorized state |
+| M08 | timeout and double-click for movement and non-receipted commands | stable keys where supported, otherwise unknown/reconcile, no blind duplicate |
+| M09 | multi-form sequential partial failure | truthful per-action state, fresh version, no false atomicity |
+| M10 | equivalent single-row XLSX vs manual | same owner invariants and histories with independent SQL comparison |
+| M11 | export/edit/reimport stale/forged identity | no effect; exact CAS; corrected file new preview |
+| M12 | keyboard/mobile/locale/errors and unsaved changes | usable accessible workflow; no client-only authorization |
+| M13 | personal profile and employee record version conflicts | separate IAM permission/PII boundaries, no cross-tenant access or spreadsheet leakage |
+| M14 | account/email/password/security actions | existing dedicated IAM flows, never generic profile patch or batch import |
+
+M01–M14 design acceptance; relevant existing service tests reused only on same invariant and exact SHA. Manual frontend UAT uses real authorized HTTP under applicable release gates, not mock only. Backend changes limited to verified owner contract defects or explicitly approved narrow support projection. No new IAM/CRM import functionality.
+
+### 16.6 Separate user and employee editing (if 'user data' is literal)
+
+User account screen 'Мой профиль': GET/PUT /api/v1/iam/me/profile, fields displayName, phoneE164, expectedVersion per IamProfileController.ProfileRequest. Current user only; no userId in payload. Email change uses POST /email-change-requests, POST /email-change-confirmations, DELETE /email-change-requests; password change dedicated POST /password/change; existing verification/session invalidation semantics preserved. No credentials, password/email proof, roles or tokens in spreadsheet, logs, drafts or generic editable grid.
+
+Employee administration screen under tenant: GET/PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel; search POST /iam/members/search (privacy-preserving existing contract). Personnel fields employeeNumber, lastName, firstName, middleName, expectedVersion. TenantEmployeeDirectory owner-gated, encrypted storage and versioned event history; use exact current owner contract, not assume ADMIN can edit. Separate ordinary invitation, dismissal, rehire and RBAC actions, not editable profile fields. Personal profile vs tenant personnel not merged, no cross-tenant or generic IAM bulk edits. No persisted browser draft of PII, no generic spreadsheet export of employees, no direct profile schema modifications. CRM data import remains subject to original privacy/consent gate.
+
+## 17. Revised delivery decision and evidence requirements
+
+- Hard design review and manual form designs can proceed in parallel with FAS; no implementation of importer before SERVICE_FUNCTIONAL_COMPLETE@SHA and SELLER_EDIT_SECURITY_PASS. Current scope freeze and approved extension authority remain unchanged.
+- R0: resolve A03–A08 owner contract gaps, numeric/schema, lifecycle and lock analysis; execute existing seller-edit PostgreSQL gates, reconcile exact SHA. A01/A02/A10/A11 design proof at R1A/B; durable preview consumption/document/receipt at R1C; R1D concurrency, crash, bounded performance and independent oracle. G2-S and manual frontend UAT after existing admission; M13/M14 reuse IAM flows after their gates, no IAM expansion.
+- Do not report 'most advanced' or 'best' until comparative product/UAT evidence; product target is low-friction, safe, predictable one-workbook import and equally understandable manual forms. Measure task completion, errors corrected on first retry, time from first upload to valid preview, real parse/PG latency, peak memory, lock waits and user recovery. Proposed usability targets require pilot baseline, no invented SLA.
+- §13.3 remains single candidate API inventory (13 routes, 11 P0 + 2 P1); manual form routes are existing owner APIs, not new importer endpoints. No production or AUDITED promotion by this review. Prior design simulations remain illustrative, not runtime test results.
