@@ -297,7 +297,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-targeted-pg.yml",
-      "reviewedBlob": "4cff0c37f29e9312e1ad531f7623414ae8a7dc6e",
+      "reviewedBlob": "d23d20ab5614a238379c3b1c45f1b9f1025255f3",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": false,
       "directReview": [
@@ -305,7 +305,8 @@
         "ISOLATED_INTELLIGENCE_DIAGNOSTICS_ONLY",
         "LINEAR_HISTORY_SCOPE_GUARD",
         "ARS_NINE_REQUIRED_CASES_ADDED_NO_EXECUTION_POLICY_CHANGE",
-        "D06C_FIXTURE_XLSX_ARTIFACT_AND_CHECKSUM_VALIDATION_NO_GATE_CHANGE"
+        "D06C_FIXTURE_XLSX_ARTIFACT_AND_CHECKSUM_VALIDATION_NO_GATE_CHANGE",
+        "FF03_TARGETED_ABC_XYZ_TEST_ADDITION_ONLY_NO_EXECUTION_POLICY_CHANGE"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED"
