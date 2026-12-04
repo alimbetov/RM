@@ -2715,6 +2715,63 @@ class IamNativeHttpQualificationTest {
         NativeRuntimeContractQualification.typedErrorMatrix(context,mapping);
     }
 
+    @Test void fasPublicStorefrontOpenApiMatchesAnonymousHandlers() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var handlers=new java.util.TreeMap<String,org.springframework.web.method.HandlerMethod>();
+        for(var e:mapping.getHandlerMethods().entrySet()){
+            if(e.getValue().getBeanType()!=kz.rm.storefront.PublicStorefrontController.class)continue;
+            for(var method:e.getKey().getMethodsCondition().getMethods())
+                for(String path:e.getKey().getPatternValues()){
+                    assertThat(method.name()).isEqualTo("GET");
+                    assertThat(handlers.put(path,e.getValue())).isNull();
+                }
+        }
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var doc=mapper.readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-public-storefront-v1.openapi.json")),java.util.Map.class);
+        assertThat((java.util.List<?>)doc.get("security")).isEmpty();
+        var paths=(java.util.Map<?,?>)doc.get("paths");
+        assertThat(paths.keySet().stream().map(Object::toString).sorted().toList())
+            .containsExactlyElementsOf(handlers.keySet());
+        assertThat(handlers).hasSize(2);
+        var schemas=(java.util.Map<?,?>)((java.util.Map<?,?>)doc.get("components")).get("schemas");
+        for(var e:handlers.entrySet()){
+            var methods=(java.util.Map<?,?>)paths.get(e.getKey());
+            assertThat(methods.keySet().stream().map(Object::toString).toList()).containsExactly("get");
+            var op=(java.util.Map<?,?>)methods.get("get");
+            var params=new java.util.TreeSet<String>();
+            for(var value:(java.util.List<?>)op.get("parameters")){
+                var param=(java.util.Map<?,?>)value;
+                assertThat(params.add(param.get("in")+":"+param.get("name"))).isTrue();
+            }
+            var actual=new java.util.TreeSet<String>();
+            for(var parameter:e.getValue().getMethod().getParameters()){
+                if(parameter.isAnnotationPresent(org.springframework.web.bind.annotation.PathVariable.class))
+                    actual.add("path:"+parameter.getName());
+                else if(parameter.isAnnotationPresent(org.springframework.web.bind.annotation.RequestParam.class))
+                    actual.add("query:"+parameter.getName());
+                else throw new AssertionError("Unexpected anonymous handler parameter");
+            }
+            assertThat(params).containsExactlyElementsOf(actual);
+            var response=(java.util.Map<?,?>)((java.util.Map<?,?>)op.get("responses")).get("200");
+            var headers=(java.util.Map<?,?>)response.get("headers");
+            assertThat(((java.util.Map<?,?>)((java.util.Map<?,?>)headers.get("Cache-Control")).get("schema")).get("const"))
+                .isEqualTo("no-store");
+            var type=(java.lang.reflect.ParameterizedType)e.getValue().getMethod().getGenericReturnType();
+            assertThat(type.getRawType()).isEqualTo(org.springframework.http.ResponseEntity.class);
+            if(e.getKey().contains("/images/")){
+                assertThat(type.getActualTypeArguments()[0]).isEqualTo(byte[].class);
+                assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("image/png")).isTrue();
+            }else{
+                assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,type.getActualTypeArguments()[0]);
+                var card=(java.util.Map<?,?>)schemas.get("PublicCard");
+                var images=(java.util.Map<?,?>)((java.util.Map<?,?>)card.get("properties")).get("images");
+                assertNativeFoundationRecord((java.util.Map<?,?>)images.get("items"),schemas,kz.rm.files.CatalogPublicProductMedia.Image.class);
+            }
+        }
+    }
+
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);

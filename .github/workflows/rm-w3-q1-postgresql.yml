@@ -100,6 +100,21 @@ jobs:
               assert f"W3-Q1.4 process mode={mode} exit={code}" in log, mode
           assert log.count("W3-Q1.4 process mode=RECOVER exit=0") >= 2
           PY
+      - name: FAS Storefront exact-SHA PostgreSQL evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/storefront
+          # Preserve required service/media reports from the preceding populated run.
+          cp target/surefire-reports/TEST-kz.rm.storefront.PublishedOfferQrQualificationTest.xml target/w3-q1/storefront/
+          cp target/surefire-reports/TEST-kz.rm.files.CatalogPublicProductMediaQualificationTest.xml target/w3-q1/storefront/
+          # Do not accept an unrelated or stale report for the targeted Native journey.
+          rm -f target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/surefire-reports/TEST-kz.rm.storefront.StorefrontManagementQualificationTest.xml
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=StorefrontManagementQualificationTest,IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp+reversePickerOffboardingAndRehireUseNativeHttp+catalogOrganizationAndFileMetadataOpenApiMatchesNativeHandlers+fasPublicStorefrontOpenApiMatchesAnonymousHandlers+exportCompleteNativeOpenApiStructuralContract' test 2>&1 | tee target/w3-q1/storefront/console.log
+          cp target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/w3-q1/storefront/
+          cp target/surefire-reports/TEST-kz.rm.storefront.StorefrontManagementQualificationTest.xml target/w3-q1/storefront/
+          cp -r target/qr07-full-pg/native-openapi target/w3-q1/storefront/
+          python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/w3-q1/storefront --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
       - name: Avatar final exact-SHA qualification
         run: |
           set -euo pipefail
