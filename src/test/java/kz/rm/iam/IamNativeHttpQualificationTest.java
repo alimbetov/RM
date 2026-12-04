@@ -997,6 +997,35 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.state").value("PUBLISHED"));
         mvc.perform(get(storePath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
         mvc.perform(get(offerPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        if(!reverse){
+            // Exercise discovery with a real second offer and a fresh role revocation.
+            String another=mapper.readTree(mvc.perform(write(post(storeRoot+"/offers"),owner,oc)
+                .content(mapper.writeValueAsString(java.util.Map.of("catalogItemId",itemId.toString(),
+                    "title","Second draft","amount",110,"currency","KZT"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+            var discovered=new java.util.HashSet<String>();
+            for(int page=0;page<2;page++){
+                var result=mapper.readTree(mvc.perform(get(storeRoot+"/offers").secure(true).cookie(employee)
+                    .param("page",Integer.toString(page)).param("size","1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.totalPages").value(2))
+                    .andExpect(jsonPath("$.items.length()").value(1))
+                    .andReturn().getResponse().getContentAsString());
+                assertThat(discovered.add(result.get("items").get(0).get("id").asText())).isTrue();
+            }
+            assertThat(discovered).containsExactlyInAnyOrder(another,offer.get("id").asText());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
+            mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("state","DRAFT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(another));
+            String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
+            mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
+            for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath))
+                mvc.perform(get(endpoint).secure(true).cookie(employee)).andExpect(status().isForbidden());
+            mvc.perform(write(put(manageGrant),owner,oc)).andExpect(status().isNoContent());
+            mvc.perform(get(storeRoot+"/offers").secure(true).cookie(employee))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        }
         String receiptBody=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse.toString(),
             "itemId",itemId.toString(),"quantity",10,"requestKey","qr_stock_"+UUID.randomUUID()));
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
@@ -1426,7 +1455,8 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files)(/.*)?"))
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files)(/.*)?") ||path.equals("/api/v1/tenants/{tenantId}/storefront")&&method.name().equals("GET")
+                        ||path.equals("/api/v1/tenants/{tenantId}/storefront/offers")&&method.name().equals("GET"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
         var mapper=new tools.jackson.databind.ObjectMapper();
@@ -1486,7 +1516,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(42).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(44).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){

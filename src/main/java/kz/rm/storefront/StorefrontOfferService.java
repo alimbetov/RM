@@ -176,18 +176,29 @@ public class StorefrontOfferService {
         var args=new java.util.ArrayList<Object>(List.of(tenant));
         if(state!=null){where.append(" AND state=?");args.add(state.name());}
         if(catalogItemId!=null){where.append(" AND catalog_item_id=?");args.add(catalogItemId);}
-        long count=java.util.Objects.requireNonNull(jdbc.queryForObject(
-            "SELECT count(*) FROM crm.store_offer"+where,Long.class,args.toArray()));
+        // One statement snapshot for count and rows, including an empty page.
+        // Do not use count(*) over the paged rows: an out-of-range page loses its total.
         args.add(size);args.add((long)page*size);
-        var rows=jdbc.query("""
-            SELECT tenant_id,id,catalog_item_id,title,unit_price,currency,state,row_version
-            FROM crm.store_offer
-            """+where+" ORDER BY id LIMIT ? OFFSET ?",(rs,n)->new Offer(
-                rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
-                rs.getString(4),rs.getBigDecimal(5),rs.getString(6),State.valueOf(rs.getString(7)),rs.getLong(8)),
-            args.toArray());
+        record Counted(long total,Offer offer){}
+        var result=jdbc.query("""
+            WITH matching AS (
+                SELECT tenant_id,id,catalog_item_id,title,unit_price,currency,state,row_version
+                FROM crm.store_offer
+            """+where+"""
+            ), page_rows AS (
+                SELECT * FROM matching ORDER BY id LIMIT ? OFFSET ?
+            )
+            SELECT totals.total,p.tenant_id,p.id,p.catalog_item_id,p.title,p.unit_price,
+                   p.currency,p.state,p.row_version
+            FROM (SELECT count(*) AS total FROM matching) totals
+            LEFT JOIN page_rows p ON TRUE ORDER BY p.id
+            """,(rs,n)->new Counted(rs.getLong(1),rs.getObject(3,UUID.class)==null?null:
+                new Offer(rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
+                    rs.getObject(4,UUID.class),rs.getString(5),rs.getBigDecimal(6),
+                    rs.getString(7),State.valueOf(rs.getString(8)),rs.getLong(9))),args.toArray());
+        var rows=result.stream().map(Counted::offer).filter(java.util.Objects::nonNull).toList();
         return new org.springframework.data.domain.PageImpl<>(rows,
-            org.springframework.data.domain.PageRequest.of(page,size),count);
+            org.springframework.data.domain.PageRequest.of(page,size),result.getFirst().total());
     }
 
     /**
