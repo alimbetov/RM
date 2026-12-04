@@ -917,8 +917,8 @@ class QrWarehouseHandoverQualificationTest {
     @Test void fasPickingPgConfirmationVersusAssignmentBothCommitOrders() throws Exception {
         requirePostgres();
         for(boolean transferFirst:List.of(false,true)){
-            var c=context();var o=order(c,false);grantNoShow(c);
-            UUID role=assignedRole(c);
+            var c=context();var o=order(c,false);
+            UUID role=assignedRole(c);grantNoShow(c);
             UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,c.tenant());
             UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"fas-pick-"+UUID.randomUUID(),"Successor")).getId();
             memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,successor,OrganizationMembershipEntity.Role.MEMBER));
