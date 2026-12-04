@@ -6,6 +6,7 @@ public final class CommercialConflictException extends IllegalStateException {
         PUBLIC_MARKET_CURRENCY_NOT_ALLOWED,
         PRICE_RECONFIRM_REQUIRED,
         QR_UNAVAILABLE,
+        ORDER_QR_VERSION_CONFLICT,
         SELLER_INACTIVE,
         SELLER_STOREFRONT_PAUSED,
         QUOTE_OFFER_UNAVAILABLE,

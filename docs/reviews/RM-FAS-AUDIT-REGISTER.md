@@ -40,8 +40,8 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | FX | C | FE-FX-001 recovery saved; FE-FX-002 typed governance conflict repair; 6 existing governance contracts documented; execution pending | [RM-FAS-FX-R1](RM-FAS-FX-R1.md) — NEEDS_REWORK |
 | Sales | D | FE-SAL-001 order lifecycle conflict candidate; existing native QR journey extends ordinary confirm/cancel/fulfill denial and independent no-effect proof; execution pending | [RM-FAS-SALES-R1](RM-FAS-SALES-R1.md) — NEEDS_REWORK |
 | Inventory | D | FE-INV-001/002 repair saved; 14 existing operations now documented, MVC parity and terminal recovery test source extended; exact-SHA execution pending | [FINAL checkpoint — QUALIFICATION_PENDING](RM-FAS-INVENTORY-R1.md) |
-| Buyer | E | Review/open | Pending |
-| QR | E | Review/open; coordinate Storefront and Sales | Pending |
+| Buyer | E | Six checkout controller mappings inventoried; W2-W5 service journey evidence verified at d8f2528e; operation-level HTTP qualification pending | [RM-FAS-RISK-R03-AB](RM-FAS-RISK-R03-AB.md) — QUALIFICATION_PENDING |
+| QR | E | FE-QR-001 typed stale rotation conflict candidate; W2-W5 service evidence verified at d8f2528e; HTTP execution pending | [RM-FAS-RISK-R03-AB](RM-FAS-RISK-R03-AB.md) — NEEDS_REWORK |
 | Picking | E | Review/open | Pending |
 | Handover | E | Review/open | Pending |
 | Returns | E | Review/open | Pending |

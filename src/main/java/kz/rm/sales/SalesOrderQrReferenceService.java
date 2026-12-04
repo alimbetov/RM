@@ -132,7 +132,7 @@ public class SalesOrderQrReferenceService {
         if (existing == null || expectedPublicRef == null
                 || !existing.publicRef().equals(expectedPublicRef)
                 || existing.rowVersion() != expectedReferenceVersion)
-            throw new IllegalStateException("ORDER_QR_VERSION_CONFLICT");
+            throw new CommercialConflictException(CommercialConflictException.Code.ORDER_QR_VERSION_CONFLICT);
         int updated = jdbc.update("""
                 UPDATE crm.sales_order_qr_reference
                 SET state='REVOKED', active_order_id=NULL,
@@ -141,7 +141,7 @@ public class SalesOrderQrReferenceService {
                   AND state='ACTIVE' AND row_version=?
                 """, Timestamp.from(Instant.now()), tenant, orderId,
                 existing.publicRef(), expectedReferenceVersion);
-        if (updated != 1) throw new IllegalStateException("ORDER_QR_VERSION_CONFLICT");
+        if (updated != 1) throw new CommercialConflictException(CommercialConflictException.Code.ORDER_QR_VERSION_CONFLICT);
         Reference next = insert(tenant, orderId,
                 lastGeneration(tenant, orderId) + 1, actor);
         jdbc.update("""

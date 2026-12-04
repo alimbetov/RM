@@ -4,6 +4,7 @@ import kz.rm.iam.*;
 import kz.rm.storefront.PublishedOfferQrService;
 import kz.rm.storefront.StorefrontOfferService;
 import kz.rm.sales.SalesOrderQrReferenceService;
+import kz.rm.sales.CommercialConflictException;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -721,6 +722,7 @@ class PublishedQrCheckoutQualificationTest {
                 .isEqualTo("PLACED");
         assertThatThrownBy(()->orderQr.rotateOwned(buyer,f.tenant(),id,
                 initial.publicRef(),initial.rowVersion()))
+                .isInstanceOf(CommercialConflictException.class)
                 .hasMessage("ORDER_QR_VERSION_CONFLICT");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_order_qr_reference

@@ -1637,6 +1637,18 @@ class IamNativeHttpQualificationTest {
             Long.class,tenant,order)).isEqualTo(readyVersion);
         String ref=mapper.readTree(mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
+        String qrRotate="/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr/rotate";
+        String staleQrRotation=mapper.writeValueAsString(java.util.Map.of(
+            "expectedPublicRef",ref,"expectedVersion",999L));
+        var beforeStaleQr=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(write(post(qrRotate),buyer,bc).content(staleQrRotation))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_QR_VERSION_CONFLICT"))
+            .andExpect(header().string("Cache-Control","no-store"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeStaleQr,"stale QR rotation rejects without effects");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.sales_order_qr_reference
+            WHERE tenant_id=? AND order_id=? AND public_ref=? AND state='ACTIVE'
+            """,Integer.class,tenant,order,ref)).isEqualTo(1);
         String proof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof"),buyer,bc)
             .content("{\"requestKey\":\"qr_http_proof_001\"}")).andExpect(status().isOk())
             .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
