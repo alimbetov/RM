@@ -283,7 +283,10 @@ class PublishedOfferQrQualificationTest {
         var revoked=qr.revoke(f.actor(),f.tenant(),f.offerId(),first.generation(),first.rowVersion(),revokeKey);
         assertThat(qr.revoke(f.actor(),f.tenant(),f.offerId(),
                 first.generation(),first.rowVersion(),revokeKey)).isEqualTo(revoked);
-        var next=qr.reissue(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),reissueKey);
+        assertThat(qr.status(f.actor(),f.tenant(),f.offerId())).containsExactly(revoked);
+        assertThatThrownBy(()->qr.issueOrGet(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),
+            "QR01B_BYPASS_"+UUID.randomUUID())).hasMessage("QR_REISSUE_REQUIRED");
+        var next=qr.reissue(f.actor(),f.tenant(),f.offerId(),first.generation(),f.offerVersion(),reissueKey);
         assertThat(next.generation()).isEqualTo(2);
         assertThat(next.rowVersion()).isEqualTo(first.rowVersion());
         assertThat(qr.revoke(f.actor(),f.tenant(),f.offerId(),first.generation(),first.rowVersion(),revokeKey)).isEqualTo(revoked);
@@ -305,6 +308,27 @@ class PublishedOfferQrQualificationTest {
                 SELECT count(*) FROM crm.store_offer_qr_receipt
                 WHERE tenant_id=? AND offer_id=?
                 """,Integer.class,f.tenant(),f.offerId())).isEqualTo(3);
+    }
+
+    @Test void delayedReissueCannotCreateAnotherGenerationAfterSecondRevocation(){
+        var f=fixture("STALE-REISSUE","PRODUCT");
+        assertThat(qr.status(f.actor(),f.tenant(),f.offerId())).isEmpty();
+        var first=qr.issueOrGet(f.actor(),f.tenant(),f.offerId(),f.offerVersion(),"FAS_ISSUE_"+UUID.randomUUID());
+        qr.revoke(f.actor(),f.tenant(),f.offerId(),first.generation(),first.rowVersion(),"FAS_REVOKE_"+UUID.randomUUID());
+        String key="FAS_REISSUE_"+UUID.randomUUID();
+        var second=qr.reissue(f.actor(),f.tenant(),f.offerId(),1,f.offerVersion(),key);
+        var revoked=qr.revoke(f.actor(),f.tenant(),f.offerId(),2,second.rowVersion(),"FAS_REVOKE_"+UUID.randomUUID());
+        assertThat(qr.reissue(f.actor(),f.tenant(),f.offerId(),1,f.offerVersion(),key)).isEqualTo(second);
+        assertThatThrownBy(()->qr.reissue(f.actor(),f.tenant(),f.offerId(),1,f.offerVersion(),"FAS_DELAYED_"+UUID.randomUUID()))
+            .hasMessage("STALE_QR_GENERATION");
+        assertThatThrownBy(()->qr.reissue(f.actor(),f.tenant(),f.offerId(),2,f.offerVersion(),key))
+            .hasMessage("QR_IDEMPOTENCY_CONFLICT");
+        assertThat(qr.status(f.actor(),f.tenant(),f.offerId())).containsExactly(revoked);
+        assertThat(countActive(f)).isZero();
+        var third=qr.reissue(f.actor(),f.tenant(),f.offerId(),2,f.offerVersion(),"FAS_REISSUE_"+UUID.randomUUID());
+        assertThat(third.generation()).isEqualTo(3);
+        assertThat(qr.status(f.actor(),f.tenant(),f.offerId())).containsExactly(third);
+        assertThat(countActive(f)).isEqualTo(1);
     }
 
     @Test void qr01bBadRequestKeyAndHiddenOfferNeverProduceReceipt() {

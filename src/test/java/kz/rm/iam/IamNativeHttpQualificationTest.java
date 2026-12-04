@@ -1067,6 +1067,8 @@ class IamNativeHttpQualificationTest {
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
             // QR versions reset on a new generation. A distinct delayed command
             // must not revoke the replacement; exact old receipt replay is read-only.
+            mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
             String issue="{\"expectedVersion\":5,\"requestKey\":\"fas_qr_issue_001\"}";
             var firstQr=mapper.readTree(mvc.perform(write(post(secondPath+"/qr"),owner,oc).content(issue))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(1))
@@ -1081,7 +1083,16 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc).content(revoke))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REVOKED"))
                 .andExpect(jsonPath("$.publicRef").value(firstRef));
-            String reissue="{\"expectedVersion\":5,\"requestKey\":\"fas_qr_reissue_001\"}";
+            mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].generation").value(1))
+                .andExpect(jsonPath("$[0].state").value("REVOKED"));
+            mvc.perform(write(post(secondPath+"/qr"),owner,oc)
+                .content(issue.replace("fas_qr_issue_001","fas_qr_bypass_001")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QR_REISSUE_REQUIRED"));
+            mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc)
+                .content("{\"expectedVersion\":5,\"requestKey\":\"fas_qr_no_generation\"}"))
+                .andExpect(status().isBadRequest());
+            String reissue="{\"expectedGeneration\":1,\"expectedVersion\":5,\"requestKey\":\"fas_qr_reissue_001\"}";
             var nextQr=mapper.readTree(mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc).content(reissue))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(2))
                 .andExpect(jsonPath("$.rowVersion").value(0)).andReturn().getResponse().getContentAsString());
@@ -1103,6 +1114,21 @@ class IamNativeHttpQualificationTest {
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(3);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=? AND generation=2 AND state='ACTIVE' AND row_version=0",
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(1);
+            String revoke2="{\"expectedGeneration\":2,\"expectedVersion\":0,\"requestKey\":\"fas_qr_revoke_002\"}";
+            mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc).content(revoke2))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(2));
+            mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc).content(reissue))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(nextRef));
+            mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc)
+                .content(reissue.replace("fas_qr_reissue_001","fas_qr_stale_reissue")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_QR_GENERATION"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(4);
+            mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].generation").value(2))
+                .andExpect(jsonPath("$[0].state").value("REVOKED"));
             String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
             mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
             for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath))
@@ -2470,7 +2496,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(329);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(330);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

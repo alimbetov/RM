@@ -38,6 +38,9 @@ public class StorefrontOfferController {
     public record QrRevoke(@NotNull @Positive Integer expectedGeneration,
             @NotNull @PositiveOrZero Long expectedVersion,
             @NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
+    public record QrReissue(@NotNull @Positive Integer expectedGeneration,
+            @NotNull @PositiveOrZero Long expectedVersion,
+            @NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
     public record Version(@NotNull @PositiveOrZero Long expectedVersion) {}
 
     @PostMapping
@@ -106,6 +109,11 @@ public class StorefrontOfferController {
         return sessions.withActor(NativeSessionCookie.require(request),a->qr.reprint(a,tenantId,offerId));
     }
 
+    @GetMapping("/{offerId}/qr/status")
+    public List<PublishedOfferQrService.Reference> qrStatus(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId){
+        return sessions.withActor(NativeSessionCookie.require(request),a->qr.status(a,tenantId,offerId));
+    }
+
     @PostMapping("/{offerId}/qr")
     public PublishedOfferQrService.Reference issue(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,@Valid @RequestBody QrCommand body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->qr.issueOrGet(a,tenantId,offerId,body.expectedVersion(),body.requestKey()));
@@ -117,8 +125,8 @@ public class StorefrontOfferController {
     }
 
     @PostMapping("/{offerId}/qr/reissue")
-    public PublishedOfferQrService.Reference reissue(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,@Valid @RequestBody QrCommand body) {
-        return sessions.withActor(NativeSessionCookie.require(request),a->qr.reissue(a,tenantId,offerId,body.expectedVersion(),body.requestKey()));
+    public PublishedOfferQrService.Reference reissue(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,@Valid @RequestBody QrReissue body) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->qr.reissue(a,tenantId,offerId,body.expectedGeneration(),body.expectedVersion(),body.requestKey()));
     }
 
 }

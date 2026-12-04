@@ -131,6 +131,7 @@ GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId} SESSION
 GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context SESSION
 GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history SESSION
 GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr SESSION
+GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status SESSION
 GET /api/v1/tenants/{tenantId}/storefront/{storefrontId} SESSION
 GET /api/v1/tenants/{tenantId}/tasks SESSION
 GET /api/v1/tenants/{tenantId}/tasks/calendar SESSION

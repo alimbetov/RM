@@ -8,7 +8,7 @@ public final class StorefrontConflictException extends IllegalStateException {
         STALE_COMMERCIAL_CONTEXT, COMMERCIAL_CONTEXT_KZT_REQUIRED,
         FX_SELLER_APPROVAL_PUBLISHED_ONLY, FX_SELLER_APPROVAL_KZT_ONLY,
         STALE_QR_VERSION, STALE_QR_GENERATION, QR_NOT_ISSUED, QR_ALREADY_ACTIVE, QR_IDEMPOTENCY_CONFLICT,
-        QR_OFFER_NOT_PUBLISHED, QR_PRODUCT_NOT_PUBLISHED
+        QR_OFFER_NOT_PUBLISHED, QR_PRODUCT_NOT_PUBLISHED, QR_REISSUE_REQUIRED
     }
     private final Code code;
     public StorefrontConflictException(Code code){this(code,code.name());}
