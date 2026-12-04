@@ -2163,6 +2163,38 @@ class IamNativeHttpQualificationTest {
             assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
                 String.class,tenant,order)).isEqualTo("COMPLETED");
 
+            // R02-Q5: actual seller read/history and successful stocktake cancellation.
+            String salesRoot=prefix+"/sales/orders";
+            mvc.perform(get(salesRoot).secure(true).cookie(owner).param("status","COMPLETED").param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(order.toString()))
+                .andExpect(jsonPath("$.totalElements").value(1));
+            mvc.perform(get(salesRoot).secure(true).cookie(owner).param("status","COMPLETED").param("size","1").param("page","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+            mvc.perform(get(salesRoot).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+            mvc.perform(get(salesRoot+"/"+order).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.order.id").value(order.toString()))
+                .andExpect(jsonPath("$.order.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.lines[0].quantity").value(2))
+                .andExpect(jsonPath("$.lines[0].unitPriceSnapshot").value(100));
+            mvc.perform(get(salesRoot+"/"+order+"/events").secure(true).cookie(owner).param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].eventType").value("COMPLETED"));
+            mvc.perform(get(salesRoot+"/"+order).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            mvc.perform(get(salesRoot+"/"+order+"/events").secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            String cancelTakes=prefix+"/inventory/stocktakes";
+            String cancelStart=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse,
+                "itemIds",java.util.List.of(itemId),"requestKey","r02_cancel_"+UUID.randomUUID()));
+            UUID cancelTake=UUID.fromString(mapper.readTree(mvc.perform(write(post(cancelTakes),owner,oc).content(cancelStart))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText());
+            String cancelPath=cancelTakes+"/"+cancelTake;
+            mvc.perform(write(post(cancelPath+"/cancel"),buyer,bc)).andExpect(status().isForbidden());
+            mvc.perform(write(post(cancelPath+"/cancel"),owner,oc)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='STOCKTAKE' AND source_id=?",
+                Integer.class,tenant,cancelTake)).isZero();
+            assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("9");
+
             // R02: qualify real counted deltas and diagnostic drift on this isolated tenant
             // after the existing commercial journey, without modifying production code.
             String takes=prefix+"/inventory/stocktakes";
@@ -2335,7 +2367,7 @@ class IamNativeHttpQualificationTest {
         }
         assertThat(allowed).containsExactlyElementsOf(expected);
 
-        // OpenAPI is intentionally scoped to the seven implemented commerce operations.
+        // Reviewed Commerce OpenAPI covers buyer/proposal and existing seller order operations.
         var mapper=new tools.jackson.databind.ObjectMapper();
         var openapi=mapper.readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
             "docs/api/rm-native-commerce-v1.openapi.json")),java.util.Map.class);
@@ -2343,7 +2375,10 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(7).isSubsetOf(actual);
+        assertThat(documented).hasSize(13).isSubsetOf(actual);
+        assertThat(documented).filteredOn(route->route.contains("/sales/orders"))
+            .containsExactlyInAnyOrderElementsOf(actual.stream()
+                .filter(route->route.contains("/sales/orders")).toList());
         var components=(java.util.Map<?,?>)openapi.get("components");
         var schemas=(java.util.Map<?,?>)components.get("schemas");
         for(Class<?> dto:java.util.List.of(kz.rm.autoorder.BuyerCheckoutController.Checkout.class,
