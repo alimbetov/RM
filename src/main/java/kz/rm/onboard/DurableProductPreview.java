@@ -114,7 +114,7 @@ public final class DurableProductPreview {
             else truncated=true;
         }
     }
-    private Preview admittedLocked(VerifiedActor actor,UUID tenant,UUID validation){
+    Preview admittedLocked(VerifiedActor actor,UUID tenant,UUID validation){
         var lifecycle=auth.productPreviewFence(actor,tenant);UUID user=actor.userId();
         // Immutable hint is read without a root lock. Owner scope fences precede root lock.
         var hint=store.get(tenant,user,validation,false);var p=hint.payload();
@@ -139,6 +139,7 @@ public final class DurableProductPreview {
     public Preview cancel(VerifiedActor actor,UUID tenant,UUID validation,long expectedGeneration){
         var locked=admittedLocked(actor,tenant,validation);
         if(locked.state()==State.CANCELED||locked.state()==State.EXPIRED)return locked;
+        if(locked.state()==State.COMMITTED)throw new IllegalStateException("PREVIEW_TERMINAL");
         if(expectedGeneration<1||locked.generation()!=expectedGeneration)throw new IllegalStateException("PREVIEW_CHANGED");
         return store.transition(locked,State.CANCELED);
     }
@@ -154,7 +155,7 @@ public final class DurableProductPreview {
         Payload next=prepare(actor,tenant,hint.payload().contextId(),hint.payload().settings(),replacement);
         var locked=admittedLocked(actor,tenant,previous);
         if(locked.generation()!=generation||locked.state()==State.EXPIRED
-                ||locked.state()==State.CANCELED||locked.state()==State.SUPERSEDED)
+                ||locked.state()==State.CANCELED||locked.state()==State.SUPERSEDED||locked.state()==State.COMMITTED)
             throw new IllegalStateException("PREVIEW_CHANGED");
         store.transition(locked,State.SUPERSEDED);
         return store.insert(next,previous);

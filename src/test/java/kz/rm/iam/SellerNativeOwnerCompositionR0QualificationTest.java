@@ -50,6 +50,7 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Autowired CatalogGroupService groups;
     @Autowired TenantAuthorization authorization;
     @Autowired kz.rm.catalog.CatalogQueryService previewCatalog;
+    @Autowired org.springframework.core.env.Environment importEnvironment;
     @Autowired AuthenticatedInventoryCommands inventory;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
@@ -783,6 +784,101 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         assertThatThrownBy(()->sessions.withActor(f.staff().token(),actor->engine.get(actor,f.tenant(),invalid.validationId())))
             .isInstanceOf(SecurityException.class);
         assertThat(completeFootprint(f.tenant())).isEqualTo(before);
+    }
+
+
+    private kz.rm.onboard.AtomicProductImport importer(){
+        return new kz.rm.onboard.AtomicProductImport(jdbc,sessions,authorization,scopes,catalog,previewCatalog,
+            groups,inventory,importEnvironment);
+    }
+    private kz.rm.onboard.ProductPreviewPlan.Preview importPlan(Fixture f,String sku,String doc)throws Exception{
+        var engine=previewEngine();
+        var ctx=sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"ru"));
+        byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),ctx.id()));
+        var scanned=kz.rm.files.ProductWorkbookScanFixture.clean(
+            previewInput(template,sku,"R0-NATIVE","123.4500","2.5000"),"ru",ctx.id().toString());
+        return sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),ctx.id(),
+            new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse(),doc,null),scanned));
+    }
+    private kz.rm.onboard.AtomicProductImport.Confirmation confirm(kz.rm.onboard.ProductPreviewPlan.Preview p){
+        return new kz.rm.onboard.AtomicProductImport.Confirmation(p.validationId(),p.previewId(),p.generation(),
+            p.requestKey(),p.planDigest(),p.warningsDigest(),true);
+    }
+    private List<Integer> importFootprint(UUID tenant){
+        var result=new java.util.ArrayList<>(completeFootprint(tenant));
+        for(String table:List.of("onboard_receipt_r1c","onboard_receipt_row_r1c","onboard_document_r1c"))
+            result.add(jdbc.queryForObject("SELECT count(*) FROM crm."+table+" WHERE tenant_id=?",Integer.class,tenant));
+        return List.copyOf(result);
+    }
+    @Test void onboardR1cAtomicCommitReplayDocumentConflictAndFullRollbackPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);
+        var plan=importPlan(f,"000123","DOC-R1C");var c=confirm(plan);
+        var before=importFootprint(f.tenant());var imp=importer();
+        assertThatThrownBy(()->kz.rm.onboard.AtomicProductImportFixture.rollbackAfterEffects(imp,sessions,
+            f.staff().token(),f.tenant(),c)).isInstanceOf(IllegalStateException.class)
+            .hasMessage("IMPORT_TEST_ROLLBACK_AFTER_EFFECTS");
+        assertThat(importFootprint(f.tenant())).isEqualTo(before);
+        assertThat(sessions.withActor(f.staff().token(),actor->previewEngine().get(actor,f.tenant(),plan.validationId())).state())
+            .isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.READY);
+        var receipt=imp.apply(f.staff().token(),f.tenant(),c);
+        var row=receipt.rows().getFirst();
+        assertThat(row.sku()).isEqualTo("000123");assertThat(row.groupId()).isEqualTo(f.group());
+        assertThat(row.priceId()).isNotNull();assertThat(row.movementId()).isNotNull();
+        assertThat(row.price()).isEqualByComparingTo("123.45");assertThat(row.after()).isEqualByComparingTo("2.5");
+        assertThat(importFootprint(f.tenant())).isEqualTo(List.of(1,1,1,1,2,1,1,1,1,1,1,1));
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.cat_item WHERE tenant_id=? AND id=?",String.class,
+            f.tenant(),row.itemId())).isEqualTo("DRAFT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_price WHERE tenant_id=? AND id=? AND item_id=?",
+            Integer.class,f.tenant(),row.priceId(),row.itemId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=? AND source_id=? AND source_kind='STOCK_MOVEMENT'",
+            Integer.class,f.tenant(),row.movementId())).isEqualTo(1);
+        assertThat(importer().apply(f.staff().token(),f.tenant(),c)).isEqualTo(receipt);
+        assertThat(importer().resultByRequest(f.staff().token(),f.tenant(),c.requestKey())).isEqualTo(receipt);
+        var after=importFootprint(f.tenant());
+        var other=importPlan(f,"000124"," DOC-R1C ");
+        assertThatThrownBy(()->imp.apply(f.staff().token(),f.tenant(),confirm(other)))
+            .isInstanceOfSatisfying(kz.rm.onboard.AtomicProductImport.Conflict.class,
+                e->assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.DOCUMENT_ALREADY_IMPORTED));
+        assertThat(importFootprint(f.tenant())).isEqualTo(after);
+        var bad=new kz.rm.onboard.AtomicProductImport.Confirmation(c.validationId(),c.previewId(),c.generation(),
+            c.requestKey(),c.planDigest(),c.warningsDigest(),false);
+        assertThatThrownBy(()->imp.apply(f.staff().token(),f.tenant(),bad))
+            .isInstanceOf(kz.rm.onboard.AtomicProductImport.Conflict.class);
+        assertThat(importFootprint(f.tenant())).isEqualTo(after);
+    }
+    @Test void onboardR1cConcurrentExactKeyAndDifferentDocumentIntentPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);
+        var p=importPlan(f,"R1C-A","R1C-RACE");var other=importPlan(f,"R1C-B","R1C-RACE");
+        var first=confirm(p);var second=confirm(other);
+        var imp=importer();var start=new CountDownLatch(1);
+        var pool=Executors.newFixedThreadPool(3);
+        try{
+            var a=pool.submit(()->{await(start);return imp.apply(f.staff().token(),f.tenant(),first);});
+            var b=pool.submit(()->{await(start);return importer().apply(f.staff().token(),f.tenant(),first);});
+            var c=pool.submit(()->{
+                await(start);
+                try{return importer().apply(f.staff().token(),f.tenant(),second);}
+                catch(kz.rm.onboard.AtomicProductImport.Conflict ex){
+                    assertThat(ex.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.DOCUMENT_ALREADY_IMPORTED);return null;
+                }
+            });
+            start.countDown();
+            // Either intent may win. The two exact-key attempts must agree.
+            kz.rm.onboard.ProductImportReceipt ra=null,rb=null;
+            for(var future:List.of(a,b)){
+                try{
+                    var got=future.get(45,TimeUnit.SECONDS);
+                    if(ra==null)ra=got;else rb=got;
+                }catch(java.util.concurrent.ExecutionException ex){
+                    assertThat(ex.getCause()).isInstanceOfSatisfying(kz.rm.onboard.AtomicProductImport.Conflict.class,
+                        e->assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.DOCUMENT_ALREADY_IMPORTED));
+                }
+            }
+            var rc=c.get(45,TimeUnit.SECONDS);
+            if(rc==null){assertThat(ra).isNotNull();assertThat(rb).isEqualTo(ra);}
+            else{assertThat(ra).isNull();assertThat(rb).isNull();}
+            assertThat(importFootprint(f.tenant())).isEqualTo(List.of(1,1,1,1,2,1,1,1,1,1,1,1));
+        }finally{start.countDown();pool.shutdownNow();}
     }
 
 }

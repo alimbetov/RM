@@ -12,7 +12,7 @@ final class ProductPreviewRepository {
     record Context(UUID id,UUID tenant,UUID actor,String locale,Instant expiresAt){}
     private final JdbcTemplate jdbc;
     ProductPreviewRepository(JdbcTemplate jdbc){this.jdbc=Objects.requireNonNull(jdbc);}
-    private void requireTx(){
+    void requireTx(){
         if(!TransactionSynchronizationManager.isActualTransactionActive()
                 ||TransactionSynchronizationManager.isCurrentTransactionReadOnly())
             throw new IllegalStateException("PREVIEW_OWNING_TRANSACTION_REQUIRED");
@@ -83,7 +83,8 @@ final class ProductPreviewRepository {
     Preview transition(Preview locked,State state){
         requireTx();
         if(locked.state()!=State.READY&&locked.state()!=State.INVALID)throw new IllegalStateException("PREVIEW_TERMINAL");
-        if(state!=State.CANCELED&&state!=State.EXPIRED&&state!=State.SUPERSEDED)throw new IllegalArgumentException("PREVIEW_TRANSITION");
+        if(state!=State.CANCELED&&state!=State.EXPIRED&&state!=State.SUPERSEDED&&state!=State.COMMITTED)throw new IllegalArgumentException("PREVIEW_TRANSITION");
+        if(state==State.COMMITTED&&locked.state()!=State.READY)throw new IllegalStateException("PREVIEW_TRANSITION");
         Payload p=locked.payload();
         int changed=jdbc.update("""
             UPDATE crm.onboard_validation_r1b SET state=?,generation=generation+1

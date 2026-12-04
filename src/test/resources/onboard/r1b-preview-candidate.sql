@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS crm.onboard_template_context_r1b (
 CREATE TABLE IF NOT EXISTS crm.onboard_validation_r1b (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, actor_id uuid NOT NULL,
  context_id uuid NOT NULL, parent_id uuid,
- state varchar(16) NOT NULL CHECK(state IN ('INVALID','READY','CANCELED','SUPERSEDED','EXPIRED')),
+ state varchar(16) NOT NULL CHECK(state IN ('INVALID','READY','CANCELED','SUPERSEDED','EXPIRED','COMMITTED')),
  generation bigint NOT NULL CHECK(generation>=1),
  preview_id uuid UNIQUE, request_key varchar(100) UNIQUE,
  payload bytea NOT NULL CHECK(octet_length(payload) BETWEEN 1 AND 2097152),
@@ -20,12 +20,87 @@ CREATE TABLE IF NOT EXISTS crm.onboard_validation_r1b (
  FOREIGN KEY(tenant_id,actor_id,context_id) REFERENCES crm.onboard_template_context_r1b(tenant_id,actor_id,id),
  FOREIGN KEY(tenant_id,actor_id,parent_id) REFERENCES crm.onboard_validation_r1b(tenant_id,actor_id,id),
  CHECK((preview_id IS NULL)=(request_key IS NULL)),
- CHECK(state<>'READY' OR preview_id IS NOT NULL),
+ CHECK(state NOT IN ('READY','COMMITTED') OR preview_id IS NOT NULL),
  CHECK(state<>'INVALID' OR preview_id IS NULL),
  CHECK(request_key IS NULL OR request_key ~ '^[A-Za-z0-9_-]{8,100}$')
 );
 CREATE INDEX IF NOT EXISTS onboard_validation_r1b_scope_idx
  ON crm.onboard_validation_r1b(tenant_id,actor_id,expires_at,id);
--- Candidate schema intentionally omits receipt/document claims, COMMITTED,
--- production grants, cleanup, triggers and migration admission. R1C must
--- review retention and database-level immutable payload/transition guards.
+
+-- R1C candidate: receipt and document identity intentionally have no FK to
+-- expiring validation/context rows. All writes share the owning Native TX.
+CREATE TABLE IF NOT EXISTS crm.onboard_receipt_r1c (
+ id uuid PRIMARY KEY, tenant_id uuid NOT NULL, actor_id uuid NOT NULL,
+ validation_id uuid NOT NULL, preview_id uuid NOT NULL UNIQUE,
+ request_key varchar(100) NOT NULL UNIQUE, confirmation_digest char(64) NOT NULL,
+ plan_digest char(64) NOT NULL, warnings_digest char(64) NOT NULL,
+ warehouse_id uuid, document_ref varchar(120), locale varchar(2) NOT NULL,
+ price_at timestamptz, committed_at timestamptz NOT NULL,
+ row_count integer NOT NULL CHECK(row_count BETWEEN 1 AND 1000),
+ price_count integer NOT NULL CHECK(price_count BETWEEN 0 AND row_count),
+ group_count integer NOT NULL CHECK(group_count BETWEEN 0 AND row_count),
+ receipt_count integer NOT NULL CHECK(receipt_count BETWEEN 0 AND row_count),
+ UNIQUE(tenant_id,actor_id,validation_id), UNIQUE(tenant_id,id),
+ CHECK((receipt_count>0)=(warehouse_id IS NOT NULL AND document_ref IS NOT NULL)),
+ CHECK((price_count>0)=(price_at IS NOT NULL)),
+ CHECK(confirmation_digest ~ '^[0-9a-f]{64}$' AND plan_digest ~ '^[0-9a-f]{64}$' AND warnings_digest ~ '^[0-9a-f]{64}$')
+);
+CREATE TABLE IF NOT EXISTS crm.onboard_receipt_row_r1c (
+ tenant_id uuid NOT NULL, receipt_id uuid NOT NULL, row_no integer NOT NULL CHECK(row_no BETWEEN 3 AND 1002),
+ item_id uuid NOT NULL, sku varchar(80) NOT NULL, title varchar(240) NOT NULL,
+ model_code varchar(80), group_id uuid, assignment_revision bigint,
+ price_id uuid, price numeric(19,4), movement_id uuid, quantity numeric(19,4),
+ balance_before numeric(19,4), balance_after numeric(19,4),
+ item_version bigint NOT NULL CHECK(item_version BETWEEN 0 AND 1),
+ PRIMARY KEY(tenant_id,receipt_id,row_no), UNIQUE(tenant_id,receipt_id,sku),
+ UNIQUE(tenant_id,receipt_id,item_id),
+ FOREIGN KEY(tenant_id,receipt_id) REFERENCES crm.onboard_receipt_r1c(tenant_id,id),
+ CHECK((group_id IS NULL)=(assignment_revision IS NULL)),
+ CHECK(assignment_revision IS NULL OR assignment_revision=1),
+ CHECK((price_id IS NULL)=(price IS NULL)), CHECK(price IS NULL OR price>=0),
+ CHECK((movement_id IS NULL)=(quantity IS NULL)),
+ CHECK((movement_id IS NULL)=(balance_before IS NULL)),
+ CHECK((movement_id IS NULL)=(balance_after IS NULL)),
+ CHECK(quantity IS NULL OR (quantity>0 AND balance_before=0 AND balance_after=quantity))
+);
+CREATE TABLE IF NOT EXISTS crm.onboard_document_r1c (
+ tenant_id uuid NOT NULL, warehouse_id uuid NOT NULL, document_ref varchar(120) COLLATE "C" NOT NULL,
+ manifest_digest char(64) NOT NULL CHECK(manifest_digest ~ '^[0-9a-f]{64}$'),
+ receipt_id uuid NOT NULL, PRIMARY KEY(tenant_id,warehouse_id,document_ref),
+ UNIQUE(tenant_id,receipt_id),
+ FOREIGN KEY(tenant_id,receipt_id) REFERENCES crm.onboard_receipt_r1c(tenant_id,id)
+ DEFERRABLE INITIALLY DEFERRED
+);
+-- Single-quoted PL/pgSQL bodies are compatible with the test SQL populator.
+CREATE OR REPLACE FUNCTION crm.onboard_validation_guard_r1c() RETURNS trigger LANGUAGE plpgsql AS '
+BEGIN
+ IF NEW.id IS DISTINCT FROM OLD.id OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+ OR NEW.actor_id IS DISTINCT FROM OLD.actor_id OR NEW.context_id IS DISTINCT FROM OLD.context_id
+ OR NEW.parent_id IS DISTINCT FROM OLD.parent_id OR NEW.preview_id IS DISTINCT FROM OLD.preview_id
+ OR NEW.request_key IS DISTINCT FROM OLD.request_key OR NEW.payload IS DISTINCT FROM OLD.payload
+ OR NEW.payload_digest IS DISTINCT FROM OLD.payload_digest OR NEW.warnings_digest IS DISTINCT FROM OLD.warnings_digest
+ OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+ OR NEW.generation<>OLD.generation+1 OR OLD.state NOT IN (''READY'',''INVALID'')
+ OR NEW.state NOT IN (''CANCELED'',''SUPERSEDED'',''EXPIRED'',''COMMITTED'')
+ OR (NEW.state=''COMMITTED'' AND OLD.state<>''READY'') THEN
+ RAISE EXCEPTION ''ONBOARD_IMMUTABLE_PLAN'' USING ERRCODE=''23514'';
+ END IF;
+ IF NEW.state=''COMMITTED'' AND NOT EXISTS(SELECT 1 FROM crm.onboard_receipt_r1c r
+ WHERE r.tenant_id=NEW.tenant_id AND r.actor_id=NEW.actor_id AND r.validation_id=NEW.id
+ AND r.preview_id=NEW.preview_id AND r.request_key=NEW.request_key
+ AND r.plan_digest=NEW.payload_digest AND r.warnings_digest=NEW.warnings_digest) THEN
+ RAISE EXCEPTION ''ONBOARD_RECEIPT_REQUIRED'' USING ERRCODE=''23514'';
+ END IF;
+ RETURN NEW;
+END;';
+CREATE OR REPLACE TRIGGER onboard_validation_guard_r1c BEFORE UPDATE ON crm.onboard_validation_r1b
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_validation_guard_r1c();
+CREATE OR REPLACE FUNCTION crm.onboard_receipt_immutable_r1c() RETURNS trigger LANGUAGE plpgsql AS '
+BEGIN RAISE EXCEPTION ''ONBOARD_IMMUTABLE_RECEIPT'' USING ERRCODE=''23514''; END;';
+CREATE OR REPLACE TRIGGER onboard_receipt_immutable_r1c BEFORE UPDATE OR DELETE ON crm.onboard_receipt_r1c
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+CREATE OR REPLACE TRIGGER onboard_receipt_row_immutable_r1c BEFORE UPDATE OR DELETE ON crm.onboard_receipt_row_r1c
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+CREATE OR REPLACE TRIGGER onboard_document_immutable_r1c BEFORE UPDATE OR DELETE ON crm.onboard_document_r1c
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
+-- No production grants, retention worker or Liquibase activation.

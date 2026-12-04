@@ -15,7 +15,7 @@ import java.util.*;
 /** Immutable typed plan and canonical digest; no domain effects. */
 public final class ProductPreviewPlan {
     private ProductPreviewPlan(){}
-    public enum State { INVALID, READY, CANCELED, SUPERSEDED, EXPIRED }
+    public enum State { INVALID, READY, CANCELED, SUPERSEDED, EXPIRED, COMMITTED }
     public enum Code {
         XLSX_INVALID_FORMAT,XLSX_LIMIT_EXCEEDED,XLSX_UNSUPPORTED_VERSION,XLSX_UNSAFE_CONTENT,
         XLSX_INVALID_LAYOUT,FIELD_REQUIRED,FIELD_INVALID,DECIMAL_OUT_OF_RANGE,SKU_DUPLICATE_IN_FILE,
