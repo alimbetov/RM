@@ -1856,6 +1856,74 @@ class IamNativeHttpQualificationTest {
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
             assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
                 String.class,tenant,order)).isEqualTo("COMPLETED");
+
+            // R02: qualify real counted deltas and diagnostic drift on this isolated tenant
+            // after the existing commercial journey, without modifying production code.
+            String takes=prefix+"/inventory/stocktakes";
+            int book=9;
+            for(int counted:new int[]{11,9}){
+                String startCount=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse,
+                    "itemIds",java.util.List.of(itemId),"requestKey","r02_take_"+UUID.randomUUID()));
+                UUID id=UUID.fromString(mapper.readTree(mvc.perform(write(post(takes),owner,oc).content(startCount))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.lines[0].bookOnHand").value(book))
+                    .andReturn().getResponse().getContentAsString()).get("id").asText());
+                String take=takes+"/"+id;
+                mvc.perform(write(put(take+"/lines/"+itemId),owner,oc)
+                    .content("{\"counted\":"+counted+",\"expectedLineVersion\":0}"))
+                    .andExpect(status().isOk());
+                assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(Integer.toString(book));
+                String postCount=mapper.writeValueAsString(java.util.Map.of("requestKey","r02_post_"+UUID.randomUUID()));
+                mvc.perform(write(post(take+"/post"),owner,oc).content(postCount))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+                var committedCount=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                mvc.perform(write(post(take+"/post"),owner,oc).content(postCount))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+                NativeBusinessInvariantEvidence.unchanged(jdbc,committedCount,"R02 stocktake replay");
+                assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(Integer.toString(counted));
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND location_id=? AND item_id=?
+                      AND source_type='STOCKTAKE' AND source_id=? AND reason_code='STOCKTAKE_ADJUSTMENT'
+                      AND delta_quantity=? AND balance_before=? AND balance_after=?
+                    """,Integer.class,tenant,warehouse,itemId,id,counted-book,book,counted)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='STOCKTAKE' AND source_id=?",
+                    Integer.class,tenant,id)).isEqualTo(1);
+                book=counted;
+            }
+            assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(delta_quantity),0) FROM crm.inv_stock_movement WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("9");
+            // Deliberate synthetic projection drift, in a unique test tenant only.
+            assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
+            assertThat(jdbc.update("UPDATE crm.inv_stock_balance SET reserved=1,row_version=row_version+1 WHERE tenant_id=? AND location_id=? AND item_id=?",
+                tenant,warehouse,itemId)).isEqualTo(1);
+            String runs=prefix+"/inventory/reconciliation/runs";
+            var balanceBeforeDiagnostic=jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY location_id,item_id",tenant);
+            var movementsBeforeDiagnostic=jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",tenant);
+            var reservesBeforeDiagnostic=jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",tenant);
+            try {
+                String run=mapper.readTree(mvc.perform(write(post(runs),owner,oc)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString()).get("id").asText();
+                mvc.perform(write(post(runs+"/"+run+"/advance"),owner,oc).content("{\"size\":20}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.run.status").value("COMPLETED"))
+                    .andExpect(jsonPath("$.run.findingCount").value(1))
+                    .andExpect(jsonPath("$.newFindings[0].code").value("RESERVED_MISMATCH"));
+                mvc.perform(get(runs+"/"+run+"/findings").secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].itemId").value(itemId.toString()))
+                    .andExpect(jsonPath("$[0].reserved").value(1))
+                    .andExpect(jsonPath("$[0].activeReservations").value(0));
+                mvc.perform(write(post(runs+"/"+run+"/advance"),owner,oc).content("{\"size\":20}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.newFindings").isEmpty());
+                assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY location_id,item_id",tenant)).isEqualTo(balanceBeforeDiagnostic);
+                assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(movementsBeforeDiagnostic);
+                assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(reservesBeforeDiagnostic);
+            } finally {
+                jdbc.update("UPDATE crm.inv_stock_balance SET reserved=0,row_version=row_version+1 WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    tenant,warehouse,itemId);
+            }
+
             assertPairedQuoteAdmission(tenant,card.get("publicRef").asText(),owner,oc,buyer,bc,buyerId);
         }
     }
