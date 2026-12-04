@@ -1381,10 +1381,18 @@ class IamNativeHttpQualificationTest {
         return v;
     }
 
+    @Test void returnQuarantineRestockUsesNativeHttp() throws Exception {
+        assertPickerOffboardingAndRehire(false,false,true);
+    }
+
     private void assertPickerOffboardingAndRehire(boolean reverse,boolean buyerChange) throws Exception {
-        Cookie owner=registeredSession(buyerChange?"192.0.2.77":reverse?"192.0.2.74":"192.0.2.71"),
-            employee=registeredSession(buyerChange?"192.0.2.78":reverse?"192.0.2.75":"192.0.2.72"),
-            buyer=registeredSession(buyerChange?"192.0.2.79":reverse?"192.0.2.76":"192.0.2.73");
+        assertPickerOffboardingAndRehire(reverse,buyerChange,false);
+    }
+
+    private void assertPickerOffboardingAndRehire(boolean reverse,boolean buyerChange,boolean quarantineRestock) throws Exception {
+        Cookie owner=registeredSession(quarantineRestock?"192.0.2.151":buyerChange?"192.0.2.77":reverse?"192.0.2.74":"192.0.2.71"),
+            employee=registeredSession(quarantineRestock?"192.0.2.152":buyerChange?"192.0.2.78":reverse?"192.0.2.75":"192.0.2.72"),
+            buyer=registeredSession(quarantineRestock?"192.0.2.153":buyerChange?"192.0.2.79":reverse?"192.0.2.76":"192.0.2.73");
         Cookie oc=csrfCookie(),ec=csrfCookie(),bc=csrfCookie();
         var mapper=new tools.jackson.databind.ObjectMapper();
         UUID tenant=UUID.randomUUID();
@@ -2763,20 +2771,33 @@ class IamNativeHttpQualificationTest {
                 .content("{\"expectedVersion\":5,\"requestKey\":\"journey_quarantine_post\"}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("QUARANTINED"));
             String resolveBody="{\"expectedVersion\":6,\"action\":\"DISPOSE\",\"evidence\":\"DISPOSE_MVP\",\"requestKey\":\"journey_quarantine_resolve\"}";
+            if(quarantineRestock)resolveBody=resolveBody.replace("DISPOSE","RESTOCK");
+            String targetState=quarantineRestock?"RESTOCKED":"DISPOSED";
             var beforeResolve=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(qw+"/quarantine/resolve"),buyer,bc).content(resolveBody)).andExpect(status().isForbidden());
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeResolve,"unauthorized quarantine disposal");
             mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.state").value("DISPOSED"));
+                .andExpect(jsonPath("$.state").value(targetState));
             var committedResolve=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody)).andExpect(status().isOk());
-            mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody.replace("DISPOSE","RESTOCK")))
+            mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody.replace(quarantineRestock?"\"action\":\"RESTOCK\"":"\"action\":\"DISPOSE\"",quarantineRestock?"\"action\":\"DISPOSE\"":"\"action\":\"RESTOCK\"")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUARANTINE_REPLAY_CONFLICT"));
             NativeBusinessInvariantEvidence.unchanged(jdbc,committedResolve,"quarantine replay and changed action");
             assertThat(jdbc.queryForObject("SELECT quantity FROM crm.inv_return_quarantine_balance WHERE tenant_id=? AND warehouse_id=? AND item_id=?",
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
             assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
-                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("9");
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(quarantineRestock?"10":"9");
+
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_quarantine_resolution WHERE tenant_id=? AND return_id=?",
+                Integer.class,tenant,UUID.fromString(quarantineId))).isEqualTo(1);
+            if(quarantineRestock){
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_return_quarantine_resolution q
+                    JOIN crm.inv_stock_movement m ON m.tenant_id=q.tenant_id AND m.id=q.stock_movement_id
+                    WHERE q.tenant_id=? AND q.return_id=? AND m.delta_quantity=1
+                    """,Integer.class,tenant,UUID.fromString(quarantineId))).isEqualTo(1);
+                return;
+            }
 
             // R02-Q5: actual seller read/history and successful stocktake cancellation.
             String salesRoot=prefix+"/sales/orders";
