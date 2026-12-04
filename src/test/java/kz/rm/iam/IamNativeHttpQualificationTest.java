@@ -513,6 +513,33 @@ class IamNativeHttpQualificationTest {
         UUID firstTaskId=UUID.fromString(taskJson.get("id").asText());
         mvc.perform(write(post(taskPath),owner,ownerCsrf).content(firstTaskBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(firstTaskId.toString()));
+        // FAS Tasks FINAL.2A: actual personal routes, filters and immutable creation history.
+        var taskReadsBefore=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        for(Cookie viewer:java.util.List.of(owner,employee)){
+            mvc.perform(get(taskPath).secure(true).cookie(viewer).param("state","OPEN").param("limit","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(firstTaskId.toString()));
+            mvc.perform(get(taskPath+"/"+firstTaskId).secure(true).cookie(viewer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(firstTaskId.toString()))
+                .andExpect(jsonPath("$.version").value(0));
+            mvc.perform(get(taskPath+"/"+firstTaskId+"/history").secure(true).cookie(viewer).param("limit","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].action").value("CREATED"))
+                .andExpect(jsonPath("$[0].newVersion").value(0));
+            mvc.perform(get(taskPath).secure(true).cookie(viewer).param("state","COMPLETED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        }
+        mvc.perform(get(taskPath).secure(true).cookie(employee).param("limit","0")).andExpect(status().isBadRequest());
+        mvc.perform(get(taskPath+"/"+firstTaskId+"/history").secure(true).cookie(employee).param("limit","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(write(post(taskPath),employee,employeeCsrf).content(firstTaskBody))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post(taskPath),owner,ownerCsrf)
+            .content(firstTaskBody.replace("General operations","Review order")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_REQUEST_REPLAY_CONFLICT"));
+        mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(employee))
+            .andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,taskReadsBefore,"Tasks personal reads and rejected creation");
         var taskBeforeRejected=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
         String recoveryItem=queue+"/"+firstTaskId;
         mvc.perform(write(post(recoveryItem+"/requeue"),owner,ownerCsrf)
@@ -753,12 +780,26 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.state").value("QUEUED")).andExpect(jsonPath("$.version").value(3));
         mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        // FAS Tasks FINAL.2E: the ordinary management queue, not the recovery queue.
+        var queuedReadsBefore=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner).param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(firstTaskId.toString()))
+            .andExpect(jsonPath("$.items[0].state").value("QUEUED"));
+        mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner)
+            .param("afterId",firstTaskId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner).param("limit","101"))
+            .andExpect(status().isBadRequest());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,queuedReadsBefore,"Tasks ordinary queue reads");
         mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
             .content("{\"assigneeUserId\":\""+employeeId+"\",\"expectedVersion\":3,\"requestKey\":\"denied_assign\"}")).andExpect(status().isForbidden());
         mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
             .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN")).andExpect(jsonPath("$.version").value(4));
         mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         String recoveredTask=taskPath+"/"+firstTaskId;
         mvc.perform(get(recoveredTask+"/timing").secure(true).cookie(employee))
             .andExpect(status().isForbidden());
@@ -1022,7 +1063,7 @@ class IamNativeHttpQualificationTest {
         String secondRole=mapper.readTree(mvc.perform(write(post(secondRoot+"/iam/roles"),owner,ownerCsrf)
             .content("{\"code\":\"ISOLATION_CRM\",\"displayName\":\"Isolation CRM\"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("CRM_READ","CRM_WRITE"))
+        for(String permission:java.util.List.of("CRM_READ","CRM_WRITE","TASK_READ","TASK_MANAGE","TASK_EXECUTE"))
             mvc.perform(write(put(secondRoot+"/iam/roles/"+secondRole+"/permissions/"+permission),owner,ownerCsrf))
                 .andExpect(status().isNoContent());
         mvc.perform(write(put(secondRoot+"/iam/roles/"+secondRole+"/own-working-role"),owner,ownerCsrf))
@@ -1037,7 +1078,18 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(foreignInteraction+"/complete"),owner,ownerCsrf)
             .content("{\"expectedVersion\":1}"))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INTERACTION_NOT_FOUND"));
-        NativeBusinessInvariantEvidence.unchanged(jdbc,sourceBeforeIsolation,"foreign CRM object source");
+        String foreignTask=secondRoot+"/tasks/"+firstTaskId;
+        mvc.perform(get(secondRoot+"/tasks").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(secondRoot+"/tasks/manager/queue").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        for(String foreignRead:java.util.List.of(foreignTask,foreignTask+"/history"))
+            mvc.perform(get(foreignRead).secure(true).cookie(owner))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(write(post(foreignTask+"/start"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"fas_foreign_task_start\"}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,sourceBeforeIsolation,"foreign CRM and Tasks object source");
         NativeBusinessInvariantEvidence.unchanged(jdbc,targetBeforeIsolation,"foreign CRM object target");
 
         // Paired policy evidence: actual Native HTTP owner and a separate
@@ -1075,6 +1127,42 @@ class IamNativeHttpQualificationTest {
             org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.ownerRequeueForRecovery(oidc,tenant,oidcTask.id(),oidcTask.version(),"paired_recovery_denied"))
                 .isInstanceOf(SecurityException.class);
         }
+
+        // FAS Tasks FINAL.2B/F: ordinary assignment with live hierarchy and fresh replay admission.
+        String ordinaryId=mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String ordinaryTask=tasksRoot+"/"+ordinaryId;
+        String assignBody=mapper.writeValueAsString(java.util.Map.of("assigneeUserId",ownerId.toString(),
+            "expectedVersion",0,"requestKey","fas_ordinary_assign"));
+        var beforeOrdinaryAssign=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(put(ordinaryTask+"/assignee"),employee,employeeCsrf).content(assignBody))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(put(ordinaryTask+"/assignee"),owner,ownerCsrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("assigneeUserId",employeeId.toString(),
+                "expectedVersion",0,"requestKey","fas_ordinary_no_change"))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_NO_CHANGE"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeOrdinaryAssign,"Tasks ordinary assignment denials");
+        mvc.perform(write(put(ordinaryTask+"/assignee"),owner,ownerCsrf).content(assignBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+            .andExpect(jsonPath("$.assigneeUserId").value(ownerId.toString()));
+        var afterOrdinaryAssign=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(put(ordinaryTask+"/assignee"),owner,ownerCsrf).content(assignBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(write(put(ordinaryTask+"/assignee"),owner,ownerCsrf)
+            .content(assignBody.replace(ownerId.toString(),employeeId.toString())))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_REQUEST_REPLAY_CONFLICT"));
+        for(String deniedRead:java.util.List.of(ordinaryTask,ordinaryTask+"/history"))
+            mvc.perform(get(deniedRead).secure(true).cookie(employee))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        for(int staleOrCurrent:java.util.List.of(0,1))
+            mvc.perform(write(post(ordinaryTask+"/start"),employee,employeeCsrf)
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",staleOrCurrent,
+                    "requestKey","fas_former_assignee_start"))))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(ordinaryTask+"/history").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].action").value("ASSIGNED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,afterOrdinaryAssign,"Tasks ordinary assignment replay and denied former assignee");
     }
 
     @Test void readyPickerOffboardingAndRehireUseNativeHttp() throws Exception {
