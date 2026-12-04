@@ -618,13 +618,14 @@ public class TaskService {
         // Lock canonical task before looking up the receipt. Concurrent same-task
         // retries therefore observe the first transaction's committed event.
         Task before=lockTaskCurrent(tenant,id);
+        // Reauthorize the current assignee before exposing receipt or CAS state.
+        if(!employee.equals(before.assigneeUserId()))
+            throw new SecurityException("TASK_ASSIGNEE_ONLY");
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,employee,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
         if(before.version()!=version)throw new TaskConflictException("TASK_STALE_VERSION");
-        if(!employee.equals(before.assigneeUserId()))
-            throw new SecurityException("TASK_ASSIGNEE_ONLY");
         if(before.state()!=from)
             throw new TaskConflictException("TASK_TRANSITION_INVALID");
         update(tenant,id,version,"status",to.name());

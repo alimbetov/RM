@@ -235,6 +235,12 @@ class TaskServiceQualificationTest {
         assertThat(events.get(1).nextAssigneeUserId()).isEqualTo(t.staff().userId());
         assertThatThrownBy(()->tasks.getMine(t.staff(),t.id(),created.id()))
             .hasMessage("TASK_NOT_ACCESSIBLE");
+        // An obsolete assignee must not distinguish current from stale versions.
+        for(long version : new long[]{0L,1L}) {
+            assertThatThrownBy(()->tasks.start(t.staff(),t.id(),created.id(),version,
+                "task-former-assignee-001"))
+                .isInstanceOf(SecurityException.class).hasMessage("TASK_ASSIGNEE_ONLY");
+        }
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_event
             WHERE tenant_id=? AND task_id=?
