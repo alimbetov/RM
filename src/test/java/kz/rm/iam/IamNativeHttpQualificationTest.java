@@ -1356,6 +1356,19 @@ class IamNativeHttpQualificationTest {
                 Long.class,tenant,UUID.fromString(another))).isEqualTo(5L);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
+            // All successful transitions and rejected repeats must leave exact persisted lifecycle evidence.
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.store_offer WHERE tenant_id=? AND id=?",String.class,tenant,secondId)).isEqualTo("PUBLISHED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('STOREFRONT_OFFER_CREATED','STOREFRONT_OFFER_PUBLISHED','STOREFRONT_OFFER_PAUSED','STOREFRONT_OFFER_HIDDEN')",
+                Integer.class,tenant,secondId)).isEqualTo(5);
+            String publishGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_PUBLISH";
+            mvc.perform(write(delete(publishGrant),owner,oc)).andExpect(status().isNoContent());
+            mvc.perform(write(post(secondPath+"/publish"),employee,ec).content("{\"expectedVersion\":5}")).andExpect(status().isForbidden());
+            mvc.perform(write(put(publishGrant),owner,oc)).andExpect(status().isNoContent());
+            mvc.perform(write(post(secondPath+"/publish"),owner,oc).content("{\"expectedVersion\":5}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OFFER_INVALID_STATE"));
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",Long.class,tenant,secondId)).isEqualTo(5L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('STOREFRONT_OFFER_CREATED','STOREFRONT_OFFER_PUBLISHED','STOREFRONT_OFFER_PAUSED','STOREFRONT_OFFER_HIDDEN')",
+                Integer.class,tenant,secondId)).isEqualTo(5);
             // QR versions reset on a new generation. A distinct delayed command
             // must not revoke the replacement; exact old receipt replay is read-only.
             mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
@@ -1543,10 +1556,19 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isNoContent());
             mvc.perform(write(post(isolation+"/organization/currency-policy/initialize"),owner,oc)).andExpect(status().isOk());
             String isolatedStore=isolation+"/storefront";
+            // THIRD-Q-D: authorized tenant without a storefront cannot create an offer.
+            mvc.perform(write(post(isolatedStore+"/offers"),owner,oc).content(badOffer))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOREFRONT_UNAVAILABLE"));
             mvc.perform(write(post(isolatedStore),owner,oc)
                 .content("{\"slug\":\"isolation-"+UUID.randomUUID()+"\"}")).andExpect(status().isCreated());
             mvc.perform(get(isolatedStore+"/offers").secure(true).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            mvc.perform(write(post(isolatedStore+"/offers"),owner,oc)
+                .content(mapper.writeValueAsString(java.util.Map.of("catalogItemId",itemId.toString(),
+                    "title","Foreign item","amount",100,"currency","KZT"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATALOG_ITEM_NOT_ELIGIBLE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=?",Integer.class,isolated)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND action_code='STOREFRONT_OFFER_CREATED'",Integer.class,isolated)).isZero();
             String foreignStore=isolatedStore+"/"+store.get("id").asText();
             String foreignOffer=isolatedStore+"/offers/"+another;
             for(String endpoint:java.util.List.of(foreignStore,foreignOffer,foreignOffer+"/price-history",
