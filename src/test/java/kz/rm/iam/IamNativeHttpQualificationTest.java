@@ -886,7 +886,7 @@ class IamNativeHttpQualificationTest {
         String role=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
             .content("{\"code\":\"QR_RECOVERY\",\"displayName\":\"QR recovery\"}")).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString()).get("id").asText();
-        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
+        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE","CATALOG_WRITE","CATALOG_PRICE_MANAGE",
                 "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
                 "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ",
                 "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND",
@@ -940,6 +940,18 @@ class IamNativeHttpQualificationTest {
             "itemId",itemId.toString(),"quantity",10,"requestKey","qr_stock_"+UUID.randomUUID()));
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
+        if(!reverse){
+            String position=prefix+"/intelligence/warehouses/"+warehouse+"/items/"+itemId;
+            var now=java.time.Instant.now();
+            mvc.perform(get(position).secure(true).cookie(owner)
+                .param("from",now.minusSeconds(120).toString()).param("before",now.plusSeconds(120).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.movements.totalElements").value(1));
+            mvc.perform(get(position).secure(true).cookie(owner).param("before",now.minusSeconds(120).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.movements.totalElements").value(0));
+            mvc.perform(get(position).secure(true).cookie(owner).param("from",now.toString()).param("before",now.toString()))
+                .andExpect(status().isBadRequest());
+        }
+
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
             java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("10");
         String qrBody="{\"expectedVersion\":"+offer.get("rowVersion").asLong()+",\"requestKey\":\"qr_offer_"+UUID.randomUUID()+"\"}";
@@ -2158,6 +2170,13 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get(contractView).secure(true).cookie(outsider).param("asOf","2026-01-01"))
             .andExpect(status().isForbidden());
+        mvc.perform(write(post(prefix+"/crm/contracts"),owner,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("customerId",customer,"code","INT-001",
+                "startsOn","2026-01-01","endsOn","2026-12-31","asOf","2026-12-01"))))
+            .andExpect(status().isCreated());
+        mvc.perform(get(contractView).secure(true).cookie(owner).param("asOf","2026-12-01"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].contractCode").value("INT-001"));
         mvc.perform(get(taskView).secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(write(put(prefix+"/iam/roles/"+role+"/permissions/TASK_READ"),owner,csrf))
             .andExpect(status().isNoContent());
@@ -2201,6 +2220,8 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(write(delete(prefix+"/iam/roles/"+role+"/permissions/CRM_READ"),owner,csrf))
             .andExpect(status().isNoContent());
+        mvc.perform(get(contractView).secure(true).cookie(owner).param("asOf","2026-12-01"))
+            .andExpect(status().isForbidden());
         mvc.perform(get(view).secure(true).cookie(owner)).andExpect(status().isForbidden());
     }
 

@@ -126,7 +126,7 @@
     },
     {
       "path": ".github/workflows/rm-cur-r1c-commerce-admission.yml",
-      "reviewedBlob": "ff1d3446f33a78e9e8cb59b49fe7c6053b612a52",
+      "reviewedBlob": "2f7bbf979b44c2658ed57c9d2ed9cc86f8f6e2b3",
       "domainHint": "FX",
       "mandatoryRelease": false,
       "directReview": [

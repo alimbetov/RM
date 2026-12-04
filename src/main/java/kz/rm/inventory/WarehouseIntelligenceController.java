@@ -9,6 +9,7 @@ import kz.rm.organization.AuthenticatedOrganizationLocations;
 import kz.rm.organization.dto.LocationDto;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
+import java.time.Instant;
 import java.util.UUID;
 
 @RestController
@@ -48,13 +49,17 @@ public class WarehouseIntelligenceController {
     }
     @GetMapping("/{warehouseId}/items/{itemId}")
     public Position position(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,
-            @PathVariable UUID itemId,@RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @PathVariable UUID itemId,
+            @RequestParam(required=false) @Pattern(regexp="[A-Z_]{1,64}") String reasonCode,
+            @RequestParam(required=false) Instant from,
+            @RequestParam(required=false) Instant before,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
         return sessions.withActor(NativeSessionCookie.require(request),actor->{
             admit(actor,tenantId,warehouseId);
             return new Position(inventory.getPosition(actor,tenantId,warehouseId,itemId),
                 BusinessHttpPage.from(inventory.searchMovements(actor,tenantId,
-                    new InventoryMovementSearch(warehouseId,itemId,null,null,null),page,size)));
+                    new InventoryMovementSearch(warehouseId,itemId,reasonCode,from,before),page,size)));
         });
     }
     @GetMapping("/{warehouseId}/items/{itemId}/reservation-summary")

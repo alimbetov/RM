@@ -158,7 +158,7 @@ class InventoryQ123QualificationTest {
         assertThat(initial.reservationMode())
                 .isEqualTo(AuthenticatedInventorySettings.ReservationMode.MANDATORY_ON_CONFIRM);
         assertThat(initial.pickingReadiness())
-                .isEqualTo(AuthenticatedInventorySettings.PickingReadiness.NOT_IMPLEMENTED);
+                .isEqualTo(AuthenticatedInventorySettings.PickingReadiness.QR_ORDER_PICKING);
         assertThat(initial.valuationReadiness())
                 .isEqualTo(AuthenticatedInventorySettings.ValuationReadiness.NOT_CONFIGURED);
         var approved=settings.approveCostPolicy(actor,a.tenant(),
