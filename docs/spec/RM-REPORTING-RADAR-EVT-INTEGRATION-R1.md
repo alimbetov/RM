@@ -33,3 +33,42 @@ RP-Q01 commit and exact one logical event; Q02 rollback no event; Q03 two tenant
 
 ## 6. Functional coverage crosswalk
 [Reporting FC-R1.0](RM-REPORTING-FC-R1.0.md) links RP-J01..06 to SFC obligations, not aliases or admission. RP-Q01..16 remain NOT_RUN. P4.1A.5-Q → P4.2 unchanged; no new gate/runtime.
+
+## 7. Owner-requested user journey elaboration — RP-J01 / FRONT-VISION-01 (2026-12-04)
+
+Status: DESIGN REFINED / TRACKED OPEN / RUNTIME ADMISSION HOLD. Reviewed HEAD 0221726e543985a5060b3b2006763bcf18d0fd76. Owner requests that a ready report be discoverable directly in Radar and opened/downloaded by the authorized user; do not lose this case. This elaborates existing RP-J01 and RP-Q01..16, not a new BSR ID, separate engine, approved expansion, or permission to bypass staged gates. See [FRONT-VISION-01](../strategy/FRONT-VISION-01.md), FV-010 Radar and FV-066/067 reporting center/history. Preserve P4.1A.5-Q → P4.2 after actual GREEN, separate Radar R0.1D/A1–A6 resumption and EVT source admission, service freeze and G2 transport/UI. Explicit scope authorization remains necessary for deferred Radar provider, report event triggers and exposed download API. Production HOLD.
+
+### Source checkpoint and concrete gap
+- Reporting FC-R1.0 records 12 XLSX design templates, nine bounded source bindings, three gated diagnostic forms, and historical 106/106 PG cases at d8567749 (global exact-SHA FAIL there). R02 internal dataset/upload/guard is not publisher. No general report catalog/download execution established. RM-R08/R09/R12 remain source gated; no fabricated actual values.
+- ReportFilePublicationGate verifies trusted owner evidence and stored XLSX outside business locks, then fresh REPORT_GENERATE, FILES_ATTACH, FILES_READ and owner/pointer fences. It explicitly supplies no attachment/consumer transition/publication/download API. Do not reuse generate rights as an inferred universal read entitlement.
+- Frozen Native route inventory at reviewed HEAD contains no report catalog/download or reporting Radar signal route. IAM ReportingHierarchyController is managerial hierarchy, not report delivery.
+- Existing EventMaterializer, EventDispatcher and NotificationInboxService are infrastructure for eligible admitted events; their presence does not establish REPORT_PUBLISHED support. Current Radar approved scope R0.1 is TASK; R1+ provider expansion deferred. No report-ready runtime or AUDITED claimed.
+
+### User-visible contract (design)
+A qualified actor enters Radar in selected tenant. Report card displays safe report title/code, approved period or asOf, publication time, format, quality/coverage where admitted, and action "Open report"/"Download XLSX". Card refers to immutable published report instance and admitted format, not object storage key, private evidence, raw payload or permanent URL. Link resolves via Reporting owner authorization on every open and byte admission. Catalog is authoritative and remains available if event relay or Radar is unavailable; Radar is a bounded attention view, not the only discovery path or archive. Reopen after logout/login and navigate from report detail to scoped report catalog/history. No need to remember technical ID. UI does not show generated/STAGED/AVAILABLE as published; transient retry is not terminal failure. No unqualified report output, misleading paid/revenue metric, or unknown-as-zero. Superseded report handling follows owner retention policy; revoked report must not reopen or leak existence. No silent substitution of another version. Multiple formats may update same logical card only after separately admitted format publication; never duplicate the logical ready notification.
+
+### Ownership and acceptance sequence
+| Slice | Existing work reused | Exit criterion |
+|---|---|---|
+| P4.1A.5-Q | Existing Reporting file guard and populated storage qualification | Required exact-SHA GREEN; source and permission reconciliation |
+| P4.2 | Reporting-owned instance/file-intent/attachment and canonical event | Atomic publish, exactly one logical occurrence, safe replay, rollback and storage orphan handling; independent PG oracle |
+| Catalog/access | Reporting FC-R1.3 and existing Files authorization/storage | Scoped discovery/history, authorized immutable bytes, current permission checks, revoked/foreign/invalid pointer no disclosure; service-level first, transport separately admitted |
+| Radar report provider | Existing Radar vision read-composition and A1–A6 | Bounded authoritative report-ready view, stable order/paging, tenant/recipient authorization before limit, no dependency on EVT delivery, current state revalidation; explicit resumption gate |
+| EVT report trigger | Existing EVT typed source/recipient policy, receipt and in-app path | Admitted canonical event, per-consumer dedup, recipient lifecycle fencing, safe deep link and replay; no real external delivery |
+| UI RP-J01 | FRONT-VISION-01 FV-010/FV-066/FV-067 | Authorized user discovers ready report, opens/downloads correct instance, reopens after new session, denied after revoke; no manual SQL or remembered ID |
+
+No new endpoint names, DDL, permission names or specific state enum authorized here. Decide exact owner read permissions and storage byte admission by existing normative contract before coding. Fresh identity, active tenant membership, applicable warehouse and PII scope, recipient eligibility and current publication state must be enforced independently at signal/list/detail/download. Avoid remote storage I/O under business locks; use bounded verified bytes and final authorization/state/pointer fence before emission; no bytes admitted after revoke-first ordering, preserve documented admitted-read linearization if read-first. Fail closed and redact diagnostics; no cross-tenant existence inference via counts, cursors, timing, event payload or links.
+
+### RP-J01 user acceptance variants (local trace to existing RP-Q; all NOT_RUN)
+| Variant | Required proof | Reused qualification family |
+|---|---|---|
+| A happy path | Actual owner generation, publish, one event/card, correct exact file digest and authorized open | Q01,Q03,Q16 |
+| B discovery/reopen | Fresh session, bounded list and detail, no remembered ID; catalog works while EVT unavailable | Q12,Q16 |
+| C retries and concurrency | Duplicate request/event and multi-pod publication, one logical occurrence/card, distinct correct version | Q04,Q05,Q08,Q14 |
+| D failure/recovery | Rollback no ready signal; storage/commit/relay crash, no orphan disclosure; restart recovers once | Q02,Q06,Q07,Q10,Q11,Q12 |
+| E security | A/B/AB tenant, wrong warehouse, PII/role scope, suspended employee, revoked recipient, both revoke/read orders; independent no-byte/no-effect oracle | Q03,Q09,Q10,Q11 |
+| F lifecycle | Stale event, supersede/revoke, multi-format update, old link does not revive | Q13,Q14 |
+| G quality/time | Partial/missing data truth, approved report quality, schedule/timezone/deadline, no premature ready | Q15 |
+| H load | Existing Radar p95 200ms / mixed degradation 10% where applicable; bounded report catalog/storage, mandatory exact-SHA | Q16 |
+
+Track this as a residual user-process case under existing Reporting/Radar/EVT plans. Reuse evidence from P4, FC, EVT and Radar; map to approved scenarios and route IDs when admitted. Do not assign AUDITED or close RP-J01 until actual required service/PG and separately applicable HTTP/UI proof is accepted. Do not block independently qualified Reporting producer on unavailable consumer; do not claim end-to-end completion before all applicable slices. No runtime/gate changes in this elaboration.
