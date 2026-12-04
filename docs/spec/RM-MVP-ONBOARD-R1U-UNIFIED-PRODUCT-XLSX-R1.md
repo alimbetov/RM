@@ -129,18 +129,9 @@ Limits: master max 5 MiB input, 1000 data rows, 50 columns. Candidate additional
 
 ## 9. Proposed G2 HTTP surface (not registered; subject to existing gates)
 
-Prefix /api/v1/tenants/{tenantId}/product-imports; Native session admitted, current controller convention/allowlist reviewed before implementation. No route, OpenAPI path or public/OIDC exposure added by this spec.
+The consolidated and only candidate route inventory is §13.3 (13 routes; 11 P0 + 2 P1). Prefix /api/v1/tenants/{tenantId}/product-imports. Native session admitted, current controller convention/allowlist reviewed before implementation. No route, OpenAPI path or public/OIDC exposure added by this spec. Separate diagnostic validationId from executable previewId; invalid validation has no executable plan. No obsolete /previews/{previewId}/errors alias.
 
-| Method/path relative to prefix | Purpose | Contract |
-|---|---|---|
-| GET /template | Generate scoped versioned XLSX | bounded settings/query, XLSX attachment, no-store |
-| POST /validate | Upload and preview | multipart bounded bytes + typed settings; 200 structured validation result even with row errors; invalid transport rejected |
-| POST /apply | Confirm immutable plan | typed JSON previewId/planDigest/requestKey/warnings; 200 committed result including exact replay |
-| GET /results/{receiptId} | Read committed result | scoped read and fresh operation admission |
-| GET /results/by-request/{requestKey} | Resolve uncertain outcome | scoped lookup; no receipt means no confirmed commit observed, not proof in-flight cannot commit |
-| GET /previews/{previewId}/errors | Download safe error workbook | if error export retained under scoped short-lived diagnostic handle; invalid preview still cannot execute |
-
-Separate diagnostic handle may be returned for invalid preview, distinct from executable previewId. Candidate mapping using existing RmProblems: malformed/invalid input 400, unauthenticated 401 per security boundary, denied 403, scoped missing 404 only where existing no-leak convention allows, stale/identity conflict 409, oversized 413, unsupported media 415, limit 429 as applicable, unavailable/lock timeout 503; typed import codes must be deliberately integrated and tested, not generic exception-message parsing. Expired uncommitted plan candidate 409 PREVIEW_EXPIRED. All results no-store. No GET mutation, no new API surface until G2 admission. UI must not make independent per-row writes.
+Candidate mapping using existing RmProblems: malformed/invalid input 400, unauthenticated 401 per security boundary, denied 403, scoped missing 404 only where existing no-leak convention allows, stale/identity conflict 409, oversized 413, unsupported media 415, limit 429 as applicable, unavailable/lock timeout 503; typed import codes must be deliberately integrated and tested, not generic exception-message parsing. Expired uncommitted plan candidate 409 PREVIEW_EXPIRED. All results no-store. No GET business mutation, no new API surface until G2 admission. UI must not make independent per-row writes.
 
 ## 10. Acceptance matrix (supplement to SEC-01..24 / EDIT-01..06)
 
@@ -230,7 +221,7 @@ All above relative to /api/v1/tenants/{tenantId}. Source reviewed CatalogItemCon
 
 ### 13.3 Consolidated API contract (reconciles §9)
 
-Prefix /api/v1/tenants/{tenantId}/product-imports. One qualification-only Native controller with explicit enablement and existing security envelope after G2. Existing §9 /previews/{previewId}/errors is replaced at design level by /validations/{validationId}/errors, because invalid validation is not an executable preview. No two aliases or version drift. The following inventory is the canonical candidate surface for this feature.
+Prefix /api/v1/tenants/{tenantId}/product-imports. One qualification-only Native controller with explicit enablement and existing security envelope after G2. Use /validations/{validationId}/errors because invalid validation is not an executable preview. No two aliases or version drift. The following inventory is the canonical candidate surface for this feature; §9 references this table.
 
 | Method/path | Purpose | Delivery |
 |---|---|---|
@@ -283,3 +274,15 @@ Acceptance requires real controller MVC + PostgreSQL, independent SQL no-effect/
 ### 13.6 Design review stop rules
 
 If scope projection cannot be authorized, if workbook diagnostics leak values, if preview recovery loses actor binding, if result history can be queried across employees, if an invalid plan can be applied, if a paged filter changes the business plan, or if outcome recovery duplicates receipt/price/stock, HOLD. Keep the wizard simple: no persisted preference subsystem, spreadsheet engine, asynchronous orchestration, tenant-wide history or new global permissions. Any proposed technical storage for validation/receipt remains subject to §6 review.
+
+## 14. Design reconciliation and preliminary test execution (2026-12-04)
+
+Status: DESIGN REVIEW / NO RUNTIME ADMISSION. Candidate support spec reviewed at 2d6c6c5dc5ef664d60629eb989fcdf47e9b3ba96. §9 reduced to reference §13.3 to prevent two route inventories. No runtime, tests, CI config or migrations changed.
+
+Actual checks in design review:
+- Static text checks: 10/10 passed after correcting the initial review script's section selector. Checks: 13 unique candidate method/path pairs, 11 P0/2 P1, only POST validate/apply, complete 14 support IDs and 24 initial IDs, preserved G0/R0, separate invalid diagnostic handle, own-only results, assigned warehouse requirement, preserved owner contract references. This checks specification consistency, not Spring route registration.
+- Synthetic sequential in-memory design model: 16/16 assertions passed (after replacing unsupported structuredClone in the review harness): preview no writes; normalized duplicate SKU; negative quantity; invalid preview rejected; cross actor; cross tenant; revoked authorization; changed digest; last-row rollback; positive vs zero qty count; expired-plan committed replay; revoked replay denial; same-key changed digest conflict; duplicate source document across employees; uncommitted expiry; filtered view does not mutate plan. Model deliberately uses copied fixtures and staged sets/maps, not actual parser, SQL, security, transactional locks, HTTP, crash or production code. These are illustrative design checks only, not evidence for U/S/SEC/EDIT qualification and not a maintained test suite.
+- Historical existing RM PostgreSQL log: SHA 3a2bc2bd (historical; job 145133052432, [job](https://github.com/alimbetov/RM/actions/runs/47359488823/job/145133052432)): CatalogQualificationTest 10/10, StorefrontManagementQualificationTest 19/19, SellerWarehouseScopeR0QualificationTest 7/7; total 36 executed, zero failures/errors/skips in those three classes. This establishes historical owner service evidence only; no current SELLER_EDIT_SECURITY_PASS assertion and no XLSX API tests.
+- At 2d6c6c5d current push inventory returned 23 queued runs, no exact-SHA admission. Dedicated seller-edit workflow is path-filtered and workflow_dispatch enabled; a documentation-only push is not a guarantee that the dedicated required run starts. No fresh Java/PG/HTTP test execution or workflow dispatch performed by this review. All applicable exact-SHA G0/R0/U/S/SEC/EDIT checks remain required.
+
+Next gate: establish G0/R0 at accepted SHA; implement and actually execute R1A–D in existing qualification harness, then G2 candidate routes with S01–S14 and U24, including actual workbook, PostgreSQL independent oracles and negative/concurrent/crash/recovery evidence. No AUDITED or PASS promotion. Production HOLD.
