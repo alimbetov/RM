@@ -280,8 +280,10 @@ public class TaskService {
     @Transactional
     public Task reschedule(VerifiedActor actor,UUID tenant,UUID id,Instant newDue,
                            long expectedVersion,String requestKey) {
-        UUID manager=admit(actor,tenant,DomainPermission.TASK_MANAGE);
+        // Management scope already fences TASK_MANAGE and TASK_READ in this transaction.
+        // Avoid a second identical TASK_MANAGE admission before the locked task check.
         hierarchy.requireManagementScope(actor,tenant);
+        UUID manager=actor.userId();
         if(id==null||newDue==null||expectedVersion<0)
             throw new IllegalArgumentException("TASK_DUE_DATE_INVALID");
         if(requestKey!=null)lockRequestStripe(requestKey);
