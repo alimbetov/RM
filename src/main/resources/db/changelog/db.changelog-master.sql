@@ -9815,3 +9815,46 @@ CREATE TRIGGER trg_evt_intent_recipient_generation BEFORE INSERT OR UPDATE ON cr
  FOR EACH ROW EXECUTE FUNCTION crm.evt_intent_recipient_generation();
 REVOKE ALL ON FUNCTION crm.evt_intent_recipient_generation() FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'EVT_RECIPIENT_GENERATION_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0295-int-report-publication-receipt dbms:postgresql splitStatements:false
+-- Dormant P4.2 owner publication receipt. Not an EVT transport or a download grant.
+CREATE TABLE reporting.int_report_publication (
+ tenant_id uuid NOT NULL, instance_id uuid NOT NULL,
+ format_code varchar(8) NOT NULL CHECK(format_code='XLSX'),
+ consumer_id uuid NOT NULL, file_id uuid NOT NULL, attachment_id uuid NOT NULL,
+ event_id uuid NOT NULL, worker_id uuid NOT NULL,
+ consumer_token bigint NOT NULL CHECK(consumer_token>0),
+ content_digest varchar(64) NOT NULL CHECK(content_digest ~ '^[0-9a-f]{64}$'),
+ published_at timestamptz NOT NULL,
+ event_type varchar(32) NOT NULL DEFAULT 'REPORT_PUBLISHED' CHECK(event_type='REPORT_PUBLISHED'),
+ PRIMARY KEY(tenant_id,instance_id,format_code),
+ UNIQUE(tenant_id,event_id), UNIQUE(tenant_id,file_id), UNIQUE(tenant_id,attachment_id),
+ FOREIGN KEY(tenant_id,instance_id,format_code) REFERENCES reporting.int_report_file_intent(tenant_id,instance_id,format_code),
+ FOREIGN KEY(tenant_id,instance_id,consumer_id) REFERENCES reporting.int_report_consumer(tenant_id,instance_id,consumer_id),
+ FOREIGN KEY(tenant_id,file_id) REFERENCES crm.file_object(tenant_id,id),
+ FOREIGN KEY(tenant_id,attachment_id) REFERENCES crm.file_attachment(tenant_id,id)
+);
+CREATE FUNCTION reporting.int_report_publication_assert() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT EXISTS(
+ SELECT 1 FROM reporting.int_report_file_intent i
+ JOIN reporting.int_report_consumer c ON c.tenant_id=i.tenant_id AND c.instance_id=i.instance_id AND c.dataset_id=i.dataset_id
+ JOIN crm.file_attachment a ON a.tenant_id=i.tenant_id AND a.file_id=i.file_id
+ WHERE i.tenant_id=NEW.tenant_id AND i.instance_id=NEW.instance_id AND i.format_code=NEW.format_code
+   AND i.file_id=NEW.file_id AND i.content_digest=NEW.content_digest
+   AND c.consumer_id=NEW.consumer_id AND c.token=NEW.consumer_token
+   AND c.state='PUBLISHED_PENDING_ACK' AND c.publication_digest=NEW.content_digest AND c.published_at=NEW.published_at
+   AND a.id=NEW.attachment_id AND a.owner_type='REPORT_INSTANCE' AND a.owner_id=NEW.instance_id
+   AND a.purpose='REPORT_XLSX' AND a.detached_at IS NULL AND a.created_by=i.requester_id)
+ THEN RAISE EXCEPTION 'REPORT_PUBLICATION_RECEIPT_SCOPE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_int_report_publication_assert BEFORE INSERT ON reporting.int_report_publication
+ FOR EACH ROW EXECUTE FUNCTION reporting.int_report_publication_assert();
+CREATE TRIGGER trg_int_report_publication_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_publication
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_publication_no_truncate BEFORE TRUNCATE ON reporting.int_report_publication
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_publication FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_PUBLICATION_FORWARD_ONLY'; END; $$;

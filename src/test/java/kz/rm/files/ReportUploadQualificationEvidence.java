@@ -201,7 +201,36 @@ public final class ReportUploadQualificationEvidence {
             assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=? AND state LIKE 'PUBLISHED%'",
                 Long.class,report.tenant(),report.instance()));
             System.out.println("RM_P4_1A5_R02_PUBLICATION_GATE_POSITIVE_NEGATIVE_NO_PUBLICATION_PASS");
+            qualifyPublicationCommit(context,jdbc,manager,actor,foreign,report,id);
         }finally{revokeAttach.run();}
     }
 
+    private static void qualifyPublicationCommit(ApplicationContext context,JdbcTemplate jdbc,
+        PlatformTransactionManager manager,VerifiedActor actor,VerifiedActor foreign,
+        TrustedReportFile report,UUID file)throws IOException{
+        UUID c=UUID.randomUUID(),w=UUID.randomUUID();
+        assertTrue(jdbc.queryForObject("SELECT reporting.int_report_register_consumer(?,?,?,?,?)",
+            Boolean.class,report.tenant(),report.instance(),c,report.dataset(),report.stagingDate()));
+        long token=jdbc.queryForObject("SELECT reporting.int_report_claim_consumer(?,?,?,?,?,?)",
+            Long.class,report.tenant(),report.instance(),c,report.dataset(),report.stagingDate(),w);
+        var service=new kz.rm.intelligence.ReportPublicationCommit(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
+        assertThrows(SecurityException.class,()->service.publish(foreign,report,file,c,w,token));
+        assertThrows(SecurityException.class,()->service.publish(actor,report,file,c,w,token+1));
+        String constraint="ck_rp1_"+c.toString().replace("-","");
+        jdbc.execute("ALTER TABLE reporting.int_report_publication ADD CONSTRAINT "+constraint+
+            " CHECK (consumer_id <> '"+c+"'::uuid)");
+        try{
+            assertThrows(org.springframework.dao.DataAccessException.class,()->service.publish(actor,report,file,c,w,token));
+            assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Long.class,report.tenant(),file));
+            assertEquals("ACTIVE",jdbc.queryForObject("SELECT state FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=? AND consumer_id=?",String.class,report.tenant(),report.instance(),c));
+        }finally{jdbc.execute("ALTER TABLE reporting.int_report_publication DROP CONSTRAINT "+constraint);}
+        var receipt=service.publish(actor,report,file,c,w,token);
+        var restarted=new kz.rm.intelligence.ReportPublicationCommit(jdbc,context.getBean(ReportFilePublicationGate.class),manager);
+        assertEquals(receipt,restarted.publish(actor,report,file,c,w,token));
+        assertThrows(SecurityException.class,()->restarted.publish(actor,report,file,c,w,token+1));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",Long.class,report.tenant(),file));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=? AND event_type='REPORT_PUBLISHED' AND event_id=?",Long.class,report.tenant(),report.instance(),receipt.eventId()));
+        assertEquals("PUBLISHED_PENDING_ACK",jdbc.queryForObject("SELECT state FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=? AND consumer_id=?",String.class,report.tenant(),report.instance(),c));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("DELETE FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",report.tenant(),report.instance()));
+    }
 }
