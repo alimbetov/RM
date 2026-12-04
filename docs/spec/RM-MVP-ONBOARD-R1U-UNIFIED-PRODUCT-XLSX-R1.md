@@ -203,3 +203,83 @@ Initial acceptance: one user can create new products, optional catalogue prices 
 | D08 UOM, stock correction, CRM/IAM imports, asynchronous ETL | out of first slice; original privacy/change gates retained |
 
 All defaults and proposed API/DTO names above are design decisions pending implementation review, not existing runtime facts. No new service, migration, controller, route, test, dependency, CI policy or AUDITED promotion in this documentation commit. Production HOLD.
+
+
+## 13. ONBOARD-R1U-S — Import Support API & usability contract
+
+Owner request 2026-12-04: supporting APIs that make uploads easy; align and test them. Source review at 53e6ebb98dc257a1d9305505c9d4cd04d20d7caa. This section refines §3/5/9; no new business domain, no gate waiver, no actual HTTP admission. G0/R0 and G2 unchanged. Support operations are scoped read projections and technical validation; only apply changes business data. Prioritize initial mode; later modes separately admitted.
+
+### 13.1 UX and support requirements
+
+One wizard: configure → download/choose workbook → validate → inspect/fix → confirm → result. Show tenant and selected warehouse prominently. Preserve mode, locale, warehouse, document ref and timing while correcting a file; client-side transient settings scoped to current user/tenant, cleared on logout/switch. No raw workbook, session token or mutable confirmed plan in localStorage. Cross-device preference persistence is not required. After refresh reopen unexpired scoped validationId; if gone, request re-upload, not silent apply. Any changed file/settings create a new validation identity and immutable plan. Only actual upload-byte progress is reported; synchronous apply uses indeterminate progress, no fictitious job percentage or background queue.
+
+The wizard offers a blank template plus a separate sample download (sample rows cannot be mistaken for real goods; example workbook marked SAMPLE and rejected by validate). Existing data export for later edit modes, not mandatory initial release. Provide field-level hints, stable diagnostic codes with localized ru/kk/en messages, page/filter by invalid rows, download correctable workbook, exact result and links to ordinary product/stock screens. Display quantities/prices as exact decimal strings, not JavaScript floating arithmetic. Distinguish catalogue price from offer, receipt from on-hand, DRAFT from sellable. No automatic correction of SKU, price, qty, duplicate or category; present suggestions only, user corrects and revalidates. No arbitrary row editing or per-row writes in initial wizard; Excel remains the editor. No auto-publish, no undo import by deleting stock/catalog.
+
+### 13.2 Existing endpoint reuse and actual gaps
+
+| Existing qualification-only surface | Reuse | Constraint |
+|---|---|---|
+| GET /catalog/groups?kind=PRODUCT&currentOnly=true | current group selection and template dictionary | CATALOG_READ; bounded pages, code/immutable node not label; current revision recheck |
+| GET /catalog/items?kind=PRODUCT&sku=...; /{itemId}; /{itemId}/prices | authorized existing SKU details, link to created card, later edit | current read grant, no N+1 calls from wizard validation |
+| GET /organization/locations?type=WAREHOUSE&status=ACTIVE | existing organization discovery | not proof of actor warehouse assignment |
+| IAM warehouse staff PUT/DELETE | ordinary owner assignment workflow | no read list of actor's permitted warehouses in reviewed controller; never assign permissions from import |
+| GET /inventory/positions/{locationId}/{itemId}; /movements | navigate resulting stock/ledger | existing scope and read gates; no duplicated stock ledger |
+| GET /storefront/offers?catalogItemId=...; /{offerId} | later explicit OFFER_PRICE target | existing management permission; no publish side effect |
+
+All above relative to /api/v1/tenants/{tenantId}. Source reviewed CatalogItemController, CatalogGroupController, OrganizationLocationController, IamWarehouseScopeController, InventoryStockController, StorefrontOfferController. Native Price/Movement DTOs already use @Digits(integer=15,fraction=4); support validator must reconcile exact owner, DB and native constraints, including magnitude and scale, not introduce divergent validation. Existing group read and ordinary location list alone do not prove assigned warehouse access. Proposed context projection includes only ACTIVE WAREHOUSE rows with actor's current assignment and applicable domain/read grants via owner-approved query. If no qualified owner read port, implement narrow scoped projection in owner layer after G0 and test it; do not add generic role management. Do not call controllers from another controller; use existing trusted services. Candidate routes below are not registered.
+
+### 13.3 Consolidated API contract (reconciles §9)
+
+Prefix /api/v1/tenants/{tenantId}/product-imports. One qualification-only Native controller with explicit enablement and existing security envelope after G2. Existing §9 /previews/{previewId}/errors is replaced at design level by /validations/{validationId}/errors, because invalid validation is not an executable preview. No two aliases or version drift. The following inventory is the canonical candidate surface for this feature.
+
+| Method/path | Purpose | Delivery |
+|---|---|---|
+| GET /context | available modes, locales, limits, authorized assigned warehouses (bounded/paged), requirements, current currency, safe default settings | P0 |
+| GET /template | versioned blank XLSX, scoped dictionary and guide | P0 |
+| GET /template/example | explicitly non-importable sample workbook | P1 |
+| POST /validate | bounded multipart workbook + settings; parse and full dry-run | P0 |
+| GET /validations/{validationId} | restore summary, settings, state, expiry, confirmable flag | P0 |
+| GET /validations/{validationId}/rows | paged rows, diagnostics, filtered by disposition/severity/code | P0 |
+| GET /validations/{validationId}/errors | correctable error XLSX, scoped short-lived handle | P0 |
+| POST /apply | immutable preview + digest + requestKey + warning acknowledgement | P0 |
+| GET /results | authorized own committed history, cursor paging, filters mode/date/document reference | P0 |
+| GET /results/{receiptId} | immutable confirmed result and safe ordinary domain links | P0 |
+| GET /results/{receiptId}/rows | paged immutable row outcomes, no fresh live stock represented as historical result | P0 |
+| GET /results/by-request/{requestKey} | resolve lost response, current actor scoped | P0 |
+| GET /results/{receiptId}/export | XLSX protocol of committed operations, safe literal fields | P1 |
+
+13 candidate routes: 11 P0, 2 P1. P0 is support needed for the initial end-to-end UX; P1 convenience may be staged without blocking initial mode unless owner changes scope. No DELETE committed receipt, GET mutation or separate publish/undo endpoints. No status poll API for nonexistent asynchronous jobs. History initially only own receipts, no tenant-wide supervisor view without existing approved permission contract. Later export/edit template extends existing GET /template by mode; no generic spreadsheet CRUD.
+
+### 13.4 DTO and paging contract
+
+- ContextDto: supported templateId/version/modes, modeAvailability with safe reason (e.g. missing required configuration/grant), locales, KZT policy, maxBytes/maxRows/maxColumns, scopedWarehousePage, requiredSettings, allowedPriceTargets, field metadata and constraint hints. UI defaults only from currently admitted scope, not guessed warehouse or previous tenant. No all-role dump or foreign IDs. Warehouse paging limit <=100; separate context paging parameter, deterministic order and completeness. Context snapshot is advisory, never capability.
+- ValidationSummary: validationId (always for stored diagnostics, INVALID or READY), previewId/planDigest only READY, state, expiresAt, settingsSummary, rowCount, counts by disposition, counts by action, issueCounts, canApply, warningsDigest if needed. INVALID never gets executable previewId. Structural failure may return only safe file diagnostics without handle if no retained data. Distinguish affected rows from issue count.
+- ValidationRowsPage: stable rowNo ascending, page/size (default 50, max100), totalElements for filter, row actions, authorized values and issues. Filters do not alter plan or select only good rows for apply. Expired/missing handle uses scoped typed response; foreign handle indistinguishable from missing under approved no-leak policy. Enforce current authorization on every page/file, not only first load. No raw source file download.
+- ResultSummary: receiptId, committedAt, mode, safe documentRef/warehouse summary if currently visible, actual counts, actor-own scope. Keyset history by (committedAt,receiptId) descending, cursor pair validated, max100, bounded date/document filters. Results are immutable snapshots of commit, current catalogue data accessed through existing endpoints only. Per-row results sorted by rowNo. No result if current required operation/read grant revoked; no leak via counts, filters or binary export.
+- Apply follows §5–7. Frontend generates stable requestKey once for confirm intent, reuses after timeout; no new key unless explicitly new import. Exact retry works after preview expires if receipt exists; current auth first. Not-found receipt means no committed receipt observed, not proof of rollback; UI shows uncertain outcome and offers retry same key. For deterministic rollback error, preserve original safe settings and guide revalidation. Receipt path is not a bearer grant.
+- HTTP mapping remains §9 with typed RFC9457; valid workbook row errors return 200 INVALID summary; invalid media/layout/oversized request use qualified transport mapping. Resource bounds/pagination, no-store, CSRF/Origin, rate limits and native auth are mandatory for every operation. Validate POST is technical state creation only. No raw source filename in logs or unsafe Content-Disposition. Distinguish validation read handles from apply credentials. Server validates settings and digests independently.
+
+### 13.5 Required support tests and readiness
+
+| ID | Scenario | Expected |
+|---|---|---|
+| S01 | context with two tenants, active assigned/unassigned/closed warehouse, read-only actor | only current admitted scope; modes disabled without required grants; no foreign info |
+| S02 | template localization, dictionary >100 entries, sample | no silent truncation; exact keys and leading zeros; example never confirmable |
+| S03 | invalid and valid validate, file replacement, settings change | INVALID no executable plan; new identity; old digest cannot confirm changed payload; zero business writes |
+| S04 | restore preview after refresh/expiry/logout/tenant switch | authorized valid reopen only; no actor leakage; no automatic apply |
+| S05 | row pages and error filters, duplicate issues per row | stable complete order/count; filtering cannot change apply plan |
+| S06 | error export → corrected upload; formula and foreign values | safe literal cells, exact row linkage, no unsafe content or foreign data, new preview |
+| S07 | warning acknowledgement, stale group/price/version | exact digest required; conflict and full no-effect |
+| S08 | apply timeout before/after commit, reload and retry | one durable receipt, exact replay; unknown shown until resolved |
+| S09 | receipt history keyset, duplicate timestamps, foreign/other employee access | full scoped traversal, no duplicates/leak; stable immutable results |
+| S10 | revoke session/role/warehouse before validation/page/error/history/export | deny as applicable to current scope; no stale capability |
+| S11 | result row and protocol vs owner SQL | exact recorded items/prices/movements, no live-state substitution or extra effects |
+| S12 | 1000 rows, page bounds, malformed cursors, 413/415/429/503, CSRF | bounded memory/SQL, typed Problem Details, no owner mutation |
+| S13 | end-to-end wizard with ordinary links, two concurrent tabs, repeated confirm | no hidden writes, stable key, single receipt, ordinary owner navigation |
+| S14 | all candidate route/DTO/OpenAPI and security admission parity | exact route inventory, P0 individually qualified, P1 separate, no accidental public/OIDC exposure |
+
+Acceptance requires real controller MVC + PostgreSQL, independent SQL no-effect/ledger verification, exact SHA and zero mandatory skips, independent JVM recovery where applicable, actual generated XLSX bytes round trip and Files scanner qualification when required. Source reconciliation, mock tests and synthetic design model do not constitute runtime PASS. G2 support work packages: S-A context/template; S-B validation recovery/rows/diagnostic export; S-C result history/rows/retry; S-D P1 sample/protocol; S-Q integrated HTTP/UAT/security/resource qualification. No separate CI gate/registry replacing existing FAS or ONBOARD. Do not initiate implementation until G0/R0; candidate HTTP only after service gate and existing G2 admission.
+
+### 13.6 Design review stop rules
+
+If scope projection cannot be authorized, if workbook diagnostics leak values, if preview recovery loses actor binding, if result history can be queried across employees, if an invalid plan can be applied, if a paged filter changes the business plan, or if outcome recovery duplicates receipt/price/stock, HOLD. Keep the wizard simple: no persisted preference subsystem, spreadsheet engine, asynchronous orchestration, tenant-wide history or new global permissions. Any proposed technical storage for validation/receipt remains subject to §6 review.
