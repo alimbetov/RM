@@ -95,6 +95,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> storefrontConflict(kz.rm.storefront.StorefrontConflictException error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.catalog.CatalogItemConflictException.class)
+    ResponseEntity<ProblemDetail> catalogItemConflict(kz.rm.catalog.CatalogItemConflictException error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
     @ExceptionHandler(kz.rm.catalog.CatalogGroupConflictException.class)
     ResponseEntity<ProblemDetail> catalogGroupConflict(kz.rm.catalog.CatalogGroupConflictException error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());

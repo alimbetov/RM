@@ -518,6 +518,16 @@
               }
             }
           },
+          "409": {
+            "description": "CATALOG_STALE_VERSION or CATALOG_ITEM_ARCHIVED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other errors; inspect the typed code",
             "content": {
@@ -720,6 +730,16 @@
               }
             }
           },
+          "409": {
+            "description": "CATALOG_STALE_VERSION or CATALOG_ITEM_NOT_DRAFT",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other errors; inspect the typed code",
             "content": {
@@ -819,6 +839,16 @@
           },
           "403": {
             "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CATALOG_STALE_VERSION or CATALOG_ITEM_NOT_DRAFT",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -934,6 +964,16 @@
               }
             }
           },
+          "409": {
+            "description": "CATALOG_STALE_VERSION, CATALOG_ITEM_NOT_DRAFT or CATALOG_PUBLICATION_PREREQUISITE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other errors; inspect the typed code",
             "content": {
@@ -1033,6 +1073,16 @@
           },
           "403": {
             "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CATALOG_STALE_VERSION, CATALOG_ITEM_ARCHIVED, CATALOG_ARCHIVE_BLOCKED_BY_INVENTORY or CATALOG_ARCHIVE_BLOCKED_BY_PUBLISHED_OFFER",
             "content": {
               "application/problem+json": {
                 "schema": {

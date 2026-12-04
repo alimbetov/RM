@@ -1074,13 +1074,34 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
         UUID itemId=UUID.fromString(draft.get("id").asText());
         String itemPath=catalogRoot+"/"+itemId;
+        // Existing Catalog lifecycle: frontend can recover from expected state conflicts.
+        mvc.perform(write(post(itemPath+"/publish"),owner,oc).content("{\"expectedVersion\":0}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATALOG_PUBLICATION_PREREQUISITE"));
+        mvc.perform(write(put(itemPath+"/model"),owner,oc).content("{\"modelCode\":\"QR-MODEL\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(put(itemPath+"/translation"),owner,oc)
+            .content("{\"locale\":\"ru\",\"name\":\"Stale name\",\"expectedVersion\":0}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATALOG_STALE_VERSION"));
+        mvc.perform(write(put(itemPath+"/translation"),owner,oc)
+            .content("{\"locale\":\"ru\",\"name\":\"QR item\",\"expectedVersion\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+            Integer.class,tenant,itemId)).isEqualTo(3);
         var priced=mapper.readTree(mvc.perform(write(post(itemPath+"/prices"),owner,oc)
             .content(mapper.writeValueAsString(java.util.Map.of("amount",new java.math.BigDecimal("100.0000"),"currency","KZT",
-                "validFrom",java.time.Instant.now().minusSeconds(100).toString(),"expectedVersion",draft.get("rowVersion").asLong()))))
+                "validFrom",java.time.Instant.now().minusSeconds(100).toString(),"expectedVersion",2))))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         mvc.perform(write(post(itemPath+"/publish"),owner,oc)
             .content("{\"expectedVersion\":"+priced.get("rowVersion").asLong()+"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PUBLISHED"));
+        long publishedCatalogVersion=priced.get("rowVersion").asLong()+1;
+        mvc.perform(write(put(itemPath+"/model"),owner,oc)
+            .content("{\"modelCode\":\"DENIED\",\"expectedVersion\":"+publishedCatalogVersion+"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATALOG_ITEM_NOT_DRAFT"));
+        mvc.perform(get(itemPath+"/history").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(5));
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,itemId)).isEqualTo(publishedCatalogVersion);
         // A fresh UI must rediscover the published item, not retain a create response.
         mvc.perform(get(catalogRoot).secure(true).cookie(owner)
                 .param("sku",draft.get("sku").asText()).param("state","PUBLISHED").param("size","1"))
@@ -1179,6 +1200,15 @@ class IamNativeHttpQualificationTest {
         var offer=mapper.readTree(mvc.perform(write(post(offerPath+"/publish"),owner,oc)
             .content("{\"expectedVersion\":"+offerDraft.get("rowVersion").asLong()+"}"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(write(post(itemPath+"/archive"),owner,oc)
+            .content("{\"expectedVersion\":"+publishedCatalogVersion+"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATALOG_ARCHIVE_BLOCKED_BY_PUBLISHED_OFFER"));
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.cat_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,itemId)).isEqualTo("PUBLISHED");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,itemId)).isEqualTo(publishedCatalogVersion);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+            Integer.class,tenant,itemId)).isEqualTo(5);
         // Fresh UI discovers identifiers without retaining the create responses.
         mvc.perform(get(storeRoot).secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))

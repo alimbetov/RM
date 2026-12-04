@@ -105,7 +105,7 @@ public class CatalogItemService {
         UUID who=admit(actor,tenant,DomainPermission.CATALOG_PRICE_MANAGE);
         Item item=locked(tenant,itemId,expectedVersion);
         if(item.state()==CatalogItem.State.ARCHIVED)
-            throw new IllegalStateException("Cannot price archived catalog item");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_ITEM_ARCHIVED,"Cannot price archived catalog item");
         if(amount==null || amount.signum()<0 || amount.scale()>4 ||
                 currency==null || !currency.matches("[A-Z]{3}") || validFrom==null)
             throw new IllegalArgumentException("Invalid effective price");
@@ -138,7 +138,7 @@ public class CatalogItemService {
                 WHERE tenant_id=? AND item_id=? AND valid_from<=?
                 """,Integer.class,tenant,item.id(),Timestamp.from(Instant.now()));
         if(titleCount==null||titleCount<1||priceCount==null||priceCount<1)
-            throw new IllegalStateException("Publication requires source translation and effective price");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_PUBLICATION_PREREQUISITE,"Publication requires source translation and effective price");
         update(tenant,item.id(),expectedVersion,"state",CatalogItem.State.PUBLISHED.name());
         event(tenant,item.id(),who,"PUBLISHED",expectedVersion,expectedVersion+1);
         return fetch(tenant,item.id(),false);
@@ -149,16 +149,16 @@ public class CatalogItemService {
         UUID who=admit(actor,tenant,DomainPermission.CATALOG_PUBLISH);
         Item item=locked(tenant,itemId,expectedVersion);
         if(item.state()==CatalogItem.State.ARCHIVED)
-            throw new IllegalStateException("Item already archived");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_ITEM_ARCHIVED,"Item already archived");
         // Stock writers admit location -> item -> stock; they already hold an
         // item SHARE lock. This transaction holds item UPDATE, then performs
         // only NON-LOCKING reads of owner-specific usage. Never take stock or
         // storefront/offer FOR UPDATE after the item lock (deadlock risk).
         var inventoryBlockers=inventoryUsage.blockers(tenant,item.id());
         if(inventoryBlockers.any())
-            throw new IllegalStateException("CATALOG_ARCHIVE_BLOCKED_BY_INVENTORY");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_ARCHIVE_BLOCKED_BY_INVENTORY,"CATALOG_ARCHIVE_BLOCKED_BY_INVENTORY");
         if(offerUsage.hasPublishedOffer(tenant,item.id()))
-            throw new IllegalStateException("CATALOG_ARCHIVE_BLOCKED_BY_PUBLISHED_OFFER");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_ARCHIVE_BLOCKED_BY_PUBLISHED_OFFER,"CATALOG_ARCHIVE_BLOCKED_BY_PUBLISHED_OFFER");
         update(tenant,item.id(),expectedVersion,"state",CatalogItem.State.ARCHIVED.name());
         event(tenant,item.id(),who,"ARCHIVED",expectedVersion,expectedVersion+1);
         return fetch(tenant,item.id(),false);
@@ -167,7 +167,7 @@ public class CatalogItemService {
     private Item lockedDraft(UUID tenant,UUID id,long expectedVersion) {
         Item item=locked(tenant,id,expectedVersion);
         if(item.state()!=CatalogItem.State.DRAFT)
-            throw new IllegalStateException("Only draft catalog items can change metadata/translations");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_ITEM_NOT_DRAFT,"Only draft catalog items can change metadata/translations");
         return item;
     }
 
@@ -175,7 +175,7 @@ public class CatalogItemService {
         if(id==null||expectedVersion<0)throw new IllegalArgumentException("Catalog item/version required");
         Item item=fetch(tenant,id,true);
         if(item.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("Stale catalog version");
+            throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_STALE_VERSION,"Stale catalog version");
         return item;
     }
 
