@@ -927,6 +927,22 @@ class IamNativeHttpQualificationTest {
         NativeBusinessInvariantEvidence.unchanged(jdbc,committedFollowup,"changed followup replay");
         mvc.perform(get(tasksRoot+"/"+followupId+"/crm-link").secure(true).cookie(employee))
             .andExpect(status().isOk()).andExpect(jsonPath("$.interactionId").value(interactionId));
+        // FAS Radar: CRM linkage and timing have separate permission boundaries.
+        String radarLink=tasksRoot+"/"+followupId+"/crm-link";
+        String radarTiming=tasksRoot+"/"+followupId+"/timing";
+        mvc.perform(get(radarTiming).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.taskId").value(followupId))
+            .andExpect(jsonPath("$.timing.sourceVersion").value(0))
+            .andExpect(jsonPath("$.timing.state").value("OPEN"));
+        String radarCrmRead=root+"/roles/"+staffRole+"/permissions/CRM_READ";
+        mvc.perform(write(delete(radarCrmRead),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(radarLink).secure(true).cookie(employee))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mvc.perform(get(radarTiming).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.sourceVersion").value(0));
+        mvc.perform(write(put(radarCrmRead),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(radarLink).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.interactionId").value(interactionId));
         mvc.perform(write(post(tasksRoot+"/"+followupId+"/start"),employee,employeeCsrf)
             .content("{\"expectedVersion\":0,\"requestKey\":\"journey_followup_start\"}")).andExpect(status().isOk());
         mvc.perform(write(post(tasksRoot+"/"+followupId+"/complete"),employee,employeeCsrf)

@@ -27,6 +27,7 @@ public class TaskReadModelController {
         this.calendar=calendar;
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.SOURCE_REVIEWED)
     @GetMapping("/{taskId}/crm-link")
     public TaskCrmFollowupService.Link link(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->followups.getMine(a,tenantId,taskId));
