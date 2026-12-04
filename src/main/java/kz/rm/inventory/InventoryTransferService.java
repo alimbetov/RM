@@ -10,11 +10,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.security.MessageDigest;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.UUID;
 
 /**
@@ -40,16 +37,7 @@ class InventoryTransferService {
                 ||!RmValidationRules.fitsNumeric19_4(qty)||qty.signum()<=0
                 ||requestKey==null||!requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("Invalid stock transfer");
-        int stripe;
-        try {
-            stripe=Math.floorMod(Arrays.hashCode(MessageDigest.getInstance("SHA-256")
-                    .digest((tenant+":"+requestKey).getBytes(StandardCharsets.UTF_8))),64);
-        }catch(java.security.NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 unavailable",ex);
-        }
-        jdbc.queryForObject("""
-                SELECT bucket FROM crm.inv_movement_request_lock WHERE bucket=? FOR UPDATE
-                """,Integer.class,stripe);
+        InventoryRequestLocks.lock(jdbc,tenant,requestKey);
         StockTransferDto previous=jdbc.query("""
                 SELECT id,source_location_id,target_location_id,item_id,quantity,
                        posted_by,posted_at FROM crm.inv_stock_transfer

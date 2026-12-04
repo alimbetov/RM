@@ -12,9 +12,6 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.Arrays;
-import java.security.MessageDigest;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -73,14 +70,7 @@ public class InventoryMovementService {
 
         // Lock tenant-wide request key FIRST: a retry targeting another stock row
         // must see the existing request and fail deterministically, not on UNIQUE.
-        int stripe;
-        try {
-            stripe=Math.floorMod(Arrays.hashCode(MessageDigest.getInstance("SHA-256")
-                    .digest((tenantId+":"+requestKey).getBytes(StandardCharsets.UTF_8))),64);
-        } catch(Exception e) { throw new IllegalStateException("Cannot hash movement key",e); }
-        jdbc.queryForObject(
-                "SELECT bucket FROM crm.inv_movement_request_lock WHERE bucket=? FOR UPDATE",
-                Integer.class,stripe);
+        InventoryRequestLocks.lock(jdbc,tenantId,requestKey);
         // Same request must return its original immutable ledger entry.
         var recorded=jdbc.query("""
             SELECT id,location_id,item_id,delta_quantity,balance_before,balance_after,reason_code,
@@ -158,4 +148,11 @@ public class InventoryMovementService {
             throw new IllegalStateException("CANONICAL_NEW_SOURCE_ALREADY_PRESENT");
         return new Movement(id,tenantId,locationId,itemId,delta,before,after);
     }
+
+    // Invoked only through the authorized application boundary in an existing TX.
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void fenceRequestBuckets(UUID tenant,java.util.List<String> keys){
+        InventoryRequestLocks.lockAll(jdbc,tenant,keys);
+    }
+
 }

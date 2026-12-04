@@ -154,4 +154,25 @@ public class InventoryAuthorizedCommandService {
     // Order-linked reservation/release/fulfillment are intentionally NOT exposed here.
     // They must be invoked atomically through SalesInventoryCommandService,
     // which checks both SALES and INVENTORY permissions and updates order state.
+
+    /**
+     * Prepare receipt request locks before any item/stock writes in a bounded
+     * single-warehouse composition. Does not authorize an individual receipt;
+     * every later receive still rechecks permission, scope and owner invariants.
+     * No standalone transaction, no raw lock API, no business effects.
+     */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void fenceReceiptRequests(UUID actor,UUID tenant,UUID warehouse,java.util.List<String> keys){
+        if(!strictMvpServiceMode)throw new SecurityException("Strict warehouse admission required");
+        authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_RECEIVE);
+        warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        if(keys==null||keys.isEmpty()||keys.size()>1000)
+            throw new IllegalArgumentException("Receipt request fence requires 1..1000 keys");
+        var copy=new java.util.ArrayList<>(keys);
+        for(String key:copy)validateStaffKey(key);
+        if(new java.util.HashSet<>(copy).size()!=copy.size())
+            throw new IllegalArgumentException("Duplicate receipt request key");
+        movements.fenceRequestBuckets(tenant,copy);
+    }
+
 }

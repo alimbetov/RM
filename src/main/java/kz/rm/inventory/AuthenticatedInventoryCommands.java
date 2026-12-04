@@ -55,4 +55,12 @@ public class AuthenticatedInventoryCommands {
         if(actor==null)throw new SecurityException("Verified actor required");
         return commands.cancelStocktake(actor.userId(),tenant,stocktake);
     }
+
+    /** Internal owner composition preflight, not an HTTP endpoint. Caller must
+     * own one writable transaction and provide every receipt key before writes. */
+    public void fenceReceiptRequests(VerifiedActor actor,UUID tenant,UUID warehouse,List<String> keys){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        commands.fenceReceiptRequests(actor.userId(),tenant,warehouse,keys);
+    }
+
 }

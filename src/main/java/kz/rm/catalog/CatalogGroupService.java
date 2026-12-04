@@ -6,6 +6,7 @@ import kz.rm.iam.VerifiedActor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -117,6 +118,9 @@ public class CatalogGroupService {
             WHERE tenant_id=? AND id=? AND kind=?
             """,Boolean.class,tenant,parent,kind.name())))
             throw new IllegalArgumentException("CAT_GROUP_PARENT_NOT_FOUND");
+        // Revision 1 is immutable and never deleted. First creation keeps the
+        // existing unique-insert protocol; every later append fences this anchor.
+        if(expectedRevision>0) lockGroupAnchor(tenant,kind,code,true);
         long actual=jdbc.queryForObject("""
             SELECT COALESCE(MAX(revision),0) FROM crm.cat_group_node WHERE tenant_id=? AND kind=? AND group_code=?
             """,Long.class,tenant,kind.name(),code);
@@ -182,4 +186,72 @@ public class CatalogGroupService {
             tenant,item,a.revision(),kind,group);
         actor.userId();return a;
     }
+
+    private boolean postgres(){
+        return Boolean.TRUE.equals(jdbc.execute(
+                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection->
+                    "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
+    }
+
+    private void lockGroupAnchor(UUID tenant,CatalogItem.Kind kind,String code,boolean writer){
+        // NO KEY UPDATE conflicts with SHARE/current-head readers but is
+        // compatible with the FK KEY SHARE of immutable parent references.
+        String mode=postgres()?(writer?" FOR NO KEY UPDATE":" FOR SHARE"):" FOR UPDATE";
+        UUID anchor=jdbc.query("""
+            SELECT id FROM crm.cat_group_node
+            WHERE tenant_id=? AND kind=? AND group_code=? AND revision=1
+            """+mode,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,kind.name(),code);
+        if(anchor==null)
+            throw new CatalogGroupConflictException(CatalogGroupConflictException.Code.CAT_GROUP_STALE_REVISION);
+    }
+
+    /**
+     * Internal application composition boundary: pre-fence exact current nodes
+     * in logical key order before item/stock writes. No assignment is performed.
+     * A transaction must be owned by the caller; no permission survives commit.
+     * New current-only operations require READ COMMITTED (a snapshot taken
+     * before waiting on an unchanged anchor is not evidence of the latest head).
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void fenceCurrentGroups(VerifiedActor actor,UUID tenant,java.util.List<UUID> groupIds){
+        admit(actor,tenant);
+        if(groupIds==null||groupIds.size()>1000||groupIds.stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException("CAT_GROUP_INVALID_FENCE");
+        if(postgres()&&!"read committed".equalsIgnoreCase(
+                jdbc.queryForObject("SHOW transaction_isolation",String.class)))
+            throw new IllegalStateException("CAT_GROUP_CURRENT_REQUIRES_READ_COMMITTED");
+        var nodes=new java.util.ArrayList<Node>();
+        for(UUID id:new java.util.LinkedHashSet<>(groupIds)){
+            var node=jdbc.query("""
+                SELECT id,kind,group_code,revision,parent_id,label FROM crm.cat_group_node
+                WHERE tenant_id=? AND id=?
+                """,rs->rs.next()?mapNode(rs):null,tenant,id);
+            if(node==null)throw new IllegalArgumentException("CAT_GROUP_NOT_FOUND");
+            nodes.add(node);
+        }
+        nodes.sort(java.util.Comparator.comparing((Node n)->n.kind().name())
+                .thenComparing(Node::code).thenComparingLong(Node::revision));
+        for(Node node:nodes){
+            lockGroupAnchor(tenant,node.kind(),node.code(),false);
+            // Separate statement after the potentially blocking anchor read.
+            UUID head=jdbc.query("""
+                SELECT id FROM crm.cat_group_node
+                WHERE tenant_id=? AND kind=? AND group_code=?
+                ORDER BY revision DESC LIMIT 1
+                """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,node.kind().name(),node.code());
+            if(!node.id().equals(head))
+                throw new CatalogGroupConflictException(CatalogGroupConflictException.Code.CAT_GROUP_STALE_REVISION);
+        }
+        actor.userId();
+    }
+
+    /** Current-only variant; ordinary historical assign remains unchanged.
+     * For multiple items callers pre-fence the full category set first. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Assignment assignCurrent(VerifiedActor actor,UUID tenant,UUID item,UUID group,long expectedRevision){
+        Objects.requireNonNull(group);
+        fenceCurrentGroups(actor,tenant,java.util.List.of(group));
+        return assign(actor,tenant,item,group,expectedRevision);
+    }
+
 }

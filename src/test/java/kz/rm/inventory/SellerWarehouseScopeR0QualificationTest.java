@@ -721,4 +721,65 @@ class SellerWarehouseScopeR0QualificationTest {
         // buckets. It must not be treated as a general batch lock-order proof.
     }
 
+
+    @Test void sellerR0PgPreparedBucketsPermitOppositeRowOrderWithCurrentGroupFence() throws Exception {
+        pgOnly();Fixture a=setup(),b=setup();UUID ga=prepareComposition(a),gb=prepareComposition(b);
+        String ax=keyForBucket(a.tenant(),3,"r0-fence-a-x"),ay=keyForBucket(a.tenant(),49,"r0-fence-a-y");
+        String bx=keyForBucket(b.tenant(),3,"r0-fence-b-x"),by=keyForBucket(b.tenant(),49,"r0-fence-b-y");
+        var tx=new TransactionTemplate(manager);tx.setTimeout(40);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        var held=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var ap=new java.util.concurrent.CompletableFuture<Integer>();var bp=new java.util.concurrent.CompletableFuture<Integer>();
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var first=pool.submit(()->tx.execute(status->{
+                ap.complete(backendPid());
+                inventory.fenceReceiptRequests(a.staff(),a.tenant(),a.warehouseA(),java.util.List.of(ax,ay));
+                groups.fenceCurrentGroups(a.staff(),a.tenant(),java.util.List.of(ga));
+                held.countDown();await(release);
+                return java.util.List.of(composeOwnerCommands(a,ga,"R0-FENCE-A1",ax),
+                        composeOwnerCommands(a,ga,"R0-FENCE-A2",ay));
+            }));
+            await(held);
+            var second=pool.submit(()->tx.execute(status->{
+                bp.complete(backendPid());
+                // Caller gives opposite key order. Owner helper sorts physical buckets.
+                inventory.fenceReceiptRequests(b.staff(),b.tenant(),b.warehouseA(),java.util.List.of(by,bx));
+                groups.fenceCurrentGroups(b.staff(),b.tenant(),java.util.List.of(gb));
+                return java.util.List.of(composeOwnerCommands(b,gb,"R0-FENCE-B1",by),
+                        composeOwnerCommands(b,gb,"R0-FENCE-B2",bx));
+            }));
+            awaitBlockedBy(bp.get(8,TimeUnit.SECONDS),ap.get(8,TimeUnit.SECONDS));
+            release.countDown();
+            var ra=first.get(30,TimeUnit.SECONDS);var rb=second.get(30,TimeUnit.SECONDS);
+            assertThat(ra).hasSize(2);assertThat(rb).hasSize(2);
+            for(var r:ra)assertComposition(a,r,1);
+            for(var r:rb)assertComposition(b,r,1);
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+    @Test void sellerR0PgReceiptFenceRequiresOwningTransactionGrantScopeAndValidKeys() throws Exception {
+        pgOnly();Fixture f=setup();String key=key();var before=compositionFootprint(f.tenant());
+        var tx=new TransactionTemplate(manager);
+        assertThatThrownBy(()->inventory.fenceReceiptRequests(f.staff(),f.tenant(),f.warehouseA(),java.util.List.of(key)))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        assertThatThrownBy(()->tx.executeWithoutResult(status->inventory.fenceReceiptRequests(
+                f.staff(),f.tenant(),f.warehouseA(),java.util.List.of(key))))
+                .isInstanceOf(SecurityException.class);
+        scopes.assign(f.owner(),f.tenant(),f.warehouseA(),f.staffId());
+        assertThatThrownBy(()->tx.executeWithoutResult(status->inventory.fenceReceiptRequests(
+                f.staff(),f.tenant(),f.warehouseA(),java.util.List.of("transfer-reserved"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->tx.executeWithoutResult(status->inventory.fenceReceiptRequests(
+                f.staff(),f.tenant(),f.warehouseA(),java.util.List.of(key,key))))
+                .isInstanceOf(IllegalArgumentException.class);
+        tx.executeWithoutResult(status->inventory.fenceReceiptRequests(
+                f.staff(),f.tenant(),f.warehouseA(),java.util.List.of(key)));
+        assertThat(compositionFootprint(f.tenant())).isEqualTo(before);
+        roles.revoke(f.owner(),f.tenant(),f.roleId(),DomainPermission.INVENTORY_RECEIVE);
+        assertThatThrownBy(()->tx.executeWithoutResult(status->inventory.fenceReceiptRequests(
+                f.staff(),f.tenant(),f.warehouseA(),java.util.List.of(key))))
+                .isInstanceOf(SecurityException.class);
+        assertThat(compositionFootprint(f.tenant())).isEqualTo(before);
+    }
+
 }
