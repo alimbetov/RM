@@ -134,11 +134,11 @@ public class StorefrontOfferService {
                                      BigDecimal approvedKzt, long expectedVersion) {
         Offer current=get(actor,tenant,offerId);
         if(current.state()!=State.PUBLISHED)
-            throw new IllegalStateException("FX_SELLER_APPROVAL_PUBLISHED_ONLY");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.FX_SELLER_APPROVAL_PUBLISHED_ONLY);
         if(current.rowVersion()!=expectedVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         if(!"KZT".equals(current.currency()))
-            throw new IllegalStateException("FX_SELLER_APPROVAL_KZT_ONLY");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.FX_SELLER_APPROVAL_KZT_ONLY);
         return updatePrice(actor,tenant,offerId,current.title(),
                 approvedKzt,"KZT",expectedVersion);
     }
@@ -248,7 +248,7 @@ public class StorefrontOfferService {
             WHERE tenant_id=? AND id=? AND row_version=? AND state='PUBLISHED'
               AND currency='KZT' AND unit_price=?
             """,candidate,tenant,current.id(),current.rowVersion(),current.unitPrice())!=1)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         UUID revision=UUID.randomUUID(),consumption=UUID.randomUUID(),receipt=UUID.randomUUID();
         // In the current release this insert fails closed in PostgreSQL.
         // The exception propagates and rolls back the preceding offer CAS.
@@ -297,11 +297,11 @@ public class StorefrontOfferService {
         Offer current=locked(tenant,offerId,expectedOfferVersion);
         requirePublicCurrency(current.currency());
         if(!"KZT".equals(current.currency()) || current.unitPrice().signum()<=0)
-            throw new IllegalStateException("COMMERCIAL_CONTEXT_KZT_REQUIRED");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.COMMERCIAL_CONTEXT_KZT_REQUIRED);
         validateCatalogProduct(tenant,current.catalogItemId(),true);
         CommercialContext existing=readCommercialContext(tenant,offerId);
         long revision=existing==null?0:existing.revision();
-        if(revision!=expectedContextRevision)throw new IllegalStateException("STALE_COMMERCIAL_CONTEXT");
+        if(revision!=expectedContextRevision)throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_COMMERCIAL_CONTEXT);
         if(existing!=null && existing.unitCode().equals(unitCode) && existing.taxBasis()==taxBasis)
             return existing;
         UUID id=UUID.randomUUID();
@@ -343,7 +343,7 @@ public class StorefrontOfferService {
         lockStorefront(tenant);
         Offer current = locked(tenant, offerId, expectedVersion);
         if (current.state() == target)
-            throw new IllegalStateException("OFFER_INVALID_STATE");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.OFFER_INVALID_STATE);
         boolean legal = switch (target) {
             case PUBLISHED -> current.state() == State.DRAFT
                     || current.state() == State.PAUSED || current.state() == State.HIDDEN;
@@ -351,13 +351,13 @@ public class StorefrontOfferService {
                     || current.state() == State.PAUSED || current.state() == State.HIDDEN;
             case DRAFT -> false;
         };
-        if (!legal) throw new IllegalStateException("Invalid offer transition");
+        if (!legal) throw new StorefrontConflictException(StorefrontConflictException.Code.OFFER_INVALID_STATE,"Invalid offer transition");
         if (target == State.PUBLISHED) {
             String storeState=jdbc.query("""
                     SELECT state FROM crm.store_front WHERE tenant_id=?
                     """, rs -> rs.next() ? rs.getString(1) : null, tenant);
             if (!"PUBLISHED".equals(storeState))
-                throw new IllegalStateException("STOREFRONT_UNAVAILABLE");
+                throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_UNAVAILABLE);
             requirePublicCurrency(current.currency());
             validateCatalogItem(tenant, current.catalogItemId(), true,true);
         }
@@ -381,7 +381,7 @@ public class StorefrontOfferService {
             throw new IllegalArgumentException("Expected offer version required");
         Offer current = fetch(tenant, id, true);
         if (current.rowVersion() != expectedVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         return current;
     }
 

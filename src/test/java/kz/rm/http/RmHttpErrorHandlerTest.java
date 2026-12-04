@@ -15,6 +15,13 @@ class RmHttpErrorHandlerTest {
             assertThat(response.getBody().getProperties().get("code")).isEqualTo(code.name());
             assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
         }
+        for(var code:kz.rm.storefront.StorefrontConflictException.Code.values()){
+            var response=handler.storefrontConflict(new kz.rm.storefront.StorefrontConflictException(code,"private diagnostic"));
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            assertThat(response.getBody().getProperties().get("code")).isEqualTo(code.name());
+            assertThat(response.getBody().toString()).doesNotContain("private diagnostic");
+            assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        }
         assertThat(handler.internal(new IllegalStateException("QUOTE_PROPOSAL_INCONSISTENT")).getStatusCode().value()).isEqualTo(500);
     }
 

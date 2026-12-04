@@ -85,14 +85,14 @@ public class StorefrontManagementService {
             throw new IllegalArgumentException("Storefront and expected version required");
         Storefront current = fetch(tenant, id, true);
         if (current.rowVersion() != expectedVersion)
-            throw new IllegalStateException("STALE_STOREFRONT_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_STOREFRONT_VERSION);
         if (current.state() == target) return current; // fresh-version no-op, no audit
         boolean legal = (target == StorefrontSettings.State.PUBLISHED
                 && (current.state() == StorefrontSettings.State.DRAFT
                     || current.state() == StorefrontSettings.State.PAUSED))
                 || (target == StorefrontSettings.State.PAUSED
                     && current.state() == StorefrontSettings.State.PUBLISHED);
-        if (!legal) throw new IllegalStateException("Invalid storefront transition");
+        if (!legal) throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_INVALID_STATE,"Invalid storefront transition");
         int updated = jdbc.update("""
                 UPDATE crm.store_front SET state=?,row_version=row_version+1
                 WHERE tenant_id=? AND id=? AND row_version=? AND state=?

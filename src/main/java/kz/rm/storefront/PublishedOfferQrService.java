@@ -65,7 +65,7 @@ public class PublishedOfferQrService {
         String storeState = lockStore(tenant);
         OfferState offer = lockOffer(tenant, offerId);
         if (offer.version() != expectedOfferVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         requirePublished(storeState, offer, tenant);
         Reference existing = active(tenant, offerId);
         if (existing != null) return existing;
@@ -79,7 +79,7 @@ public class PublishedOfferQrService {
         lockStore(tenant);
         lockOffer(tenant, offerId);
         Reference existing = active(tenant, offerId);
-        if (existing == null) throw new IllegalStateException("QR_NOT_ISSUED");
+        if (existing == null) throw new StorefrontConflictException(StorefrontConflictException.Code.QR_NOT_ISSUED);
         return existing;
     }
 
@@ -90,9 +90,9 @@ public class PublishedOfferQrService {
         lockStore(tenant);
         lockOffer(tenant, offerId);
         Reference existing = active(tenant, offerId);
-        if (existing == null) throw new IllegalStateException("QR_NOT_ISSUED");
+        if (existing == null) throw new StorefrontConflictException(StorefrontConflictException.Code.QR_NOT_ISSUED);
         if (existing.rowVersion() != expectedQrVersion)
-            throw new IllegalStateException("STALE_QR_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_QR_VERSION);
         int changed = jdbc.update("""
                 UPDATE crm.store_offer_qr_ref
                 SET state='REVOKED',active_offer_id=NULL,revoked_at=?,
@@ -100,7 +100,7 @@ public class PublishedOfferQrService {
                 WHERE tenant_id=? AND offer_id=? AND state='ACTIVE'
                   AND row_version=?
                 """, Timestamp.from(Instant.now()), tenant, offerId, expectedQrVersion);
-        if (changed != 1) throw new IllegalStateException("STALE_QR_VERSION");
+        if (changed != 1) throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_QR_VERSION);
         audit(tenant, user, offerId, "PRODUCT_QR_REVOKED");
         return new Reference(offerId, existing.publicRef(), existing.generation(),
                 State.REVOKED, existing.rowVersion() + 1, existing.issuedAt());
@@ -115,15 +115,15 @@ public class PublishedOfferQrService {
         String storeState = lockStore(tenant);
         OfferState offer = lockOffer(tenant, offerId);
         if (offer.version() != expectedOfferVersion)
-            throw new IllegalStateException("STALE_OFFER_VERSION");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STALE_OFFER_VERSION);
         requirePublished(storeState, offer, tenant);
         if (active(tenant, offerId) != null)
-            throw new IllegalStateException("QR_ALREADY_ACTIVE");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.QR_ALREADY_ACTIVE);
         Integer last = jdbc.queryForObject("""
                 SELECT COALESCE(MAX(generation),0)
                 FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?
                 """, Integer.class, tenant, offerId);
-        if (last == null || last == 0) throw new IllegalStateException("QR_NOT_ISSUED");
+        if (last == null || last == 0) throw new StorefrontConflictException(StorefrontConflictException.Code.QR_NOT_ISSUED);
         return insert(tenant, offerId, user);
     }
 
@@ -177,7 +177,7 @@ public class PublishedOfferQrService {
                     || !offerId.equals(earlier.offerId())
                     || !user.equals(earlier.actorId())
                     || !action.equals(earlier.action()))
-                throw new IllegalStateException("QR_IDEMPOTENCY_CONFLICT");
+                throw new StorefrontConflictException(StorefrontConflictException.Code.QR_IDEMPOTENCY_CONFLICT);
             return earlier.reference();
         }
         if ("ISSUE".equals(action) || "REISSUE".equals(action))
@@ -191,7 +191,7 @@ public class PublishedOfferQrService {
                     || !offerId.equals(receipt.offerId())
                     || !user.equals(receipt.actorId())
                     || !action.equals(receipt.action()))
-                throw new IllegalStateException("QR_IDEMPOTENCY_CONFLICT");
+                throw new StorefrontConflictException(StorefrontConflictException.Code.QR_IDEMPOTENCY_CONFLICT);
             return receipt.reference();
         }
         Reference result = execute.get();

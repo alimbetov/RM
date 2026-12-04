@@ -1018,6 +1018,53 @@ class IamNativeHttpQualificationTest {
             mvc.perform(get(storeRoot+"/offers").secure(true).cookie(owner).param("state","DRAFT"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(another));
+            // Full seller state transitions and price revisions on a separate offer:
+            // preserve the first published offer and its checkout price.
+            mvc.perform(write(post(storePath+"/pause"),owner,oc).content("{\"expectedVersion\":0}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_STOREFRONT_VERSION"));
+            mvc.perform(write(post(storePath+"/pause"),owner,oc).content("{\"expectedVersion\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PAUSED"))
+                .andExpect(jsonPath("$.rowVersion").value(2));
+            String secondPath=storeRoot+"/offers/"+another;
+            mvc.perform(write(post(secondPath+"/publish"),owner,oc).content("{\"expectedVersion\":0}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOREFRONT_UNAVAILABLE"));
+            mvc.perform(write(post(storePath+"/publish"),owner,oc).content("{\"expectedVersion\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3));
+            mvc.perform(write(post(storePath+"/publish"),owner,oc).content("{\"expectedVersion\":3}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('STOREFRONT_CREATED','STOREFRONT_PUBLISHED','STOREFRONT_PAUSED')",
+                Integer.class,tenant,UUID.fromString(store.get("id").asText()))).isEqualTo(4);
+            mvc.perform(write(post(secondPath+"/publish"),owner,oc).content("{\"expectedVersion\":0}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+            String priceBody="{\"title\":\"Second updated\",\"amount\":120,\"currency\":\"KZT\",\"expectedVersion\":1}";
+            mvc.perform(write(put(secondPath+"/price"),owner,oc).content(priceBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2))
+                .andExpect(jsonPath("$.unitPrice").value(120));
+            mvc.perform(write(put(secondPath+"/price"),owner,oc).content(priceBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_OFFER_VERSION"))
+                .andExpect(header().string("Cache-Control","no-store"));
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].oldPrice").value(110))
+                .andExpect(jsonPath("$[0].newPrice").value(120))
+                .andExpect(jsonPath("$[0].offerRowVersion").value(2));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
+            mvc.perform(write(post(secondPath+"/pause"),owner,oc).content("{\"expectedVersion\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PAUSED"))
+                .andExpect(jsonPath("$.rowVersion").value(3));
+            mvc.perform(write(post(secondPath+"/hide"),owner,oc).content("{\"expectedVersion\":3}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("HIDDEN"))
+                .andExpect(jsonPath("$.rowVersion").value(4));
+            mvc.perform(write(post(secondPath+"/hide"),owner,oc).content("{\"expectedVersion\":4}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OFFER_INVALID_STATE"));
+            mvc.perform(write(post(secondPath+"/publish"),owner,oc).content("{\"expectedVersion\":4}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PUBLISHED"))
+                .andExpect(jsonPath("$.rowVersion").value(5));
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                Long.class,tenant,UUID.fromString(another))).isEqualTo(5L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
             String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
             mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
             for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath))
