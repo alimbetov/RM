@@ -162,6 +162,59 @@ public final class ReportDispatchEvidence {
                 return null;
             });
             assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isPresent());
+            // A second real publication, no notification required for catalog/Radar access.
+            var second = materializer.prepareFile(operator, tenant, calendar,
+                LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1), "dispatch-second-"+tenant);
+            assertNotEquals(report.instance(),second.instance());
+            new ReportPublicationLifecycle(jdbc, ctx.getBean(ReportFilePublicationGate.class), manager)
+                .uploadAndPublish(operator, second, ReportUploadQualificationEvidence.uploaderFor(ctx, second), UUID.randomUUID());
+            var ordered=jdbc.query("""
+                SELECT instance_id,published_at FROM reporting.int_report_publication
+                WHERE tenant_id=? ORDER BY published_at DESC,instance_id DESC
+                """,(rs,n)->new PublishedReportAccess.Cursor(rs.getObject(2,java.time.OffsetDateTime.class),
+                    rs.getObject(1,UUID.class)),tenant);
+            assertEquals(2,ordered.size());
+            for(String suffix:List.of("/reports","/radar/reports")){
+                String collection=suffix.equals("/reports")?"items":"signals";
+                String idPath="$."+collection+"[0]"+(suffix.equals("/reports")?".instanceId":".target.instanceId");
+                var firstPage=mvc.perform(get(root+suffix).secure(true).cookie(readerCookie).param("limit","1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$."+collection+".length()").value(1))
+                    .andExpect(jsonPath(idPath).value(ordered.getFirst().instanceId().toString()))
+                    .andExpect(jsonPath("$.next.instanceId").value(ordered.getFirst().instanceId().toString()))
+                    .andReturn();
+                var cursor=ctx.getBean(tools.jackson.databind.ObjectMapper.class)
+                    .readTree(firstPage.getResponse().getContentAsString()).get("next");
+                mvc.perform(get(root+suffix).secure(true).cookie(readerCookie).param("limit","1")
+                    .param("afterPublishedAt",cursor.get("publishedAt").asText())
+                    .param("afterInstanceId",cursor.get("instanceId").asText()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$."+collection+".length()").value(1))
+                    .andExpect(jsonPath(idPath).value(ordered.getLast().instanceId().toString()))
+                    .andExpect(jsonPath("$.next").doesNotExist());
+            }
+            // A real second workspace, owned by the original reader; original owner is not enrolled.
+            UUID isolated=UUID.randomUUID();
+            sessions.withActor(readerCookie.getValue(), reader->ctx.getBean(SelfServiceTenantOnboardingService.class)
+                .createAdditionalTenant(reader,isolated,"Isolated report LLP","Isolated report","KZ"));
+            String isolatedRoot="/api/v1/tenants/"+isolated;
+            mvc.perform(get(isolatedRoot+"/reports").secure(true).cookie(readerCookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+            mvc.perform(get(isolatedRoot+"/radar/reports").secure(true).cookie(readerCookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.signals.length()").value(0));
+            mvc.perform(get(isolatedRoot+"/reports/"+report.instance()).secure(true).cookie(readerCookie))
+                .andExpect(status().isForbidden());
+            mvc.perform(get(isolatedRoot+"/reports/"+report.instance()+"/content").secure(true).cookie(readerCookie))
+                .andExpect(status().isForbidden());
+            mvc.perform(get(isolatedRoot+"/reports").secure(true).cookie(ownerCookie))
+                .andExpect(status().isForbidden());
+            for(var permission:List.of(DomainPermission.REPORT_READ,DomainPermission.FILES_READ)){
+                kz.rm.files.ReportBinaryBoundaryEvidence.verify(ctx,readerCookie.getValue(),report,
+                    ()->sessions.withActor(ownerCookie.getValue(),owner->{
+                        roles.revoke(owner,tenant,readerRole,permission);return null;
+                    }),
+                    ()->sessions.withActor(ownerCookie.getValue(),owner->{
+                        roles.grant(owner,tenant,readerRole,permission);return null;
+                    }));
+            }
             var version = jdbc.queryForObject("""
                 SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
                 """, Long.class, org, readerId);
