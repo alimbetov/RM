@@ -100,6 +100,17 @@ final class NativeBusinessInvariantEvidence {
         failAfterInsert(jdbc,"crm.sales_return_posting",body,command);
     }
 
+    static void failReturnReceptionInsert(JdbcTemplate jdbc,UUID tenant,UUID returnId,
+                                          Callable<MvcResult> command) throws Exception {
+        if(!postgres(jdbc))return;
+        String body="IF NEW.tenant_id='"+tenant+"'::uuid AND NEW.return_id='"+returnId+
+            "'::uuid THEN IF NOT EXISTS (SELECT 1 FROM crm.sales_return_reception_proof p "+
+            "WHERE p.tenant_id=NEW.tenant_id AND p.return_id=NEW.return_id AND p.state='CONSUMED') "+
+            "THEN RAISE EXCEPTION 'Q27_PREDECESSOR_MISSING'; END IF; "+
+            "RAISE EXCEPTION '"+MARKER+"'; END IF;";
+        failAfterInsert(jdbc,"crm.sales_return_reception",body,command);
+    }
+
     private static void failAfterInsert(JdbcTemplate jdbc,String table,String body,
                                         Callable<MvcResult> command) throws Exception {
         outside();

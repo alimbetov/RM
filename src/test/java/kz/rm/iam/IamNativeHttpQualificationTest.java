@@ -2385,13 +2385,34 @@ class IamNativeHttpQualificationTest {
             String returnProof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof"),buyer,bc)
                 .content("{\"requestKey\":\"journey_return_proof\"}")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
+            String proofPath="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof";
+            var beforeLostProof=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(proofPath),buyer,bc).content("{\"requestKey\":\"journey_return_proof\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_PROOF_RECOVERY_REQUIRED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeLostProof,"lost proof response same key");
+            String oldReturnProof=returnProof;
+            returnProof=mapper.readTree(mvc.perform(write(post(proofPath),buyer,bc)
+                .content("{\"requestKey\":\"journey_return_proof_recovery\"}")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.generation").value(2))
+                .andReturn().getResponse().getContentAsString()).get("rawProof").asText();
+            assertThat(returnProof).isNotEqualTo(oldReturnProof);
             String physicalReturn=warehouseRoot+"/returns/"+returnId;
             String receiveBody="{\"expectedVersion\":2,\"rawProof\":\""+returnProof+"\",\"requestKey\":\"journey_return_receive\"}";
             var beforeReceive=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(physicalReturn+"/receive"),employee,ec).content(receiveBody)).andExpect(status().isForbidden());
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeReceive,"return receive without warehouse grant");
+            mvc.perform(write(post(physicalReturn+"/receive"),owner,oc).content(receiveBody.replace(returnProof,oldReturnProof)))
+                .andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeReceive,"rotated return proof denied");
+            NativeBusinessInvariantEvidence.failReturnReceptionInsert(jdbc,tenant,UUID.fromString(returnId),
+                ()->mvc.perform(write(post(physicalReturn+"/receive"),owner,oc).content(receiveBody)).andReturn());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeReceive,"return reception and proof consumption rollback");
             mvc.perform(write(post(physicalReturn+"/receive"),owner,oc).content(receiveBody))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("RECEIVED")).andExpect(jsonPath("$.version").value(4));
+            var committedReceive=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(physicalReturn+"/receive"),owner,oc).content(receiveBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedReceive,"committed reception replay");
             mvc.perform(write(post(physicalReturn+"/inspect"),owner,oc)
                 .content("{\"expectedVersion\":4,\"disposition\":\"RESTOCK\",\"evidence\":\"INSPECT_MVP\",\"requestKey\":\"journey_return_inspect\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("INSPECTED"));
@@ -2424,6 +2445,89 @@ class IamNativeHttpQualificationTest {
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
             assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
                 String.class,tenant,order)).isEqualTo("COMPLETED");
+
+            // Returns R1.1: rediscovery, ownership, role/warehouse and bounded pagination.
+            String buyerList="/api/v1/buyer/returns", buyerDetail="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId;
+            String sellerList=prefix+"/sales/returns", warehouseList=warehouseRoot+"/returns";
+            mvc.perform(get(buyerList).secure(true).cookie(buyer).param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].returnId").value(returnId));
+            mvc.perform(get(buyerList).secure(true).cookie(buyer).param("page","1").param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(get(buyerDetail).secure(true).cookie(owner)).andExpect(status().isForbidden());
+            mvc.perform(get(buyerList).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            for(String listPath:java.util.List.of(sellerList,warehouseList)){
+                mvc.perform(get(listPath).secure(true).cookie(owner).param("state","RESTOCKED").param("size","1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].returnId").value(returnId));
+                mvc.perform(get(listPath).secure(true).cookie(owner).param("state","REQUESTED"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+                mvc.perform(get(listPath).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+                mvc.perform(get(listPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            }
+            for(String detailPath:java.util.List.of(sellerReturn,physicalReturn))
+                mvc.perform(get(detailPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            for(String detailPath:java.util.List.of(buyerDetail,sellerReturn,physicalReturn)){
+                Cookie reader=detailPath.equals(buyerDetail)?buyer:owner;
+                mvc.perform(get(detailPath).secure(true).cookie(reader)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.summary.returnId").value(returnId))
+                    .andExpect(jsonPath("$.summary.state").value("RESTOCKED"))
+                    .andExpect(jsonPath("$.summary.rowVersion").value(6))
+                    .andExpect(jsonPath("$.lines[0].orderLineId").value(line.toString()))
+                    .andExpect(jsonPath("$.lines[0].quantity").value(1))
+                    .andExpect(jsonPath("$.events.length()").value(7))
+                    .andExpect(jsonPath("$.rawProof").doesNotExist());
+                mvc.perform(get(detailPath.replace(returnId,UUID.randomUUID().toString())).secure(true).cookie(reader))
+                    .andExpect(status().isForbidden());
+            }
+            // R1.2: reject remaining capacity, exact replay, then reuse released quantity.
+            String rejectedId=mapper.readTree(mvc.perform(write(post(buyerReturns),buyer,bc)
+                .content(createReturn.replace("journey_return_create","journey_return_reject_create")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("requestId").asText();
+            String rejectedPath=sellerList+"/"+rejectedId;
+            mvc.perform(write(post(rejectedPath+"/review"),owner,oc)
+                .content("{\"expectedVersion\":0,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_review_reject\"}"))
+                .andExpect(status().isOk());
+            String rejectBody="{\"expectedVersion\":1,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_reject\"}";
+            mvc.perform(write(post(rejectedPath+"/reject"),buyer,bc).content(rejectBody)).andExpect(status().isForbidden());
+            mvc.perform(write(post(rejectedPath+"/reject"),owner,oc).content(rejectBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REJECTED"));
+            var committedReject=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(rejectedPath+"/reject"),owner,oc).content(rejectBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("REJECTED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedReject,"rejected return exact replay");
+            // R1.3: independent claim reuses released capacity; dispose quarantined unit.
+            String quarantineId=mapper.readTree(mvc.perform(write(post(buyerReturns),buyer,bc)
+                .content(createReturn.replace("journey_return_create","journey_return_quarantine_create")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("requestId").asText();
+            String qs=sellerList+"/"+quarantineId,qw=warehouseList+"/"+quarantineId;
+            mvc.perform(write(post(qs+"/review"),owner,oc)
+                .content("{\"expectedVersion\":0,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_quarantine_review\"}")).andExpect(status().isOk());
+            mvc.perform(write(post(qs+"/approve"),owner,oc)
+                .content("{\"expectedVersion\":1,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_quarantine_approve\"}")).andExpect(status().isOk());
+            String qp=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/tenants/"+tenant+"/returns/"+quarantineId+"/reception-proof"),buyer,bc)
+                .content("{\"requestKey\":\"journey_quarantine_proof\"}")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("rawProof").asText();
+            mvc.perform(write(post(qw+"/receive"),owner,oc)
+                .content("{\"expectedVersion\":2,\"rawProof\":\""+qp+"\",\"requestKey\":\"journey_quarantine_receive\"}")).andExpect(status().isOk());
+            mvc.perform(write(post(qw+"/inspect"),owner,oc)
+                .content("{\"expectedVersion\":4,\"disposition\":\"QUARANTINE\",\"evidence\":\"QUARANTINE_MVP\",\"requestKey\":\"journey_quarantine_inspect\"}")).andExpect(status().isOk());
+            mvc.perform(write(post(qw+"/post"),owner,oc)
+                .content("{\"expectedVersion\":5,\"requestKey\":\"journey_quarantine_post\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("QUARANTINED"));
+            String resolveBody="{\"expectedVersion\":6,\"action\":\"DISPOSE\",\"evidence\":\"DISPOSE_MVP\",\"requestKey\":\"journey_quarantine_resolve\"}";
+            var beforeResolve=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(qw+"/quarantine/resolve"),buyer,bc).content(resolveBody)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeResolve,"unauthorized quarantine disposal");
+            mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("DISPOSED"));
+            var committedResolve=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody)).andExpect(status().isOk());
+            mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody.replace("DISPOSE","RESTOCK")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUARANTINE_REPLAY_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedResolve,"quarantine replay and changed action");
+            assertThat(jdbc.queryForObject("SELECT quantity FROM crm.inv_return_quarantine_balance WHERE tenant_id=? AND warehouse_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
+            assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("9");
 
             // R02-Q5: actual seller read/history and successful stocktake cancellation.
             String salesRoot=prefix+"/sales/orders";

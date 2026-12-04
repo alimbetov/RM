@@ -75,13 +75,13 @@ public class SalesReturnReceptionProofService {
                 VALUES (?,?,?,?,?,?,?,'ISSUED',?,?)
                 """,tenant,returnId,source.warehouse(),buyer.userId(),digest,
                 next,key,Timestamp.from(now),Timestamp.from(now.plus(TTL)));
-        else jdbc.update("""
+        else if(jdbc.update("""
                 UPDATE crm.sales_return_reception_proof
                 SET digest_sha256=?,generation=?,request_key=?,state='ISSUED',
                     issued_at=?,expires_at=?,consumed_at=NULL
                 WHERE tenant_id=? AND return_id=? AND state='ISSUED'
                 """,digest,next,key,Timestamp.from(now),Timestamp.from(now.plus(TTL)),
-                tenant,returnId);
+                tenant,returnId)!=1)throw new IllegalStateException("RETURN_PROOF_ROTATION_INVARIANT");
         return new Issued(raw,now.plus(TTL),next);
     }
 
