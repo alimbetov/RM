@@ -117,6 +117,10 @@ GET /api/v1/tenants/{tenantId}/organization/currency-policy SESSION
 GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed SESSION
 GET /api/v1/tenants/{tenantId}/organization/locations SESSION
 GET /api/v1/tenants/{tenantId}/organization/locations/{locationId} SESSION
+GET /api/v1/tenants/{tenantId}/radar/reports SESSION
+GET /api/v1/tenants/{tenantId}/reports SESSION
+GET /api/v1/tenants/{tenantId}/reports/{instanceId} SESSION
+GET /api/v1/tenants/{tenantId}/reports/{instanceId}/content SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef} SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders/{orderId} SESSION

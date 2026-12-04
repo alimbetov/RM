@@ -17,9 +17,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Dormant tenant-owned R02 catalog and binary admission candidate.
- * No cross-tenant audience, HTTP endpoint, storage URL or generation permission.
- * Native reads use separate existing session admission callbacks; no HTTP activation. */
+/** Tenant-owned R02 catalog and binary admission service.
+ * No cross-tenant audience, storage URL or generation permission.
+ * Native reads use separate existing session admission callbacks. */
+@org.springframework.stereotype.Service
 public final class PublishedReportAccess {
     private static final String MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final JdbcTemplate jdbc;
