@@ -305,7 +305,7 @@ public class StorefrontOfferService {
         if(existing!=null && existing.unitCode().equals(unitCode) && existing.taxBasis()==taxBasis)
             return existing;
         UUID id=UUID.randomUUID();
-        Instant now=Instant.now();
+        Instant now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         actor.userId();
         jdbc.update("""
             INSERT INTO crm.store_offer_commercial_context
@@ -322,6 +322,15 @@ public class StorefrontOfferService {
         admit(actor,tenant,DomainPermission.STOREFRONT_OFFER_MANAGE);
         fetch(tenant,offerId,false);
         return readCommercialContext(tenant,offerId);
+    }
+
+    /** HTTP-facing read: absence is an explicit onboarding state, not empty JSON. */
+    @Transactional
+    public CommercialContext requireCommercialContext(VerifiedActor actor,UUID tenant,UUID offerId){
+        CommercialContext current=commercialContext(actor,tenant,offerId);
+        if(current==null)throw new StorefrontNotFoundException(
+            StorefrontNotFoundException.Code.COMMERCIAL_CONTEXT_NOT_CONFIGURED,"Commercial context not configured");
+        return current;
     }
 
     private CommercialContext readCommercialContext(UUID tenant,UUID offerId) {
@@ -397,7 +406,7 @@ public class StorefrontOfferService {
                 rs.getObject(3, UUID.class), rs.getString(4), rs.getBigDecimal(5),
                 rs.getString(6), State.valueOf(rs.getString(7)), rs.getLong(8)),
                 tenant, id);
-        if (rows.isEmpty()) throw new IllegalArgumentException("Offer not found in tenant");
+        if (rows.isEmpty()) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Offer not found in tenant");
         return rows.getFirst();
     }
 
@@ -450,7 +459,7 @@ public class StorefrontOfferService {
         UUID id = jdbc.query("""
                 SELECT id FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenant);
-        if (id == null) throw new IllegalStateException("Tenant storefront required");
+        if (id == null) throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_UNAVAILABLE,"Tenant storefront required");
     }
 
     private void validateCatalogProduct(UUID tenant, UUID catalogItemId,
@@ -470,7 +479,7 @@ public class StorefrontOfferService {
         if (product == null || !("PRODUCT".equals(product.kind())||(allowService&&"SERVICE".equals(product.kind())))
                 || "ARCHIVED".equals(product.state())
                 || (requirePublished && !"PUBLISHED".equals(product.state())))
-            throw new IllegalStateException("Offer requires eligible catalog PRODUCT");
+            throw new StorefrontConflictException(StorefrontConflictException.Code.CATALOG_ITEM_NOT_ELIGIBLE,"Offer requires eligible catalog PRODUCT");
     }
 
     private static void validatePrice(String title, BigDecimal amount, String currency) {

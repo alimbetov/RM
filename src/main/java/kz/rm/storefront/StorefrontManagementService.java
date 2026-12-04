@@ -39,10 +39,16 @@ public class StorefrontManagementService {
         if (slug == null || !slug.matches("[a-z0-9][a-z0-9-]{2,99}"))
             throw new IllegalArgumentException("Invalid storefront slug");
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        try{
+            jdbc.update("""
                 INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at,row_version)
                 VALUES (?,?,?,'DRAFT',?,0)
-                """, tenant, id, slug, Timestamp.from(Instant.now()));
+                """,tenant,id,slug,Timestamp.from(Instant.now()));
+        }catch(org.springframework.dao.DuplicateKeyException conflict){
+            // Single store per tenant and globally unique slug. Do not disclose
+            // which constraint or which tenant caused the conflict.
+            throw new StorefrontConflictException(StorefrontConflictException.Code.STOREFRONT_CREATE_CONFLICT);
+        }
         audit(tenant, user, id, "STOREFRONT_CREATED");
         return new Storefront(tenant, id, slug, StorefrontSettings.State.DRAFT, 0);
     }
@@ -114,7 +120,7 @@ public class StorefrontManagementService {
                 rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
                 rs.getString(3), StorefrontSettings.State.valueOf(rs.getString(4)),
                 rs.getLong(5)), tenant, id);
-        if (rows.isEmpty()) throw new IllegalArgumentException("Storefront not found in tenant");
+        if (rows.isEmpty()) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Storefront not found in tenant");
         return rows.getFirst();
     }
 

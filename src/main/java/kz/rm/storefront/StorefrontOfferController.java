@@ -16,7 +16,7 @@ import java.util.*;
 
 /** Qualification-only REST adapter. Authorization and invariants remain in existing services. */
 @kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
-    findings={"FE-STO-002","FE-STO-003","FE-STO-004"},journeys={"SELLER_OFFER_DISCOVERY"})
+    findings={"FE-STO-002","FE-STO-003","FE-STO-004","FE-STO-005"},journeys={"SELLER_OFFER_DISCOVERY"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/storefront/offers")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
@@ -96,7 +96,7 @@ public class StorefrontOfferController {
 
     @GetMapping("/{offerId}/commercial-context")
     public StorefrontOfferService.CommercialContext context(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId) {
-        return sessions.withActor(NativeSessionCookie.require(request),a->offers.commercialContext(a,tenantId,offerId));
+        return sessions.withActor(NativeSessionCookie.require(request),a->offers.requireCommercialContext(a,tenantId,offerId));
     }
 
     @PutMapping("/{offerId}/commercial-context")

@@ -16,7 +16,7 @@ import java.util.*;
 
 /** Qualification-only REST adapter. Authorization and invariants remain in existing services. */
 @kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
-    findings={"FE-STO-001","FE-STO-003"},journeys={"SELLER_STOREFRONT_REOPEN"})
+    findings={"FE-STO-001","FE-STO-003","FE-STO-005"},journeys={"SELLER_STOREFRONT_REOPEN"})
 @RestController
 @RequestMapping("/api/v1/tenants/{tenantId}/storefront")
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")

@@ -1276,6 +1276,43 @@ class IamNativeHttpQualificationTest {
             mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].generation").value(2))
                 .andExpect(jsonPath("$[0].state").value("REVOKED"));
+            // Existing offer, missing context: distinguish onboarding from a missing object.
+            mvc.perform(get(secondPath+"/commercial-context").secure(true).cookie(owner))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMERCIAL_CONTEXT_NOT_CONFIGURED"));
+            String contextBody="{\"expectedOfferVersion\":5,\"expectedContextRevision\":0,\"unitCode\":\"PIECE\",\"taxBasis\":\"NONE\"}";
+            mvc.perform(write(put(secondPath+"/commercial-context"),employee,ec).content(contextBody))
+                .andExpect(status().isForbidden());
+            var confirmed=mapper.readTree(mvc.perform(write(put(secondPath+"/commercial-context"),owner,oc).content(contextBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+                .andReturn().getResponse().getContentAsString());
+            mvc.perform(get(secondPath+"/commercial-context").secure(true).cookie(employee))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(confirmed.get("id").asText()));
+            mvc.perform(write(put(secondPath+"/commercial-context"),owner,oc).content(contextBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_COMMERCIAL_CONTEXT"));
+            mvc.perform(write(put(secondPath+"/commercial-context"),owner,oc)
+                .content(contextBody.replace("expectedContextRevision\":0","expectedContextRevision\":1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(confirmed.get("id").asText()));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_commercial_context WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(1);
+            String approved="{\"amount\":125,\"expectedVersion\":5}";
+            mvc.perform(write(post(secondPath+"/approve-kzt"),owner,oc).content(approved))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unitPrice").value(125))
+                .andExpect(jsonPath("$.rowVersion").value(6));
+            mvc.perform(write(post(secondPath+"/approve-kzt"),owner,oc).content(approved))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_OFFER_VERSION"));
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(owner).param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].newPrice").value(125))
+                .andExpect(jsonPath("$[0].provenance").value("USER"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(3);
+            mvc.perform(write(post(storeRoot),owner,oc).content("{\"slug\":\"duplicate-"+UUID.randomUUID()+"\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STOREFRONT_CREATE_CONFLICT"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_front WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            String missing=storeRoot+"/offers/"+UUID.randomUUID();
+            for(String endpoint:java.util.List.of(missing,missing+"/commercial-context",missing+"/qr/status"))
+                mvc.perform(get(endpoint).secure(true).cookie(owner)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            mvc.perform(get(secondPath+"/commercial-context").secure(true).cookie(buyer)).andExpect(status().isForbidden());
             String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
             mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
             for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath,secondPath+"/qr/status"))
@@ -1725,9 +1762,7 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files)(/.*)?") ||path.equals("/api/v1/tenants/{tenantId}/storefront")&&method.name().equals("GET")
-                        ||path.equals("/api/v1/tenants/{tenantId}/storefront/offers")&&method.name().equals("GET")
-                        ||path.startsWith("/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr"))
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront)(/.*)?"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
         var mapper=new tools.jackson.databind.ObjectMapper();
@@ -1787,7 +1822,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(52).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(66).containsExactlyElementsOf(handlers.keySet());
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){

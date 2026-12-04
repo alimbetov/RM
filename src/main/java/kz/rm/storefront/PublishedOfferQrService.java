@@ -341,7 +341,7 @@ public class PublishedOfferQrService {
         String state = jdbc.query("""
                 SELECT state FROM crm.store_front WHERE tenant_id=? FOR UPDATE
                 """, rs -> rs.next() ? rs.getString(1) : null, tenant);
-        if (state == null) throw new IllegalArgumentException("Storefront not found");
+        if (state == null) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Storefront not found");
         return state;
     }
 
@@ -353,7 +353,7 @@ public class PublishedOfferQrService {
                 """, rs -> rs.next()
                 ? new OfferState(rs.getLong(1), rs.getString(2),
                         rs.getObject(3, UUID.class),rs.getString(4)) : null, tenant, offer);
-        if (row == null) throw new IllegalArgumentException("Offer not found in tenant");
+        if (row == null) throw new StorefrontNotFoundException(StorefrontNotFoundException.Code.RESOURCE_NOT_FOUND,"Offer not found in tenant");
         return row;
     }
 
