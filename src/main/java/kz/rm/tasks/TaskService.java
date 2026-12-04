@@ -297,7 +297,7 @@ public class TaskService {
             throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.IN_PROGRESS
                 && before.state()!=TaskState.BLOCKED)
-            throw new IllegalStateException("TASK_RESCHEDULE_TERMINAL");
+            throw new TaskConflictException("TASK_RESCHEDULE_TERMINAL");
         if(newDue.equals(before.dueAt()))return before;
         int n=jdbc.update("""
             UPDATE crm.task_item
@@ -509,7 +509,7 @@ public class TaskService {
         if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()==TaskState.COMPLETED||before.state()==TaskState.ARCHIVED
                 ||before.state()==TaskState.CANCELLED)
-            throw new IllegalStateException("TASK_CANCEL_TERMINAL");
+            throw new TaskConflictException("TASK_CANCEL_TERMINAL");
         update(tenant,id,expectedVersion,"status",TaskState.CANCELLED.name());
         eventWithReason(tenant,id,manager,"CANCELLED",before.state(),TaskState.CANCELLED,
             expectedVersion,expectedVersion+1,before.assigneeUserId(),
@@ -596,7 +596,7 @@ public class TaskService {
         requireTaskScope(actor,tenant,id,false);
         if(before.version()!=expectedVersion)throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.COMPLETED)
-            throw new IllegalStateException("TASK_ARCHIVE_REQUIRES_COMPLETED");
+            throw new TaskConflictException("TASK_ARCHIVE_REQUIRES_COMPLETED");
         update(tenant,id,expectedVersion,"status",TaskState.ARCHIVED.name());
         event(tenant,id,manager,"ARCHIVED",before.state(),TaskState.ARCHIVED,
                 expectedVersion,expectedVersion+1,before.assigneeUserId(),before.assigneeUserId(),
@@ -624,7 +624,7 @@ public class TaskService {
         if(!employee.equals(before.assigneeUserId()))
             throw new SecurityException("TASK_ASSIGNEE_ONLY");
         if(before.state()!=from)
-            throw new IllegalStateException("TASK_TRANSITION_INVALID");
+            throw new TaskConflictException("TASK_TRANSITION_INVALID");
         update(tenant,id,version,"status",to.name());
         event(tenant,id,employee,action,from,to,version,version+1,
             before.assigneeUserId(),before.assigneeUserId(),requestKey,fingerprint);

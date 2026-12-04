@@ -577,12 +577,98 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(taskPath+"/"+firstTaskId+"/timing").secure(true).cookie(employee))
             .andExpect(status().isOk()).andExpect(jsonPath("$.timing.timeliness").value("OVERDUE"))
             .andExpect(jsonPath("$.timing.sourceVersion").value(1));
-        mvc.perform(write(post(taskPath+"/"+secondId+"/start"),employee,employeeCsrf)
+        // FE-RAD-002: exercise the actual commands and verify read-model convergence.
+        String secondTask=taskPath+"/"+secondId;
+        UUID secondUuid=UUID.fromString(secondId);
+        var beforeRadarInvalid=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(secondTask+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"radar_invalid_complete\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_TRANSITION_INVALID"));
+        mvc.perform(write(post(secondTask+"/archive"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"radar_invalid_archive\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_ARCHIVE_REQUIRES_COMPLETED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeRadarInvalid,"Radar invalid transitions");
+        mvc.perform(write(post(secondTask+"/start"),employee,employeeCsrf)
             .content("{\"expectedVersion\":0,\"requestKey\":\"journey_second_start\"}"))
-            .andExpect(status().isOk());
-        mvc.perform(write(post(taskPath+"/"+secondId+"/complete"),employee,employeeCsrf)
-            .content("{\"expectedVersion\":1,\"requestKey\":\"journey_second_complete\"}"))
-            .andExpect(status().isOk());
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(write(post(secondTask+"/block"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":1,\"requestKey\":\"radar_second_block\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(get(secondTask+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.state").value("BLOCKED"))
+            .andExpect(jsonPath("$.timing.timeliness").value("OVERDUE"));
+        mvc.perform(write(post(secondTask+"/resume"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"radar_second_resume\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        var radarFutureDue=java.time.Instant.now().plusSeconds(7200).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        String radarFutureBody=mapper.writeValueAsString(java.util.Map.of("dueAt",radarFutureDue.toString(),
+            "expectedVersion",3,"requestKey","radar_second_future"));
+        for(int replay=0;replay<2;replay++)
+            mvc.perform(write(put(secondTask+"/due-at"),owner,ownerCsrf).content(radarFutureBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+        assertThat(jdbc.queryForObject("SELECT due_at FROM crm.task_item WHERE tenant_id=? AND id=?",
+            java.sql.Timestamp.class,tenant,secondUuid).toInstant()).isEqualTo(radarFutureDue);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm.task_event WHERE tenant_id=? AND task_id=? AND action_code='DUE_DATE_CHANGED'",
+            Long.class,tenant,secondUuid)).isEqualTo(1L);
+        var beforeRadarReads=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(get(secondTask+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.sourceVersion").value(4))
+            .andExpect(jsonPath("$.timing.timeliness").value("DUE_SOON"))
+            .andExpect(jsonPath("$.timing.deadlineChanged").value(true));
+        for(String path:java.util.List.of(mine,overdue)){
+            Cookie viewer=path.equals(mine)?employee:owner;
+            mvc.perform(get(path).secure(true).cookie(viewer).param("dateFrom",from).param("dateTo",to))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()));
+        }
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeRadarReads,"Radar reads after reschedule");
+        mvc.perform(write(put(secondTask+"/due-at"),owner,ownerCsrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("dueAt",pastDue.plusSeconds(1).toString(),
+                "expectedVersion",4,"requestKey","radar_second_past"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(5));
+        for(String path:java.util.List.of(mine,overdue)){
+            Cookie viewer=path.equals(mine)?employee:owner;
+            mvc.perform(get(path).secure(true).cookie(viewer).param("dateFrom",from).param("dateTo",to))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[1].taskId").value(secondId))
+                .andExpect(jsonPath("$.items[1].sourceVersion").value(5));
+        }
+        for(String path:java.util.List.of(calendar,taskPath+"/calendar")){
+            Cookie viewer=path.equals(calendar)?owner:employee;
+            mvc.perform(get(path).secure(true).cookie(viewer).param("dateFrom",from).param("dateTo",to)
+                .param("timeliness","OVERDUE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[1].timing.taskId").value(secondId))
+                .andExpect(jsonPath("$.items[1].timing.sourceVersion").value(5));
+        }
+        mvc.perform(write(post(secondTask+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":5,\"requestKey\":\"journey_second_complete\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(6));
+        mvc.perform(get(secondTask+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.state").value("COMPLETED"))
+            .andExpect(jsonPath("$.timing.sourceVersion").value(6))
+            .andExpect(jsonPath("$.timing.completionEvidenceCode").value("VALID"))
+            .andExpect(jsonPath("$.timing.timeliness").value("COMPLETED_LATE"));
+        var beforeRadarTerminal=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(put(secondTask+"/due-at"),owner,ownerCsrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("dueAt",radarFutureDue.toString(),
+                "expectedVersion",6,"requestKey","radar_terminal_due"))))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_RESCHEDULE_TERMINAL"));
+        mvc.perform(write(post(secondTask+"/cancel"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":6,\"requestKey\":\"radar_terminal_cancel\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_CANCEL_TERMINAL"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeRadarTerminal,"Radar terminal denials");
+        for(String path:java.util.List.of(mine,overdue)){
+            Cookie viewer=path.equals(mine)?employee:owner;
+            mvc.perform(get(path).secure(true).cookie(viewer).param("dateFrom",from).param("dateTo",to))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()));
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,secondUuid)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,secondUuid)).isEqualTo(6L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+            Long.class,tenant,secondUuid)).isEqualTo(7L);
         mvc.perform(write(delete(line),owner,ownerCsrf).param("expectedVersion","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActorAndAccounts(

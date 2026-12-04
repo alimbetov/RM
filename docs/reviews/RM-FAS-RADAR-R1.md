@@ -7,3 +7,9 @@ FE-RAD-001 — confirmed source defect, NEEDS_REWORK pending execution. Both tra
 Regression source: extend existing f11DefaultMonthAndFreshTimingOnLivePages (existing 15-case workflow manifest unchanged) with a deterministic two-value Clock and actual owner authorization, transactions and database query for personal and managed adapters. Verify one sample, applied month, item identity and overdue classification. Existing native HTTP calendar/overdue journey in IamNativeHttpQualificationTest already covers explicit-range continuation, role denial and no-store. Dedicated rollover HTTP execution and exact-SHA results not asserted. Remaining review: timing detail, CRM link, manager list/detail/history, overdue lifecycle, role/revocation, PostgreSQL performance and OpenAPI reconciliation. Do not promote either controller to AUDITED until required evidence is complete.
 
 Tests executed by this change author: none (connector source edit only). No CI or production admission claim.
+
+## R1.2 — native lifecycle and typed conflicts
+
+Baseline 87cb5f666b6e4a884439494f7db660429733d73d. FE-RAD-002 NEEDS_REWORK pending exact-SHA execution. Four expected state conflicts now use TaskConflictException and existing RFC 9457 409 handler instead of generic 500. Affected command methods marked NEEDS_REWORK. No route, schema, permission or production flag changes.
+
+Extended existing suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions native journey with invalid transition/archive, start/block/resume, future/past reschedule and exact replay, personal/managed Calendar and Overdue version agreement, timing and completion, terminal reschedule/cancel denials, persisted due/version/event count and no-effect snapshots. Existing recovery retained. Source test additions only, not executed. Positive cancellation/archive, hierarchy and revocation reads, manager details/history, reviewed OpenAPI and performance remain open.
