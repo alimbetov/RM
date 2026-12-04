@@ -252,7 +252,8 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         with zipfile.ZipFile(memory, "w") as archive:
             for suite, cases in suites.items():
                 root = ET.Element("testsuite", {
-                    "name": "kz.rm." + suite, "tests": str(len(cases)),
+                    "name": next((cls for cls, _ in gate.SELLER_EDIT_FULL
+                                  if cls.rsplit(".", 1)[-1] == suite), "kz.rm." + suite), "tests": str(len(cases)),
                     "failures": "0", "errors": "0",
                     "skipped": str(sum((suite, case) in (skipped or set()) for case in cases)),
                 })

@@ -21,6 +21,8 @@ on:
       - 'src/test/java/kz/rm/catalog/CatalogQualificationTest.java'
       - 'src/test/java/kz/rm/storefront/StorefrontManagementQualificationTest.java'
       - '.github/scripts/verify_rm_qa_01b.py'
+      - '.github/scripts/rm_seller_edit_evidence.py'
+      - '.github/scripts/test_rm_seller_edit_evidence.py'
       - 'docs/reviews/RM-SELLER-EDIT-R0-DIAGNOSTIC-2026-11-24.md'
       - '.github/workflows/rm-seller-edit-r0-postgresql.yml'
   workflow_dispatch:
@@ -70,66 +72,14 @@ jobs:
         run: >-
           mvn -B -ntp clean test
           '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest,SellerNativeOwnerCompositionR0QualificationTest'
+      - name: Verify shared seller evidence checker
+        run: python3 -m unittest discover -s .github/scripts -p 'test_rm_seller_edit_evidence.py'
       - name: Require all 38 seller-edit R0/R1 tests executed without skips or failures
-        run: |
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          names = {
-              'sellerEditR0SameSkuAcrossTenantsUsesEmployeeSpecificGrants',
-              'sellerEditR0EnforcedOwnerHasNoImplicitCatalogWriteOrPriceGrant',
-              'sellerR0PgExistingOwnerCommandsCommitDraftGroupPriceAndReceiptTogether',
-              'sellerR0PgExistingOwnerCommandsRollbackDraftGroupPriceReceiptAndFact',
-              'sellerR0PgComposedOwnerCommitFencesConcurrentReceiptGrantRevoke',
-              'sellerR0PgReceiptGrantRevokeWinsAndComposedOwnerWritesRollback',
-              'sellerR0PgGlobalMovementBucketSerializesDifferentTenantsWithoutDataLeak',
-              'sellerEditR0PgCatalogNumericBoundariesRejectBeforeSqlWithoutVersionChange',
-              'sellerEditR0PgHistoricalCategoryAssignmentIsNotCurrentHeadFence',
-              'sellerR0PgNumericReceiptTransferAndStocktakeRespectDatabaseBounds',
-              'sellerR0PgOppositeBucketCompositionDeadlockRollsBackWholeVictim',
-              'sellerR0PgSameBucketOrderComposesIndependentMultiSkuTransactions',
-              'sellerR0PgNativeSessionOwnsCompositionRollbackAndRetry',
-              'sellerR0PgCurrentGroupAssignmentWinsBeforeAppend',
-              'sellerR0PgCurrentGroupAppendWinsAndStaleAssignmentDenied',
-              'sellerR0PgPreparedBucketsPermitOppositeRowOrderWithCurrentGroupFence',
-              'sellerR0PgReceiptFenceRequiresOwningTransactionGrantScopeAndValidKeys',
-              'sellerR0PgNativeOffboardRehireChangesMembershipFenceAndRequiresFreshGrants',
-              'sellerR0PgNativePreparedCompositionSerializesSameTenantManualReceiptTransferAndStocktakeStart',
-              'sellerR0PgNativePreparedCompositionWinsBeforeConcurrentOffboard',
-              'sellerR0PgNativeConcurrentOffboardWinsBeforePreparedCompositionAndLeavesNoWrites',
-              'sellerR0PgNativeDuplicateNormalizedSkuBothOrdersAndLateBatchRollback',
-              'sellerR0PgNativePreparedReceiptAndSalesReservationBothOrdersPreserveStock',
-              'sellerR0PgNativePreparedReceiptAndStocktakePostBothOrdersFenceStaleCount',
-              'sellerEditR0RevokedPriceGrantCannotAppendAnotherRevision',
-              'sellerEditR0PostgresTwoEditorsOneCatalogPriceRevisionWins',
-              'sellerEditR1SplitEmployeeGrantsPreserveCatalogVersionsAndImmutablePriceHistory',
-              'sellerEditR1EmployeePriceAndPublisherRolesCannotRewriteCommittedOrders',
-              'sellerEditR1CatalogPriceAndSellerOfferPriceHaveIndependentHistories',
-              'sellerR0ReceiptAndCorrectionRequireAssignedWarehouseDespiteTenantGrants',
-              'sellerR0WarehouseScopeAndRoleRevocationBothBlockNewInventoryWrites',
-              'sellerR0AllInventoryMutationsRespectWarehouseAssignment',
-              'sellerR0ForeignTenantWarehouseAndSkuCannotBeUsedWithOwnGrants',
-              'sellerR0PostgresAdmittedReceiptCommitsBeforeWarehouseScopeRevocation',
-              'sellerR0PostgresScopeRevocationCommitsBeforeReceiptWithZeroLedger',
-              'sellerR0PostgresRoleRevocationCommitsBeforeReceiptWithZeroLedger',
-              'sellerR0PgPriceUpdateCommitsBeforeRoleRevokeKeepsOneRevision',
-              'sellerR0PgRoleRevokeCommitsBeforePriceUpdateWithoutHistory',
-          }
-          reports=list(Path('target/surefire-reports').glob('TEST-*.xml'))
-          assert reports, 'SELLER_R0_MISSING_SUREFIRE'
-          cases=[x for p in reports for x in ET.parse(p).getroot().iter('testcase')]
-          found={c.get('name') for c in cases}
-          assert names <= found, 'SELLER_R0_MISSING_REQUIRED: '+str(names-found)
-          for c in cases:
-              if c.get('name') not in names: continue
-              assert not any(c.find(k) is not None for k in ('failure','error','skipped')), (
-                  'SELLER_R0_FAILED_OR_SKIPPED: '+str(c.get('name')))
-          print('SELLER_EDIT_R0R1_38_OF_38_REAL_POSTGRESQL_EXECUTED')
-          PY
+        run: python3 .github/scripts/rm_seller_edit_evidence.py --reports target/surefire-reports
       - name: Preserve R0 PostgreSQL evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rm-seller-edit-r0-pg-${{ github.sha }}
+          name: rm-seller-edit-r0-pg-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
-          if-no-files-found: warn
+          if-no-files-found: error

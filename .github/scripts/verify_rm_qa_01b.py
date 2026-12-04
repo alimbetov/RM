@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from rm_r3_functional_coverage import assess
 from rm_user_role_qualification import assess_role_cases
 from rm_mvp_service_evidence import assess as assess_mvp_service
+from rm_seller_edit_evidence import REQUIRED_SHORT as SELLER_EDIT_CASES, REQUIRED_FULL as SELLER_EDIT_FULL
 from verify_ret04_global_artifact import verify_target_archive, verify_full_archive, WORKFLOW as RET04_WORKFLOW
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -389,6 +390,10 @@ REQUIRED_CASES = {
     },
 }
 
+# Existing full PostgreSQL artifact is the mandatory exact-SHA admission source.
+# Retain all legacy case requirements and add the complete seller contract.
+REQUIRED_CASES["kms-postgres-surefire"].update(SELLER_EDIT_CASES)
+
 class SafeArtifactRedirect(urllib.request.HTTPRedirectHandler):
     """Do not forward the GitHub token to an artifact storage redirect host."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -595,6 +600,10 @@ def verify():
                 elif artifact_name == "cur-r2c-revoke-populated-pg-" + sha:
                     if counts != {"tests": 35, "failures": 0, "errors": 0, "skipped": 0} or sum(s == "FxAutoOwnerAdmissionQualificationTest" for s, _ in executed_cases) != 35:
                         problems.append(f"{artifact_name}: expected 35 executed lifecycle cases")
+                if artifact_name == "kms-postgres-surefire":
+                    missing_full = SELLER_EDIT_FULL - qualified_cases
+                    if missing_full:
+                        problems.append(f"{artifact_name}: seller full-class evidence missing: {sorted(missing_full)}")
                 missing_cases = required_cases - executed_cases
                 if missing_cases:
                     problems.append(f"{artifact_name}: required PostgreSQL tests missing/skipped: {sorted(missing_cases)}")
