@@ -42,3 +42,7 @@ Source c476369d8b3e013ae504269aec8138e5b09f136b. Added native RESTOCK quarantine
 ## R1.Q evidence admission candidate
 
 Source 9f91449eb7c57ed610637dcb98b2ee26cdf0300e. Existing mandatory QR07 workflow now verifies named R1.9 service cases and native cases including reviewed OpenAPI 15/15, and includes an isolated populated PostgreSQL upgrade job. Historical binary 676ce9c6 seeds a rotated/consumed generation-2 proof before migration 0300. Candidate migrates the same database and verifies retained historical proof, request, reception fingerprints, current-key backfill and immutable key guard. The exact-SHA manifest now requires its third artifact. QR07 targeted timeout increased from 20 to 35 minutes to accommodate independent JVM tests; no gate removed. Historical already-overwritten proof keys cannot be reconstructed. All candidate execution pending. No AUDITED promotion, no new API, no new migration.
+
+## R1.QA workflow admission repair
+
+Run 47379326600 at be2c9ca5 failed before scheduling any job (zero jobs, zero artifacts). Source review identified unsupported job.services context at job env level; moved it to the two SQL step env blocks and synchronized reviewed workflow blob. No test or gate removed. Runtime admission remains pending; do not infer a service regression from this pre-job failure.
