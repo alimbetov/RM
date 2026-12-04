@@ -5,6 +5,15 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
 class NativeResponseExposureInventoryTest {
+    @Test void contextualApprovalDoesNotTransferToAnotherRouteOrDto() throws Exception {
+        var method=kz.rm.iam.IamAuthController.class.getMethod("csrf",org.springframework.security.web.csrf.CsrfToken.class);
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var accepted=NativeResponseExposureInventory.inspect(method,mapper,"GET /api/v1/iam/auth/csrf");
+        assertThat(accepted.approvedFields()).anyMatch(x->x.contains("$.token"));
+        assertThat(NativeResponseExposureInventory.inspect(method,mapper,"GET /other").findings())
+            .anyMatch(x->x.contains("$.token: SENSITIVE_FIELD_REVIEW"));
+        assertThat(NativeSensitiveExposurePolicy.purpose("GET /api/v1/iam/auth/csrf",Safe.class,"$.token")).isNull();
+    }
     record Safe(UUID id,long rowVersion){}
     record HiddenGetter(UUID id){
         public String getPasswordHash(){return "synthetic-only";}

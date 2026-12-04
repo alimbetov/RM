@@ -32,3 +32,6 @@ Existing MVC/OpenAPI reconciliation now exports recursive response types, record
 
 ## REST D.2C.1 — configured Jackson exposure candidate gate
 Use the application mapper for MVC export; discover additional serializable record properties through configured introspection, classify explicit forbidden secret names separately, and fail integration export assertions on forbidden secret fields or JPA entities. Synthetic getter fixture verifies actual JSON disclosure and detection. Generic sensitive fields remain review candidates; custom serializers, binary, non-record and map contracts still require runtime qualification. No confirmed application leak or production DTO change asserted. CI pending.
+
+## REST D.2C.2A — contextual exposure policy
+Nine exact route/DTO/property rules for explicit CSRF, invitation and buyer proof issuance, own profile phone and FX integrity digests. Forbidden secret names cannot be overridden. Other sensitive fields remain REVIEW_REQUIRED. Approvals describe intended contract, not proof of authorization or runtime safety. No production response changes. Full inventory and remaining PII rules pending CI.

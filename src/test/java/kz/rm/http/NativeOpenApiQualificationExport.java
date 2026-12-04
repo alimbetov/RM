@@ -267,12 +267,13 @@ public final class NativeOpenApiQualificationExport {
                 "transportAdmission",frozen.get(key),"businessOperationEvidence","OPEN",
                 "serviceEvidence","OPEN","domainPermissionEvidence","OPEN",
                 "positiveJourneyEvidence","OPEN","exactShaBusinessQualification","NOT_ASSERTED"));
-            var exposure=NativeResponseExposureInventory.inspect(handler.getMethod(),mapper);
+            var exposure=NativeResponseExposureInventory.inspect(handler.getMethod(),mapper,key);
             var exposureRow=map(reconciliation.get(key));
             exposureRow.put("responseTypes",exposure.types());
             exposureRow.put("responseFields",exposure.fields());
             exposureRow.put("responseExposureFindings",exposure.findings());
             exposureRow.put("responseExposureStatus",exposure.status());
+            exposureRow.put("contextualExposureApprovals",exposure.approvedFields());
             exposureRow.put("tenantScopeEvidence","OPEN");
             exposureRow.put("objectScopeEvidence","OPEN");
             exposureRow.put("negativeDomainEvidence","OPEN");
