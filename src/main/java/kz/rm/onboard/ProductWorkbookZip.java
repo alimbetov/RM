@@ -52,7 +52,7 @@ final class ProductWorkbookZip {
                     part.write(buffer,0,n);
                 }
                 byte[] xml=part.toByteArray();
-                inspect(xml,budget);
+                inspect(name,xml,budget);
                 zip.putNextEntry(new ZipEntry(name));zip.write(xml);zip.closeEntry();
                 in.closeEntry();
             }
@@ -69,23 +69,38 @@ final class ProductWorkbookZip {
                 ||name.matches("xl/worksheets/sheet[1-9][0-9]{0,2}\\.xml")
                 ||name.matches("xl/theme/theme[1-9][0-9]{0,2}\\.xml");
     }
-    private static void inspect(byte[] xml,Budget budget)throws XMLStreamException{
+    private static void inspect(String part,byte[] xml,Budget budget)throws XMLStreamException{
         XMLInputFactory factory=XMLInputFactory.newFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD,false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES,false);
         factory.setXMLResolver((publicId,systemId,base,namespace)->{throw new XMLStreamException("External entity denied");});
         XMLStreamReader reader=factory.createXMLStreamReader(new ByteArrayInputStream(xml));
         int depth=0;
+        boolean worksheet=part.startsWith("xl/worksheets/");
+        int lastRow=0,currentRow=0,lastColumn=0;
+        var names=new HashSet<String>();
         try{
             while(reader.hasNext()){
                 int event=reader.next();
                 if(event==XMLStreamConstants.DTD||event==XMLStreamConstants.ENTITY_REFERENCE)
                     throw fail(Code.XLSX_UNSAFE_CONTENT);
-                if(event==XMLStreamConstants.END_ELEMENT){depth--;continue;}
+                if(event==XMLStreamConstants.END_ELEMENT){
+                    if(worksheet&&SPREADSHEET.equals(reader.getNamespaceURI())&&"row".equals(reader.getLocalName()))currentRow=0;
+                    depth--;continue;
+                }
                 if(event!=XMLStreamConstants.START_ELEMENT)continue;
                 if(++depth>64||++budget.elements>MAX_ELEMENTS||reader.getAttributeCount()>64)
                     throw fail(Code.XLSX_LIMIT_EXCEEDED);
                 String local=reader.getLocalName(),ns=reader.getNamespaceURI();
+                if(depth==1){
+                    boolean valid=part.endsWith(".rels")?REL.equals(ns)&&"Relationships".equals(local):
+                        part.equals("[Content_Types].xml")?TYPES.equals(ns)&&"Types".equals(local):
+                        worksheet?SPREADSHEET.equals(ns)&&"worksheet".equals(local):
+                        part.equals("xl/workbook.xml")?SPREADSHEET.equals(ns)&&"workbook".equals(local):
+                        part.equals("xl/sharedStrings.xml")?SPREADSHEET.equals(ns)&&"sst".equals(local):
+                        part.equals("xl/styles.xml")?SPREADSHEET.equals(ns)&&"styleSheet".equals(local):true;
+                    if(!valid)throw fail(Code.XLSX_INVALID_LAYOUT);
+                }
                 if(REL.equals(ns)&&"Relationship".equals(local)){
                     String mode=reader.getAttributeValue(null,"TargetMode");
                     String target=reader.getAttributeValue(null,"Target"),type=reader.getAttributeValue(null,"Type");
@@ -94,12 +109,28 @@ final class ProductWorkbookZip {
                             ||target.contains("%")||target.contains("?")||target.contains("#")
                             ||target.startsWith("//"))
                         throw fail(Code.XLSX_UNSAFE_CONTENT);
+                    String id=reader.getAttributeValue(null,"Id");
+                    if(id==null||!names.add(id)||!validTarget(part,type,target))
+                        throw fail(Code.XLSX_UNSAFE_CONTENT);
                 }
                 if(TYPES.equals(ns)&&("Override".equals(local)||"Default".equals(local))){
                     String type=reader.getAttributeValue(null,"ContentType");
                     if(type==null||!CONTENT_TYPES.contains(type))throw fail(Code.XLSX_UNSAFE_CONTENT);
                 }
                 if(SPREADSHEET.equals(ns)){
+                    if("definedName".equals(local)){
+                        String name=reader.getAttributeValue(null,"name");
+                        String value=reader.getElementText();depth--;
+                        if(name==null||!names.add(name)||!validDefinedName(name,value))
+                            throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        continue;
+                    }
+                    if("formula1".equals(local)){
+                        String value=reader.getElementText();depth--;
+                        if(!"RM_GROUP_CODES".equals(value))throw fail(Code.XLSX_UNSAFE_CONTENT);
+                        continue;
+                    }
+                    if("formula2".equals(local))throw fail(Code.XLSX_UNSAFE_CONTENT);
                     if(Set.of("f","externalReference","externalReferences","oleObject","oleObjects",
                             "drawing","legacyDrawing","hyperlink","hyperlinks","extLst").contains(local))
                         throw fail(Code.XLSX_UNSAFE_CONTENT);
@@ -107,8 +138,13 @@ final class ProductWorkbookZip {
                         throw fail(Code.XLSX_LIMIT_EXCEEDED);
                     if("row".equals(local)){
                         String ref=reader.getAttributeValue(null,"r");
-                        if(ref!=null&&(!ref.matches("[1-9][0-9]{0,3}")||Integer.parseInt(ref)>MAX_ROWS+2))
+                        if(ref==null||!ref.matches("[1-9][0-9]{0,3}")||Integer.parseInt(ref)>MAX_ROWS+2)
                             throw fail(Code.XLSX_LIMIT_EXCEEDED);
+                        if(worksheet){
+                            int row=Integer.parseInt(ref);
+                            if(currentRow!=0||row<=lastRow)throw fail(Code.XLSX_INVALID_LAYOUT);
+                            currentRow=row;lastRow=row;lastColumn=0;
+                        }
                     }
                     if("c".equals(local)){
                         String ref=reader.getAttributeValue(null,"r");
@@ -117,8 +153,12 @@ final class ProductWorkbookZip {
                         int col=0,i=0;
                         while(i<ref.length()&&Character.isUpperCase(ref.charAt(i)))
                             col=col*26+(ref.charAt(i++)-'A'+1);
-                        if(col>MAX_COLUMNS||Integer.parseInt(ref.substring(i))>MAX_ROWS+2)
-                            throw fail(Code.XLSX_LIMIT_EXCEEDED);
+                        int row=Integer.parseInt(ref.substring(i));
+                        if(col>MAX_COLUMNS||row>MAX_ROWS+2)throw fail(Code.XLSX_LIMIT_EXCEEDED);
+                        if(worksheet){
+                            if(currentRow!=row||col<=lastColumn)throw fail(Code.XLSX_INVALID_LAYOUT);
+                            lastColumn=col;
+                        }
                     }
                 }
             }
@@ -126,4 +166,32 @@ final class ProductWorkbookZip {
     }
     private static final class Budget {int elements,cellsStrings;}
     private static WorkbookRejected fail(Code code){return new WorkbookRejected(code);}
+
+    private static boolean validTarget(String part,String type,String target){
+        // Only the two supported relationship owners may reference package parts.
+        String path=target.startsWith("/")?target.substring(1):
+            part.equals("xl/_rels/workbook.xml.rels")?"xl/"+target:target;
+        if(!allowed(path))return false;
+        if(part.equals("_rels/.rels")){
+            return (type.equals(OFFICE_REL+"officeDocument")&&path.equals("xl/workbook.xml"))
+                ||(type.equals(REL+"/metadata/core-properties")&&path.equals("docProps/core.xml"))
+                ||(type.equals(OFFICE_REL+"extended-properties")&&path.equals("docProps/app.xml"))
+                ||(type.equals(OFFICE_REL+"custom-properties")&&path.equals("docProps/custom.xml"));
+        }
+        if(!part.equals("xl/_rels/workbook.xml.rels"))return false;
+        return (type.equals(OFFICE_REL+"worksheet")&&path.matches("xl/worksheets/sheet[1-9][0-9]{0,2}\\.xml"))
+            ||(type.equals(OFFICE_REL+"styles")&&path.equals("xl/styles.xml"))
+            ||(type.equals(OFFICE_REL+"sharedStrings")&&path.equals("xl/sharedStrings.xml"))
+            ||(type.equals(OFFICE_REL+"theme")&&path.matches("xl/theme/theme[1-9][0-9]{0,2}\\.xml"));
+    }
+    private static boolean validDefinedName(String name,String value){
+        if("RM_GROUP_CODES".equals(name))
+            return value.matches("'?RM_DICT'?!\\$A\\$2:\\$A\\$[1-9][0-9]{0,3}")
+                &&Integer.parseInt(value.substring(value.lastIndexOf('$')+1))<=MAX_ROWS+1;
+        if("_xlnm._FilterDatabase".equals(name))
+            return value.matches("'?RM_DATA'?!\\$A\\$[12]:\\$F\\$[1-9][0-9]{0,3}")
+                &&Integer.parseInt(value.substring(value.lastIndexOf('$')+1))<=MAX_ROWS+2;
+        return false;
+    }
+
 }

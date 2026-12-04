@@ -6,4 +6,6 @@ interface FileScanPort {
     Verdict scan(String privateStagingKey);
     /** Only an authenticated, bounded V1 plaintext stream from FILES. */
     default Verdict scanAuthenticated(java.io.InputStream in,long expectedBytes) { return Verdict.ERROR; }
+    /** Bounded untrusted import bytes; separate from authenticated FILES plaintext. */
+    default Verdict scanProductWorkbook(java.io.InputStream in,long expectedBytes) { return Verdict.ERROR; }
 }

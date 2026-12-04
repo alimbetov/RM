@@ -48,6 +48,7 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Autowired TenantMemberEnrollmentService enrollment;
     @Autowired CatalogItemService catalog;
     @Autowired CatalogGroupService groups;
+    @Autowired TenantAuthorization authorization;
     @Autowired AuthenticatedInventoryCommands inventory;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
@@ -658,6 +659,44 @@ class SellerNativeOwnerCompositionR0QualificationTest {
             """,Integer.class,f.tenant(),fresh.id())).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=?",
                 Integer.class,f.tenant(),seed.item())).isEqualTo(4);
+    }
+
+
+    @Test void onboardR1aNativeContextRequiresCurrentGrantsAndTenantActorBinding()throws Exception {
+        pgOnly();Fixture a=setup(),b=setup();
+        var adapter=new kz.rm.onboard.AuthorizedProductWorkbookContext(authorization,groups);
+        assertThatThrownBy(()->sessions.withActor(a.staff().token(),actor->adapter.issue(actor,a.tenant(),"ru")))
+            .isInstanceOf(SecurityException.class);
+        sessions.withActorAndAccounts(a.owner().token(),Set.of(a.staff().id()),actor->{
+            roles.grant(actor,a.tenant(),a.role(),DomainPermission.CATALOG_READ);return null;
+        });
+        sessions.withActorAndAccounts(b.owner().token(),Set.of(b.staff().id()),actor->{
+            roles.grant(actor,b.tenant(),b.role(),DomainPermission.CATALOG_READ);return null;
+        });
+        sessions.withActor(b.staff().token(),actor->groups.appendNode(actor,b.tenant(),CatalogItem.Kind.PRODUCT,
+            "FOREIGN-GROUP","Foreign",null,0));
+        sessions.withActor(a.staff().token(),actor->{
+            groups.appendNode(actor,a.tenant(),CatalogItem.Kind.PRODUCT,"R0-NATIVE","New label",null,1);
+            groups.appendNode(actor,a.tenant(),CatalogItem.Kind.SERVICE,"SERVICE-GROUP","Service",null,0);
+            return null;
+        });
+        var issued=sessions.withActor(a.staff().token(),actor->adapter.issue(actor,a.tenant(),"ru"));
+        byte[] bytes=sessions.withActor(a.staff().token(),actor->adapter.template(actor,a.tenant(),issued));
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))){
+            var dict=book.getSheet("RM_DICT");
+            assertThat(dict.getLastRowNum()).isEqualTo(1);
+            assertThat(dict.getRow(1).getCell(0).getStringCellValue()).isEqualTo("R0-NATIVE");
+            assertThat(dict.getRow(1).getCell(1).getStringCellValue()).isEqualTo("New label");
+        }
+        assertThatThrownBy(()->sessions.withActor(b.staff().token(),actor->adapter.template(actor,b.tenant(),issued)))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->sessions.withActor(a.staff().token(),actor->adapter.template(actor,b.tenant(),issued)))
+            .isInstanceOf(SecurityException.class);
+        sessions.withActorAndAccounts(a.owner().token(),Set.of(a.staff().id()),actor->{
+            roles.revoke(actor,a.tenant(),a.role(),DomainPermission.CATALOG_READ);return null;
+        });
+        assertThatThrownBy(()->sessions.withActor(a.staff().token(),actor->adapter.template(actor,a.tenant(),issued)))
+            .isInstanceOf(SecurityException.class);
     }
 
 }

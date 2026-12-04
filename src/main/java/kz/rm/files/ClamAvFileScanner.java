@@ -39,6 +39,11 @@ class ClamAvFileScanner implements FileScanPort {
         if(in==null||expectedBytes<1||expectedBytes>maxBytes)return Verdict.ERROR;
         return scanStream(in,expectedBytes);
     }
+    @Override public Verdict scanProductWorkbook(InputStream in,long expectedBytes){
+        if(in==null||expectedBytes<1||expectedBytes>5L*1024*1024||expectedBytes>maxBytes)
+            return Verdict.ERROR;
+        return scanStream(in,expectedBytes);
+    }
     private Verdict scanStream(InputStream in,long expectedBytes) {
         try(var socket=new Socket()) {
             socket.connect(new InetSocketAddress(host,port),2000);

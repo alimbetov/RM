@@ -60,6 +60,26 @@ public class CatalogGroupService {
             PageRequest.of(page,size),rows.isEmpty()?0L:rows.getFirst().total());
     }
 
+    /** Bounded single-statement snapshot for an authorized product dictionary.
+     * It is a read hint, not a reservation of current revisions for apply. */
+    @Transactional
+    public java.util.List<Node> currentProductDictionary(VerifiedActor actor,UUID tenant,int limit){
+        admitRead(actor,tenant);
+        if(limit<1||limit>1000)throw new IllegalArgumentException("CAT_GROUP_INVALID_DICTIONARY_LIMIT");
+        var rows=jdbc.query("""
+            SELECT n.id,n.kind,n.group_code,n.revision,n.parent_id,n.label
+            FROM crm.cat_group_node n
+            WHERE n.tenant_id=? AND n.kind='PRODUCT'
+              AND NOT EXISTS (SELECT 1 FROM crm.cat_group_node newer
+                  WHERE newer.tenant_id=n.tenant_id AND newer.kind=n.kind
+                    AND newer.group_code=n.group_code AND newer.revision>n.revision)
+            ORDER BY n.group_code,n.id LIMIT ?
+            """,(rs,i)->mapNode(rs),tenant,limit+1);
+        if(rows.size()>limit)throw new IllegalArgumentException("CAT_GROUP_DICTIONARY_LIMIT");
+        actor.userId();
+        return java.util.List.copyOf(rows);
+    }
+
     @Transactional
     public Node getNode(VerifiedActor actor,UUID tenant,UUID groupId){
         admitRead(actor,tenant);

@@ -134,4 +134,54 @@ class ProductWorkbookR1aTest {
         assertThatThrownBy(()->codec.parse(inflated,"en")).isInstanceOfSatisfying(WorkbookRejected.class,
                 ex->assertThat(ex.code()).isEqualTo(Code.XLSX_LIMIT_EXCEEDED));
     }
+
+    @Test void boundContextRejectsAlteredMarkerAndGroupCodeIsExact()throws Exception{
+        var bytes=edit(template("ru"),book->{
+            fill(book,2,"ABC");
+            book.getSheet("RM_DATA").getRow(2).createCell(3,CellType.STRING).setCellValue("a");
+        });
+        assertThatThrownBy(()->codec.parseBound(bytes,"ru","other-context"))
+            .isInstanceOfSatisfying(WorkbookRejected.class,e->assertThat(e.code()).isEqualTo(Code.TEMPLATE_CONTEXT_CHANGED));
+        assertThat(codec.parseBound(bytes,"ru","diagnostic-context").issues())
+            .contains(new Issue(3,"groupCode",Code.FIELD_INVALID,Severity.ERROR));
+    }
+    @Test void diagnosticExportRebuildsTrustedDictionaryAndKeepsRowPositions()throws Exception{
+        var input=edit(template("ru"),book->{
+            fill(book,2,"000123");fill(book,4,"000123");
+            var row=book.getSheet("RM_DATA").getRow(4);
+            row.getCell(1).setCellValue("=literal text");
+            row.createCell(4,CellType.STRING).setCellValue("0.00001");
+            row.createCell(5).setCellValue(1234567890123456d);
+            book.getSheet("RM_DICT").getRow(1).getCell(1).setCellValue("Untrusted uploaded label");
+        });
+        var context=new TemplateContext("ru","diagnostic-context",List.of(new Group("A","Current authorized label")));
+        var errors=codec.errorWorkbook(input,context);
+        try(var book=new XSSFWorkbook(new ByteArrayInputStream(errors))){
+            assertThat(book.getSheet("RM_DICT").getRow(1).getCell(1).getStringCellValue()).isEqualTo("Current authorized label");
+            assertThat(book.getSheet("RM_DATA").getRow(4).getCell(1).getCellType()).isEqualTo(CellType.STRING);
+            assertThat(book.getSheet("RM_DATA").getRow(4).getCell(5)).isNull();
+            assertThat(book.getSheet("RM_ERRORS").getLastRowNum()).isEqualTo(4);
+        }
+        var parsed=codec.parseBound(errors,"ru","diagnostic-context");
+        assertThat(parsed.rows()).extracting(ProductRow::rowNo).containsExactly(3,5);
+        assertThat(parsed.structurallyValid()).isFalse();
+        byte[] corrected=edit(errors,book->{
+            var row=book.getSheet("RM_DATA").getRow(4);
+            row.getCell(0).setCellValue("000124");row.getCell(4).setCellValue("12.50");
+        });
+        assertThat(codec.parseBound(corrected,"ru","diagnostic-context").structurallyValid()).isTrue();
+    }
+    @Test void rejectsArbitraryDefinedNameAndDuplicateCoordinatesBeforePoi()throws Exception{
+        byte[] bad=edit(template("en"),book->{
+            var name=book.createName();name.setNameName("UNAPPROVED_NAME");name.setRefersToFormula("RM_DATA!$A$1");
+        });
+        assertThatThrownBy(()->codec.parse(bad,"en")).isInstanceOfSatisfying(WorkbookRejected.class,
+                e->assertThat(e.code()).isEqualTo(Code.XLSX_UNSAFE_CONTENT));
+        var xml=("<worksheet xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'>"+
+            "<sheetData><row r='3'><c r='A3'/><c r='A3'/></row></sheetData></worksheet>")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertThatThrownBy(()->codec.parse(archive("xl/worksheets/sheet1.xml",xml),"en"))
+            .isInstanceOfSatisfying(WorkbookRejected.class,e->assertThat(e.code()).isEqualTo(Code.XLSX_INVALID_LAYOUT));
+    }
+
 }

@@ -53,7 +53,7 @@ public final class ProductWorkbookR1a {
     }
     public enum Code { XLSX_INVALID_FORMAT, XLSX_LIMIT_EXCEEDED, XLSX_UNSUPPORTED_VERSION,
         XLSX_UNSAFE_CONTENT, XLSX_INVALID_LAYOUT, FIELD_REQUIRED, FIELD_INVALID,
-        DECIMAL_OUT_OF_RANGE, SKU_DUPLICATE_IN_FILE, ZERO_PRICE }
+        DECIMAL_OUT_OF_RANGE, SKU_DUPLICATE_IN_FILE, ZERO_PRICE, TEMPLATE_CONTEXT_CHANGED, XLSX_SCAN_DENIED }
     public enum Severity { ERROR, WARNING }
     public record Issue(int rowNo,String field,Code code,Severity severity) {}
     public record ProductRow(int rowNo,String sku,String title,String modelCode,String groupCode,
@@ -73,7 +73,7 @@ public final class ProductWorkbookR1a {
     private static WorkbookRejected reject(Code code){return new WorkbookRejected(code);}
 
     public byte[] template(TemplateContext ctx) {
-        if(ctx==null||!LABELS.containsKey(ctx.locale())||ctx.marker()==null
+        if(ctx==null||ctx.locale()==null||!LABELS.containsKey(ctx.locale())||ctx.marker()==null
                 ||ctx.marker().isBlank()||ctx.marker().length()>240)
             throw new IllegalArgumentException("Invalid template context");
         SafeTextValidator.requireSafe(ctx.marker());
@@ -137,6 +137,18 @@ public final class ProductWorkbookR1a {
     }
 
     public Parsed parse(byte[] input,String expectedLocale){
+        return parseInternal(input,expectedLocale,null);
+    }
+
+    /** Expected marker comes only from the trusted server-side intent/context.
+     * Equality is a consistency check, never authentication or a grant. */
+    public Parsed parseBound(byte[] input,String expectedLocale,String expectedMarker){
+        if(expectedMarker==null||expectedMarker.isBlank()||expectedMarker.length()>240)
+            throw new IllegalArgumentException("Expected template context required");
+        return parseInternal(input,expectedLocale,expectedMarker);
+    }
+
+    private Parsed parseInternal(byte[] input,String expectedLocale,String expectedMarker){
         if(expectedLocale==null||!LABELS.containsKey(expectedLocale))
             throw new IllegalArgumentException("Invalid locale");
         // Inspect actual streamed bytes and repackage only approved OOXML parts
@@ -149,7 +161,7 @@ public final class ProductWorkbookR1a {
                     throw reject(Code.XLSX_INVALID_LAYOUT);
             }
             if(!names.containsAll(REQUIRED_SHEETS))throw reject(Code.XLSX_INVALID_LAYOUT);
-            verifyMeta(book.getSheet("RM_META"),expectedLocale);
+            verifyMeta(book.getSheet("RM_META"),expectedLocale,expectedMarker);
             Sheet data=book.getSheet("RM_DATA");
             int dataIndex=book.getSheetIndex(data);
             if(book.isSheetHidden(dataIndex)||book.isSheetVeryHidden(dataIndex)||data.getNumMergedRegions()!=0)
@@ -181,7 +193,10 @@ public final class ProductWorkbookR1a {
                 String sku=readText(row,0,true,true,80,issues);
                 String title=readText(row,1,true,false,240,issues);
                 String model=readText(row,2,false,true,80,issues);
-                String group=readText(row,3,false,true,80,issues);
+                String group=readText(row,3,false,false,80,issues);
+                if(group!=null&&!group.matches("[A-Z0-9][A-Z0-9._/-]{0,79}")){
+                    issues.error(no,"groupCode",Code.FIELD_INVALID);group=null;
+                }
                 BigDecimal price=decimal(row,4,issues), qty=decimal(row,5,issues);
                 if(price!=null&&price.signum()==0)issues.add(no,KEYS.get(4),Code.ZERO_PRICE,Severity.WARNING);
                 if(qty!=null&&qty.signum()==0)qty=null;
@@ -199,7 +214,7 @@ public final class ProductWorkbookR1a {
         catch(IOException|RuntimeException e){throw reject(Code.XLSX_INVALID_FORMAT);}
     }
 
-    private static void verifyMeta(Sheet sheet,String locale){
+    private static void verifyMeta(Sheet sheet,String locale,String expectedMarker){
         if(sheet.getLastRowNum()>20)throw reject(Code.XLSX_INVALID_LAYOUT);
         var meta=new HashMap<String,String>();
         for(Row row:sheet){
@@ -212,6 +227,11 @@ public final class ProductWorkbookR1a {
         if(!"INITIAL_CREATE".equals(meta.get("mode"))||!locale.equals(meta.get("locale"))
                 ||meta.getOrDefault("contextMarker","").isBlank())
             throw reject(Code.XLSX_INVALID_LAYOUT);
+        String marker=meta.get("contextMarker");
+        if(marker.length()>240)throw reject(Code.XLSX_INVALID_LAYOUT);
+        SafeTextValidator.requireSafe(marker);
+        if(expectedMarker!=null&&!expectedMarker.equals(marker))
+            throw reject(Code.TEMPLATE_CONTEXT_CHANGED);
         // The marker, dictionary and all other metadata remain non-authoritative.
     }
     private static String stringCell(Cell cell){
@@ -220,7 +240,8 @@ public final class ProductWorkbookR1a {
     }
     private static boolean blank(Cell cell){
         return cell==null||cell.getCellType()==CellType.BLANK
-                ||(cell.getCellType()==CellType.STRING&&cell.getStringCellValue().isBlank());
+                ||(cell.getCellType()==CellType.STRING&&cell.getStringCellValue().isBlank()
+                   &&cell.getStringCellValue().codePoints().noneMatch(Character::isISOControl));
     }
     private static String readText(Row row,int col,boolean required,boolean code,int max,Issues issues){
         Cell cell=row.getCell(col);int no=row.getRowNum()+1;String field=KEYS.get(col);
@@ -248,6 +269,7 @@ public final class ProductWorkbookR1a {
                 if(raw==null||raw.length()>80||!raw.matches("[+-]?[0-9]+(?:\\.[0-9]+)?(?:[Ee][+-]?[0-9]{1,3})?"))
                     throw new IllegalArgumentException();
             }else if(cell.getCellType()==CellType.STRING){
+                SafeTextValidator.requireSafe(cell.getStringCellValue());
                 raw=cell.getStringCellValue().trim();
                 if(raw.length()>80||!raw.matches("-?[0-9]+(?:[.,][0-9]+)?"))
                     throw new IllegalArgumentException();
@@ -271,4 +293,102 @@ public final class ProductWorkbookR1a {
             else truncated=true;
         }
     }
+
+    /**
+     * Rebuild a safe diagnostic workbook from a structurally admitted input.
+     * No user-supplied workbook part, metadata, named range or formula is copied.
+     * All metadata and dictionary values come from the trusted context.
+     * Invalid numeric cells are left blank rather than silently converting
+     * unreliable Excel numbers to apparently exact text.
+     */
+    public byte[] errorWorkbook(byte[] source,TemplateContext trustedContext){
+        if(source==null||source.length>MAX_BYTES)throw reject(Code.XLSX_LIMIT_EXCEEDED);
+        byte[] snapshot=source.clone();
+        try{
+            Parsed parsed=parseBound(snapshot,trustedContext.locale(),trustedContext.marker());
+            if(parsed.structurallyValid()&&parsed.issues().isEmpty())
+                throw new IllegalArgumentException("No diagnostics to export");
+            byte[] approved=ProductWorkbookZip.preflight(snapshot);
+            try(var original=new XSSFWorkbook(new ByteArrayInputStream(approved));
+                var output=new XSSFWorkbook(new ByteArrayInputStream(template(trustedContext)));
+                var bytes=new ByteArrayOutputStream()){
+                Sheet data=output.getSheet("RM_DATA");
+                Sheet input=original.getSheet("RM_DATA");
+                for(ProductRow p:parsed.rows()){
+                    Row from=input.getRow(p.rowNo()-1),to=data.createRow(p.rowNo()-1);
+                    // Unhide all rebuilt rows: the issue remains in RM_ERRORS,
+                    // but the employee can see and correct the offending row.
+                    for(int col=0;col<KEYS.size();col++){
+                        Cell cell=from.getCell(col);
+                        if(blank(cell))continue;
+                        if(cell.getCellType()==CellType.STRING){
+                            String raw=cell.getStringCellValue();
+                            if(raw.length()>240)continue;
+                            try{SafeTextValidator.requireSafe(raw);}
+                            catch(IllegalArgumentException unsafe){continue;}
+                            to.createCell(col,CellType.STRING).setCellValue(raw);
+                        }else if(cell.getCellType()==CellType.NUMERIC&&col>=4){
+                            BigDecimal value=decimal(from,col,new Issues());
+                            if(value!=null)to.createCell(col,CellType.STRING).setCellValue(value.toPlainString());
+                        }
+                    }
+                }
+                Sheet errors=output.createSheet("RM_ERRORS");
+                write(errors.createRow(0),List.of("rowNo","field","code","severity","localizedMessage"));
+                int i=1;
+                for(Issue issue:parsed.issues()){
+                    Row row=errors.createRow(i++);
+                    row.createCell(0).setCellValue(issue.rowNo());
+                    for(int j=1;j<=4;j++)row.createCell(j,CellType.STRING).setCellValue(switch(j){
+                        case 1->issue.field();case 2->issue.code().name();
+                        case 3->issue.severity().name();default->message(issue,trustedContext.locale());
+                    });
+                }
+                if(parsed.truncated())write(errors.createRow(i),List.of("0","file","DIAGNOSTICS_TRUNCATED","ERROR",
+                    switch(trustedContext.locale()){
+                        case "ru"->"Часть ошибок не показана. Исправьте файл и проверьте повторно.";
+                        case "kk"->"Қателердің бір бөлігі көрсетілмеді. Файлды түзетіп, қайта тексеріңіз.";
+                        default->"Some issues are omitted. Correct the file and validate again.";
+                    }));
+                errors.createFreezePane(0,1);
+                errors.setColumnWidth(4,75*256);
+                output.write(bytes);
+                byte[] result=bytes.toByteArray();
+                if(result.length>MAX_BYTES)throw reject(Code.XLSX_LIMIT_EXCEEDED);
+                return result;
+            }catch(IOException e){throw new IllegalStateException("XLSX_DIAGNOSTICS_UNAVAILABLE");}
+        }finally{Arrays.fill(snapshot,(byte)0);}
+    }
+    private static String message(Issue issue,String locale){
+        return switch(locale){
+            case "ru"->switch(issue.code()){
+                case FIELD_REQUIRED->"Обязательное поле не заполнено.";
+                case FIELD_INVALID->"Недопустимое значение или тип ячейки.";
+                case DECIMAL_OUT_OF_RANGE->"Недопустимая точность, знак или диапазон числа.";
+                case SKU_DUPLICATE_IN_FILE->"Артикул повторяется в файле.";
+                case ZERO_PRICE->"Указана нулевая цена.";
+                case XLSX_INVALID_LAYOUT->"Проверьте скрытую строку и структуру листа.";
+                default->"Проверьте значение и повторите проверку.";
+            };
+            case "kk"->switch(issue.code()){
+                case FIELD_REQUIRED->"Міндетті өріс толтырылмаған.";
+                case FIELD_INVALID->"Ұяшықтың мәні немесе түрі жарамсыз.";
+                case DECIMAL_OUT_OF_RANGE->"Санның дәлдігі, таңбасы немесе ауқымы жарамсыз.";
+                case SKU_DUPLICATE_IN_FILE->"Артикул файлда қайталанады.";
+                case ZERO_PRICE->"Нөлдік баға көрсетілген.";
+                case XLSX_INVALID_LAYOUT->"Жасырын жолды және парақ құрылымын тексеріңіз.";
+                default->"Мәнді түзетіп, қайта тексеріңіз.";
+            };
+            default->switch(issue.code()){
+                case FIELD_REQUIRED->"Required field is missing.";
+                case FIELD_INVALID->"Invalid cell value or type.";
+                case DECIMAL_OUT_OF_RANGE->"Number precision, sign or range is invalid.";
+                case SKU_DUPLICATE_IN_FILE->"SKU occurs more than once in the file.";
+                case ZERO_PRICE->"Zero price was specified.";
+                case XLSX_INVALID_LAYOUT->"Check the hidden row and worksheet layout.";
+                default->"Correct the value and validate again.";
+            };
+        };
+    }
+
 }
