@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(properties={
     "rm.security.native.qualification-enabled=true",
+    "rm.security.public-storefront.qualification-enabled=true",
     "rm.security.native.origin=https://rm.example.test",
     "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -1074,6 +1075,10 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(1))
                 .andExpect(jsonPath("$.rowVersion").value(0)).andReturn().getResponse().getContentAsString());
             String firstRef=firstQr.get("publicRef").asText();
+            String firstPublic="/api/v1/public/storefront/offers/"+firstRef;
+            mvc.perform(get(firstPublic).secure(true)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unitPrice").value(120))
+                .andExpect(jsonPath("$.offerRowVersion").value(5));
             mvc.perform(get(secondPath+"/qr").secure(true).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(firstRef));
             mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc)
@@ -1098,6 +1103,12 @@ class IamNativeHttpQualificationTest {
                 .andExpect(jsonPath("$.rowVersion").value(0)).andReturn().getResponse().getContentAsString());
             String nextRef=nextQr.get("publicRef").asText();
             assertThat(nextRef).isNotEqualTo(firstRef);
+            String nextPublic="/api/v1/public/storefront/offers/"+nextRef;
+            mvc.perform(get(firstPublic).secure(true)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PUBLIC_PUBLICATION_UNAVAILABLE"));
+            mvc.perform(get(nextPublic).secure(true)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.publicRef").value(nextRef))
+                .andExpect(header().string("Cache-Control","no-store"));
             mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc).content(revoke))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(firstRef))
                 .andExpect(jsonPath("$.state").value("REVOKED"));
@@ -1117,11 +1128,14 @@ class IamNativeHttpQualificationTest {
             String revoke2="{\"expectedGeneration\":2,\"expectedVersion\":0,\"requestKey\":\"fas_qr_revoke_002\"}";
             mvc.perform(write(post(secondPath+"/qr/revoke"),owner,oc).content(revoke2))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(2));
+            mvc.perform(get(nextPublic).secure(true)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PUBLIC_PUBLICATION_UNAVAILABLE"));
             mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc).content(reissue))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(nextRef));
             mvc.perform(write(post(secondPath+"/qr/reissue"),owner,oc)
                 .content(reissue.replace("fas_qr_reissue_001","fas_qr_stale_reissue")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_QR_GENERATION"));
+            mvc.perform(get(nextPublic).secure(true)).andExpect(status().isNotFound());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?",
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",
@@ -1131,7 +1145,7 @@ class IamNativeHttpQualificationTest {
                 .andExpect(jsonPath("$[0].state").value("REVOKED"));
             String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
             mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
-            for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath))
+            for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath,secondPath+"/qr/status"))
                 mvc.perform(get(endpoint).secure(true).cookie(employee)).andExpect(status().isForbidden());
             mvc.perform(write(put(manageGrant),owner,oc)).andExpect(status().isNoContent());
             mvc.perform(get(storeRoot+"/offers").secure(true).cookie(employee))
@@ -1160,11 +1174,23 @@ class IamNativeHttpQualificationTest {
             .content(qrBody)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
         mvc.perform(write(post(offerPath+"/qr"),owner,oc).content(qrBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(publicOfferRef));
-        var card=context.getBean(kz.rm.storefront.PublishedOfferCardQuery.class).findPublished(publicOfferRef,"ru");
+        // Buyer obtains accepted version through anonymous HTTP, not an owner query bean.
+        String publicPath="/api/v1/public/storefront/offers/"+publicOfferRef;
+        var publicResponse=mvc.perform(get(publicPath).secure(true).param("locale","ru"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$.publicRef").value(publicOfferRef))
+            .andExpect(jsonPath("$.unitPrice").value(100))
+            .andExpect(jsonPath("$.currency").value("KZT"))
+            .andExpect(jsonPath("$.checkoutAllowed").value(true))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(publicResponse).doesNotContain(tenant.toString(),itemId.toString(),offer.get("id").asText(),"storageKey");
+        var card=mapper.readTree(publicResponse);
+        mvc.perform(get(publicPath).secure(true).param("quantity","1"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
         UUID buyerId=nativeSessions.withActor(buyer.getValue(),VerifiedActor::userId);
         assertThat(jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,buyerId)).isNull();
         String checkout="/api/v1/buyer/checkout/qr";
-        String checkoutBody="{\"publicRef\":\""+card.publicRef()+"\",\"quantity\":2,\"acceptedOfferVersion\":"+card.offerRowVersion()+
+        String checkoutBody="{\"publicRef\":\""+card.get("publicRef").asText()+"\",\"quantity\":2,\"acceptedOfferVersion\":"+card.get("offerRowVersion").asLong()+
             ",\"acceptedUnitPrice\":100.0000,\"currency\":\"KZT\",\"requestKey\":\"qr_http_checkout_001\"}";
         var beforeCheckout=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
         mvc.perform(post(checkout).secure(true).header("Origin",ORIGIN).cookie(buyer)
@@ -1431,7 +1457,7 @@ class IamNativeHttpQualificationTest {
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
             assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
                 String.class,tenant,order)).isEqualTo("COMPLETED");
-            assertPairedQuoteAdmission(tenant,card.publicRef(),owner,oc,buyer,bc,buyerId);
+            assertPairedQuoteAdmission(tenant,card.get("publicRef").asText(),owner,oc,buyer,bc,buyerId);
         }
     }
 

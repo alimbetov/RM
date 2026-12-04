@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 
 /** Anonymous published projections only; no private originals or tenant lookup. */
+@kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.SOURCE_REVIEWED,
+    journeys={"PUBLIC_OFFER_CARD","PUBLIC_IMAGE_PROJECTION"})
 @RestController
 @RequestMapping("/api/v1/public/storefront")
 @ConditionalOnProperty(name="rm.security.public-storefront.qualification-enabled",havingValue="true")
