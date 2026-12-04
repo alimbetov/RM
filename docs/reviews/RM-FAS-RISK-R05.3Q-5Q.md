@@ -1,0 +1,5 @@
+# RM-FAS-RISK-R05.3Q–R05.5Q — Independent JVM crash qualification
+
+Issue #22; parent 1055888765a569a91c0c11fffc4ac9959c2e1928. MVP frozen, production HOLD. Existing W3 independent JVM pattern adapted to EVT; no production Java, DDL, external transport, or scheduler changes.
+
+Five new PostgreSQL methods: conflicting Complete, authorized wrong lease owner, Claim crash before/after commit, Complete crash before/after commit and replay, durable retry across JVM restart. Test-only admission proxy registers beforeCommit within actual REQUIRES_NEW transaction and verifies uncommitted state/history before halt. Parent SQL oracle and child real service recovery; exit codes 81–85, normal recovery 0. Synthetic lease extension/expiry and retry due time isolate process startup from clock timing. No crash inside PostgreSQL COMMIT protocol or external provider claim. Existing dedicated EVT workflow requires unique test cases, no skips and halt markers. Historical 48/48 at 42e9ffc6 remains scoped to prior SHA (see R05.1Q.2). New compile/runtime evidence pending; no AUDITED assertion. Consent/external delivery and Scheduler remain open.

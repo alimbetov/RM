@@ -87,6 +87,11 @@ jobs:
               'simulationClaimOwnsFenceBeforeConcurrentOffboardPg',
               'simulationCompleteOwnsFenceBeforeConcurrentOffboardPg',
               'simulationConcurrentClaimAndStaleLeaseFencingPg',
+              'simulationConcurrentConflictingCompletePg',
+              'simulationAuthorizedForeignLeaseOwnerCannotCompletePg',
+              'simulationIndependentJvmClaimCrashPg',
+              'simulationIndependentJvmCompleteCrashPg',
+              'simulationIndependentJvmDurableRetryPg',
               'simulationRetryBudgetAndUnknownOutcomeAreTerminalPg',
               'simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg',
               'canonicalCandidateAndReceiptRollbackTogetherPg',
@@ -119,6 +124,11 @@ jobs:
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'
           assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
           assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
+          for name in required:
+              assert sum(c.get('name') == name for c in cases) == 1, name
+          output = '\n'.join(root.itertext())
+          for marker in ('CLAIM_PRE 81','CLAIM_POST 82','COMPLETE_PRE 83','COMPLETE_POST 84','RETRY_POST 85','CLAIM_RECOVER 0','COMPLETE_REPLAY 0'):
+              assert 'EVT-JVM-EXIT ' + marker in output, marker
           print('EVT mandatory PostgreSQL test cases:', len(cases))
           PY
       - name: Publish EVT exact-SHA test evidence

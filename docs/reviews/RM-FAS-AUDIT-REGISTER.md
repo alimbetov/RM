@@ -59,7 +59,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Radar | F | FE-RAD-001..004 repair saved; 16 reviewed contracts; runtime parity test source; exact-SHA and manual R0.1C3 performance pending; [module report](RM-FAS-RADAR-R1.md) | QUALIFICATION_PENDING — no verified promotion |
 | Reporting | F | Review/open | Pending |
 | Scheduler | F | Owner journey qualification open | Pending |
-| EVT | G | R05.1 historical PostgreSQL 48/48, eight mandatory lifecycle cases verified at 42e9ffc6; residual global account and populated 0294 tests saved, execution pending | [R05.1Q.2](RM-FAS-RISK-R05.1Q.2.md) — QUALIFICATION_PENDING |
+| EVT | G | R05.1 historical PostgreSQL 48/48, eight mandatory lifecycle cases verified at 42e9ffc6; residual global account and populated 0294 tests saved, execution pending | [R05.1Q.2](RM-FAS-RISK-R05.1Q.2.md); [R05.3Q–5Q](RM-FAS-RISK-R05.3Q-5Q.md) — QUALIFICATION_PENDING |
 | Notifications | G | Owner journey qualification open | Pending |
 | Audit | H | Review/open | Pending |
 | Cross-domain | H | Integrated qualification open | Pending |

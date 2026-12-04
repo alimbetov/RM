@@ -634,6 +634,122 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(List.of("PERMANENT"),simulationHistory(x));
     }
 
+    @Test void simulationConcurrentConflictingCompletePg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        var start=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(()->{await(start);return simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED);});
+            var b=pool.submit(()->{await(start);return simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.RETRYABLE);});
+            start.countDown();
+            boolean accepted=a.get(20,TimeUnit.SECONDS),retry=b.get(20,TimeUnit.SECONDS);
+            assertNotEquals(accepted,retry);
+            assertEquals(accepted?"SIMULATED":"PENDING",simulationState(x));
+            assertEquals(List.of(accepted?"ACCEPTED":"RETRYABLE"),simulationHistory(x));
+        }
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertEquals(1L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+            AND attempt_count=1 AND lease_token IS NULL AND lease_actor IS NULL AND leased_until IS NULL
+            """,Long.class,f.tenant(),x.intent()));
+    }
+
+    @Test void simulationAuthorizedForeignLeaseOwnerCannotCompletePg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        UUID other=user(org,OrganizationMembershipEntity.Role.MEMBER);
+        roles.assign(f.owner(),f.tenant(),other,f.operatorRole());
+        try(var issuer=new JourneySignedActorFixture()){
+            var actor=issuer.resolve(jdbc,users,other);
+            assertFalse(simulation.complete(actor,f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        }
+        assertEquals("LEASED",simulationState(x));
+        assertEquals(List.of("CLAIMED"),simulationHistory(x));
+        assertEquals(claim.token(),jdbc.queryForObject("SELECT lease_token FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?",UUID.class,f.tenant(),x.intent()));
+        assertTrue(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertEquals(List.of("ACCEPTED"),simulationHistory(x));
+    }
+
+    private void evtChild(String mode,SimulationFixture x,EvtSimulationService.Claim claim,int exit) throws Exception {
+        var args=new java.util.ArrayList<String>(List.of(
+            java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+            "-cp",System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")),
+            EvtCrashWorker.class.getName(),mode,x.f().tenant().toString(),x.intent().toString(),x.f().operator().userId().toString()));
+        if(claim!=null){args.add(claim.token().toString());args.add(Integer.toString(claim.attempt()));}
+        var log=java.nio.file.Files.createTempFile("evt-crash-", ".log");
+        Process child=new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try{
+            assertTrue(child.waitFor(120,TimeUnit.SECONDS),"EVT child timeout: "+mode);
+            assertEquals(exit,child.exitValue(),()->{
+                try{return mode+" "+java.nio.file.Files.readString(log);}
+                catch(java.io.IOException e){return mode+" "+e;}
+            });
+            System.out.println("EVT-JVM-EXIT "+mode+" "+exit);
+        }finally{
+            if(child.isAlive()){child.destroyForcibly();child.waitFor(10,TimeUnit.SECONDS);}
+            java.nio.file.Files.deleteIfExists(log);
+        }
+    }
+
+    private void expireCrashLease(SimulationFixture x){
+        assertEquals(1,jdbc.update("UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND id=?",x.f().tenant(),x.intent()));
+    }
+
+    @Test void simulationIndependentJvmClaimCrashPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();
+        evtChild("CLAIM_PRE",x,null,81);
+        assertEquals("PENDING",simulationState(x));
+        assertTrue(simulationHistory(x).isEmpty());
+        assertEquals(0,jdbc.queryForObject("SELECT attempt_count FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?",Integer.class,x.f().tenant(),x.intent()));
+        evtChild("CLAIM_POST",x,null,82);
+        assertEquals("LEASED",simulationState(x));
+        assertEquals(List.of("CLAIMED"),simulationHistory(x));
+        expireCrashLease(x);
+        evtChild("CLAIM_RECOVER",x,null,0);
+        assertEquals("SIMULATED",simulationState(x));
+        assertEquals(List.of("EXPIRED","ACCEPTED"),simulationHistory(x));
+    }
+
+    @Test void simulationIndependentJvmCompleteCrashPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        // Extend synthetic lease only to isolate process-start latency from crash semantics.
+        jdbc.update("UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()+interval '10 minutes' WHERE tenant_id=? AND id=?",f.tenant(),x.intent());
+        evtChild("COMPLETE_PRE",x,claim,83);
+        assertEquals("LEASED",simulationState(x));
+        assertEquals(List.of("CLAIMED"),simulationHistory(x));
+        evtChild("COMPLETE_POST",x,claim,84);
+        assertEquals("SIMULATED",simulationState(x));
+        assertEquals(List.of("ACCEPTED"),simulationHistory(x));
+        evtChild("COMPLETE_REPLAY",x,claim,0);
+        assertEquals(List.of("ACCEPTED"),simulationHistory(x));
+    }
+
+    @Test void simulationIndependentJvmDurableRetryPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        jdbc.update("UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()+interval '10 minutes' WHERE tenant_id=? AND id=?",f.tenant(),x.intent());
+        evtChild("RETRY_POST",x,claim,85);
+        assertEquals("PENDING",simulationState(x));
+        assertEquals(List.of("RETRYABLE"),simulationHistory(x));
+        assertEquals(60L,jdbc.queryForObject("""
+            SELECT CAST(EXTRACT(EPOCH FROM (i.next_attempt_at-a.finished_at)) AS bigint)
+            FROM crm.evt_delivery_intent i JOIN crm.evt_delivery_attempt a
+              ON a.tenant_id=i.tenant_id AND a.intent_id=i.id
+            WHERE i.tenant_id=? AND i.id=? AND a.attempt_no=1
+            """,Long.class,f.tenant(),x.intent()));
+        jdbc.update("UPDATE crm.evt_delivery_intent SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND id=?",f.tenant(),x.intent());
+        evtChild("CLAIM_RECOVER",x,null,0);
+        assertEquals("SIMULATED",simulationState(x));
+        assertEquals(List.of("RETRYABLE","ACCEPTED"),simulationHistory(x));
+    }
+
     @Test void simulationConcurrentClaimAndStaleLeaseFencingPg() throws Exception {
         pgOnly();
         var x=simulationFixture();var f=x.f();
