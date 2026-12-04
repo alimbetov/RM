@@ -260,5 +260,41 @@ public final class ReportUploadQualificationEvidence {
         assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=? AND event_type='REPORT_PUBLISHED' AND event_id=?",Long.class,report.tenant(),report.instance(),receipt.eventId()));
         assertEquals("PUBLISHED_PENDING_ACK",jdbc.queryForObject("SELECT state FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=? AND consumer_id=?",String.class,report.tenant(),report.instance(),c));
         assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("DELETE FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",report.tenant(),report.instance()));
+        qualifyPublishedAccess(context,jdbc,manager,actor,foreign,report,receipt.instanceId());
+    }
+    private static void qualifyPublishedAccess(ApplicationContext context,JdbcTemplate jdbc,
+        PlatformTransactionManager manager,VerifiedActor actor,VerifiedActor foreign,
+        TrustedReportFile report,UUID instance)throws IOException{
+        var auth=context.getBean(TenantAuthorization.class);
+        var storage=context.getBean(PlainReportStorage.class);
+        var access=new PublishedReportAccess(jdbc,auth,storage,manager);
+        // Existing fixture may not grant REPORT_READ. Prove fail-closed if so;
+        // positive admission must be exercised by a separately granted fixture.
+        var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
+        boolean readGranted;
+        try{
+            tx.executeWithoutResult(s->auth.requireForCommand(actor.userId(),report.tenant(),kz.rm.iam.DomainPermission.REPORT_READ));
+            readGranted=true;
+        }catch(SecurityException denied){readGranted=false;}
+        assertThrows(SecurityException.class,()->access.detail(foreign,report.tenant(),instance));
+        assertThrows(SecurityException.class,()->access.download(foreign,report.tenant(),instance));
+        assertThrows(IllegalArgumentException.class,()->access.list(actor,report.tenant(),null,null,101));
+        if(!readGranted){
+            assertThrows(SecurityException.class,()->access.list(actor,report.tenant(),null,null,10));
+            assertThrows(SecurityException.class,()->access.download(actor,report.tenant(),instance));
+            return;
+        }
+        var detail=access.detail(actor,report.tenant(),instance).orElseThrow();
+        assertEquals(report.sha256(),detail.sha256());
+        assertEquals(report.size(),detail.sizeBytes());
+        assertTrue(access.detail(actor,report.tenant(),UUID.randomUUID()).isEmpty());
+        var page=access.list(actor,report.tenant(),"RM-R02",null,1);
+        assertFalse(page.items().isEmpty());
+        assertEquals(1,page.items().size());
+        if(page.next()!=null)assertTrue(access.list(actor,report.tenant(),"RM-R02",page.next(),1)
+            .items().stream().noneMatch(i->i.instanceId().equals(page.items().getFirst().instanceId())));
+        var downloaded=access.download(actor,report.tenant(),instance);
+        try(var expected=report.open()){assertArrayEquals(expected.readAllBytes(),downloaded.bytes());}
+        assertThrows(SecurityException.class,()->access.download(actor,report.tenant(),UUID.randomUUID()));
     }
 }
