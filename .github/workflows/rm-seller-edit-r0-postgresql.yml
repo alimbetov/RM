@@ -4,6 +4,11 @@ on:
   push:
     branches: [base_dev]
     paths:
+      - 'src/main/java/kz/rm/onboard/**'
+      - 'src/test/java/kz/rm/onboard/**'
+      - 'src/test/resources/onboard/**'
+      - 'src/main/java/kz/rm/files/ProductWorkbookScanAdmission.java'
+      - 'src/test/java/kz/rm/files/ProductWorkbookScanAdmissionTest.java'
       - 'src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java'
       - 'src/main/java/kz/rm/validation/RmValidationRules.java'
       - 'src/main/java/kz/rm/inventory/InventoryMovementService.java'
@@ -37,7 +42,7 @@ permissions:
 jobs:
   seller-edit-r0:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:17
@@ -53,6 +58,7 @@ jobs:
           --health-retries 12
     env:
       SPRING_PROFILES_ACTIVE: test
+      RM_ONBOARD_R1D_HEAVY: 'true'
       RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
       RM_TEST_DB_USERNAME: rm
       RM_TEST_DB_PASSWORD: rm_ci_only
@@ -71,11 +77,51 @@ jobs:
       - name: Qualify tenant catalog, storefront revoke and warehouse scope in PostgreSQL
         run: >-
           mvn -B -ntp clean test
-          '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest,SellerNativeOwnerCompositionR0QualificationTest'
+          '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest,SellerNativeOwnerCompositionR0QualificationTest,ProductWorkbookR1aTest,ProductWorkbookScanAdmissionTest'
       - name: Verify shared seller evidence checker
         run: python3 -m unittest discover -s .github/scripts -p 'test_rm_seller_edit_evidence.py'
       - name: Require all 38 seller-edit R0/R1 tests executed without skips or failures
         run: python3 .github/scripts/rm_seller_edit_evidence.py --reports target/surefire-reports
+
+      - name: Require actual R1D and prior importer qualification
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          folder = Path('target/surefire-reports')
+          native = 'kz.rm.iam.SellerNativeOwnerCompositionR0QualificationTest'
+          required = {
+              native: {
+                  'onboardR1aNativeContextRequiresCurrentGrantsAndTenantActorBinding',
+                  'onboardR1bDurablePreviewRevalidationCancellationAndZeroOwnerWritesPg',
+                  'onboardR1bExistingSkuForeignGroupAndRevokedReadFailClosedPg',
+                  'onboardR1cAtomicCommitReplayDocumentConflictAndFullRollbackPg',
+                  'onboardR1cConcurrentExactKeyAndDifferentDocumentIntentPg',
+                  'onboardR1dIndependentNativeActorsSameDocumentAndSkuPg',
+                  'onboardR1dCancelApplyBothOrdersAndExpiredPlanPg',
+                  'onboardR1dReceiptSealingAndCleanupPreserveReplayPg',
+                  'onboardR1dIndependentJvmBeforeAfterCommitAndReplayPg',
+                  'onboardR1dOneThousandRowsAllOrNothingMeasurementPg',
+              },
+              'kz.rm.onboard.ProductWorkbookR1aTest': None,
+              'kz.rm.files.ProductWorkbookScanAdmissionTest': None,
+          }
+          for suite, methods in required.items():
+              root = ET.parse(folder / ('TEST-' + suite + '.xml')).getroot()
+              assert root.get('name') == suite
+              cases = root.findall('testcase')
+              by_name = {c.get('name'): c for c in cases}
+              assert len(by_name) == len(cases)
+              if methods is None:
+                  methods = set(by_name)
+                  assert len(methods) >= (12 if 'R1aTest' in suite else 2)
+              for name in methods:
+                  assert name in by_name, (suite, name, 'MISSING')
+                  c = by_name[name]
+                  assert c.get('classname') == suite
+                  assert not any(c.find(t) is not None for t in ('skipped','failure','error')), (suite,name,'NOT_PASS')
+          print('ONBOARD_R1D_CANDIDATE_EVIDENCE_EXECUTED')
+          PY
       - name: Preserve R0 PostgreSQL evidence
         if: always()
         uses: actions/upload-artifact@v4

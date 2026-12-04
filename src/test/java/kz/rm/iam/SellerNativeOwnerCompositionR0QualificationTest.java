@@ -813,6 +813,7 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Test void onboardR1cAtomicCommitReplayDocumentConflictAndFullRollbackPg()throws Exception{
         pgOnly();previewSchema();Fixture f=setup();previewGrant(f);
         var plan=importPlan(f,"000123","DOC-R1C");var c=confirm(plan);
+        var other=importPlan(f,"000124"," DOC-R1C ");
         var before=importFootprint(f.tenant());var imp=importer();
         assertThatThrownBy(()->kz.rm.onboard.AtomicProductImportFixture.rollbackAfterEffects(imp,sessions,
             f.staff().token(),f.tenant(),c)).isInstanceOf(IllegalStateException.class)
@@ -835,11 +836,14 @@ class SellerNativeOwnerCompositionR0QualificationTest {
         assertThat(importer().apply(f.staff().token(),f.tenant(),c)).isEqualTo(receipt);
         assertThat(importer().resultByRequest(f.staff().token(),f.tenant(),c.requestKey())).isEqualTo(receipt);
         var after=importFootprint(f.tenant());
-        var other=importPlan(f,"000124"," DOC-R1C ");
         assertThatThrownBy(()->imp.apply(f.staff().token(),f.tenant(),confirm(other)))
             .isInstanceOfSatisfying(kz.rm.onboard.AtomicProductImport.Conflict.class,
                 e->assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.DOCUMENT_ALREADY_IMPORTED));
         assertThat(importFootprint(f.tenant())).isEqualTo(after);
+        var duplicate=importPlan(f,"000125","DOC-R1C");
+        assertThat(duplicate.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.INVALID);
+        assertThat(duplicate.payload().issues()).extracting(kz.rm.onboard.ProductPreviewPlan.Issue::code)
+            .contains(kz.rm.onboard.ProductPreviewPlan.Code.DOCUMENT_ALREADY_IMPORTED);
         var bad=new kz.rm.onboard.AtomicProductImport.Confirmation(c.validationId(),c.previewId(),c.generation(),
             c.requestKey(),c.planDigest(),c.warningsDigest(),false);
         assertThatThrownBy(()->imp.apply(f.staff().token(),f.tenant(),bad))
@@ -879,6 +883,178 @@ class SellerNativeOwnerCompositionR0QualificationTest {
             else{assertThat(ra).isNull();assertThat(rb).isNull();}
             assertThat(importFootprint(f.tenant())).isEqualTo(List.of(1,1,1,1,2,1,1,1,1,1,1,1));
         }finally{start.countDown();pool.shutdownNow();}
+    }
+
+
+    private Fixture secondImporter(Fixture f){
+        Account other=register();
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,other.id(),
+            OrganizationMembershipEntity.Role.MEMBER));
+        sessions.withActorAndAccounts(f.owner().token(),Set.of(other.id()),actor->{
+            roles.assign(actor,f.tenant(),other.id(),f.role());
+            scopes.assign(actor,f.tenant(),f.warehouse(),other.id());return null;
+        });
+        return new Fixture(f.tenant(),f.warehouse(),f.role(),f.group(),f.owner(),other);
+    }
+    @Test void onboardR1dIndependentNativeActorsSameDocumentAndSkuPg()throws Exception{
+        pgOnly();previewSchema();Fixture a=setup();previewGrant(a);Fixture b=secondImporter(a);
+        var imp=importer();
+        var p=importPlan(a,"R1D-DOC-A","R1D-DOC");var q=importPlan(b,"R1D-DOC-B","R1D-DOC");
+        var c=confirm(p);var d=confirm(q);
+        var race=orderedNativeRace(a.staff(),actor->kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,a.tenant(),c),
+            b.staff(),actor->kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,b.tenant(),d));
+        assertThat(race.secondFailure()).isInstanceOfSatisfying(kz.rm.onboard.AtomicProductImport.Conflict.class,
+            e->assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.DOCUMENT_ALREADY_IMPORTED));
+        assertThat(importFootprint(a.tenant())).isEqualTo(List.of(1,1,1,1,2,1,1,1,1,1,1,1));
+        assertThatThrownBy(()->imp.resultByRequest(b.staff().token(),b.tenant(),c.requestKey())).isInstanceOf(SecurityException.class);
+        assertThat(imp.apply(a.staff().token(),a.tenant(),c)).isEqualTo(race.first());
+        var skuA=importPlan(a,"R1D-SAME-SKU","R1D-SKU-A");var skuB=importPlan(b,"R1D-SAME-SKU","R1D-SKU-B");
+        var skuRace=orderedNativeRace(a.staff(),actor->kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,a.tenant(),confirm(skuA)),
+            b.staff(),actor->kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,b.tenant(),confirm(skuB)));
+        // The losing transaction may reach the unique insert before the first
+        // commit, or observe its SKU after waiting on an overlapping bucket.
+        assertThat(skuRace.secondFailure()).isNotNull();
+        if(skuRace.secondFailure() instanceof kz.rm.onboard.AtomicProductImport.Conflict e)
+            assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.SKU_ALREADY_EXISTS);
+        else assertThat(hasSqlState(skuRace.secondFailure(),"23505")).isTrue();
+        assertThat(importFootprint(a.tenant())).isEqualTo(List.of(2,2,2,2,4,2,2,2,2,2,2,2));
+    }
+    @Test void onboardR1dCancelApplyBothOrdersAndExpiredPlanPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);var imp=importer();var engine=previewEngine();
+        var p=importPlan(f,"R1D-CANCEL","R1D-CANCEL");var c=confirm(p);
+        var first=orderedNativeRace(f.staff(),actor->engine.cancel(actor,f.tenant(),p.validationId(),1),
+            f.staff(),actor->kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,f.tenant(),c));
+        assertThat(first.first().state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.CANCELED);
+        assertThat(first.secondFailure()).isInstanceOfSatisfying(kz.rm.onboard.AtomicProductImport.Conflict.class,
+            e->assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.PREVIEW_CHANGED));
+        var before=importFootprint(f.tenant());
+        var q=importPlan(f,"R1D-EXPIRE","R1D-EXPIRE");
+        var expired=sessions.withActor(f.staff().token(),actor->{
+            Instant now=jdbc.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
+            return kz.rm.onboard.AtomicProductImportFixture.copyWithExpiry(jdbc,q,now.minusSeconds(31),now.minusSeconds(1));
+        });
+        assertThatThrownBy(()->imp.apply(f.staff().token(),f.tenant(),confirm(expired)))
+            .isInstanceOfSatisfying(kz.rm.onboard.AtomicProductImport.Conflict.class,
+                e->assertThat(e.code()).isEqualTo(kz.rm.onboard.AtomicProductImport.Code.PREVIEW_EXPIRED));
+        assertThat(importFootprint(f.tenant())).isEqualTo(before);
+        var committed=orderedNativeRace(f.staff(),actor->kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,f.tenant(),confirm(q)),
+            f.staff(),actor->engine.cancel(actor,f.tenant(),q.validationId(),1));
+        assertThat(committed.first()).isNotNull();
+        assertThat(committed.secondFailure()).isInstanceOf(IllegalStateException.class).hasMessage("PREVIEW_TERMINAL");
+        assertThat(imp.apply(f.staff().token(),f.tenant(),confirm(q))).isEqualTo(committed.first());
+    }
+    @Test void onboardR1dReceiptSealingAndCleanupPreserveReplayPg()throws Exception{
+        pgOnly();previewSchema();Fixture f=setup();previewGrant(f);var imp=importer();
+        var normal=importPlan(f,"R1D-CLEAN","R1D-CLEAN");
+        // Short-lived fixture only; use the real DB clock and normal apply.
+        var shortPlan=sessions.withActor(f.staff().token(),actor->{
+            Instant now=jdbc.queryForObject("SELECT clock_timestamp()",java.sql.Timestamp.class).toInstant();
+            return kz.rm.onboard.AtomicProductImportFixture.copyWithExpiry(jdbc,normal,now,now.plusSeconds(10));
+        });
+        var c=confirm(shortPlan);var receipt=imp.apply(f.staff().token(),f.tenant(),c);
+        assertThatThrownBy(()->jdbc.update("""
+            INSERT INTO crm.onboard_receipt_row_r1c(tenant_id,receipt_id,row_no,item_id,sku,title,item_version)
+            VALUES (?,?,?,?,?,?,0)
+            """,f.tenant(),receipt.id(),4,UUID.randomUUID(),"FORGED","Forged"))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(()->jdbc.update("UPDATE crm.onboard_validation_r1b SET payload_digest=? WHERE id=?",
+            "0".repeat(64),normal.validationId())).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
+        while(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT clock_timestamp()>=?",Boolean.class,
+                java.sql.Timestamp.from(shortPlan.payload().expiresAt())))){
+            if(System.nanoTime()>until)throw new AssertionError("Preview clock did not advance");
+            Thread.sleep(100);
+        }
+        var before=importFootprint(f.tenant());
+        // Bounded cleanup may encounter earlier expired fixture rows as well.
+        for(int i=0;i<10;i++){
+            kz.rm.onboard.AtomicProductImportFixture.purge(jdbc,manager,100);
+            if(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_validation_r1b WHERE id=?",Integer.class,shortPlan.validationId())==0)break;
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_validation_r1b WHERE id=?",
+            Integer.class,shortPlan.validationId())).isZero();
+        assertThat(imp.apply(f.staff().token(),f.tenant(),c)).isEqualTo(receipt);
+        assertThat(imp.resultByRequest(f.staff().token(),f.tenant(),c.requestKey())).isEqualTo(receipt);
+        assertThat(importFootprint(f.tenant())).isEqualTo(before);
+    }
+
+
+    private void heavyOnboardQualification(){
+        Assumptions.assumeTrue("true".equals(System.getenv("RM_ONBOARD_R1D_HEAVY")),
+            "Dedicated R1D qualification required");
+    }
+    private int runImportWorker(String mode,Fixture f,java.nio.file.Path secret,java.nio.file.Path output)throws Exception{
+        String cp=System.getProperty("surefire.test.class.path");
+        if(cp==null||cp.isBlank())throw new IllegalStateException("ONBOARD_JVM_CLASSPATH_REQUIRED");
+        var process=new ProcessBuilder(java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+            "-cp",cp,"kz.rm.onboard.ProductImportCrashWorker",mode,f.tenant().toString(),secret.toString(),output.toString())
+            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try{
+            if(!process.waitFor(100,TimeUnit.SECONDS))throw new AssertionError("Onboard child JVM timeout");
+            return process.exitValue();
+        }finally{if(process.isAlive()){process.destroyForcibly();process.waitFor(10,TimeUnit.SECONDS);}}
+    }
+    @Test void onboardR1dIndependentJvmBeforeAfterCommitAndReplayPg()throws Exception{
+        pgOnly();heavyOnboardQualification();previewSchema();Fixture f=setup();previewGrant(f);
+        var p=importPlan(f,"R1D-JVM","R1D-JVM");var c=confirm(p);
+        var dir=java.nio.file.Files.createTempDirectory("onboard-r1d-");
+        var secret=dir.resolve("credential");var output=dir.resolve("receipt");
+        try{
+            java.nio.file.Files.createFile(secret,java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+            java.nio.file.Files.write(secret,List.of(f.staff().token(),c.validationId().toString(),c.previewId().toString(),
+                Long.toString(c.generation()),c.requestKey(),c.planDigest(),c.warningsDigest()));
+            var before=importFootprint(f.tenant());
+            assertThat(runImportWorker("PRE",f,secret,output)).isEqualTo(86);
+            assertThat(importFootprint(f.tenant())).isEqualTo(before);
+            assertThat(runImportWorker("POST",f,secret,output)).isEqualTo(87);
+            var committed=importer().resultByRequest(f.staff().token(),f.tenant(),c.requestKey());
+            assertThat(importFootprint(f.tenant())).isEqualTo(List.of(1,1,1,1,2,1,1,1,1,1,1,1));
+            var after=importFootprint(f.tenant());
+            assertThat(runImportWorker("REPLAY",f,secret,output)).isZero();
+            assertThat(java.nio.file.Files.readString(output)).isEqualTo(committed.id().toString());
+            assertThat(importFootprint(f.tenant())).isEqualTo(after);
+        }finally{java.nio.file.Files.deleteIfExists(output);java.nio.file.Files.deleteIfExists(secret);java.nio.file.Files.deleteIfExists(dir);}
+    }
+    @Test void onboardR1dOneThousandRowsAllOrNothingMeasurementPg()throws Exception{
+        pgOnly();heavyOnboardQualification();previewSchema();Fixture f=setup();previewGrant(f);
+        var engine=previewEngine();var imp=importer();
+        // Three sizes; genuine XLSX -> scan stub -> validation -> actual owner TX.
+        // Measurement candidate, not asserted SLA or production proof.
+        for(int size:List.of(10,100,1000)){
+            var ctx=sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"ru"));
+            byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),ctx.id()));
+            byte[] bytes;
+            try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(template));
+                var out=new java.io.ByteArrayOutputStream()){
+                for(int i=0;i<size;i++){
+                    var row=book.getSheet("RM_DATA").createRow(i+2);
+                    row.createCell(0).setCellValue("R1D-"+size+"-"+i);row.createCell(1).setCellValue("Load fixture");
+                    row.createCell(3).setCellValue("R0-NATIVE");row.createCell(4).setCellValue("123.4500");row.createCell(5).setCellValue("2.5000");
+                }
+                book.write(out);bytes=out.toByteArray();
+            }
+            long start=System.nanoTime();
+            var scanned=kz.rm.files.ProductWorkbookScanFixture.clean(bytes,"ru",ctx.id().toString());
+            long parsed=System.nanoTime();
+            var before=importFootprint(f.tenant());
+            var p=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),ctx.id(),
+                new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse(),"R1D-LOAD-"+size,null),scanned));
+            long validated=System.nanoTime();
+            assertThat(p.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.READY);
+            assertThat(importFootprint(f.tenant())).isEqualTo(before);
+            var receipt=imp.apply(f.staff().token(),f.tenant(),confirm(p));
+            long committed=System.nanoTime();
+            assertThat(receipt.rows()).hasSize(size);
+            var after=importFootprint(f.tenant());
+            var expected=List.of(size,size,size,size,2*size,size,size,size,size,1,size,1);
+            for(int i=0;i<expected.size();i++)assertThat(after.get(i)-before.get(i)).isEqualTo(expected.get(i));
+            assertThat(imp.apply(f.staff().token(),f.tenant(),confirm(p))).isEqualTo(receipt);
+            assertThat(importFootprint(f.tenant())).isEqualTo(after);
+            System.out.printf(java.util.Locale.ROOT,"ONBOARD_R1D_MEASURE rows=%d bytes=%d parseMs=%.3f previewMs=%.3f applyMs=%.3f%n",
+                size,bytes.length,(parsed-start)/1e6,(validated-parsed)/1e6,(committed-validated)/1e6);
+        }
     }
 
 }

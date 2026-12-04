@@ -27,14 +27,14 @@ public final class DurableProductPreview {
         this.groups=Objects.requireNonNull(groups);
     }
     public Context issue(VerifiedActor actor,UUID tenant,String locale){
-        auth.productPreviewFence(actor,tenant);
+        var lifecycle=auth.productPreviewFence(actor,tenant);
         if(locale==null||!Set.of("ru","kk","en").contains(locale))throw new IllegalArgumentException("Invalid locale");
-        var c=store.issue(tenant,actor.userId(),locale);
+        var c=store.issue(tenant,actor.userId(),locale,lifecycle);
         return new Context(c.id(),c.locale(),c.expiresAt());
     }
     public byte[] template(VerifiedActor actor,UUID tenant,UUID context){
-        auth.productPreviewFence(actor,tenant);
-        var c=store.context(tenant,actor.userId(),context);
+        var lifecycle=auth.productPreviewFence(actor,tenant);
+        var c=store.context(tenant,actor.userId(),context,lifecycle);
         var dictionary=groups.currentProductDictionary(actor,tenant,1000).stream()
             .map(n->new ProductWorkbookR1a.Group(n.code(),n.label())).toList();
         return new ProductWorkbookR1a().template(new ProductWorkbookR1a.TemplateContext(c.locale(),c.id().toString(),dictionary));
@@ -49,7 +49,7 @@ public final class DurableProductPreview {
         var lifecycle=auth.productPreviewFence(actor,tenant);
         UUID user=actor.userId();
         Objects.requireNonNull(input);Objects.requireNonNull(scanned);
-        var c=store.context(tenant,user,context);
+        var c=store.context(tenant,user,context,lifecycle);
         if(!c.id().toString().equals(scanned.marker())||!c.locale().equals(scanned.locale()))
             throw new SecurityException("Template context unavailable");
         var parsed=scanned.parsed();
@@ -66,6 +66,8 @@ public final class DurableProductPreview {
         Settings settings=new Settings(input.warehouse(),input.documentRef(),
                 hasPrice?(input.validFrom()==null?now:input.validFrom()):null);
         var errors=new Issues(parsed);
+        if(hasReceipt&&warehouse!=null&&settings.documentRef()!=null&&store.documentExists(tenant,settings.warehouse(),settings.documentRef()))
+            errors.add(0,"documentRef",Code.DOCUMENT_ALREADY_IMPORTED,false);
         if(hasReceipt){
             if(settings.warehouse()==null)errors.add(0,"warehouse",Code.WAREHOUSE_REQUIRED,false);
             if(settings.documentRef()==null)errors.add(0,"documentRef",Code.DOCUMENT_REQUIRED,false);
@@ -110,7 +112,7 @@ public final class DurableProductPreview {
                 issue.severity()==ProductWorkbookR1a.Severity.WARNING);
         }
         void add(int row,String field,Code code,boolean warning){
-            if(values.size()<1000)values.add(new Issue(row,field,code,warning));
+            if(values.size()<1000||(row==0&&warning&&values.size()<1003))values.add(new Issue(row,field,code,warning));
             else truncated=true;
         }
     }

@@ -20,7 +20,7 @@ public final class ProductPreviewPlan {
         XLSX_INVALID_FORMAT,XLSX_LIMIT_EXCEEDED,XLSX_UNSUPPORTED_VERSION,XLSX_UNSAFE_CONTENT,
         XLSX_INVALID_LAYOUT,FIELD_REQUIRED,FIELD_INVALID,DECIMAL_OUT_OF_RANGE,SKU_DUPLICATE_IN_FILE,
         ZERO_PRICE,TEMPLATE_CONTEXT_CHANGED,XLSX_SCAN_DENIED,SKU_ALREADY_EXISTS,GROUP_UNAVAILABLE,
-        WAREHOUSE_REQUIRED,DOCUMENT_REQUIRED,SETTINGS_INVALID,NO_PRICE,NO_RECEIPT,DRAFT_NOT_SELLABLE
+        WAREHOUSE_REQUIRED,DOCUMENT_REQUIRED,DOCUMENT_ALREADY_IMPORTED,SETTINGS_INVALID,NO_PRICE,NO_RECEIPT,DRAFT_NOT_SELLABLE
     }
     public record Settings(UUID warehouse,String documentRef,Instant validFrom) {
         public Settings {
@@ -45,7 +45,7 @@ public final class ProductPreviewPlan {
         Instant createdAt,Instant expiresAt,List<Row> rows,List<Issue> issues,boolean truncated) {
         public Payload {
             rows=List.copyOf(rows);issues=List.copyOf(issues);
-            if(rows.size()>1000||issues.size()>1000)throw new IllegalArgumentException("PREVIEW_LIMIT");
+            if(rows.size()>1000||issues.size()>1003)throw new IllegalArgumentException("PREVIEW_LIMIT");
         }
         public boolean ready(){return !truncated&&!rows.isEmpty()&&issues.stream().allMatch(Issue::warning);}
         public int prices(){return (int)rows.stream().filter(r->r.unitPrice()!=null).count();}
@@ -122,7 +122,7 @@ public final class ProductPreviewPlan {
                 UUID groupId=uuid(in);long version=in.readLong();
                 rows.add(new Row(row,sku,title,model,group,groupId,version==-1?null:version,decimal(in),decimal(in),read(in)));
             }
-            int k=count(in);var issues=new ArrayList<Issue>(k);
+            int k=in.readInt();if(k<0||k>1003)throw new IOException("Invalid issue count");var issues=new ArrayList<Issue>(k);
             for(int i=0;i<k;i++)issues.add(new Issue(in.readInt(),read(in),Code.valueOf(read(in)),in.readBoolean()));
             if(in.read()!=-1)throw new IOException("Trailing payload");
             return new Payload(tenant,actor,context,locale,file,settings,lifecycle,warehouse,created,expiry,rows,issues,truncated);

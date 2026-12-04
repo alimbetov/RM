@@ -150,11 +150,12 @@ public final class AtomicProductImport {
             if(r.unitPrice()==null?price!=null:price==null||price.amount().compareTo(r.unitPrice())!=0
                 ||!"KZT".equals(price.currency())||!price.validFrom().equals(p.settings().validFrom()))
                 throw new Conflict(Code.PLAN_INTEGRITY);
-            if(!Objects.equals(current.groupAssignment().groupId(),r.groupId()))
+            if(!Objects.equals(current.groupAssignment().groupId(),r.groupId())
+                ||current.groupAssignment().revision()!=(assignment==null?0L:assignment))
                 throw new Conflict(Code.PLAN_INTEGRITY);
             var movement=r.receiptKey()==null?null:inventory.receive(actor,tenant,p.settings().warehouse(),
                 item.id(),r.receiptKey(),r.quantityDelta());
-            if(movement!=null&&(!movement.tenantId().equals(tenant)||!movement.itemId().equals(item.id())
+            if((r.receiptKey()!=null&&movement==null)||movement!=null&&(!movement.tenantId().equals(tenant)||!movement.itemId().equals(item.id())
                 ||!movement.locationId().equals(p.settings().warehouse())||movement.delta().compareTo(r.quantityDelta())!=0
                 ||movement.before().signum()!=0||movement.after().compareTo(r.quantityDelta())!=0))
                 throw new Conflict(Code.PLAN_INTEGRITY);

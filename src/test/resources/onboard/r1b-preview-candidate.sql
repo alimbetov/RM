@@ -3,6 +3,8 @@
 CREATE TABLE IF NOT EXISTS crm.onboard_template_context_r1b (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, actor_id uuid NOT NULL,
  locale varchar(2) NOT NULL CHECK(locale IN ('ru','kk','en')),
+ membership_id uuid NOT NULL, membership_version bigint NOT NULL CHECK(membership_version>=0),
+ account_version bigint NOT NULL CHECK(account_version>=0),
  created_at timestamptz NOT NULL, expires_at timestamptz NOT NULL CHECK(expires_at>created_at),
  UNIQUE(tenant_id,actor_id,id)
 );
@@ -103,4 +105,73 @@ CREATE OR REPLACE TRIGGER onboard_receipt_row_immutable_r1c BEFORE UPDATE OR DEL
  FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
 CREATE OR REPLACE TRIGGER onboard_document_immutable_r1c BEFORE UPDATE OR DELETE ON crm.onboard_document_r1c
  FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_immutable_r1c();
--- No production grants, retention worker or Liquibase activation.
+
+ 
+-- Receipt roots may only be born against their exact READY source.
+CREATE OR REPLACE FUNCTION crm.onboard_receipt_insert_guard_r1d() RETURNS trigger LANGUAGE plpgsql AS '
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.onboard_validation_r1b v
+ WHERE v.tenant_id=NEW.tenant_id AND v.actor_id=NEW.actor_id AND v.id=NEW.validation_id
+ AND v.preview_id=NEW.preview_id AND v.request_key=NEW.request_key AND v.state=''READY''
+ AND v.payload_digest=NEW.plan_digest AND v.warnings_digest=NEW.warnings_digest) THEN
+ RAISE EXCEPTION ''ONBOARD_READY_SOURCE_REQUIRED'' USING ERRCODE=''23514'';
+ END IF;
+ RETURN NEW;
+END;';
+CREATE OR REPLACE TRIGGER onboard_receipt_insert_guard_r1d BEFORE INSERT ON crm.onboard_receipt_r1c
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_insert_guard_r1d();
+-- Detail append must happen before source consumption, never to committed history.
+CREATE OR REPLACE FUNCTION crm.onboard_detail_insert_guard_r1d() RETURNS trigger LANGUAGE plpgsql AS '
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.onboard_receipt_r1c r JOIN crm.onboard_validation_r1b v
+ ON v.tenant_id=r.tenant_id AND v.actor_id=r.actor_id AND v.id=r.validation_id
+ WHERE r.tenant_id=NEW.tenant_id AND r.id=NEW.receipt_id AND v.state=''READY'') THEN
+ RAISE EXCEPTION ''ONBOARD_RECEIPT_SEALED'' USING ERRCODE=''23514'';
+ END IF;
+ RETURN NEW;
+END;';
+CREATE OR REPLACE TRIGGER onboard_detail_insert_guard_r1d BEFORE INSERT ON crm.onboard_receipt_row_r1c
+ FOR EACH ROW EXECUTE FUNCTION crm.onboard_detail_insert_guard_r1d();
+-- Deferred constraint: verify complete actual detail counts, consumed plan and
+-- exact document link at COMMIT. Later preview cleanup cannot invalidate receipt.
+CREATE OR REPLACE FUNCTION crm.onboard_receipt_complete_r1d() RETURNS trigger LANGUAGE plpgsql AS '
+DECLARE n bigint; prices bigint; groups bigint; receipts bigint; docs bigint;
+BEGIN
+ SELECT count(*),count(price_id),count(group_id),count(movement_id)
+ INTO n,prices,groups,receipts FROM crm.onboard_receipt_row_r1c
+ WHERE tenant_id=NEW.tenant_id AND receipt_id=NEW.id;
+ IF n<>NEW.row_count OR prices<>NEW.price_count OR groups<>NEW.group_count OR receipts<>NEW.receipt_count
+ OR NOT EXISTS(SELECT 1 FROM crm.onboard_validation_r1b v
+ WHERE v.tenant_id=NEW.tenant_id AND v.actor_id=NEW.actor_id AND v.id=NEW.validation_id
+ AND v.state=''COMMITTED'') THEN
+ RAISE EXCEPTION ''ONBOARD_RECEIPT_INCOMPLETE'' USING ERRCODE=''23514'';
+ END IF;
+ SELECT count(*) INTO docs FROM crm.onboard_document_r1c
+ WHERE tenant_id=NEW.tenant_id AND receipt_id=NEW.id
+ AND warehouse_id=NEW.warehouse_id AND document_ref=NEW.document_ref;
+ IF (NEW.receipt_count>0 AND docs<>1) OR (NEW.receipt_count=0 AND EXISTS(
+ SELECT 1 FROM crm.onboard_document_r1c WHERE tenant_id=NEW.tenant_id AND receipt_id=NEW.id)) THEN
+ RAISE EXCEPTION ''ONBOARD_DOCUMENT_INCOMPLETE'' USING ERRCODE=''23514'';
+ END IF;
+ RETURN NULL;
+END;';
+DROP TRIGGER IF EXISTS onboard_receipt_complete_r1d ON crm.onboard_receipt_r1c;
+CREATE CONSTRAINT TRIGGER onboard_receipt_complete_r1d AFTER INSERT ON crm.onboard_receipt_r1c
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.onboard_receipt_complete_r1d();
+CREATE OR REPLACE FUNCTION crm.onboard_document_complete_r1d() RETURNS trigger LANGUAGE plpgsql AS '
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM crm.onboard_receipt_r1c r WHERE r.tenant_id=NEW.tenant_id
+ AND r.id=NEW.receipt_id AND r.receipt_count>0 AND r.warehouse_id=NEW.warehouse_id
+ AND r.document_ref=NEW.document_ref) THEN
+ RAISE EXCEPTION ''ONBOARD_DOCUMENT_INCOMPLETE'' USING ERRCODE=''23514'';
+ END IF;
+ RETURN NULL;
+END;';
+DROP TRIGGER IF EXISTS onboard_document_complete_r1d ON crm.onboard_document_r1c;
+CREATE CONSTRAINT TRIGGER onboard_document_complete_r1d AFTER INSERT ON crm.onboard_document_r1c
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION crm.onboard_document_complete_r1d();
+CREATE INDEX IF NOT EXISTS onboard_validation_r1d_expiry_idx ON crm.onboard_validation_r1b(expires_at,id);
+CREATE INDEX IF NOT EXISTS onboard_validation_r1d_parent_idx ON crm.onboard_validation_r1b(tenant_id,actor_id,parent_id);
+CREATE INDEX IF NOT EXISTS onboard_validation_r1d_context_idx ON crm.onboard_validation_r1b(tenant_id,actor_id,context_id);
+CREATE INDEX IF NOT EXISTS onboard_context_r1d_expiry_idx ON crm.onboard_template_context_r1b(expires_at,id);
+-- No production grants, automatic worker or Liquibase activation.
