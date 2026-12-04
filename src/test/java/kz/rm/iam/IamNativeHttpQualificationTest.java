@@ -516,6 +516,47 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to)
             .param("afterDueAt",pastDue.toString()).param("afterTaskId",firstTaskId.toString()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        String secondBody=mapper.writeValueAsString(java.util.Map.of("title","General operations",
+            "assigneeUserId",employeeId.toString(),"dueAt",pastDue.plusSeconds(1).toString(),
+            "requestKey","create_"+UUID.randomUUID()));
+        String secondId=mapper.readTree(mvc.perform(write(post(taskPath),owner,ownerCsrf).content(secondBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+
+        for(String path:java.util.List.of(calendar,taskPath+"/calendar")){
+            Cookie viewer=path.equals(calendar)?owner:employee;
+            var page=mapper.readTree(mvc.perform(get(path).secure(true).cookie(viewer)
+                .param("dateFrom",from).param("dateTo",to).param("limit","1"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.nextCursor.actorId").doesNotExist())
+                .andExpect(jsonPath("$.nextCursor.tenantId").doesNotExist())
+                .andReturn().getResponse().getContentAsString());
+            var cursor=page.get("nextCursor");
+            mvc.perform(get(path).secure(true).cookie(viewer).param("dateFrom",from).param("dateTo",to)
+                .param("limit","1").param("afterDate",cursor.get("lastDate").asText())
+                .param("afterTaskId",cursor.get("lastTaskId").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].timing.taskId").value(secondId));
+        }
+
+        String mine=taskPath+"/overdue";
+        var signals=mapper.readTree(mvc.perform(get(mine).secure(true).cookie(employee).param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()))
+            .andExpect(jsonPath("$.nextCursor.actorId").doesNotExist())
+            .andExpect(jsonPath("$.nextCursor.tenantId").doesNotExist())
+            .andReturn().getResponse().getContentAsString());
+        mvc.perform(get(mine).secure(true).cookie(employee).param("limit","1")
+            .param("afterDueAt",signals.get("nextCursor").get("lastDueAt").asText())
+            .param("afterTaskId",signals.get("nextCursor").get("lastTaskId").asText()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].taskId").value(secondId));
+        mvc.perform(get(taskPath+"/"+firstTaskId+"/timing").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.timing.timeliness").value("OVERDUE"))
+            .andExpect(jsonPath("$.timing.sourceVersion").value(1));
+        mvc.perform(write(post(taskPath+"/"+secondId+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"journey_second_start\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(write(post(taskPath+"/"+secondId+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":1,\"requestKey\":\"journey_second_complete\"}"))
+            .andExpect(status().isOk());
         mvc.perform(write(delete(line),owner,ownerCsrf).param("expectedVersion","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->nativeSessions.withActorAndAccounts(

@@ -375,6 +375,18 @@ public final class NativeOpenApiQualificationExport {
 
     private record SelfEvidence(String operation,String service,String admission,String test){}
     private static final Map<String,SelfEvidence> COMMERCE_EVIDENCE=Map.ofEntries(
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/calendar", new SelfEvidence(
+            "Read own calendar", "TaskReadModelController#calendar -> TaskCalendarQueryService#listMineAfter",
+            "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/manager/calendar", new SelfEvidence(
+            "Read manager calendar", "TaskManagementController#calendar -> TaskCalendarQueryService#listManagedAfter",
+            "TASK_MANAGE + TASK_READ; managerial membership and hierarchy", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/overdue", new SelfEvidence(
+            "Read own overdue tasks", "TaskReadModelController#overdue -> TaskOverdueQueryService#listMine",
+            "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/tasks/{taskId}/timing", new SelfEvidence(
+            "Read own task timing", "TaskReadModelController#timing -> TaskTimingQueryService#getMine",
+            "TASK_READ; creator or assignee", "IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions")),
         Map.entry("GET /api/v1/tenants/{tenantId}/tasks/manager/overdue", new SelfEvidence(
             "Read overdue tasks", "TaskManagementController#overdue -> TaskCalendarQueryService#listManagedAfter",
             "Native session; TASK_MANAGE and TASK_READ; managerial membership and hierarchy",

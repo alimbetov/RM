@@ -26,7 +26,7 @@ public class TaskManagementController {
     }
 
     @GetMapping("/calendar")
-    public TaskCalendarQueryService.Page calendar(HttpServletRequest request,@PathVariable UUID tenantId,
+    public TaskCalendarHttpPage calendar(HttpServletRequest request,@PathVariable UUID tenantId,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,
             @RequestParam(required=false) TaskCalendarQueryService.Perspective perspective,
             @RequestParam(required=false) Set<TaskState> states,
@@ -36,9 +36,9 @@ public class TaskManagementController {
             @RequestParam(defaultValue="UTC") @Size(max=80) String zone,
             @RequestParam(defaultValue="false") boolean undated,
             @RequestParam(required=false) Instant afterDate,@RequestParam(required=false) UUID afterTaskId){
-        return sessions.withActor(NativeSessionCookie.require(request),a->calendar.listManagedAfter(a,tenantId,
+        return TaskCalendarHttpPage.from(sessions.withActor(NativeSessionCookie.require(request),a->calendar.listManagedAfter(a,tenantId,
             new TaskCalendarQueryService.Filter(perspective,states,timeliness,dateBasis,dateFrom,dateTo,zone,undated),
-            limit,afterDate,afterTaskId));
+            limit,afterDate,afterTaskId)));
     }
 
     public record OverdueItem(UUID taskId, TaskState state, Instant dueAt, long sourceVersion,

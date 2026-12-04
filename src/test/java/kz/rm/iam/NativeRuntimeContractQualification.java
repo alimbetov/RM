@@ -190,6 +190,8 @@ final class NativeRuntimeContractQualification {
             "id","workspaceId","type","name","katoCode","addressLine","status","createdAt","updatedAt","rowVersion");
         fields(mapper,new kz.rm.fx.auto.FxAutoDraftApprovalService.Receipt(id,id,id,"a".repeat(64),"b".repeat(64),time,1),
             "approvalId","policyId","revisionId","payloadSha256","scopeSha256","expiresAt","targetCount");
+        fields(mapper,new kz.rm.tasks.TaskCalendarHttpPage.Cursor(time,id),"lastDate","lastTaskId");
+        fields(mapper,new kz.rm.tasks.TaskReadModelController.OverdueCursor(time,id),"lastDueAt","lastTaskId");
         fields(mapper,new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id),"afterDueAt","afterTaskId");
         fields(mapper,new kz.rm.tasks.TaskManagementController.OverduePage(time,List.of(),
             new kz.rm.tasks.TaskManagementController.OverdueCursor(time,id)),"evaluatedAt","items","nextCursor");

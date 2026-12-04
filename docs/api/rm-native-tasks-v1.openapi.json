@@ -182,6 +182,877 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/tasks/calendar": {
+      "get": {
+        "operationId": "TaskReadModelController_calendar_get__api_v1_tenants_tenantId_tasks_calendar",
+        "tags": [
+          "TaskReadModel"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "perspective",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL_VISIBLE",
+                "MINE_CREATED",
+                "MINE_ASSIGNED"
+              ]
+            }
+          },
+          {
+            "name": "states",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "OPEN",
+                  "IN_PROGRESS",
+                  "BLOCKED",
+                  "COMPLETED",
+                  "ARCHIVED",
+                  "QUEUED",
+                  "CANCELLED"
+                ]
+              },
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "timeliness",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "CANCELLED",
+                  "UNKNOWN",
+                  "COMPLETED_LATE",
+                  "EARLY_50",
+                  "ON_TIME",
+                  "QUEUED",
+                  "UNSCHEDULED",
+                  "OVERDUE",
+                  "DUE_SOON",
+                  "ACTIVE"
+                ]
+              },
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "dateBasis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DUE",
+                "COMPLETED"
+              ]
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 80,
+              "default": "UTC"
+            }
+          },
+          {
+            "name": "undated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "afterDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "afterTaskId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized task timing data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskHttpCalendarPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors use Problem Details.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native authentication unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST. The filter, cursor, or task identifier is invalid or unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read own task calendar",
+        "description": "Requires TASK_READ. Returns tasks assigned to or created by the caller. The dated interval is local and end-exclusive, with at most 93 days."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/tasks/manager/calendar": {
+      "get": {
+        "operationId": "TaskManagementController_calendar_get__api_v1_tenants_tenantId_tasks_manager_calendar",
+        "tags": [
+          "TaskManagement"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "perspective",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL_VISIBLE",
+                "MINE_CREATED",
+                "MINE_ASSIGNED"
+              ]
+            }
+          },
+          {
+            "name": "states",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "OPEN",
+                  "IN_PROGRESS",
+                  "BLOCKED",
+                  "COMPLETED",
+                  "ARCHIVED",
+                  "QUEUED",
+                  "CANCELLED"
+                ]
+              },
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "timeliness",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "CANCELLED",
+                  "UNKNOWN",
+                  "COMPLETED_LATE",
+                  "EARLY_50",
+                  "ON_TIME",
+                  "QUEUED",
+                  "UNSCHEDULED",
+                  "OVERDUE",
+                  "DUE_SOON",
+                  "ACTIVE"
+                ]
+              },
+              "uniqueItems": true
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "dateBasis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DUE",
+                "COMPLETED"
+              ]
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 80,
+              "default": "UTC"
+            }
+          },
+          {
+            "name": "undated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "afterDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "afterTaskId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized task timing data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskHttpCalendarPage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors use Problem Details.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native authentication unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST. The filter, cursor, or task identifier is invalid or unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read manager task calendar",
+        "description": "Requires TASK_READ and TASK_MANAGE. Returns tasks in the active managerial scope. The dated interval is local and end-exclusive, with at most 93 days."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/tasks/overdue": {
+      "get": {
+        "operationId": "TaskReadModelController_overdue_get__api_v1_tenants_tenantId_tasks_overdue",
+        "tags": [
+          "TaskReadModel"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "afterDueAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "afterTaskId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized task timing data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskHttpOverduePage"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors use Problem Details.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native authentication unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST. The filter, cursor, or task identifier is invalid or unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read own overdue tasks",
+        "description": "Requires TASK_READ. Returns only assigned or authored tasks. Supply afterDueAt and afterTaskId together to continue."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/tasks/{taskId}/timing": {
+      "get": {
+        "operationId": "TaskReadModelController_timing_get__api_v1_tenants_tenantId_tasks_taskId_timing",
+        "tags": [
+          "TaskReadModel"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized task timing data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskHttpTimingResult"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors use Problem Details.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Native security admission rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native authentication unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST. The filter, cursor, or task identifier is invalid or unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read own task timing",
+        "description": "Requires TASK_READ and access as creator or assignee. An unavailable task returns INVALID_REQUEST without disclosing its existence."
+      }
     }
   },
   "components": {
@@ -307,6 +1178,536 @@
             "type": "string"
           }
         }
+      },
+      "TaskHttpTimingSnapshot": {
+        "type": "object",
+        "properties": {
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completionEvidenceCode": {
+            "type": "string",
+            "enum": [
+              "NOT_APPLICABLE",
+              "MISSING",
+              "INVALID",
+              "AFTER_CUTOFF",
+              "VALID"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadlineChanged": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "LATE",
+              "EARLY",
+              "EXACT_COMPLETION",
+              "OVERDUE",
+              "DUE_NOW",
+              "REMAINING"
+            ]
+          },
+          "effectiveDueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "magnitudeMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "originalDeadlineOutcome": {
+            "type": "string",
+            "enum": [
+              "ON_TIME",
+              "LATE",
+              "NOT_COMPLETED",
+              "NO_DEADLINE",
+              "UNKNOWN"
+            ]
+          },
+          "originalDueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "originalEvidenceCode": {
+            "type": "string",
+            "enum": [
+              "KNOWN",
+              "KNOWN_NO_DEADLINE",
+              "UNKNOWN"
+            ]
+          },
+          "overdueSeverity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ATTENTION",
+                  "HIGH",
+                  "CRITICAL"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "TASK_DUE_TIME_EXCEEDED",
+              "NO_DEADLINE",
+              "NO_ASSIGNEE",
+              "COMPLETION_MISSING",
+              "COMPLETION_INVALID",
+              "COMPLETION_AFTER_CUTOFF",
+              "UNSUPPORTED_SOURCE",
+              "NONE"
+            ]
+          },
+          "savingsPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "BLOCKED",
+              "COMPLETED",
+              "ARCHIVED",
+              "QUEUED",
+              "CANCELLED"
+            ]
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "timeliness": {
+            "type": "string",
+            "enum": [
+              "CANCELLED",
+              "UNKNOWN",
+              "COMPLETED_LATE",
+              "EARLY_50",
+              "ON_TIME",
+              "QUEUED",
+              "UNSCHEDULED",
+              "OVERDUE",
+              "DUE_SOON",
+              "ACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "completedAt",
+          "completionEvidenceCode",
+          "createdAt",
+          "deadlineChanged",
+          "direction",
+          "effectiveDueAt",
+          "magnitudeMicros",
+          "originalDeadlineOutcome",
+          "originalDueAt",
+          "originalEvidenceCode",
+          "overdueSeverity",
+          "policyVersion",
+          "reasonCode",
+          "savingsPercent",
+          "sourceVersion",
+          "state",
+          "taskId",
+          "timeliness"
+        ]
+      },
+      "TaskHttpCalendarPage": {
+        "type": "object",
+        "properties": {
+          "appliedFilter": {
+            "type": "object",
+            "properties": {
+              "dateBasis": {
+                "type": "string",
+                "enum": [
+                  "DUE",
+                  "COMPLETED"
+                ]
+              },
+              "dateFrom": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dateTo": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fromInclusive": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "perspective": {
+                "type": "string",
+                "enum": [
+                  "ALL_VISIBLE",
+                  "MINE_CREATED",
+                  "MINE_ASSIGNED"
+                ]
+              },
+              "states": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "OPEN",
+                    "IN_PROGRESS",
+                    "BLOCKED",
+                    "COMPLETED",
+                    "ARCHIVED",
+                    "QUEUED",
+                    "CANCELLED"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "timeliness": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "CANCELLED",
+                        "UNKNOWN",
+                        "COMPLETED_LATE",
+                        "EARLY_50",
+                        "ON_TIME",
+                        "QUEUED",
+                        "UNSCHEDULED",
+                        "OVERDUE",
+                        "DUE_SOON",
+                        "ACTIVE"
+                      ]
+                    },
+                    "uniqueItems": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "toExclusive": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "undated": {
+                "type": "boolean"
+              },
+              "zone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "dateBasis",
+              "dateFrom",
+              "dateTo",
+              "fromInclusive",
+              "perspective",
+              "states",
+              "timeliness",
+              "toExclusive",
+              "undated",
+              "zone"
+            ]
+          },
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selectedDate": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "timing": {
+                  "$ref": "#/components/schemas/TaskHttpTimingSnapshot"
+                },
+                "titleCode": {
+                  "type": "string",
+                  "enum": [
+                    "PREPARE_CUSTOMER_CALL",
+                    "REVIEW_ORDER",
+                    "CHECK_INVENTORY",
+                    "REVIEW_DOCUMENT",
+                    "GENERAL_OPERATIONS",
+                    "TASK_GENERIC"
+                  ]
+                }
+              },
+              "required": [
+                "selectedDate",
+                "timing",
+                "titleCode"
+              ]
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lastDate": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "lastTaskId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "lastDate",
+                  "lastTaskId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "appliedFilter",
+          "evaluatedAt",
+          "hasMore",
+          "items",
+          "nextCursor"
+        ]
+      },
+      "TaskHttpTimingResult": {
+        "type": "object",
+        "properties": {
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timing": {
+            "$ref": "#/components/schemas/TaskHttpTimingSnapshot"
+          }
+        },
+        "required": [
+          "evaluatedAt",
+          "timing"
+        ]
+      },
+      "TaskHttpOverduePage": {
+        "type": "object",
+        "properties": {
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dueAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "overdueSeconds": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "reasonCode": {
+                  "type": "string",
+                  "enum": [
+                    "TASK_DUE_TIME_EXCEEDED"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "ATTENTION",
+                    "HIGH",
+                    "CRITICAL"
+                  ]
+                },
+                "sourceVersion": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "OPEN",
+                    "IN_PROGRESS",
+                    "BLOCKED",
+                    "COMPLETED",
+                    "ARCHIVED",
+                    "QUEUED",
+                    "CANCELLED"
+                  ]
+                },
+                "taskId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "TASK_OVERDUE"
+                  ]
+                }
+              },
+              "required": [
+                "dueAt",
+                "overdueSeconds",
+                "reasonCode",
+                "severity",
+                "sourceVersion",
+                "state",
+                "taskId",
+                "type"
+              ]
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lastDueAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "lastTaskId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "lastDueAt",
+                  "lastTaskId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "evaluatedAt",
+          "items",
+          "nextCursor"
+        ]
       }
     }
   }
