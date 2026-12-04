@@ -52,6 +52,12 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired PlatformTransactionManager manager;
+    @Autowired kz.rm.organization.TenantCurrencyPolicyService currencies;
+    @Autowired kz.rm.security.kms.TenantKeyService tenantKeys;
+    @Autowired kz.rm.storefront.StorefrontManagementService stores;
+    @Autowired kz.rm.storefront.StorefrontOfferService offers;
+    @Autowired kz.rm.autoorder.AutoOrderService checkout;
+    @Autowired kz.rm.sales.AuthenticatedSalesCommands sales;
 
     private record Account(UUID id,String token) {
         @Override public String toString(){return "Account[REDACTED]";}
@@ -451,6 +457,207 @@ class SellerNativeOwnerCompositionR0QualificationTest {
                 WHERE tenant_id=? AND actor_user_id=? AND state='ACTIVE'
                 """,Integer.class,f.tenant(),f.staff().id())).isZero();
         }finally{release.countDown();pool.shutdownNow();}
+    }
+
+
+    private record RaceResult<A,B>(A first,B second,Throwable secondFailure) {}
+
+    /** Keep the first real Native transaction open, prove the second backend
+     * waits on it, then accept exactly its committed result or typed failure. */
+    private <A,B> RaceResult<A,B> orderedNativeRace(Account firstActor,Function<VerifiedActor,A> first,
+            Account secondActor,Function<VerifiedActor,B> second) throws Exception {
+        var tx=admittedTx();
+        var held=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var firstPid=new CompletableFuture<Integer>();var secondPid=new CompletableFuture<Integer>();
+        var pool=Executors.newFixedThreadPool(2);
+        try{
+            var a=pool.submit(()->tx.execute(status->{
+                firstPid.complete(backendPid());
+                return sessions.withActor(firstActor.token(),actor->{
+                    A result=first.apply(actor);held.countDown();await(release);return result;
+                });
+            }));
+            await(held);
+            var b=pool.submit(()->tx.execute(status->{
+                secondPid.complete(backendPid());
+                return sessions.withActor(secondActor.token(),second);
+            }));
+            awaitBlockedBy(secondPid.get(10,TimeUnit.SECONDS),firstPid.get(10,TimeUnit.SECONDS));
+            release.countDown();
+            A result=a.get(30,TimeUnit.SECONDS);
+            try{return new RaceResult<>(result,b.get(30,TimeUnit.SECONDS),null);}
+            catch(java.util.concurrent.ExecutionException e){return new RaceResult<>(result,null,e.getCause());}
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+    private static boolean hasSqlState(Throwable failure,String expected){
+        for(Throwable e=failure;e!=null;e=e.getCause())
+            if(e instanceof java.sql.SQLException sql && expected.equals(sql.getSQLState()))return true;
+        return false;
+    }
+    private int countSku(Fixture f,String sku){
+        return jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=? AND sku=?",
+                Integer.class,f.tenant(),sku);
+    }
+
+    @Test void sellerR0PgNativeDuplicateNormalizedSkuBothOrdersAndLateBatchRollback() throws Exception {
+        pgOnly();Fixture f=setup();Account manual=manualEmployee(f,secondWarehouse(f));
+        sessions.withActorAndAccounts(f.owner().token(),Set.of(manual.id()),actor->{
+            roles.assign(actor,f.tenant(),manual.id(),f.role());return null;
+        });
+        var plan=prepare(f,"DUP-LATE");
+        // The first batch row has already executed before the second insert
+        // collides with the manual transaction's normalized SKU.
+        var winner=orderedNativeRace(manual,actor->catalog.createDraft(actor,f.tenant(),
+                " "+plan.secondSku().toLowerCase(java.util.Locale.ROOT)+" ",CatalogItem.Kind.PRODUCT,
+                "ru","Manual winner",null),f.staff(),actor->applyPrepared(f,actor,plan));
+        assertThat(winner.secondFailure()).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(hasSqlState(winner.secondFailure(),"23505")).isTrue();
+        assertThat(winner.first().sku()).isEqualTo(plan.secondSku());
+        assertThat(countSku(f,plan.firstSku())).isZero();
+        assertThat(countSku(f,plan.secondSku())).isEqualTo(1);
+        assertThat(completeFootprint(f.tenant())).isEqualTo(List.of(1,1,0,0,1,0,0,0,0));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND request_key IN (?,?)",
+                Integer.class,f.tenant(),plan.firstKey(),plan.secondKey())).isZero();
+
+        var next=prepare(f,"DUP-BATCH");
+        var batch=orderedNativeRace(f.staff(),actor->applyPrepared(f,actor,next),manual,actor->
+                catalog.createDraft(actor,f.tenant(),next.secondSku().toLowerCase(java.util.Locale.ROOT),
+                        CatalogItem.Kind.PRODUCT,"ru","Denied duplicate",null));
+        assertThat(batch.secondFailure()).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(hasSqlState(batch.secondFailure(),"23505")).isTrue();
+        assertPrepared(f,batch.first(),next);
+        assertThat(countSku(f,next.secondSku())).isEqualTo(1);
+        assertThat(completeFootprint(f.tenant())).isEqualTo(List.of(3,3,2,2,5,2,2,2,2));
+    }
+
+    // Existing published item receipts characterize the owner boundary for
+    // later STOCK_RECEIVE. INITIAL_CREATE itself cannot reserve a new DRAFT.
+    private record Sellable(UUID item,String slug,UUID offer) {}
+    private Sellable sellable(Fixture f,Account manual){
+        sessions.withActorAndAccounts(f.owner().token(),Set.of(manual.id()),actor->{
+            for(var permission:List.of(DomainPermission.CATALOG_PUBLISH,DomainPermission.STOREFRONT_OFFER_MANAGE,
+                    DomainPermission.STOREFRONT_OFFER_PUBLISH))
+                roles.grant(actor,f.tenant(),f.role(),permission);
+            var role=roles.createRole(actor,f.tenant(),"R0_NATIVE_SALES","Native order operator");
+            roles.grant(actor,f.tenant(),role.id(),DomainPermission.SALES_ORDER_CONFIRM);
+            roles.grant(actor,f.tenant(),role.id(),DomainPermission.INVENTORY_RESERVE);
+            roles.assign(actor,f.tenant(),manual.id(),role.id());
+            currencies.initialize(actor,f.tenant());
+            return null;
+        });
+        tenantKeys.provision(f.tenant());
+        return sessions.withActor(f.staff().token(),actor->{
+            var seed=compose(f,actor,"R0-RESERVABLE","r0-"+UUID.randomUUID());
+            var published=catalog.publish(actor,f.tenant(),seed.item(),1);
+            var draft=stores.createDraft(actor,f.tenant(),"r0-native-"+UUID.randomUUID());
+            var store=stores.publish(actor,f.tenant(),draft.id(),draft.rowVersion());
+            var offerDraft=offers.createDraft(actor,f.tenant(),published.id(),"Native sellable",
+                    new BigDecimal("123.4500"),"KZT");
+            var offer=offers.publish(actor,f.tenant(),offerDraft.id(),offerDraft.rowVersion());
+            return new Sellable(published.id(),store.slug(),offer.id());
+        });
+    }
+    private UUID place(Sellable item,int quantity){
+        return checkout.checkout(item.slug(),"r0-buyer-"+UUID.randomUUID()+"@example.kz",
+                "r0-checkout-"+UUID.randomUUID(),
+                List.of(new kz.rm.autoorder.AutoOrderService.Line(item.offer(),quantity))).order().orderId();
+    }
+    private BigDecimal reserved(Fixture f,UUID item){
+        return jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                BigDecimal.class,f.tenant(),f.warehouse(),item);
+    }
+    private void assertReservation(Fixture f,UUID item,UUID order,int quantity){
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                String.class,f.tenant(),order)).isEqualTo("CONFIRMED");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.inv_stock_reservation
+            WHERE tenant_id=? AND order_id=? AND item_id=? AND location_id=? AND quantity=? AND state='ACTIVE'
+            """,Integer.class,f.tenant(),order,item,f.warehouse(),BigDecimal.valueOf(quantity))).isEqualTo(1);
+    }
+    private kz.rm.inventory.InventoryMovementService.Movement preparedExistingReceipt(
+            Fixture f,VerifiedActor actor,UUID item,String key,BigDecimal quantity){
+        inventory.fenceReceiptRequests(actor,f.tenant(),f.warehouse(),List.of(key));
+        return inventory.receive(actor,f.tenant(),f.warehouse(),item,key,quantity);
+    }
+    private void assertReceiptLedger(Fixture f,UUID item,String key,BigDecimal before,BigDecimal after){
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.inv_stock_movement m
+            JOIN crm.int_canonical_fact c ON c.tenant_id=m.tenant_id AND c.source_id=m.id AND c.source_kind='STOCK_MOVEMENT'
+            JOIN crm.int_movement_dimension d ON d.tenant_id=m.tenant_id AND d.movement_id=m.id
+            WHERE m.tenant_id=? AND m.item_id=? AND m.location_id=? AND m.request_key=? AND m.reason_code='RECEIPT'
+              AND m.balance_before=? AND m.balance_after=?
+            """,Integer.class,f.tenant(),item,f.warehouse(),key,before,after)).isEqualTo(1);
+    }
+
+    @Test void sellerR0PgNativePreparedReceiptAndSalesReservationBothOrdersPreserveStock() throws Exception {
+        pgOnly();Fixture f=setup();Account manual=manualEmployee(f,secondWarehouse(f));
+        Sellable item=sellable(f,manual);
+        UUID firstOrder=place(item,4);String firstKey="r0-"+UUID.randomUUID();
+        // 2.5 is insufficient for this order until the positive receipt commits.
+        var receiptFirst=orderedNativeRace(f.staff(),actor->preparedExistingReceipt(f,actor,item.item(),firstKey,
+                new BigDecimal("3.5000")),manual,actor->sales.confirm(actor,f.tenant(),firstOrder,f.warehouse()));
+        assertThat(receiptFirst.secondFailure()).isNull();
+        assertThat(receiptFirst.second().status()).isEqualTo("CONFIRMED");
+        assertThat(onHand(f,f.warehouse(),item.item())).isEqualByComparingTo("6");
+        assertThat(reserved(f,item.item())).isEqualByComparingTo("4");
+        assertReservation(f,item.item(),firstOrder,4);
+        assertReceiptLedger(f,item.item(),firstKey,new BigDecimal("2.5"),new BigDecimal("6"));
+
+        UUID secondOrder=place(item,2);String secondKey="r0-"+UUID.randomUUID();
+        var reserveFirst=orderedNativeRace(manual,actor->sales.confirm(actor,f.tenant(),secondOrder,f.warehouse()),
+                f.staff(),actor->preparedExistingReceipt(f,actor,item.item(),secondKey,BigDecimal.ONE));
+        assertThat(reserveFirst.secondFailure()).isNull();
+        assertThat(reserveFirst.first().status()).isEqualTo("CONFIRMED");
+        assertThat(onHand(f,f.warehouse(),item.item())).isEqualByComparingTo("7");
+        assertThat(reserved(f,item.item())).isEqualByComparingTo("6");
+        assertReservation(f,item.item(),firstOrder,4);assertReservation(f,item.item(),secondOrder,2);
+        assertReceiptLedger(f,item.item(),secondKey,new BigDecimal("6"),new BigDecimal("7"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=?",
+                Integer.class,f.tenant(),item.item())).isEqualTo(3);
+    }
+
+    private kz.rm.inventory.dto.InventoryStocktakeDto counted(Fixture f,Account manual,UUID item,BigDecimal quantity){
+        return sessions.withActor(manual.token(),actor->{
+            var start=inventory.startStocktake(actor,f.tenant(),f.warehouse(),List.of(item),"r0-"+UUID.randomUUID());
+            return inventory.recordCount(actor,f.tenant(),start.id(),item,quantity,start.lines().getFirst().rowVersion());
+        });
+    }
+
+    @Test void sellerR0PgNativePreparedReceiptAndStocktakePostBothOrdersFenceStaleCount() throws Exception {
+        pgOnly();Fixture f=setup();Account manual=manualEmployee(f,secondWarehouse(f));
+        Outcome seed=sessions.withActor(f.staff().token(),actor->compose(f,actor,"R0-POST-SEED","r0-"+UUID.randomUUID()));
+        var stale=counted(f,manual,seed.item(),new BigDecimal("3"));
+        String receiptKey="r0-"+UUID.randomUUID(),postKey="r0-"+UUID.randomUUID();
+        var receiptFirst=orderedNativeRace(f.staff(),actor->preparedExistingReceipt(f,actor,seed.item(),receiptKey,
+                new BigDecimal("1.5")),manual,actor->inventory.postStocktake(actor,f.tenant(),stale.id(),postKey));
+        assertThat(receiptFirst.secondFailure()).isInstanceOfSatisfying(kz.rm.inventory.InventoryStocktakeConflict.class,
+                e->assertThat(e.code()).isEqualTo(kz.rm.inventory.InventoryStocktakeConflict.Code.RECOUNT_REQUIRED));
+        assertThat(onHand(f,f.warehouse(),seed.item())).isEqualByComparingTo("4");
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.inv_stocktake WHERE tenant_id=? AND id=?",
+                String.class,f.tenant(),stale.id())).isEqualTo("OPEN");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='STOCKTAKE' AND source_id=?",
+                Integer.class,f.tenant(),stale.id())).isZero();
+        assertReceiptLedger(f,seed.item(),receiptKey,new BigDecimal("2.5"),new BigDecimal("4"));
+        sessions.withActor(manual.token(),actor->inventory.cancelStocktake(actor,f.tenant(),stale.id()));
+
+        var fresh=counted(f,manual,seed.item(),new BigDecimal("5"));
+        String nextReceipt="r0-"+UUID.randomUUID(),nextPost="r0-"+UUID.randomUUID();
+        var postFirst=orderedNativeRace(manual,actor->inventory.postStocktake(actor,f.tenant(),fresh.id(),nextPost),
+                f.staff(),actor->preparedExistingReceipt(f,actor,seed.item(),nextReceipt,BigDecimal.ONE));
+        assertThat(postFirst.secondFailure()).isNull();
+        assertThat(postFirst.first().status()).isEqualTo("POSTED");
+        assertThat(onHand(f,f.warehouse(),seed.item())).isEqualByComparingTo("6");
+        assertThat(reserved(f,seed.item())).isEqualByComparingTo("0");
+        assertReceiptLedger(f,seed.item(),nextReceipt,new BigDecimal("5"),new BigDecimal("6"));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.inv_stock_movement m
+            JOIN crm.int_canonical_fact c ON c.tenant_id=m.tenant_id AND c.source_id=m.id AND c.source_kind='STOCK_MOVEMENT'
+            JOIN crm.int_movement_dimension d ON d.tenant_id=m.tenant_id AND d.movement_id=m.id
+            WHERE m.tenant_id=? AND m.source_type='STOCKTAKE' AND m.source_id=?
+              AND m.balance_before=4 AND m.balance_after=5 AND m.delta_quantity=1
+            """,Integer.class,f.tenant(),fresh.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=?",
+                Integer.class,f.tenant(),seed.item())).isEqualTo(4);
     }
 
 }
