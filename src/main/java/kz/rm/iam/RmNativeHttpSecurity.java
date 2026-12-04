@@ -48,6 +48,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",
+                        "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/abc-xyz",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,

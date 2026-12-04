@@ -2206,6 +2206,11 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isForbidden());
         String reservationSummary=prefix+"/intelligence/warehouses/"+warehouse+"/items/"+UUID.randomUUID()+"/reservation-summary";
         mvc.perform(get(reservationSummary).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        String abc=prefix+"/intelligence/warehouses/"+warehouse+"/abc-xyz";
+        mvc.perform(get(abc).secure(true).cookie(outsider).param("currency","KZT").param("endExclusive","2026-01-05"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(abc).secure(true).cookie(owner).param("currency","KZT").param("endExclusive","2026-01-06"))
+            .andExpect(status().isBadRequest());
         String stock=prefix+"/intelligence/warehouses/"+warehouse+"/overview";
         mvc.perform(get(stock).secure(true).cookie(owner)).andExpect(status().isForbidden());
         String scope=prefix+"/iam/warehouses/"+warehouse+"/staff/"+ownerId;
@@ -2289,7 +2294,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(326);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(327);
         for(var operation:reconciliation.get("operations").properties()){
             var row=operation.getValue();
             assertThat(row.get("responseTypes").isArray()).as(operation.getKey()).isTrue();

@@ -20,10 +20,11 @@ public class IntelligenceController {
     private final NativeSessionService sessions;
     private final AuthorizedAnalyticalReadService reader;
     private final BusinessConclusionService conclusions;
+    private final AuthorizedAbcXyzService classification;
 
     public IntelligenceController(NativeSessionService sessions,AuthorizedAnalyticalReadService reader,
-                                  BusinessConclusionService conclusions) {
-        this.sessions=sessions;this.reader=reader;this.conclusions=conclusions;
+                                  BusinessConclusionService conclusions,AuthorizedAbcXyzService classification) {
+        this.sessions=sessions;this.reader=reader;this.conclusions=conclusions;this.classification=classification;
     }
 
     public record MetricInput(@NotNull AuthorizedAnalyticalReadService.Metric metric,
@@ -73,5 +74,12 @@ public class IntelligenceController {
         return sessions.withActorReadCommitted(NativeSessionCookie.require(request),
             actor->conclusions.concludeFactors(actor,tenantId,input.scope().query(),input.prior(),
                 input.policyVersion(),input.absoluteThreshold(),input.relativeThreshold()));
+    }
+    @GetMapping("/warehouses/{warehouseId}/abc-xyz")
+    public AuthorizedAbcXyzService.Result abcXyz(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID warehouseId,@RequestParam @Pattern(regexp="[A-Z]{3}") String currency,
+            @RequestParam LocalDate endExclusive){
+        return sessions.withActor(NativeSessionCookie.require(request),
+            actor->classification.read(actor,tenantId,warehouseId,currency,endExclusive));
     }
 }

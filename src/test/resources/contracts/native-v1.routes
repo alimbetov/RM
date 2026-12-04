@@ -90,6 +90,7 @@ GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks SESSION
+GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/abc-xyz SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId} SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary SESSION
 GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary SESSION
