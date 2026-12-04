@@ -107,7 +107,7 @@ public class SkuFxSellerApprovalService {
             """,Long.class,tenant,offerId);
         long revision=last==null?0:last;
         if(revision!=expectedPolicyRevision)
-            throw new IllegalStateException("CUR_R2A_POLICY_STALE");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_POLICY_STALE);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.sku_fx_policy_version
@@ -140,7 +140,7 @@ public class SkuFxSellerApprovalService {
                 ||ttlSeconds<1||ttlSeconds>604800||expectedRevision<0)
             throw new IllegalArgumentException("CUR_R2B_GUARDRAIL_INVALID");
         long revision=latestGuardrailRevision(tenant,offerId);
-        if(revision!=expectedRevision)throw new IllegalStateException("CUR_R2B_GUARDRAIL_STALE");
+        if(revision!=expectedRevision)throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_GUARDRAIL_STALE);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO crm.sku_fx_guardrail_version
@@ -170,12 +170,12 @@ public class SkuFxSellerApprovalService {
         Offer offer=offer(tenant,policy.offer());
         requirePublishedKzt(offer);
         if(policy.revision()!=latestPolicyRevision(tenant,policy.offer()))
-            throw new IllegalStateException("CUR_R2A_POLICY_STALE");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_POLICY_STALE);
         Rate rate=rate(rateId,policy.currency());
         if(rate.date().isAfter(LocalDate.now(clock.withZone(ZoneId.of("Asia/Almaty")))))
             throw new IllegalStateException("CUR_R2A_FUTURE_RATE_FORBIDDEN");
         if(rate.revision()!=latestRateRevision(rate))
-            throw new IllegalStateException("CUR_R2A_RATE_SUPERSEDED");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_RATE_SUPERSEDED);
         var ref=new NbrkRateSnapshotReader.Revision(rate.id(),rate.importRunId(),
                 rate.currency(),rate.nominal(),rate.value(),rate.date(),
                 rate.revision(),rate.semanticSha(),rate.rawSha());
@@ -240,7 +240,7 @@ public class SkuFxSellerApprovalService {
                     tenant,calculationId);
             if(receipt==null || !actor.userId().equals(receipt.actorId())
                     || !action.equals(existing.action())||!requestKey.equals(receipt.key()))
-                throw new IllegalStateException("CUR_R2A_DECISION_CONFLICT");
+                throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_DECISION_CONFLICT);
             return existing;
         }
         Integer claimed=jdbc.queryForObject("""
@@ -248,7 +248,7 @@ public class SkuFxSellerApprovalService {
             WHERE tenant_id=? AND request_key=?
             """,Integer.class,tenant,requestKey);
         if(claimed!=null&&claimed>0)
-            throw new IllegalStateException("CUR_R2A_REQUEST_KEY_CONFLICT");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_REQUEST_KEY_CONFLICT);
 
         // For a rejection, no currency policy or commercial change is needed.
         // For approval, the canonical STOREFRONT mutation obtains currency
@@ -267,11 +267,11 @@ public class SkuFxSellerApprovalService {
                 throw new IllegalStateException("CUR_R2A_NO_PRICE_REVISION");
             // STOREFRONT lock is now held until transaction commit.
             if(latestPolicyRevision(tenant,calculation.offer())!=calculation.policyRevision())
-                throw new IllegalStateException("CUR_R2A_POLICY_STALE");
+                throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_POLICY_STALE);
             Policy active=policy(tenant,calculation.policy());
             Rate verified=rate(calculation.rateId(),active.currency());
             if(verified.revision()!=latestRateRevision(verified))
-                throw new IllegalStateException("CUR_R2A_RATE_SUPERSEDED");
+                throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_RATE_SUPERSEDED);
             calendarSourceId=verifyGuardrails(tenant,calculation,verified);
             Integer negotiations=jdbc.queryForObject("""
                 SELECT count(*) FROM crm.sales_price_proposal
@@ -284,7 +284,7 @@ public class SkuFxSellerApprovalService {
                   AND expires_at>CURRENT_TIMESTAMP
                 """,Integer.class,tenant,calculation.offer());
             if((negotiations!=null&&negotiations>0)||(quotes!=null&&quotes>0))
-                throw new IllegalStateException("CUR_R2A_ACTIVE_NEGOTIATION");
+                throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2A_ACTIVE_NEGOTIATION);
             priceRevision=jdbc.queryForObject("""
                 SELECT id FROM crm.store_offer_price_revision
                 WHERE tenant_id=? AND offer_id=? AND offer_row_version=?
@@ -381,32 +381,32 @@ public class SkuFxSellerApprovalService {
         Guardrail guard=latestGuardrail(tenant,calc.offer());
         if(guard==null) {
             if(calc.guardrailId()!=null)
-                throw new IllegalStateException("CUR_R2B_GUARDRAIL_STALE");
+                throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_GUARDRAIL_STALE);
             if(calendarSourceId!=null)
                 throw new IllegalStateException("CUR_R2B_GUARDRAIL_REQUIRED");
             return null; // legacy R2A tenants remain gated by CUR-R1C
         }
         if(!guard.id().equals(calc.guardrailId())
                 ||guard.revision()!=calc.guardrailRevision())
-            throw new IllegalStateException("CUR_R2B_GUARDRAIL_STALE");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_GUARDRAIL_STALE);
         Instant calculated=jdbc.queryForObject("""
             SELECT calculated_at FROM crm.sku_fx_calculation
             WHERE tenant_id=? AND id=?
             """,Timestamp.class,tenant,calc.id()).toInstant();
         if(!clock.instant().isBefore(calculated.plusSeconds(guard.calculationTtlSeconds())))
-            throw new IllegalStateException("CUR_R2B_CALCULATION_EXPIRED");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_CALCULATION_EXPIRED);
         long age=ChronoUnit.DAYS.between(rate.date(),today);
         if(age<0||age>guard.maxRateCalendarDays())
-            throw new IllegalStateException("CUR_R2B_RATE_TOO_OLD");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_RATE_TOO_OLD);
         if(calc.suggestedKzt().compareTo(guard.minPriceKzt())<0
                 ||calc.suggestedKzt().compareTo(guard.maxPriceKzt())>0)
-            throw new IllegalStateException("CUR_R2B_PRICE_OUTSIDE_BOUNDS");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_PRICE_OUTSIDE_BOUNDS);
         BigDecimal delta=calc.suggestedKzt().subtract(calc.currentKzt());
         BigDecimal tolerance=(delta.signum()>=0
                 ?guard.maxIncreasePct():guard.maxDecreasePct());
         if(delta.abs().multiply(new BigDecimal("100"))
                 .compareTo(calc.currentKzt().multiply(tolerance))>0)
-            throw new IllegalStateException("CUR_R2B_PRICE_DELTA_EXCEEDED");
+            throw new FxSellerConflictException(FxSellerConflictException.Code.CUR_R2B_PRICE_DELTA_EXCEEDED);
         return calendarSourceId;
     }
 

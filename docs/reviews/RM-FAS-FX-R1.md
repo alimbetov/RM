@@ -20,3 +20,7 @@ Parent 896e01932615322a20ecbb43fa6675e6653ace27. Native HTTP PostgreSQL ready-pi
 ## R04.1B–E — integrated FX lifecycle candidate
 
 Parent 0b54f7973b32127c847a75092005bd291ee30225. Extend same accepted order journey with controlled NBRK rate revision and native reads, currency admission, seller anchor policy, governance draft/discovery/replay/stale revision, owner approval and PAUSED activation, persistent sealed diagnostic simulation/replay, terminal revocation/replay/stale epoch and post-revoke simulation denial. Independent SQL order/line fingerprints before manual price approval and after it; no auto execution authorized. Controlled rates are isolated test inputs, not live NBRK evidence. Candidate source only; exact-SHA execution pending, no AUDITED promotion or gate changes.
+
+## R04.2 — seller calculation and decision candidate
+
+Parent f83c5d8e91167b170540fff2010e3b66a73e1250. Existing expected stale rate/policy, decision/key, negotiation and guardrail conflicts previously fell through the generic internal error handler. Typed IllegalStateException-compatible conflicts now map to RFC9457 409; invariant errors remain internal. Native HTTP scenario adds calculation replay, stale source/policy denial, buyer denial, guardrail rollback SQL oracle, bounded approval and receipt replay/conflict, immutable accepted order. Source candidate only, execution and reviewed contract reconciliation pending; no new routes or gates modified.

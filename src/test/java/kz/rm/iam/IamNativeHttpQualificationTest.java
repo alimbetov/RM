@@ -1731,6 +1731,12 @@ class IamNativeHttpQualificationTest {
             var oldRate=mapper.readTree(mvc.perform(get(ratePath).secure(true).cookie(owner).param("date",fxDate.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rateKzt").value(480))
                 .andReturn().getResponse().getContentAsString());
+
+            String calculations=prefix+"/fx/calculations";
+            String oldCalculationBody=mapper.writeValueAsString(java.util.Map.of("policyId",anchor.get("id").asText(),"rateId",oldRate.get("snapshotId").asText()));
+            var oldCalculation=mapper.readTree(mvc.perform(write(post(calculations),owner,oc).content(oldCalculationBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.suggestedKzt").value(480))
+                .andReturn().getResponse().getContentAsString());
             rateWriter.persist(fxDate,java.util.List.of(new kz.rm.fx.FxRateProvider.Rate("USD","KZT",
                 new java.math.BigDecimal("510"),java.math.BigDecimal.ONE,fxDate,"NBRK")),"b".repeat(64));
             var correctedRate=mapper.readTree(mvc.perform(get(ratePath).secure(true).cookie(owner).param("date",fxDate.toString()))
@@ -1812,6 +1818,38 @@ class IamNativeHttpQualificationTest {
                 String.class,tenant,order)).isEqualTo(acceptedOrder);
             assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",
                 String.class,tenant,order)).isEqualTo(acceptedLines);
+
+            // R04.2: negative decisions must roll back the tentative commercial revision.
+            long revisionsBefore=jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer);
+            var offerBefore=jdbc.queryForObject("SELECT md5(to_jsonb(o)::text) FROM crm.store_offer o WHERE tenant_id=? AND id=?",String.class,tenant,acceptedOffer);
+            String oldDecision=calculations+"/"+oldCalculation.get("id").asText()+"/decision";
+            mvc.perform(write(post(calculations),owner,oc).content(oldCalculationBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_RATE_SUPERSEDED"));
+            mvc.perform(write(post(oldDecision),owner,oc).content("{\"approve\":true,\"requestKey\":\"r04_old_rate\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_RATE_SUPERSEDED"));
+            String currentCalculationBody=mapper.writeValueAsString(java.util.Map.of("policyId",anchor.get("id").asText(),"rateId",correctedRate.get("snapshotId").asText()));
+            mvc.perform(write(post(calculations),buyer,bc).content(currentCalculationBody)).andExpect(status().isForbidden());
+            var currentCalculation=mapper.readTree(mvc.perform(write(post(calculations),owner,oc).content(currentCalculationBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.suggestedKzt").value(510))
+                .andReturn().getResponse().getContentAsString());
+            String currentId=currentCalculation.get("id").asText();
+            mvc.perform(write(post(calculations),owner,oc).content(currentCalculationBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(currentId));
+            String currentDecision=calculations+"/"+currentId+"/decision";
+            mvc.perform(write(post(currentDecision),buyer,bc).content("{\"approve\":true,\"requestKey\":\"r04_denied\"}")).andExpect(status().isForbidden());
+            mvc.perform(write(post(currentDecision),owner,oc).content("{\"approve\":true,\"requestKey\":\"r04_guardrail\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2B_PRICE_DELTA_EXCEEDED"));
+            var revisedAnchor=mapper.readTree(mvc.perform(write(put(anchorPath),owner,oc)
+                .content("{\"anchorCurrency\":\"USD\",\"anchor\":0.22,\"buffer\":0,\"markup\":0,\"roundingStep\":1,\"expectedPolicyRevision\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2))
+                .andReturn().getResponse().getContentAsString());
+            mvc.perform(write(post(calculations),owner,oc).content(currentCalculationBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_POLICY_STALE"));
+            mvc.perform(write(post(currentDecision),owner,oc).content("{\"approve\":true,\"requestKey\":\"r04_stale_policy\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_POLICY_STALE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=?",Integer.class,tenant)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore);
+            assertThat(jdbc.queryForObject("SELECT md5(to_jsonb(o)::text) FROM crm.store_offer o WHERE tenant_id=? AND id=?",String.class,tenant,acceptedOffer)).isEqualTo(offerBefore);
             String approvePrice="{\"amount\":125,\"expectedVersion\":"+card.get("offerRowVersion").asLong()+"}";
             mvc.perform(write(post(offerPath+"/approve-kzt"),owner,oc).content(approvePrice))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unitPrice").value(125));
@@ -1826,6 +1864,27 @@ class IamNativeHttpQualificationTest {
                 String.class,tenant,order)).isEqualTo(acceptedOrder);
             assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",
                 String.class,tenant,order)).isEqualTo(acceptedLines);
+            // Approve a bounded candidate on the same accepted offer after the manual change.
+            String finalCalculationBody=mapper.writeValueAsString(java.util.Map.of("policyId",revisedAnchor.get("id").asText(),"rateId",correctedRate.get("snapshotId").asText()));
+            var finalCalculation=mapper.readTree(mvc.perform(write(post(calculations),owner,oc).content(finalCalculationBody))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            String finalId=finalCalculation.get("id").asText();
+            String finalDecision=calculations+"/"+finalId+"/decision";
+            String approveCalculation="{\"approve\":true,\"requestKey\":\"r04_approve_calc\"}";
+            var decisionReceipt=mapper.readTree(mvc.perform(write(post(finalDecision),owner,oc).content(approveCalculation))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.action").value("APPROVED"))
+                .andReturn().getResponse().getContentAsString());
+            mvc.perform(write(post(finalDecision),owner,oc).content(approveCalculation))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(decisionReceipt.get("id").asText()));
+            mvc.perform(write(post(finalDecision),owner,oc).content("{\"approve\":false,\"requestKey\":\"r04_approve_calc\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_DECISION_CONFLICT"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore+2);
+            assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo(finalCalculation.get("suggestedKzt").asText());
+            assertThat(jdbc.queryForObject("SELECT price_revision_id FROM crm.sku_fx_seller_decision WHERE tenant_id=? AND calculation_id=?",UUID.class,tenant,UUID.fromString(finalId))).isEqualTo(UUID.fromString(decisionReceipt.get("priceRevisionId").asText()));
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",String.class,tenant,order)).isEqualTo(acceptedOrder);
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",String.class,tenant,order)).isEqualTo(acceptedLines);
+
         }
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.sales_order o JOIN public.iam_email_identity e
