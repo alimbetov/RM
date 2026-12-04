@@ -85,13 +85,13 @@ public class SalesReturnQuarantineResolutionService {
             if(!prior.actor().equals(staff)||!prior.key().equals(key)
                     ||!prior.evidence().equals(evidence)||prior.action()!=action
                     ||expectedVersion!=6)
-                throw new IllegalStateException("QUARANTINE_REPLAY_CONFLICT");
+                throw new CommercialConflictException(CommercialConflictException.Code.QUARANTINE_REPLAY_CONFLICT);
             return new Resolved(returnId,prior.id(),
                     action==Action.RESTOCK?"RESTOCKED":"DISPOSED",7,
                     prior.stockMovement());
         }
         if(!"QUARANTINED".equals(source.state())||source.version()!=expectedVersion)
-            throw new IllegalStateException("QUARANTINE_STATE_VERSION_CONFLICT");
+            throw new CommercialConflictException(CommercialConflictException.Code.QUARANTINE_STATE_VERSION_CONFLICT);
 
         // Align lock acquisition with standard INVENTORY: request stripe and
         // stock row inside restock() first. An exception further below rolls
@@ -134,7 +134,7 @@ public class SalesReturnQuarantineResolutionService {
                 SET state=?,row_version=row_version+1
                 WHERE tenant_id=? AND id=? AND state='QUARANTINED' AND row_version=?
                 """,target,tenant,returnId,expectedVersion);
-        if(changed!=1)throw new IllegalStateException("QUARANTINE_VERSION_CONFLICT");
+        if(changed!=1)throw new CommercialConflictException(CommercialConflictException.Code.QUARANTINE_VERSION_CONFLICT);
         String hash=hash(staff+"|"+returnId+"|QUARANTINED|"+target+"|"+
                 expectedVersion+"|"+key);
         jdbc.update("""

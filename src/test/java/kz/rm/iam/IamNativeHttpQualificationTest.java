@@ -2160,6 +2160,10 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("requestId").asText();
             mvc.perform(write(post(buyerReturns),buyer,bc).content(createReturn))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.requestId").value(returnId));
+            var beforeReturnConflict=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(buyerReturns),buyer,bc).content(mapper.writeValueAsString(java.util.Map.of("orderLineId",line.toString(),"quantity",2,"reasonCode","DAMAGED","policyVersion","UAT_1","requestKey","journey_return_create"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_IDEMPOTENCY_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeReturnConflict,"return create changed payload replay");
             String sellerReturn=prefix+"/sales/returns/"+returnId;
             mvc.perform(write(post(sellerReturn+"/review"),owner,oc)
                 .content("{\"expectedVersion\":0,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_review\"}"))
@@ -2167,6 +2171,11 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(sellerReturn+"/approve"),owner,oc)
                 .content("{\"expectedVersion\":1,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_approve\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(2));
+            var beforeStaleReview=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(sellerReturn+"/reject"),owner,oc)
+                .content("{\"expectedVersion\":1,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_stale_reject\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_REVIEW_VERSION_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeStaleReview,"stale return review");
             String returnProof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof"),buyer,bc)
                 .content("{\"requestKey\":\"journey_return_proof\"}")).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
@@ -2184,6 +2193,10 @@ class IamNativeHttpQualificationTest {
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("8");
             String postingBody="{\"expectedVersion\":5,\"requestKey\":\"journey_return_post\"}";
             var beforePosting=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(physicalReturn+"/inspect"),owner,oc)
+                .content("{\"expectedVersion\":5,\"disposition\":\"RESTOCK\",\"evidence\":\"INSPECT_MVP\",\"requestKey\":\"journey_return_inspect\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_INSPECTION_REPLAY_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforePosting,"return inspection changed version replay");
             NativeBusinessInvariantEvidence.failReturnPostingInsert(jdbc,tenant,UUID.fromString(returnId),
                 ()->mvc.perform(write(post(physicalReturn+"/post"),owner,oc).content(postingBody)).andReturn());
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforePosting,"return posting and inventory rollback");
@@ -2194,6 +2207,9 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(physicalReturn+"/post"),owner,oc).content(postingBody))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.evidenceId").value(posted.get("evidenceId").asText()));
             NativeBusinessInvariantEvidence.unchanged(jdbc,committedPosting,"committed return posting replay");
+            mvc.perform(write(post(physicalReturn+"/post"),owner,oc).content(postingBody.replace("\"expectedVersion\":5","\"expectedVersion\":6")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_POST_REPLAY_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedPosting,"return posting changed version replay");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_return_posting WHERE tenant_id=? AND return_id=?",
                 Integer.class,tenant,UUID.fromString(returnId))).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
