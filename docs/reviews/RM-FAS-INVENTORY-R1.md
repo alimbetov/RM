@@ -30,3 +30,6 @@ Execution SHA `5192f542f1cb25fa02f95a5fcf06e89d250e4c05`: [W3 PG run 47293778055
 
 ## R02-Q5 — stocktake cancellation candidate
 Extend required ready-picker Native HTTP journey with successful cancellation, buyer denial, zero movement and unchanged on-hand SQL proof. No new capability. Execution pending; no AUDITED promotion.
+
+## R02-Q6.4A — mandatory HTTP evidence candidate
+Existing W3 PostgreSQL workflow now separately executes full reconciliation lifecycle, ready-picker journey and frozen route/Commerce parity; preserves fresh XML and SHA/run/attempt/report hash and rejects absent or skipped cases. No gate removed or weakened. Execution pending.

@@ -2263,6 +2263,69 @@ class IamNativeHttpQualificationTest {
             }
 
             assertPairedQuoteAdmission(tenant,card.get("publicRef").asText(),owner,oc,buyer,bc,buyerId);
+            // R02-Q6: only the fixture checkout uses an internal service. All
+            // seller commands below traverse the real Native HTTP boundary.
+            var standardCheckout=context.getBean(kz.rm.autoorder.AutoOrderService.class);
+            String standardRoot=prefix+"/sales/orders";
+            String confirmBody=mapper.writeValueAsString(java.util.Map.of("warehouseId",warehouse));
+            for(boolean cancel:java.util.List.of(true,false)){
+                UUID standard=standardCheckout.checkout(store.get("slug").asText(),
+                    "r02-"+UUID.randomUUID()+"@example.kz","r02_"+UUID.randomUUID(),
+                    java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(
+                        UUID.fromString(offer.get("id").asText()),1))).order().orderId();
+                String commandPath=standardRoot+"/"+standard;
+                assertThat(jdbc.queryForObject("SELECT fulfillment_mode FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                    String.class,tenant,standard)).isEqualTo("STANDARD");
+                var beforeDenied=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                mvc.perform(write(post(commandPath+"/confirm"),buyer,bc).content(confirmBody))
+                    .andExpect(status().isForbidden());
+                mvc.perform(write(post(commandPath+"/confirm"),owner,oc).content("{}"))
+                    .andExpect(status().isBadRequest());
+                NativeBusinessInvariantEvidence.unchanged(jdbc,beforeDenied,"R02 denied confirm");
+                mvc.perform(write(post(commandPath+"/confirm"),owner,oc).content(confirmBody))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
+                    .andExpect(jsonPath("$.affectedLines").value(1));
+                var confirmedStandard=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                mvc.perform(write(post(commandPath+"/confirm"),owner,oc).content(confirmBody))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.affectedLines").value(0));
+                NativeBusinessInvariantEvidence.unchanged(jdbc,confirmedStandard,"R02 confirm replay");
+                assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("1");
+                String terminal=cancel?"cancel":"fulfill", terminalState=cancel?"CANCELLED":"COMPLETED";
+                mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(terminalState))
+                    .andExpect(jsonPath("$.affectedLines").value(1));
+                var committedStandard=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.affectedLines").value(0));
+                mvc.perform(write(post(commandPath+"/"+(cancel?"fulfill":"cancel")),owner,oc))
+                    .andExpect(status().isConflict());
+                NativeBusinessInvariantEvidence.unchanged(jdbc,committedStandard,"R02 terminal replay and opposite denial");
+                assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(cancel?"9":"8");
+                assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                    java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? AND state=?",
+                    Integer.class,tenant,standard,cancel?"RELEASED":"FULFILLED")).isEqualTo(1);
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_movement m JOIN crm.inv_stock_reservation r
+                      ON r.tenant_id=m.tenant_id AND r.id=m.reservation_id
+                    WHERE r.tenant_id=? AND r.order_id=? AND m.movement_kind='FULFILLMENT'
+                    """,Integer.class,tenant,standard)).isEqualTo(cancel?0:1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=?",
+                    Integer.class,tenant,standard)).isEqualTo(3);
+            }
+            String missingStandard=standardRoot+"/"+UUID.randomUUID();
+            var beforeMissing=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(get(missingStandard).secure(true).cookie(owner)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+            mvc.perform(get(missingStandard+"/events").secure(true).cookie(owner)).andExpect(status().isBadRequest());
+            mvc.perform(write(post(missingStandard+"/confirm"),owner,oc).content(confirmBody))
+                .andExpect(status().isBadRequest());
+            mvc.perform(get(standardRoot.replace(tenant.toString(),UUID.randomUUID().toString()))
+                .secure(true).cookie(owner)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeMissing,"R02 scoped missing and foreign tenant");
+
         }
     }
 

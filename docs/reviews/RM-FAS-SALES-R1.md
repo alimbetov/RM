@@ -17,3 +17,6 @@ Execution SHA `5192f542f1cb25fa02f95a5fcf06e89d250e4c05`: [QR07 full PG run 4729
 
 ## R02-Q5 — Native Sales contract candidate
 Six existing seller order operations documented in Commerce OpenAPI; route parity extended 7→13. Existing ready-picker HTTP journey extended with completed order detail/history, filtered live paging and buyer denial. Missing scoped order currently maps to invalid request; no invented 404. Positive ordinary cancel/fulfill and OIDC signed transport remain open. Candidate not executed by author; no AUDITED promotion.
+
+## R02-Q6.1A/Q6.2A — Native STANDARD command candidate
+Use existing legacy checkout as fixture only; seller confirm/cancel/fulfill and replay use real MVC Native session/CSRF. Verify persisted mode STANDARD, exact terminal reservations/movements/events, no-effect replay and opposite command denial, invalid body, missing scoped order (existing 400), foreign tenant denial. Mandatory W3 R02 XML evidence step added. OIDC signed HTTP remains open; no production code or route change. Candidate not executed by author; no AUDITED promotion.

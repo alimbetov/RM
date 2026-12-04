@@ -178,6 +178,27 @@ jobs:
           cp target/surefire-reports/TEST-kz.rm.storefront.StorefrontManagementQualificationTest.xml target/w3-q1/storefront/
           cp -r target/qr07-full-pg/native-openapi target/w3-q1/storefront/
           python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/w3-q1/storefront --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+      - name: FAS R02 Native HTTP exact-SHA qualification
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/w3-q1/r02
+          rm -f target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+          mvn -B -ntp -Drm.w3.q1.required=true '-Dtest=IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp+fasInventoryReconciliationDiscoversAndResumesDurableRuns+allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi' test 2>&1 | tee target/w3-q1/r02/console.log
+          cp target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml target/w3-q1/r02/
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, xml.etree.ElementTree as ET
+          p=pathlib.Path("target/w3-q1/r02/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml")
+          root=ET.parse(p).getroot()
+          names=("readyPickerOffboardingAndRehireUseNativeHttp","fasInventoryReconciliationDiscoversAndResumesDurableRuns","allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi")
+          for name in names:
+              cases=[c for c in root.findall("testcase") if c.attrib["name"]==name]
+              assert len(cases)==1, name
+              assert not any(cases[0].find(x) is not None for x in ("failure","error","skipped")), name
+          evidence={"exactSha":os.environ["GITHUB_SHA"],"runId":os.environ["GITHUB_RUN_ID"],"runAttempt":os.environ["GITHUB_RUN_ATTEMPT"],"passedCases":names,"reportSha256":hashlib.sha256(p.read_bytes()).hexdigest(),"businessAuditStatus":"NOT_ASSERTED","productionAdmission":"HOLD"}
+          pathlib.Path("target/w3-q1/r02/evidence.json").write_text(json.dumps(evidence,indent=2))
+          print(json.dumps(evidence))
+          PY
       - name: Avatar final exact-SHA qualification
         run: |
           set -euo pipefail
