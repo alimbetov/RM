@@ -26,3 +26,7 @@ CORE-RET-04: both commit orders, distinct/identical keys, changed inputs, rollba
 ## Remaining
 
 P0: PostgreSQL and native HTTP candidate execution, exact-SHA XML/SQL/artifact acceptance. Complete six read routes, reject and quarantine resolution actual HTTP positive/negative cases, proof issue recovery, wrong warehouse and post/inspect phase error classification, cross-order tenant request-key races, reception crash/replay, consistent read snapshot under concurrent transitions, OpenAPI/frozen inventory reconciliation and historical evidence review. Buyer cancellation and policy discovery noted as absent in RM-HTTP-C2; reconcile approved MVP boundary before implementation; no refund/payment scope added. No AUDITED promotion. NEEDS_REWORK / QUALIFICATION_PENDING.
+
+## R1.1–R1.8 second candidate
+
+Source 39650ae5a748c67355b31a715708b06738298cf6. Six actual HTTP GET routes, successful REJECT and capacity reuse, DISPOSE of quarantined stock, unauthorized/changed-command replay checks, lost proof response recovery by rotation, reception insert fault rollback and exact replay added to native journey. Detail projection now reads summary, lines and events in one SQL snapshot, preserving DTO shape. Proof rotation checks affected row count. No raw proof persistence, new route, new migration or MVP expansion. Candidate execution NOT RUN. Independent JVM reception hard crash, cross-order key race, concurrent read test, full OpenAPI/error matrix and accepted exact SHA remain open. HTTP RESTOCK quarantine branch remains to qualify separately. No AUDITED promotion.
