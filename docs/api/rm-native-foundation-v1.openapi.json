@@ -7428,8 +7428,8 @@
       }
     },
     "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/post": {
-      "postInventoryStocktake": {
-        "operationId": "Requires INVENTORY_ADJUST and the applicable warehouse assignment in strict MVP mode. Atomically post measured deltas only. Same post key returns posted result; different key rejected. Recount required if book position changed.",
+      "post": {
+        "operationId": "postInventoryStocktake",
         "tags": [
           "inventory"
         ],
@@ -7476,11 +7476,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "request": "InventoryStocktakePostRequest",
-                  "errors": {
-                    "404": "STOCKTAKE_NOT_FOUND",
-                    "409": "STOCKTAKE_CANCELLED; STOCKTAKE_INCOMPLETE; RECOUNT_REQUIRED; COUNT_BELOW_RESERVED"
-                  }
+                  "$ref": "#/components/schemas/InventoryStocktakeDetail"
                 }
               }
             }
@@ -7515,6 +7511,26 @@
               }
             }
           },
+          "404": {
+            "description": "STOCKTAKE_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STOCKTAKE_CANCELLED; STOCKTAKE_INCOMPLETE; RECOUNT_REQUIRED; COUNT_BELOW_RESERVED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other errors; inspect the typed code",
             "content": {
@@ -7526,14 +7542,22 @@
             }
           }
         },
-        "description": {
-          "$ref": "#/components/schemas/InventoryStocktakeDetail"
+        "description": "Requires INVENTORY_ADJUST and applicable warehouse assignment in strict MVP mode. Atomically post measured deltas only. Same post key returns posted result; different key rejected. Recount required if book position changed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryStocktakePostRequest"
+              }
+            }
+          }
         }
       }
     },
     "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/cancel": {
-      "cancelInventoryStocktake": {
-        "operationId": "Requires INVENTORY_ADJUST and the applicable warehouse assignment in strict MVP mode. Cancel open stocktake without changing stock. Posted stocktake cannot be cancelled.",
+      "post": {
+        "operationId": "cancelInventoryStocktake",
         "tags": [
           "inventory"
         ],
@@ -7580,10 +7604,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "errors": {
-                    "404": "STOCKTAKE_NOT_FOUND",
-                    "409": "STOCKTAKE_POSTED"
-                  }
+                  "$ref": "#/components/schemas/InventoryStocktakeDetail"
                 }
               }
             }
@@ -7618,6 +7639,26 @@
               }
             }
           },
+          "404": {
+            "description": "STOCKTAKE_NOT_FOUND",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STOCKTAKE_POSTED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other errors; inspect the typed code",
             "content": {
@@ -7629,9 +7670,7 @@
             }
           }
         },
-        "description": {
-          "$ref": "#/components/schemas/InventoryStocktakeDetail"
-        }
+        "description": "Requires INVENTORY_ADJUST and applicable warehouse assignment in strict MVP mode. Cancel open stocktake without changing stock. Posted stocktake cannot be cancelled."
       }
     },
     "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}": {
