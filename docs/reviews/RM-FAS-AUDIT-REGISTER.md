@@ -37,7 +37,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | KMS | A | Owner journey qualification open | Pending |
 | COMMON | A | Review/open | Pending |
 | GEO | A | Review/open | Pending |
-| CRM | B | FE-CRM-001 repair saved; two legacy CONTACT_NOT_FOUND assertions reconciled (execution pending); FE-CRM-002 buyer-consent lifecycle typed conflict candidate; native replay/revoke/stale/terminal evidence source; execution pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — NEEDS_REWORK |
+| CRM | B | FE-CRM-001/002 historical named HTTP and service execution verified at 229927bb; archive and XML hashes independently verified; reviewed CRM OpenAPI absent from three authored Native documents; current exact-SHA qualification and operation acceptance pending | [RM-FAS-CRM-LINK-R1](RM-FAS-CRM-LINK-R1.md) — QUALIFICATION_PENDING |
 | Tasks | B | Lifecycle and cross-domain qualification open; coordinate Radar | Pending |
 | Files | B | R08.2 route inventory 4/23, historical PG and real infra execution verified; Native staged/replay HTTP evidence candidate; exact-SHA execution and OIDC disposition pending | [R08 route report](RM-FAS-RISK-R08.md) — QUALIFICATION_PENDING |
 | Catalog | C | FE-CAT-001/002 saved; FE-CAT-003 item lifecycle typed 409 candidate, reviewed command contracts and HTTP no-effect evidence source; exact-SHA execution pending | [RM-FAS-CATALOG-R1](RM-FAS-CATALOG-R1.md) — NEEDS_REWORK |
