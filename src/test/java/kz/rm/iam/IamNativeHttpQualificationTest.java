@@ -2498,6 +2498,20 @@ class IamNativeHttpQualificationTest {
         String warehouseRoot=prefix+"/sales/warehouses/"+warehouse;
         String picking=warehouseRoot+"/orders/"+order+"/picking";
         String responsibility=warehouseRoot+"/picking/responsibility";
+        String pickingQueue=warehouseRoot+"/picking/queue";
+        var beforeQueue=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(get(pickingQueue).secure(true).cookie(employee).param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].orderId").value(order.toString())).andExpect(jsonPath("$[0].status").value("CONFIRMED"));
+        mvc.perform(get(pickingQueue).secure(true).cookie(owner).param("page","1").param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(pickingQueue).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+        mvc.perform(get(pickingQueue).secure(true).cookie(owner).param("page","-1")).andExpect(status().isBadRequest());
+        mvc.perform(get(pickingQueue).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(pickingQueue.replace(warehouse.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(pickingQueue.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeQueue,"Picking queue page, filters and denials");
+
         long version=jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order);
         mvc.perform(write(put(picking+"/assignee"),owner,oc)
             .content("{\"recipientId\":\""+employeeId+"\",\"expectedVersion\":"+version+",\"requestKey\":\"qr_http_assign_001\"}"))
@@ -2683,6 +2697,19 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.code").value("IAM_RESPONSIBILITY_RECOVERY_REQUIRED"));
         mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].orderId").value(order.toString()));
+        var beforeResponsibilityReads=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()).param("limit","1").param("offset","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()).param("limit","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()).param("offset","-1"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(responsibility).secure(true).cookie(owner)).andExpect(status().isBadRequest());
+        mvc.perform(get(responsibility).secure(true).cookie(employee).param("assigneeUserId",employeeId.toString())).andExpect(status().isForbidden());
+        mvc.perform(get(responsibility).secure(true).cookie(buyer).param("assigneeUserId",employeeId.toString())).andExpect(status().isForbidden());
+        mvc.perform(get(responsibility.replace(warehouse.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString())).andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeResponsibilityReads,"Picking responsibility page and denials");
+
         mvc.perform(get(picking).secure(true).cookie(employee)).andExpect(status().isForbidden());
         var stockBefore=jdbc.queryForList("SELECT on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",tenant,warehouse,itemId);
         var proofBefore=jdbc.queryForList("SELECT id,state,generation,row_version FROM crm.sales_pickup_credential WHERE tenant_id=? AND order_id=?",tenant,order);
@@ -2874,6 +2901,13 @@ class IamNativeHttpQualificationTest {
             NativeBusinessInvariantEvidence.unchanged(jdbc,committedHandover,"committed handover replay and consumed proof denials");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
         }
+        var beforeTerminalPicking=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(get(picking+"/exceptions/current").secure(true).cookie(owner)).andExpect(status().isNotFound());
+        mvc.perform(get(picking.replace(warehouse.toString(),UUID.randomUUID().toString())+"/exceptions/current").secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(picking+"/exceptions/current").secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(pickingQueue).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(responsibility).secure(true).cookie(owner).param("assigneeUserId",ownerId.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTerminalPicking,"terminal Picking reads without stock or version changes");
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(reverse?"10":"8");
         assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("0");
         if(!reverse){
@@ -3294,6 +3328,55 @@ class IamNativeHttpQualificationTest {
             }
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(3);
+    }
+
+    @Test void fasPickingOpenApiMatchesNativeHandlers() throws Exception {
+        var mapping=context.getBean("requestMappingHandlerMapping",org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        var handlers=new java.util.TreeMap<String,org.springframework.web.method.HandlerMethod>();
+        var types=java.util.Set.of(kz.rm.sales.PickingController.class,kz.rm.sales.PickingRecoveryController.class,
+            kz.rm.sales.PickingQueueController.class,kz.rm.sales.PickingResponsibilityController.class);
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!types.contains(entry.getValue().getBeanType()))continue;
+            for(var method:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
+        }
+        var doc=new tools.jackson.databind.ObjectMapper().readValue(java.nio.file.Files.readString(java.nio.file.Path.of("docs/api/rm-native-picking-v1.openapi.json")),java.util.Map.class);
+        var documented=new java.util.TreeSet<String>();
+        var ids=new java.util.HashSet<String>();
+        var paths=(java.util.Map<?,?>)doc.get("paths");
+        var schemas=(java.util.Map<?,?>)((java.util.Map<?,?>)doc.get("components")).get("schemas");
+        for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet()){
+            String key=method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey();
+            assertThat(documented.add(key)).isTrue();
+            var operation=(java.util.Map<?,?>)method.getValue();
+            assertThat(ids.add(operation.get("operationId").toString())).isTrue();
+            var handler=handlers.get(key);
+            assertThat(handler).as(key).isNotNull();
+            var body=java.util.Arrays.stream(handler.getMethod().getParameters()).filter(x->x.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)).findFirst();
+            assertThat(operation.containsKey("requestBody")).isEqualTo(body.isPresent());
+            if(body.isPresent()){
+                var request=(java.util.Map<?,?>)operation.get("requestBody");
+                var media=(java.util.Map<?,?>)((java.util.Map<?,?>)request.get("content")).get("application/json");
+                String schemaRef=((java.util.Map<?,?>)media.get("schema")).get("$ref").toString();
+                var properties=(java.util.Map<?,?>)((java.util.Map<?,?>)schemas.get(schemaRef.substring(schemaRef.lastIndexOf('/')+1))).get("properties");
+                assertThat(properties.keySet().stream().map(Object::toString).sorted().toList())
+                    .containsExactlyElementsOf(java.util.Arrays.stream(body.get().getType().getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).sorted().toList());
+            }
+            var queries=new java.util.TreeSet<String>();
+            for(var entry:(java.util.List<?>)operation.get("parameters")){
+                var parameter=(java.util.Map<?,?>)entry;
+                if("query".equals(parameter.get("in")))queries.add(parameter.get("name").toString());
+            }
+            var actualQueries=new java.util.TreeSet<String>();
+            for(var parameter:handler.getMethod().getParameters()){
+                var annotation=parameter.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                if(annotation!=null)actualQueries.add(annotation.name().isEmpty()?(annotation.value().isEmpty()?parameter.getName():annotation.value()):annotation.name());
+            }
+            assertThat(queries).containsExactlyElementsOf(actualQueries);
+            assertThat(((java.util.Map<?,?>)operation.get("responses")).containsKey("200")).isTrue();
+        }
+        assertThat(documented).hasSize(13).containsExactlyElementsOf(handlers.keySet());
     }
 
     @Test void allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi() throws Exception {
