@@ -138,7 +138,7 @@ class SalesSignedOidcHttpQualificationTest {
              " FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
              BigDecimal.class,c.tenant(),c.location(),c.item());
     }
-    private String status(Context c,UUID order) {
+    private String persistedOrderStatus(Context c,UUID order) {
         return jdbc.queryForObject("""
             SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?
             """,String.class,c.tenant(),order);
@@ -193,7 +193,7 @@ class SalesSignedOidcHttpQualificationTest {
         mvc.perform(post(root+"/fulfill").header("Authorization",bearer))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.affectedLines").value(1));
-        assertThat(status(c,id)).isEqualTo("COMPLETED");
+        assertThat(persistedOrderStatus(c,id)).isEqualTo("COMPLETED");
         assertThat(scalar(c,"on_hand")).isEqualByComparingTo("7");
         assertThat(scalar(c,"reserved")).isEqualByComparingTo("0");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? AND state='FULFILLED'",Integer.class,c.tenant(),id)).isEqualTo(1);

@@ -19,6 +19,11 @@ import java.util.Map;
         SalesAuthenticatedCommandController.class})
 @ConditionalOnProperty(name="rm.security.oidc.enabled",havingValue="true")
 public class CommercialReadErrorHandler {
+    @ExceptionHandler(kz.rm.sales.SalesOrderConflictException.class)
+    ResponseEntity<Map<String,String>> orderConflict(kz.rm.sales.SalesOrderConflictException error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code",error.code().name()));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<Map<String,String>> businessConflict(IllegalStateException ignored) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

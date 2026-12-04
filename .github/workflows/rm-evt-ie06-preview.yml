@@ -7,6 +7,10 @@ on:
     paths:
       - 'src/main/java/kz/rm/evt/**'
       - 'src/test/java/kz/rm/evt/**'
+      - 'src/test/java/kz/rm/intelligence/ReportDispatchEvidence.java'
+      - 'src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java'
+      - 'src/main/java/kz/rm/files/PublishedReportAccess.java'
+      - 'src/main/java/kz/rm/files/NativeReportController.java'
       - 'src/main/java/kz/rm/iam/EvtPreviewAdmission.java'
       - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
       - 'src/main/java/kz/rm/iam/DomainPermission.java'
@@ -56,7 +60,7 @@ jobs:
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest test
+          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest,IamNativeHttpQualificationTest#reportDispatchRecoveryAndNativeBinaryPg test
       - name: Require actual preview and race execution with no skips
         run: |
           python3 - <<'PY'
@@ -120,6 +124,10 @@ jobs:
               'persistedInventoryRuleUsesOwnerProjectionAndCannotDeliverPg',
               'durableSalesEvaluationPinsRevisionAndUnknownPg',
           }
+          reporting = ET.parse(Path('target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml')).getroot()
+          report_cases = reporting.findall('testcase')
+          assert [c.get('name') for c in report_cases] == ['reportDispatchRecoveryAndNativeBinaryPg']
+          assert all(report_cases[0].find(tag) is None for tag in ('skipped', 'error', 'failure'))
           cases = root.findall('testcase')
           assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'
           assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
@@ -136,7 +144,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: evt-ie06-preview-${{ github.sha }}
-          path: target/surefire-reports/TEST-kz.rm.evt.*.xml
+          path: |
+            target/surefire-reports/TEST-kz.rm.evt.*.xml
+            target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+            target/report-dispatch-*.log
           if-no-files-found: warn
 
   evt-recipient-populated-upgrade:

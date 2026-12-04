@@ -1,0 +1,144 @@
+package kz.rm.intelligence;
+
+import jakarta.servlet.http.Cookie;
+import kz.rm.evt.ReportEventDiscovery;
+import kz.rm.evt.ReportInAppDispatch;
+import kz.rm.files.*;
+import kz.rm.iam.*;
+import kz.rm.organization.TenantCurrencyPolicyService;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** Uses a real R02 publication, a signed discovery worker and two native sessions. */
+public final class ReportDispatchEvidence {
+    private ReportDispatchEvidence() {}
+
+    public static void verify(ApplicationContext ctx, MockMvc mvc, Cookie ownerCookie, Cookie readerCookie) throws Exception {
+        var jdbc = ctx.getBean(JdbcTemplate.class);
+        var manager = ctx.getBean(PlatformTransactionManager.class);
+        var sessions = ctx.getBean(NativeSessionService.class);
+        var roles = ctx.getBean(VerifiedTenantRoleCommands.class);
+        var users = ctx.getBean(UserAccountRepository.class);
+        var auth = ctx.getBean(TenantAuthorization.class);
+        var tenant = UUID.randomUUID();
+        var operatorId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-op-"+tenant, "Report operator")).getId();
+        var workerId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-worker-"+tenant, "Report worker")).getId();
+        var readerId = sessions.withActor(readerCookie.getValue(), VerifiedActor::userId);
+        var org = sessions.withActor(ownerCookie.getValue(), owner -> {
+            var onboarded = ctx.getBean(SelfServiceTenantOnboardingService.class)
+                .createFirstTenant(owner, tenant, "Report qualification LLP", "Reporting", "KZ");
+            return onboarded.organizationId();
+        });
+        // Synthetic membership fixtures, grants and current admission through the owner services.
+        for (var id : List.of(operatorId, workerId, readerId))
+            ctx.getBean(OrganizationMembershipRepository.class).saveAndFlush(new OrganizationMembershipEntity(
+                UUID.randomUUID(), org, id, OrganizationMembershipEntity.Role.MEMBER));
+        assertEquals(1, jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",workerId));
+        var readerRole = sessions.withActor(ownerCookie.getValue(), owner -> {
+            var operatorRole = roles.createRole(owner, tenant, "REPORT_OPERATOR", "Reporting operator").id();
+            for (var p : List.of(DomainPermission.REPORT_GENERATE, DomainPermission.FILES_ATTACH,
+                    DomainPermission.FILES_UPLOAD, DomainPermission.REPORT_READ, DomainPermission.FILES_READ,
+                    DomainPermission.SALES_ORDER_READ, DomainPermission.EVT_POLICY_MANAGE, DomainPermission.EVT_INAPP_QUALIFY,
+                    DomainPermission.EVT_INBOX_READ))
+                roles.grant(owner, tenant, operatorRole, p);
+            roles.assign(owner, tenant, operatorId, operatorRole);
+            var workerRole = roles.createRole(owner, tenant, "REPORT_WORKER", "Report discovery").id();
+            roles.grant(owner, tenant, workerRole, DomainPermission.EVT_WORKER_DISCOVER);
+            roles.assign(owner, tenant, workerId, workerRole);
+            var role = roles.createRole(owner, tenant, "REPORT_READER", "Report recipient").id();
+            for (var p : List.of(DomainPermission.REPORT_READ, DomainPermission.FILES_READ,
+                    DomainPermission.SALES_ORDER_READ, DomainPermission.EVT_INBOX_READ))
+                roles.grant(owner, tenant, role, p);
+            roles.assign(owner, tenant, readerId, role);
+            return role;
+        });
+        jdbc.update("INSERT INTO public.iam_evt_worker_scope(account_id,tenant_id,enabled) VALUES(?,?,true)",workerId,tenant);
+        var calendar = sessions.withActor(ownerCookie.getValue(), owner -> {
+            ctx.getBean(TenantCurrencyPolicyService.class).initialize(owner, tenant);
+            return ctx.getBean(CalendarPolicyService.class).append(owner, tenant, "Etc/UTC", 0).version();
+        });
+        try (var issuer = new JourneySignedActorFixture()) {
+            var operator = issuer.resolve(jdbc, users, operatorId);
+            var worker = issuer.resolveEvtService(jdbc, users, workerId, JourneySignedActorFixture.ServiceToken.VALID);
+            var materializer = new SalesReportMaterializer(ctx.getBean(AuthorizedAnalyticalReadService.class), jdbc, manager);
+            var report = materializer.prepareFile(operator, tenant, calendar,
+                LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1), "dispatch-"+tenant);
+            var publication = new ReportPublicationLifecycle(jdbc, ctx.getBean(ReportFilePublicationGate.class), manager)
+                .uploadAndPublish(operator, report, ReportUploadQualificationEvidence.uploaderFor(ctx, report), UUID.randomUUID());
+            UUID event = publication.eventId();
+            var dispatch = new ReportInAppDispatch(jdbc, auth, ctx.getBean(PublishedReportAccess.class), manager);
+            assertThrows(SecurityException.class, () -> dispatch.approve(operator, tenant, event, readerId));
+            var discovery = new ReportEventDiscovery(jdbc, auth, manager);
+            assertEquals(event, discovery.step(worker, tenant).orElseThrow().eventId());
+            assertTrue(discovery.step(worker, tenant).isEmpty());
+            assertTrue(dispatch.deliver(operator, tenant, event, readerId).isEmpty());
+            assertTrue(dispatch.approve(operator, tenant, event, readerId));
+            assertTrue(dispatch.approve(operator, tenant, event, readerId));
+            assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isEmpty());
+            kz.rm.evt.ReportDispatchCrashWorker.qualify(jdbc, tenant, event, operatorId, readerId);
+            assertEquals(report.instance(), dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).orElseThrow().instanceId());
+            assertTrue(dispatch.read(operator, tenant, event).isEmpty());
+            kz.rm.evt.ReportDispatchCrashWorker.concurrentFirstDelivery(jdbc, dispatch, operator, tenant, event);
+            String root = "/api/v1/tenants/"+tenant;
+            String detail = root+"/reports/"+report.instance();
+            mvc.perform(get(root+"/reports").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].instanceId").value(report.instance().toString()));
+            mvc.perform(get(detail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reportCode").value("RM-R02"));
+            mvc.perform(get(root+"/radar/reports").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.signals[0].target.instanceId").value(report.instance().toString()));
+            try (var expected = report.open()) {
+                mvc.perform(get(detail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control","no-store")).andExpect(content().bytes(expected.readAllBytes()));
+            }
+            mvc.perform(get(detail+"/content").secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/reports/"+report.instance()+"/content")
+                .secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            sessions.withActor(ownerCookie.getValue(), owner -> {
+                roles.revoke(owner, tenant, readerRole, DomainPermission.REPORT_READ);
+                return null;
+            });
+            assertThrows(SecurityException.class, () -> dispatch.readNative(sessions, readerCookie.getValue(), tenant, event));
+            mvc.perform(get(detail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            sessions.withActor(ownerCookie.getValue(), owner -> {
+                roles.grant(owner, tenant, readerRole, DomainPermission.REPORT_READ);
+                return null;
+            });
+            assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isPresent());
+            var version = jdbc.queryForObject("""
+                SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
+                """, Long.class, org, readerId);
+            var enrollment = ctx.getBean(TenantMemberEnrollmentService.class);
+            var separation = ctx.getBean(TenantEmployeeSeparationService.class);
+            kz.rm.evt.ReportDispatchCrashWorker.checkOffboardRace(jdbc, manager, dispatch, operator, tenant, event, readerId,
+                () -> sessions.withActorAndAccounts(ownerCookie.getValue(), Set.of(readerId),
+                    owner -> separation.offboard(owner, tenant, readerId, version)));
+            var left = jdbc.queryForObject("""
+                SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=? AND status='LEFT'
+                """, Long.class, org, readerId);
+            var invitation = sessions.withActorAndAccounts(ownerCookie.getValue(), Set.of(readerId),
+                owner -> enrollment.rehire(owner, tenant, readerId, left, UUID.randomUUID()));
+            var accepted = sessions.withActor(readerCookie.getValue(), reader -> enrollment.acceptVersioned(reader, tenant,
+                invitation.invitationId(), invitation.generation(), invitation.rowVersion()));
+            assertEquals("ACTIVE", accepted.status());
+            sessions.withActorAndAccounts(ownerCookie.getValue(), Set.of(readerId), owner -> {
+                roles.assign(owner, tenant, readerId, readerRole);
+                return null;
+            });
+            assertFalse(dispatch.approve(operator, tenant, event, readerId));
+            assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isEmpty());
+        }
+    }
+}

@@ -14,6 +14,21 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Synthetic scanner only. Actual renderer/KMS/storage/PG and owner permission path. */
 public final class ReportUploadQualificationEvidence {
     private ReportUploadQualificationEvidence(){}
+    public static TrustedReportUpload uploaderFor(ApplicationContext context, TrustedReportFile report) {
+        FileScanPort scanner = new FileScanPort() {
+            public Verdict scan(String key) { throw new AssertionError("Expected report stream"); }
+            public Verdict scanAuthenticated(InputStream in, long length) {
+                try (var expected = report.open()) {
+                    assertEquals(report.size(), length);
+                    assertArrayEquals(expected.readAllBytes(), in.readAllBytes());
+                    return Verdict.CLEAN;
+                } catch (IOException error) { throw new UncheckedIOException(error); }
+            }
+        };
+        return new TrustedReportUpload(context.getBean(JdbcTemplate.class), context.getBean(TenantAuthorization.class),
+            context.getBean(PlainReportStorage.class), scanner, context.getBean(PlatformTransactionManager.class));
+    }
+
     public static void verify(ApplicationContext context,JdbcTemplate jdbc,PlatformTransactionManager manager,
                               VerifiedActor actor,VerifiedActor foreign,TrustedReportFile report,
                               java.util.function.Supplier<TrustedReportFile> restart,

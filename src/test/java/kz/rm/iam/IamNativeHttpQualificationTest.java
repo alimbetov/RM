@@ -2508,7 +2508,7 @@ class IamNativeHttpQualificationTest {
                 if(key.equals("GET /api/v1/reference/fx/nbrk/{currency}")){
                     var generic=(java.lang.reflect.ParameterizedType)handler.getMethod().getGenericReturnType();
                     assertNativeFoundationRecord(nativeFoundationJsonSchema(response),schemas,generic.getActualTypeArguments()[0]);
-                    assertThat(responses).containsKey("404");
+                    assertThat(responses.containsKey("404")).isTrue();
                 }else{
                     assertThat(handler.getMethod().getGenericReturnType().getTypeName()).isEqualTo("org.springframework.http.ResponseEntity<byte[]>");
                 assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("application/octet-stream")).isTrue();
@@ -2574,6 +2574,13 @@ class IamNativeHttpQualificationTest {
             assertThat(items.get("type")).isEqualTo("array");
             assertNativeFoundationRecord((java.util.Map<?,?>)items.get("items"),schemas,generic.getActualTypeArguments()[0]);
         }
+    }
+
+    @Test void reportDispatchRecoveryAndNativeBinaryPg() throws Exception {
+        w3Postgres17();
+        var owner = registeredSession("127.0.0.61");
+        var recipient = registeredSession("127.0.0.62");
+        kz.rm.intelligence.ReportDispatchEvidence.verify(context, mvc, owner, recipient);
     }
 
     private record W3RaceTenant(UUID id,Cookie session,Cookie csrf,String root){}
