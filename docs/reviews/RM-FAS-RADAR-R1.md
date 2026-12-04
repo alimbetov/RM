@@ -29,3 +29,21 @@ Baseline a16295cc03938f74ac84138c6d5f1068f9798049. FE-RAD-004: reviewed task Ope
 Scope frozen: nine existing read operations and seven shared lifecycle commands. Inspected SHA 4de51265350169ee1013c8c0fcae6e208cf02c77 had 24 queued push runs; exact-SHA 47264091956, domain PG 47264091952, calendar PG 47264091944. No terminal evidence accepted. Existing R0.1C3 overdue performance is manual-only; require measured proof on exact candidate without changing trigger or thresholds.
 
 Add runtime MVC/OpenAPI reflection parity to existing exportCompleteNativeOpenApiStructuralContract: 16 documented operations, handler request/response top-level record and array fields, parameter inventory, reviewed export status, 403/409 media. No new test case name, route, DTO, schema or product feature. Test not executed. Next: verify actual native journey, projection, concurrency, performance and exact-SHA evidence. No AUDITED promotion; frontend QUALIFICATION_PENDING; production unchanged.
+
+## Q-SEAL — bounded read acceptance
+
+Accepted historical SHA `42e9ffc63255b865632f069893fb719ee7780d46`; 24/24 push workflows SUCCESS, exact-SHA run [47294028266](https://github.com/alimbetov/RM/actions/runs/47294028266). Current write parent `9241a9727967fc02125426b251a89e03d9fb957f` not asserted GREEN. No source, test, workflow or gate changes. PG integration 1578 cases, 0 failures/errors, 31 skips. Downloaded archive 15822558526 independently hashed, digest matches GitHub; native HTTP 36 pass / 1 skip (avatar-only), three named Radar journey/contract/security tests and generic admission test passed. Calendar class 15/15, concurrency 5/5, exact timing 12/12, completion 10/10, security oracle 8/8. Calendar PG archive 15821679161 independently hashed, runner SHA matches; three performance, five concurrency and five PG projection cases passed. Run/job IDs and archive digests in register; attempt field not exposed by connector for these jobs (not inferred). No local test rerun.
+
+| Route | Disposition / evidence scope |
+|---|---|
+| GET /tasks/calendar | AUDITED: HTTP pagination, no-store, same-session revoke, suspension; service composite tenant, live cutoff and keyset, concurrency and calendar performance |
+| GET /tasks/manager/calendar | AUDITED: HTTP pagination and native security; service managerial transfer, permission revoke, foreign exclusion, cutoff, concurrency and calendar performance |
+| GET /tasks/{taskId}/timing | AUDITED: HTTP timing state/version, missing 403, revoke, reassign denial, completion; service exact timing, projection and isolation |
+| GET /tasks/manager/{taskId} | AUDITED: HTTP positive and employee denial, service hierarchy transfer and fresh authorization |
+| GET /tasks/manager/{taskId}/history | AUDITED: HTTP STARTED history and employee denial, service empty/hidden history and transfer/revoke |
+| GET /tasks/manager | QUALIFICATION_PENDING: route-specific HTTP list evidence |
+| GET /tasks/{taskId}/crm-link | QUALIFICATION_PENDING: CRM R07 cross-domain evidence reconciliation |
+| GET /tasks/overdue; GET /tasks/manager/overdue | QUALIFICATION_PENDING: manual R0.1C3 measured workload not admitted |
+| PUT /tasks/{taskId}/due-at; POST /tasks/{taskId}/start, block, resume, complete, cancel, archive | QUALIFICATION_PENDING: shared Tasks command closure; do not infer from read acceptance |
+
+Five of 16 operations accepted at historical exact SHA; zero full controllers accepted. Findings closed only in the bounded read scopes listed, not globally. Current release admission and remaining owner journeys separate. MVP frozen; production HOLD; issue #26 open.
