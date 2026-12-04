@@ -7,6 +7,19 @@ Review the complete user outcome, not controller count: discover -> read -> crea
 
 BusinessApiAudit is metadata, not authorization. NEEDS_REWORK wins over method-level review; unannotated is NOT_AUDITED; SOURCE_REVIEWED is not a pass. AUDITED must be derived from reviewed complete business/route evidence and actual exact-SHA successful required tests, not a manually asserted source flag. Controller closure requires all applicable operations and cross-domain journey evidence. Existing structural exporter includes audit status, findings, journeys and NOT_ASSERTED execution. Do not change production enablement. No weakening CI.
 
+## Owner-approved invocation pattern — «Тигр, фас!» (TIGER-FAS)
+
+The command «Тигр, фас!» (including «тигр фас») in the RM project invokes the active frontend business API audit and remediation loop, not merely a report. A named module/controller/route narrows the scope; otherwise resume from outstanding findings and continue through the existing execution waves.
+
+1. Inventory real user-facing API routes and their current business audit evidence. Prioritize NEEDS_REWORK, then NOT_AUDITED and SOURCE_REVIEWED. Skip an AUDITED operation only when its qualification is still applicable to the current source and dependencies; stale evidence requires review again.
+2. Follow the complete user journey from HTTP controller and DTO through authorization, actual owner service, transaction, persistence and cross-domain effects. Inspect discovery, read-after-write, history, state transitions, validation, errors, paging, permissions and applicable replay/concurrency/recovery.
+3. For a confirmed defect, retain or assign NEEDS_REWORK with a stable finding ID. Repair the actual business process from API to service/persistence as needed within approved product scope; do not mask it with a controller-only workaround. Add or expand a complete positive and negative HTTP journey test with independent PostgreSQL assertions where applicable, and reconcile OpenAPI.
+4. Repeat review and repair for open findings. Work in bounded increments on base_dev; preserve all existing qualification gates. Do not wait for intermediate GREEN where independent work can proceed safely. Never invent execution results or waive failed checks.
+5. Mark SOURCE_REVIEWED when source review is complete but exact-SHA qualification is pending and no known defect remains. Keep NEEDS_REWORK when a known defect remains unresolved; a saved patch alone is not closure. Promote to AUDITED only when all applicable findings and required semantic, HTTP and integration evidence are closed and verified at the candidate SHA. AUDITED is the derived qualification status in the audit evidence, not a self-awarded annotation. A controller is AUDITED only when every applicable route and complete journey is qualified.
+6. At the end of each invocation report audited scope, fixed/open findings, tests, commits, actual CI state and the next highest-priority target. Do not claim production admission from audit status alone.
+
+The command authorizes audit and necessary remediation within existing approved scope, not new product capabilities, weakened security or production deployment. No artificial public API for internal-only services.
+
 ## First findings (confirmed by controller and owner service source)
 | ID | Controller | Gap | Acceptance |
 |---|---|---|---|
