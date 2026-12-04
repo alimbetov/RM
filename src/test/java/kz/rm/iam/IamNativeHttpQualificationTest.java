@@ -2824,6 +2824,68 @@ class IamNativeHttpQualificationTest {
         NativeRuntimeContractQualification.typedErrorMatrix(context,mapping);
     }
 
+    @Test void fasCrmCustomerContactArchiveRestorePreservesHistory() throws Exception {
+        w3Postgres17();
+        var t=w3RaceTenant("192.0.2.183");
+        var foreign=w3RaceTenant("192.0.2.184");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String customers=t.root()+"/crm/customers",contacts=t.root()+"/crm/contacts";
+        String customer=mapper.readTree(mvc.perform(write(post(customers+"/companies"),t.session(),t.csrf())
+            .content("{\"name\":\"FAS company\"}")).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString()).get("id").asText();
+        String cp=customers+"/"+customer;
+        String contact=mapper.readTree(mvc.perform(write(post(contacts),t.session(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("customerId",customer,"name","FAS contact"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String pp=contacts+"/"+contact;
+        mvc.perform(write(put(cp+"/company"),t.session(),t.csrf())
+            .content("{\"name\":\"FAS company updated\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
+        mvc.perform(write(post(pp+"/archive"),t.session(),t.csrf()).content("{\"expectedVersion\":0}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(write(post(cp+"/archive"),t.session(),t.csrf()).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(cp+"/status").secure(true).cookie(t.session()))
+            .andExpect(status().isOk()).andExpect(content().string("\"ARCHIVED\""));
+        mvc.perform(get(customers).secure(true).cookie(t.session()).param("status","ARCHIVED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(customer))
+            .andExpect(jsonPath("$.items[0].rowVersion").value(2));
+        mvc.perform(get(cp).secure(true).cookie(t.session())).andExpect(status().isNotFound());
+        mvc.perform(write(post(pp+"/restore"),t.session(),t.csrf()).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CONTACT_PARENT_STATE_CONFLICT"));
+        mvc.perform(write(post(cp+"/restore"),t.session(),t.csrf()).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUSTOMER_STATE_OR_VERSION_CONFLICT"));
+        mvc.perform(write(post(cp+"/restore"),t.session(),t.csrf()).content("{\"expectedVersion\":2}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(cp).secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(3));
+        mvc.perform(get(pp+"/status").secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andExpect(content().string("\"ARCHIVED\""));
+        mvc.perform(write(post(pp+"/restore"),t.session(),t.csrf()).content("{\"expectedVersion\":1}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(pp).secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.rowVersion").value(2));
+        for(String action:java.util.List.of("archive","restore"))
+            mvc.perform(write(post(foreign.root()+"/crm/contacts/"+contact+"/"+action),foreign.session(),foreign.csrf())
+                .content("{\"expectedVersion\":2}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CONTACT_NOT_FOUND"));
+        mvc.perform(write(post(foreign.root()+"/crm/customers/"+customer+"/restore"),foreign.session(),foreign.csrf())
+            .content("{\"expectedVersion\":3}"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CUSTOMER_NOT_FOUND"));
+        mvc.perform(get(cp+"/history").secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(get(pp+"/history").secure(true).cookie(t.session())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3));
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.customer WHERE tenant_id=? AND id=?",
+            Long.class,t.id(),UUID.fromString(customer))).isEqualTo(3L);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.contact WHERE tenant_id=? AND id=?",
+            Long.class,t.id(),UUID.fromString(contact))).isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_change_event WHERE tenant_id=? AND customer_id=?",
+            Integer.class,t.id(),UUID.fromString(customer))).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.contact_change_event WHERE tenant_id=? AND contact_id=?",
+            Integer.class,t.id(),UUID.fromString(contact))).isEqualTo(3);
+    }
+
     @Test void fasInventoryReconciliationDiscoversAndResumesDurableRuns() throws Exception {
         var mapper=new tools.jackson.databind.ObjectMapper();
         Cookie owner=registeredSession("192.0.2.181"),oc=csrfCookie();

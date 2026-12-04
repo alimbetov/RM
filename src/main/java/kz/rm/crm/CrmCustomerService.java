@@ -452,6 +452,10 @@ public class CrmCustomerService {
     @Transactional
     void restoreCustomer(UUID actor, UUID tenant, UUID customer, long expectedVersion) {
         requireOrganizationMember(actor,tenant,true);
+        Integer present=jdbc.query("""
+            SELECT 1 FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getInt(1):null,tenant,customer);
+        if(present==null)throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
         int changed=jdbc.update("""
             UPDATE crm.customer SET status='ACTIVE', row_version=row_version+1
             WHERE tenant_id=? AND id=? AND status='ARCHIVED' AND row_version=?
@@ -480,7 +484,7 @@ public class CrmCustomerService {
         var parents=jdbc.query("""
             SELECT customer_id FROM crm.contact WHERE tenant_id=? AND id=?
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,id);
-        if(parents.isEmpty()) throw new IllegalStateException("Contact not found in tenant");
+        if(parents.isEmpty()) throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
         UUID customer=parents.getFirst();
         var state=jdbc.query("""
             SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
