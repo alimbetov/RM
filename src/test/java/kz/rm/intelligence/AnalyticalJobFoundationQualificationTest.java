@@ -1704,4 +1704,104 @@ class AnalyticalJobFoundationQualificationTest {
                 """,a,b);
         }
     }
+
+    @Test void schedulerIndependentJvmComputeReceiptCrashPg() throws Exception {
+        var instant=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
+        String zone=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+            .slot().plusSeconds(86400).isBefore(instant.plusSeconds(900))?"Asia/Almaty":"Etc/UTC";
+        var source=ownerFacts(zone);UUID tenant=source.tenant();
+        var tz=java.time.ZoneId.of(zone);
+        LocalDate until=AnalyticalJobService.latestNight(
+            jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant(),
+            new PeriodResolver.Policy(tz,1)).until(),from=until.minusDays(7),historical=until.minusDays(2);
+        UUID template=jdbc.queryForObject("SELECT id FROM crm.sales_order WHERE tenant_id=? ORDER BY created_at,id LIMIT 1",UUID.class,tenant);
+        var manager=context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+        var history=new SalesReportMaterializationEvidence(context,jdbc,manager);
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->
+            history.historicalOrder(tenant,template,historical,"KZT","200"));
+        UUID event=jdbc.queryForObject("""
+            SELECT id FROM crm.sales_order_status_event WHERE tenant_id=? AND event_type='PLACED' AND occurred_at=?
+            """,UUID.class,tenant,historical.atStartOfDay().plusHours(12).atOffset(java.time.ZoneOffset.UTC));
+        UUID order=jdbc.queryForObject("SELECT order_id FROM crm.sales_order_status_event WHERE tenant_id=? AND id=?",UUID.class,tenant,event);
+        var plan=jobs.planNight(tenant,from);
+        assertThat(plan.state()).isEqualTo(AnalyticalJobRepository.PlanState.INSERTED);
+        UUID generation=plan.generation();
+        var scope=java.util.Map.of(tenant,from);
+        String consumer=ProjectionKind.L1.consumer(generation);
+        try{
+            SchedulerComputeCrashWorker.run("before",91,tenant,from,plan.job(),event);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_fact_consumer_receipt WHERE tenant_id=? AND consumer_code=?
+                  AND owner_module='SALES' AND source_kind='ORDER_PLACED' AND source_id=?
+                """,Integer.class,tenant,consumer,event)).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_l1_sales_contribution WHERE tenant_id=? AND generation_id=?
+                  AND event_kind='ORDER_PLACED' AND order_id=?
+                """,Integer.class,tenant,generation,order)).isZero();
+            var previousReceipts=jdbc.queryForList("""
+                SELECT consumer_code,owner_module,source_kind,source_id,digest FROM crm.int_fact_consumer_receipt
+                WHERE tenant_id=? ORDER BY consumer_code,owner_module,source_kind,source_id
+                """,tenant);
+            assertThat(jdbc.queryForObject("SELECT status FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",
+                String.class,tenant,plan.job())).isEqualTo("RUNNING");
+            assertThat(l1.lifecycle(tenant,generation).state()).isEqualTo("BUILDING");
+            SchedulerComputeCrashWorker.run("after",92,tenant,from,plan.job(),event);
+            var receipts=jdbc.queryForList("""
+                SELECT consumer_code,owner_module,source_kind,source_id,digest FROM crm.int_fact_consumer_receipt
+                WHERE tenant_id=? ORDER BY consumer_code,owner_module,source_kind,source_id
+                """,tenant);
+            assertThat(receipts).containsAll(previousReceipts).hasSize(previousReceipts.size()+1);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_fact_consumer_receipt WHERE tenant_id=? AND consumer_code=?
+                  AND owner_module='SALES' AND source_kind='ORDER_PLACED' AND source_id=?
+                """,Integer.class,tenant,consumer,event)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT booked_amount FROM crm.int_l1_sales_contribution WHERE tenant_id=? AND generation_id=?
+                  AND event_kind='ORDER_PLACED' AND order_id=?
+                """,BigDecimal.class,tenant,generation,order)).isEqualByComparingTo("200");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_active_generation WHERE tenant_id=?",Integer.class,tenant)).isZero();
+            assertThat(jdbc.queryForObject("SELECT attempt_token FROM crm.int_analytics_job_run WHERE tenant_id=? AND job_id=?",
+                Long.class,tenant,plan.job())).isEqualTo(2L);
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
+            AnalyticalJobRepository.Claim resumed;
+            for(;;){
+                var next=jobs.claimNext(UUID.randomUUID(),scope,1,300);
+                if(next.isPresent()){resumed=next.get();break;}
+                if(System.nanoTime()>deadline)throw new AssertionError("compute crash takeover timed out");
+                Thread.sleep(100);
+            }
+            assertThat(resumed.job()).isEqualTo(plan.job());
+            assertThat(resumed.generation()).isEqualTo(generation);
+            assertThat(resumed.token()).isEqualTo(3L);
+            var limits=new AnalyticalJobService.Limits(1,300,100,128);
+            var outcome=jobService.runNight(resumed,limits);
+            for(int i=0;i<40&&outcome==AnalyticalJobService.RunResult.YIELDED;i++){
+                Thread.sleep(1100);
+                outcome=jobService.runNext(UUID.randomUUID(),scope,limits);
+            }
+            assertThat(outcome).isEqualTo(AnalyticalJobService.RunResult.COMPLETED);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_fact_consumer_receipt WHERE tenant_id=? AND consumer_code=?
+                  AND owner_module='SALES' AND source_kind='ORDER_PLACED' AND source_id=?
+                """,Integer.class,tenant,consumer,event)).isEqualTo(1);
+            assertThat(jdbc.queryForList("""
+                SELECT consumer_code,owner_module,source_kind,source_id,digest FROM crm.int_fact_consumer_receipt
+                WHERE tenant_id=? ORDER BY consumer_code,owner_module,source_kind,source_id
+                """,tenant)).containsAll(receipts);
+            assertThat(jdbc.queryForObject("""
+                SELECT sum(amount) FROM crm.int_l3_cell WHERE tenant_id=? AND generation_id=? AND stream_code='BOOKED' AND period_code='D'
+                """,BigDecimal.class,tenant,generation)).isEqualByComparingTo("200");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_projection_generation WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.int_analytics_job_run j JOIN crm.int_active_generation a
+                    ON a.tenant_id=j.tenant_id AND a.generation_id=j.generation_id AND a.dim_proof_id=j.active_proof_id
+                WHERE j.tenant_id=? AND j.job_id=? AND j.status='COMPLETED'
+                """,Integer.class,tenant,plan.job())).isEqualTo(1);
+        }finally{
+            jdbc.update("""
+                UPDATE crm.int_analytics_job_run SET status='PENDING',cluster_slot=NULL,lease_owner=NULL,lease_until=NULL
+                WHERE tenant_id=? AND job_id=? AND status='RUNNING'
+                """,tenant,plan.job());
+        }
+    }
 }

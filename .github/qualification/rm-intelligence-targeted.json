@@ -508,6 +508,10 @@
     {
       "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
       "name": "schedulerTwoJvmConcurrentNightOraclePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIndependentJvmComputeReceiptCrashPg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"
