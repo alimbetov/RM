@@ -164,7 +164,6 @@ jobs:
       RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
-      PG_SERVICE_ID: ${{ job.services.postgres.id }}
     steps:
       - name: Checkout previous binary before migration 0300
         uses: actions/checkout@v4
@@ -176,6 +175,8 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Populate rotated and consumed proof using historical service
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "676ce9c6a5818733cc1dd0a0a9e5eda1c52491fb"
@@ -210,6 +211,8 @@ jobs:
           cp target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml "$RUNNER_TEMP/returns-0300/upgrade.xml"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/returns-0300/exact-sha.txt"
       - name: Verify old rows preserved and current keys backfilled
+        env:
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
         run: |
           set -euo pipefail
           sql() { docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "$1"; }
