@@ -369,15 +369,15 @@ public class TaskService {
         authorization.require(manager,tenant,DomainPermission.TENANT_RBAC_MANAGE);
         authorization.require(manager,tenant,DomainPermission.TASK_MANAGE);
         authorization.require(manager,tenant,DomainPermission.TASK_READ);
-        Task candidate=load(tenant,id);
-        if(expectedAssignee!=null&&!expectedAssignee.equals(candidate.assigneeUserId()))
-            throw new TaskConflictException("TASK_STALE_VERSION");
+        // Native requests already fence their explicit expected assignee.
+        // Legacy callers only obtain a non-authoritative account hint here.
+        // Do not lock a newly observed account after the native account set.
+        UUID observedAssignee=expectedAssignee!=null?expectedAssignee:recoveryAssigneeHint(tenant,id);
         // Account fences BEFORE workspace admission; same UUID ordering as
-        // membership restoration. In particular do not lock the assignee
-        // after the workspace or task row. Global restoration is fenced too.
+        // membership restoration. Global restoration is fenced too.
         var accounts=new java.util.TreeSet<UUID>();
         accounts.add(manager);
-        if(candidate.assigneeUserId()!=null)accounts.add(candidate.assigneeUserId());
+        if(observedAssignee!=null)accounts.add(observedAssignee);
         for(UUID account:accounts) {
             String status=jdbc.query(assigneeAccountLockSql,rs->
                 rs.next()?rs.getString(1):null,account);
@@ -387,10 +387,14 @@ public class TaskService {
         lockRequestStripe(requestKey);
         String fingerprint=sha(tenant+"|"+id+"|RECOVERY_BLOCKED|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        // Validate the explicit identity only after fresh owner admission and
+        // the canonical lock, before disclosing a receipt or CAS conflict.
+        if(expectedAssignee!=null&&!expectedAssignee.equals(before.assigneeUserId()))
+            throw new TaskConflictException("TASK_STALE_VERSION");
         Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
         if(replay!=null)return replay;
         if(before.version()!=expectedVersion
-                ||!java.util.Objects.equals(before.assigneeUserId(),candidate.assigneeUserId()))
+                ||!java.util.Objects.equals(before.assigneeUserId(),observedAssignee))
             throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.IN_PROGRESS||before.assigneeUserId()==null)
             throw new TaskConflictException("TASK_RECOVERY_STATE_INVALID");

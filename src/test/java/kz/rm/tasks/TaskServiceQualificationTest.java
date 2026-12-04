@@ -1529,6 +1529,39 @@ class TaskServiceQualificationTest {
         for(boolean creationFirst:new boolean[]{true,false})
             xdOffboardCreationRace(creationFirst);
         xdRehireWaitsForCommittedRecovery();
+        for(boolean assign:new boolean[]{false,true})
+            for(boolean recoveryFirst:new boolean[]{false,true})
+                xdTransferRestoreRace(assign,recoveryFirst);
+    }
+
+    private void xdTransferRestoreRace(boolean assign,boolean recoveryFirst) throws Exception {
+        var t=tenant();
+        var task=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"xd-transfer-race-create");
+        if(assign){
+            UUID ownerRole=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='TASK_OWNER_RECOVERY'",
+                UUID.class,t.id());
+            roles.grant(t.owner(),t.id(),ownerRole,DomainPermission.TASK_EXECUTE);
+        }
+        tenantAccessStatus.suspendMember(t.owner(),t.id(),t.staff().userId());
+        Runnable restore=()->tenantAccessStatus.restoreMember(t.owner(),t.id(),t.staff().userId());
+        Runnable transfer=()->{
+            if(assign)tasks.ownerAssignForRecovery(t.owner(),t.id(),task.id(),t.owner().userId(),
+                task.version(),"xd-transfer-race-key");
+            else tasks.ownerRequeueForRecovery(t.owner(),t.id(),task.id(),task.version(),"xd-transfer-race-key");
+        };
+        xdOrderedPermissionRace(recoveryFirst?transfer:restore,recoveryFirst?restore:transfer,
+            recoveryFirst?null:"TASK_ASSIGNEE_AVAILABLE",false);
+        var current=tasks.getMine(t.manager(),t.id(),task.id());
+        assertThat(current.version()).isEqualTo(task.version()+(recoveryFirst?1:0));
+        assertThat(current.state()).isEqualTo(recoveryFirst&&!assign?TaskState.QUEUED:TaskState.OPEN);
+        assertThat(current.assigneeUserId()).isEqualTo(recoveryFirst?(assign?t.owner().userId():null):t.staff().userId());
+        assertThat(current.dueAt()).isEqualTo(task.dueAt());
+        assertThat(tasks.historyMine(t.manager(),t.id(),task.id(),10)).hasSize(recoveryFirst?2:1);
+        if(recoveryFirst){
+            transfer.run();
+            assertThat(tasks.getMine(t.manager(),t.id(),task.id())).isEqualTo(current);
+            assertThat(tasks.historyMine(t.manager(),t.id(),task.id(),10)).hasSize(2);
+        }
     }
 
     private long membershipVersion(Tenant t){

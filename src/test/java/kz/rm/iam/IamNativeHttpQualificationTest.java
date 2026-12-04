@@ -766,18 +766,38 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.items[0].id").value(firstTaskId.toString()));
         mvc.perform(get(queue).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        var recoveryDenialBefore=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(get(queue).secure(true).cookie(owner).param("limit","101")).andExpect(status().isBadRequest());
+        mvc.perform(get(queue).secure(true).cookie(owner).param("assigneeUserId",ownerId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(queue).secure(true).cookie(owner).param("afterId",firstTaskId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop.replace(employeeId.toString(),ownerId.toString())))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
+        mvc.perform(write(post(item+"/stop"),employee,employeeCsrf).content(stop))
+            .andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,recoveryDenialBefore,"Tasks recovery discovery and wrong expected assignee");
         for(String path:java.util.List.of(mine,taskPath+"/calendar",taskPath+"/"+firstTaskId+"/timing"))
             mvc.perform(get(path).secure(true).cookie(employee)).andExpect(status().isForbidden());
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("BLOCKED")).andExpect(jsonPath("$.version").value(2));
+        var stopCommitted=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop))
             .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop.replace(employeeId.toString(),ownerId.toString())))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,stopCommitted,"Tasks stop replay and wrong assignee");
         mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
             .content("{\"expectedVersion\":1,\"requestKey\":\"stale_queue\"}")).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
         mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
             .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("QUEUED")).andExpect(jsonPath("$.version").value(3));
+        var requeueCommitted=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,requeueCommitted,"Tasks recovery requeue replay");
         mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         // FAS Tasks FINAL.2E: the ordinary management queue, not the recovery queue.
@@ -797,6 +817,14 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
             .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("OPEN")).andExpect(jsonPath("$.version").value(4));
+        var recoveryAssigned=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(put(item+"/assignee"),owner,ownerCsrf)
+            .content("{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+        mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_RECEIPT_SUPERSEDED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,recoveryAssigned,"Tasks recovery assignment replay and superseded requeue");
         mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
