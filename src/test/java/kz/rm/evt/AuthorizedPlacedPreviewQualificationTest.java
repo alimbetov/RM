@@ -1987,6 +1987,106 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
     }
+
+    @Test void mixedOwnerCanonicalDiscoveryNeverCreatesUnadmittedEffectsPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_RESERVE,
+            DomainPermission.INVENTORY_RELEASE,DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.SALES_ORDER_CANCEL);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        var movement=inventoryCommands.receive(f.operator(),tenant,warehouse,evtOrderItem(f,x.source()),
+            "evt-"+UUID.randomUUID(),new BigDecimal("10"));
+        salesCommands.confirm(f.operator(),tenant,x.source().order(),warehouse);
+        salesCommands.cancel(f.operator(),tenant,x.source().order());
+        CanonicalProducerEvidence.assertSales(jdbc,tenant);
+        CanonicalProducerEvidence.assertMovement(jdbc,tenant,movement.id());
+        var confirmed=salesKey(f,x.source(),"CONFIRMED");
+        var cancelled=salesKey(f,x.source(),"CANCELLED");
+        var before=ownerCounts(tenant);
+        var foreign=inappFixture();
+        long total=jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=?",Long.class,tenant);
+        assertTrue(total>=4 && total<=32);
+        dispatcher.open(tenant);
+        var seen=new java.util.HashSet<kz.rm.intelligence.CanonicalFactKey>();
+        for(long i=0;i<total;i++){
+            var step=dispatcher.step(tenant).orElseThrow();
+            assertEquals(tenant,step.key().tenantId());
+            assertTrue(seen.add(step.key()));
+            boolean admitted=step.key().kind()==kz.rm.intelligence.CanonicalFactKey.Kind.ORDER_PLACED;
+            assertEquals(admitted?"APPLIED":"OUTSIDE_COVERAGE",step.disposition().name());
+        }
+        assertTrue(seen.contains(confirmed));
+        assertTrue(seen.contains(cancelled));
+        assertTrue(seen.stream().anyMatch(k->k.sourceId().equals(movement.id())));
+        assertTrue(dispatcher.step(tenant).isEmpty());
+        dispatcher.open(tenant);
+        assertTrue(dispatcher.step(tenant).isEmpty());
+        assertEquals(total,receipts(x));
+        assertEquals(1L,candidates(x));
+        assertEquals(0L,notifications(x));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_fact_consumer_receipt r
+            JOIN crm.int_canonical_fact f USING (tenant_id,owner_module,source_kind,source_id)
+            WHERE r.tenant_id=? AND r.consumer_code=? AND
+              (r.digest IS DISTINCT FROM f.digest OR r.schema_version IS DISTINCT FROM f.schema_version)
+            """,Long.class,tenant,EventDispatcher.CONSUMER));
+        assertEquals(before.subList(0,3),ownerCounts(tenant).subList(0,3));
+        assertEquals(0L,receipts(foreign));
+        assertEquals(0L,candidates(foreign));
+        UUID id=materialize(x).orElseThrow();
+        assertEquals(id,materialize(x).orElseThrow());
+        assertEquals(1L,notifications(x));
+        assertEquals("Order "+x.source().order(),inbox.list(x.recipient(),tenant,10).getFirst().plainText());
+        assertEquals(0L,notifications(foreign));
+    }
+
+    @Test void concurrentInventoryEvaluationPinsOwnerEvidenceWithoutDeliveryPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        var source=placed(f);UUID item=evtOrderItem(f,source);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_STOCK_READ);
+        roles.grant(f.owner(),tenant,f.recipientRole(),DomainPermission.INVENTORY_STOCK_READ);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        var movement=inventoryCommands.receive(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("10"));
+        CanonicalProducerEvidence.assertMovement(jdbc,tenant,movement.id());
+        var kind=kz.rm.intelligence.CanonicalFactKey.Kind.STOCK_MOVEMENT;
+        var saved=eventPolicies.create(f.operator(),tenant,new EventPolicyService.DraftInput(
+            null,"{{movement.direction}}",Set.of(f.recipient()),"EQ movement.direction IN",kind));
+        var before=ownerCounts(tenant);
+        var start=new CountDownLatch(1);
+        Callable<AuthorizedPlacedPreviewService.EvaluationReceipt> call=()->{
+            await(start);return previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient());
+        };
+        AuthorizedPlacedPreviewService.EvaluationReceipt receipt;
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(call);var b=pool.submit(call);start.countDown();
+            receipt=a.get(20,TimeUnit.SECONDS);
+            assertEquals(receipt,b.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.MATCHED,receipt.outcome());
+        assertEquals(1L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_evaluation_receipt e
+            JOIN crm.int_canonical_fact f USING (tenant_id,owner_module,source_kind,source_id)
+            WHERE e.tenant_id=? AND e.id=? AND e.source_digest=f.digest
+              AND e.source_schema_version=f.schema_version AND e.outcome='MATCHED'
+            """,Long.class,tenant,receipt.id()));
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.operator().userId());
+        assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient()));
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.recipient());
+        assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient()));
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        assertEquals(receipt,previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient()));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_evaluation_receipt WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_event_candidate WHERE tenant_id=?",Long.class,tenant));
+        // Canonical owner facts and orders must not change during evaluation/replay.
+        assertEquals(before.subList(0,3),ownerCounts(tenant).subList(0,3));
+    }
+
     @Test void durableSalesEvaluationPinsRevisionAndUnknownPg() throws Exception {
         pgOnly();
         var f=setup();UUID tenant=f.tenant();

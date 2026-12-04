@@ -144,6 +144,8 @@ jobs:
               'persistedSalesLifecycleDraftsPreviewOnlyAndCannotWriteEffectsPg',
               'persistedInventoryRuleUsesOwnerProjectionAndCannotDeliverPg',
               'durableSalesEvaluationPinsRevisionAndUnknownPg',
+              'mixedOwnerCanonicalDiscoveryNeverCreatesUnadmittedEffectsPg',
+              'concurrentInventoryEvaluationPinsOwnerEvidenceWithoutDeliveryPg',
           }
           reporting = ET.parse(Path('target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml')).getroot()
           report_cases = reporting.findall('testcase')
