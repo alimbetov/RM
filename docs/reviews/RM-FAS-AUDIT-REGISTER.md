@@ -35,7 +35,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Handover | E | Review/open | Pending |
 | Returns | E | Review/open | Pending |
 | Intelligence | F | Review/open | Pending |
-| Radar | F | FE-RAD-001..004 repair saved; [module report](RM-FAS-RADAR-R1.md); qualification open | Pending |
+| Radar | F | FE-RAD-001..004 repair saved; 16 reviewed contracts; runtime parity test source; exact-SHA and manual R0.1C3 performance pending; [module report](RM-FAS-RADAR-R1.md) | QUALIFICATION_PENDING — no verified promotion |
 | Reporting | F | Review/open | Pending |
 | Scheduler | F | Owner journey qualification open | Pending |
 | EVT | G | Owner journey qualification open | Pending |

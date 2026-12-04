@@ -3005,6 +3005,60 @@ class IamNativeHttpQualificationTest {
         }
     }
 
+    private static void assertReviewedRadarContract(
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mapping,
+            tools.jackson.databind.JsonNode exported) throws Exception {
+        var doc=new tools.jackson.databind.ObjectMapper().readValue(java.nio.file.Files.readString(java.nio.file.Path.of(
+            "docs/api/rm-native-tasks-v1.openapi.json")),java.util.Map.class);
+        var schemas=(java.util.Map<?,?>)((java.util.Map<?,?>)doc.get("components")).get("schemas");
+        var handlers=new java.util.TreeMap<String,org.springframework.web.method.HandlerMethod>();
+        for(var entry:mapping.getHandlerMethods().entrySet()){
+            if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
+            for(var verb:entry.getKey().getMethodsCondition().getMethods())
+                for(String path:entry.getKey().getPatternValues())
+                    if(path.startsWith("/api/v1/tenants/{tenantId}/tasks/"))
+                        assertThat(handlers.put(verb.name()+" "+path,entry.getValue())).isNull();
+        }
+        var reviewed=new java.util.TreeSet<String>();
+        for(var path:((java.util.Map<?,?>)doc.get("paths")).entrySet())
+            for(var method:((java.util.Map<?,?>)path.getValue()).entrySet()){
+                String verb=method.getKey().toString();
+                String key=verb.toUpperCase(java.util.Locale.ROOT)+" "+path.getKey();
+                assertThat(reviewed.add(key)).isTrue();
+                var handler=handlers.get(key);
+                assertThat(handler).as(key).isNotNull();
+                var op=(java.util.Map<?,?>)method.getValue();
+                var body=java.util.Arrays.stream(handler.getMethod().getParameters())
+                    .filter(q->q.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)).findFirst();
+                assertThat(op.containsKey("requestBody")).as(key).isEqualTo(body.isPresent());
+                if(body.isPresent())
+                    assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)op.get("requestBody")),
+                        schemas,body.get().getParameterizedType());
+                var responses=(java.util.Map<?,?>)op.get("responses");
+                assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)responses.get("200")),
+                    schemas,handler.getMethod().getGenericReturnType());
+                var actual=new java.util.TreeSet<String>();
+                for(var parameter:(java.util.List<?>)op.get("parameters")){
+                    var q=(java.util.Map<?,?>)parameter;
+                    if(!"header".equals(q.get("in")))assertThat(actual.add(q.get("in")+":"+q.get("name"))).isTrue();
+                }
+                var expected=new java.util.TreeSet<String>();
+                for(var q:handler.getMethod().getParameters()){
+                    var pv=q.getAnnotation(org.springframework.web.bind.annotation.PathVariable.class);
+                    var qp=q.getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+                    if(pv!=null)expected.add("path:"+(pv.value().isEmpty()?(pv.name().isEmpty()?q.getName():pv.name()):pv.value()));
+                    if(qp!=null)expected.add("query:"+(qp.value().isEmpty()?(qp.name().isEmpty()?q.getName():qp.name()):qp.value()));
+                }
+                assertThat(actual).as(key+" parameters").containsExactlyElementsOf(expected);
+                var runtime=exported.get("paths").get(path.getKey().toString()).get(verb);
+                assertThat(runtime.get("x-rm-contract-status").asText()).isEqualTo("REVIEWED_DOCUMENT");
+                assertThat(runtime.get("responses").get("403").get("content").has("application/problem+json")).isTrue();
+                if(body.isPresent())
+                    assertThat(runtime.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
+            }
+        assertThat(reviewed).hasSize(16);
+    }
+
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
@@ -3012,6 +3066,7 @@ class IamNativeHttpQualificationTest {
         kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output,context.getBean(tools.jackson.databind.ObjectMapper.class));
         var spec=new tools.jackson.databind.ObjectMapper().readTree(
             java.nio.file.Files.readString(output.resolve("rm-native-v1.openapi.json")));
+        assertReviewedRadarContract(mapping,spec);
         var paths=spec.get("paths");
         var login=paths.get("/api/v1/iam/auth/login").get("post");
         assertThat(login.get("security").size()).isZero();
