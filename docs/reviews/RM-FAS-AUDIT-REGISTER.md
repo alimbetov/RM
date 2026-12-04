@@ -79,6 +79,10 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 
 Initial checkpoint descriptions are taken from existing FAS reports and dispatch policy, not new findings or live CI status. Do not infer AUDITED, a confirmed defect or complete inventory from these entries. Replace each checkpoint with its own exact-SHA evidence and final report link as work progresses.
 
+### ONBOARD extension dependency checkpoint (not a new FAS denominator)
+
+[RM-MVP-ONBOARD-R1D-FINAL](RM-MVP-ONBOARD-R1D-FINAL.md) — reviewed source `a5f7676ccedfa6e6653026b6c354c7d76cd20dfe`; GATE-0 / R0 evidence not admitted in this review; R1D candidate execution pending. Existing owner-facing FAS journeys remain in their respective modules. ONBOARD extension FAS activation is HOLD under parent specification §9; no new route, AUDITED entry, BSR count change or G2/production admission. Missing real workbook ClamAV and full-batch mixed workload evidence recorded in the linked report.
+
 ## 3. Reopened / superseded audit history
 
 | Module | Controller / operation | Prior accepted SHA / evidence | Reopen SHA and reason | Affected dependency / scope | Current disposition |
