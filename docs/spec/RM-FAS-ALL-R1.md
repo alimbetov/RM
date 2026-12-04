@@ -70,3 +70,41 @@ FE-FX-001: owner-only GET policy-revisions (own PRODUCT drafts, canonical digest
 
 ## R1.4 — B.1 CRM lifecycle error recovery candidate
 FE-CRM-001: missing scoped contact during update/archive/restore fell into generic IllegalStateException; now uses existing CRM CONTACT_NOT_FOUND (404). Customer restore distinguishes missing scoped identity (404) from stale version/state (409) under parent row lock. Existing contact parent-before-child lock order retained. New Native HTTP PG scenario: create company/contact, update, archive contact/customer, rediscover archived metadata, deny restore under archived parent and stale version, restore customer without implicitly resurrecting archived contact, explicit contact restore, foreign tenant mutations rejected, independent event counts and versions. No new routes or DDL. Customer/Contact controller NEEDS_REWORK pending execution and remaining consent/contract/PII/full API audit. Sales, warehouse returns, picking queue, intelligence and employee controller inventory reviewed at source boundary only, no qualification claimed.
+
+## Owner-directed closure mandate — RM-FAS-CLOSURE-R1
+
+Applies to every FAS! invocation, FAS! ALL, all tracks A–I, parallel work items and subsequent increments. Read this register and RM-FRONTEND-API-BUSINESS-AUDIT-R1 before selecting work. This is a completion mandate, not a new MVP, a new autonomous worker, or a production admission.
+
+1. Freeze approved MVP scope (59 BSR plus already approved extensions). Repair confirmed gaps within that scope; no speculative features or artificial REST for internal modules. Record out-of-scope items separately.
+2. Finish existing findings first. For saved repairs awaiting qualification, inspect their actual CI/evidence before repeating source work. A genuinely independent repair may continue without intermediate GREEN; never skip required functional/security checks or relax final admission.
+3. Qualify complete existing business journeys, including applicable discovery, create/change, reopen, history, terminal states and recovery. Trace route/actor/DTO/validation/RBAC/tenant scope through owner service, transaction and independent persisted invariants. Include positive, negative/no-effect HTTP tests, OpenAPI/allowlist reconciliation and applicable PostgreSQL concurrency, replay, restart or real infrastructure checks.
+4. Promote each fully qualified operation and controller immediately to derived AUDITED in the central evidence register below. No manual AUDITED source annotation. Controller closure requires every applicable operation and complete associated journeys; source review, committed repair, queued CI or a skipped required test is not proof. Record successful applicable exact-SHA evidence, workflow run/attempt, case identifiers and artifact checksums.
+5. Exclude still-applicable AUDITED scope from the active manual audit queue; reopen only the impacted routes, journeys and dependencies when relevant changes or regressions invalidate evidence. Preserve earlier verified scenarios; unrelated changes alone do not require a new manual audit and do not waive current exact-SHA admission. If impact is uncertain, fail closed and re-review.
+6. Every module/track must issue a final written conclusion with inventory denominator and counts, scenario coverage, closed/open finding IDs, cross-domain dependencies, source/evidence SHA, executed tests, CI and outstanding blockers. Internal-only modules close via qualified owner-facing journeys; approved post-MVP exclusions must be explicit. Module CLOSED requires complete applicable scope with no unresolved in-scope findings or missing required evidence. Partial completion must not be called CLOSED.
+7. Update this single register after each increment. Before changing it, re-read current base_dev and blob SHA, merge other tracks' entries without overwriting evidence, retry on conflicts without force push. Domain reports are supporting evidence linked here, not independent sources of closure status. Work item completion reports must identify the next unresolved target or explicitly state module CLOSED.
+
+### Central closure evidence register
+
+One row per operation/controller (and one module summary per module); use stable fully qualified controller names plus HTTP method and canonical route where applicable. Source markers are separate from effective audit status. Allowed effective states: NOT_AUDITED, NEEDS_REWORK, SOURCE_REVIEWED, AUDITED; module states OPEN, CLOSED, or documented NOT_APPLICABLE for excluded scope. A pending repair stays NEEDS_REWORK until its finding is verified. No verified AUDITED entries are asserted by this mandate itself.
+
+| Module / controller / route | Effective status | Findings / journeys | Reviewed SHA | Accepted exact SHA | Executed test cases / run attempt | Artifact SHA-256 / evidence link | Remaining blocker / impact |
+|---|---|---|---|---|---|---|---|
+| No accepted entries recorded by this mandate | — | — | — | — | — | — | Populate only with verified evidence |
+
+### Module closure summary
+
+Initial checkpoint for this mandate; OPEN denotes absence of accepted final module closure in this register, not a claim that functionality is absent. The earlier historical inventories remain intact and are not live counts. Each track must replace its pending summary with per-module totals and linked final conclusions as evidence is accepted.
+
+| Track | Modules | Closure | Final conclusion / evidence |
+|---|---|---|---|
+| A | IAM, Organization, KMS, COMMON, GEO | OPEN | Pending per-module reconciliation |
+| B | CRM, Tasks, Files | OPEN | Pending per-module reconciliation |
+| C | Catalog, Storefront, FX | OPEN | Pending per-module reconciliation |
+| D | Sales, Inventory | OPEN | Pending per-module reconciliation |
+| E | Buyer, QR, Picking, Handover, Returns | OPEN | Pending per-module reconciliation |
+| F | Intelligence, Radar, Reporting, Scheduler | OPEN | Pending per-module reconciliation |
+| G | EVT, Notifications | OPEN | Pending per-module reconciliation |
+| H | Audit, Cross-domain | OPEN | Pending per-module reconciliation |
+| I | Finance, Marketing, Subscription | OPEN | Reconcile approved MVP boundary and explicit exclusions |
+
+Overall FAS completion requires reconciled current controller/route inventory, all applicable module conclusions, existing MVP journey coverage and successful required integrated exact-SHA qualification. Production admission remains separate and unchanged.
