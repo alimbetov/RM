@@ -135,7 +135,7 @@ public final class PublishedReportAccess {
         }));
     }
     private Pointer pointer(VerifiedActor actor,UUID tenant,UUID instance){
-        UUID user=admit(actor,tenant);
+        admit(actor,tenant);
         var rows=jdbc.query(SELECT+",p.file_id,p.attachment_id,s.storage_key,s.provider,f.row_version "+FROM+
             " AND p.instance_id=? FOR SHARE OF f,s,a,c",
             (rs,n)->new Pointer(item(rs),rs.getObject(7,UUID.class),rs.getObject(8,UUID.class),
