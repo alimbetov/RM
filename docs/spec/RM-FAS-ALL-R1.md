@@ -4,6 +4,20 @@ Status: STARTED — initial source inventory only. No qualification or productio
 Baseline: ebfb6b0a2a670b8bf3ea5c7acbc2106f6e7b7770.
 Authority: RM-FRONTEND-API-BUSINESS-AUDIT-R1, existing 59 BSR and approved extensions.
 
+## RM-FAS-FINAL — owner-directed MVP closure mode
+
+Mandatory for every FAS invocation, parallel chat, implementation task and scheduled FAS task. Supersedes exploratory next-work suggestions; existing normative security, qualification and product-scope gates remain binding.
+
+1. Freeze MVP expansion. The scope is the existing 59 mandatory BSR scenarios and previously approved extensions. No new capability, domain, speculative route, schema expansion or post-MVP work merely to improve completeness. Necessary repair of a confirmed deficiency in an already-approved journey is allowed; document the requirement and finding ID before changing behavior. Unapproved scope is OUT_OF_SCOPE, not silently implemented.
+2. Read the canonical [FAS audit register](../reviews/RM-FAS-AUDIT-REGISTER.md), current base_dev HEAD, existing module reports, outstanding findings and exact-SHA CI before starting. Prioritize existing confirmed defects and execution blockers; do not repeat saved repairs absent new evidence. Independent remediation may continue before intermediate GREEN without waiving required checks.
+3. Close existing business journeys end to end: controller/DTO -> native HTTP admission -> owner service -> transaction -> persisted invariant -> cross-domain effect. Review positive, negative/no-effect, isolation, current RBAC, discovery/reopen/history, version/replay, concurrency and recovery as applicable. Internal-only modules use owner-facing journeys, not invented public APIs. Reconcile reviewed OpenAPI and security allowlists.
+4. Promote each actually qualified operation and controller immediately to derived AUDITED in the register, independently of unrelated work. Every applicable route, finding and business journey must have verified required execution at the accepted exact SHA. SOURCE_REVIEWED, saved changes, green unrelated workflows, queued/cancelled checks and manually claimed PASS are not proof. Do not add AUDITED to the BusinessApiAudit source enum or weaken admission.
+5. Record every increment's SHA, scope, findings, changes, actual tests, run/job/attempt and artifact evidence, limitations and next action in the module report and update the single canonical register. For each closed module publish a final conclusion with controller/route denominator, verified count, scenario evidence, resolved findings, exclusions, dependencies, current CI and backend/frontend readiness verdict. Module AUDITED requires all in-scope controllers and owner journeys; production admission is separate.
+6. Resume from the register, not from a fresh broad audit. Preserve still-applicable verified records. Reopen affected rows for relevant source/contract/test/dependency changes or regression; retain historical evidence and require current exact-SHA admission. Never treat a stale claim as current qualification.
+7. Coordinate parallel writes: re-read branch HEAD and shared file blobs, merge only the intended row/section, use expected-SHA non-force ref update, retry on contention after re-reading. No overwriting other module results, no force push, no gate weakening.
+
+Canonical registry: docs/reviews/RM-FAS-AUDIT-REGISTER.md. Module reports provide detailed evidence; registry is the authoritative consolidated index. Every FAS task must consult and maintain it. No autonomous execution or cross-chat state mutation is implied by this policy.
+
 ## Dispatch
 
 FAS! ALL (including case-insensitive Cyrillic Фас! ALL) selects all existing execution waves. FAS! <module> selects an individual module. Parallel independent review is authorized; shared contracts, schema, owner services and cross-domain changes require coordination. This register is not an autonomous worker or CI execution mechanism.
