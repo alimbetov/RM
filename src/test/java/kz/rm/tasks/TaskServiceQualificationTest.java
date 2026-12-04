@@ -196,6 +196,42 @@ class TaskServiceQualificationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?
             """,Integer.class,t.id(),created.id())).isEqualTo(2);
+        assertConcurrentStartReceipt(t,false);
+        assertConcurrentStartReceipt(t,true);
+    }
+
+    private void assertConcurrentStartReceipt(Tenant t,boolean differentTask) throws Exception {
+        var a=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,
+            "fas-start-a-"+UUID.randomUUID());
+        var b=differentTask?tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,
+            "fas-start-b-"+UUID.randomUUID()):a;
+        String key="fas-start-receipt-"+UUID.randomUUID();
+        var gate=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            java.util.concurrent.Callable<String> first=()->{
+                assertThat(gate.await(5,TimeUnit.SECONDS)).isTrue();
+                try {return "OK:"+tasks.start(t.staff(),t.id(),a.id(),0,key).id();}
+                catch(TaskConflictException conflict){return conflict.code();}
+            };
+            java.util.concurrent.Callable<String> second=()->{
+                assertThat(gate.await(5,TimeUnit.SECONDS)).isTrue();
+                try {return "OK:"+tasks.start(t.staff(),t.id(),b.id(),0,key).id();}
+                catch(TaskConflictException conflict){return conflict.code();}
+            };
+            var x=pool.submit(first);var y=pool.submit(second);gate.countDown();
+            var results=java.util.List.of(x.get(20,TimeUnit.SECONDS),y.get(20,TimeUnit.SECONDS));
+            if(differentTask){
+                assertThat(results).contains("TASK_REQUEST_REPLAY_CONFLICT");
+                assertThat(results.stream().filter(v->v.startsWith("OK:")).count()).isEqualTo(1);
+                var winner=tasks.getMine(t.manager(),t.id(),a.id());
+                var other=tasks.getMine(t.manager(),t.id(),b.id());
+                assertThat(java.util.List.of(winner.version(),other.version())).containsExactlyInAnyOrder(0L,1L);
+                assertThat(java.util.List.of(winner.state(),other.state())).containsExactlyInAnyOrder(TaskState.OPEN,TaskState.IN_PROGRESS);
+            }else assertThat(results).containsExactly("OK:"+a.id(),"OK:"+a.id());
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND actor_user_id=? AND request_key=?
+            """,Integer.class,t.id(),t.staff().userId(),key)).isEqualTo(1);
     }
 
     @Test void t05PostgresqlImmutableTaskHistoryRejectsTampering() throws Exception {

@@ -180,7 +180,7 @@ class TaskTimingProjectionPgQualificationTest {
         return jdbc.queryForObject("SELECT source_version FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
             Long.class,t.id(),task);
     }
-    @Test void threeOwnerInsertFamiliesAndRollback(){
+    @Test void threeOwnerInsertFamiliesAndRollback() throws Exception {
         var t=tenant();
         var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-create-001");
         assertThat(projected(t,x.id())).isZero();
@@ -213,6 +213,43 @@ class TaskTimingProjectionPgQualificationTest {
             assertThatThrownBy(()->writer.refresh(t.id(),x.id(),2)).hasMessage("TASK_PROJECTION_SOURCE_VERSION");
             status.setRollbackOnly();
         });
+        independentJvmDeadlineRecovery();
+    }
+
+    private record CrashLedger(java.util.List<java.util.Map<String,Object>> task,
+                               java.util.List<java.util.Map<String,Object>> events,
+                               java.util.List<java.util.Map<String,Object>> projection){}
+    private CrashLedger crashLedger(Tenant t,UUID task){
+        return new CrashLedger(
+            jdbc.queryForList("SELECT * FROM crm.task_item WHERE tenant_id=? AND id=?",t.id(),task),
+            jdbc.queryForList("SELECT * FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version",t.id(),task),
+            jdbc.queryForList("SELECT * FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? ORDER BY generation",t.id(),task));
+    }
+    private void independentJvmDeadlineRecovery() throws Exception {
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"fas-crash-create-"+UUID.randomUUID());
+        var next=DUE.plusSeconds(3600);
+        String key="fas-crash-due-"+UUID.randomUUID();
+        var before=crashLedger(t,x.id());
+        TaskCrashWorker.run("before",91,t.id(),x.id(),t.manager().userId(),next,key);
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        assertThat(projected(t,x.id())).isZero();
+        TaskCrashWorker.run("after",92,t.id(),x.id(),t.manager().userId(),next,key);
+        var committed=crashLedger(t,x.id());
+        assertThat(committed.task()).hasSize(1);
+        assertThat(committed.events()).hasSize(2);
+        assertThat(committed.projection()).hasSize(1);
+        var changed=tasks.getMine(t.manager(),t.id(),x.id());
+        assertThat(changed.version()).isEqualTo(1);
+        assertThat(changed.dueAt()).isEqualTo(next);
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        parity(t,x.id());
+        TaskCrashWorker.run("retry",0,t.id(),x.id(),t.manager().userId(),next,key);
+        assertThat(crashLedger(t,x.id())).isEqualTo(committed);
+        assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),x.id(),next.plusSeconds(1),0,key))
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_REQUEST_REPLAY_CONFLICT");
+        assertThat(crashLedger(t,x.id())).isEqualTo(committed);
+        parity(t,x.id());
     }
 
     @Test void managedShadowParityUsesLiveReportingScope(){

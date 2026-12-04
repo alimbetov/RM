@@ -94,6 +94,10 @@ jobs:
           assert len(cases)==3
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
           print('RADAR_F2H_Q0 technical tests PASS: 8/8')
+          evidence=Path('target/task-crash-evidence')
+          for mode,code in (('before',91),('after',92),('retry',0)):
+              logs=list(evidence.glob(f'{mode}-*.log'))
+              assert logs and any(f'TASK_CRASH_BOUNDARY {mode} {code}' in p.read_text(errors='replace') for p in logs),mode
           PY
       - name: Independent competition diagnostics (including failed workloads)
         if: always()
@@ -106,6 +110,7 @@ jobs:
           name: rm-radar-f2-postgresql-${{ github.sha }}
           path: |
             target/radar-calendar-performance/
+            target/task-crash-evidence/
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml
