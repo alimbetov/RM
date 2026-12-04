@@ -622,7 +622,7 @@ class TaskServiceQualificationTest {
             .hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
         assertThatThrownBy(()->followups.create(a.manager(),a.id(),cancelled,
             "Prepare customer call",a.staff().userId(),DUE,"task-crm-closed-001"))
-            .hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_item WHERE tenant_id=?
             """,Integer.class,a.id())).isZero();
@@ -639,7 +639,7 @@ class TaskServiceQualificationTest {
             t.staff().userId(),DUE,"task-crm-conflict-001");
         assertThatThrownBy(()->followups.create(t.manager(),t.id(),second,"Review order",
             t.staff().userId(),DUE,"task-crm-conflict-001"))
-            .hasMessage("TASK_CRM_LINK_REPLAY_CONFLICT");
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_CRM_LINK_REPLAY_CONFLICT");
         assertThat(followups.getMine(t.manager(),t.id(),task.id()).interactionId())
             .isEqualTo(first);
     }
@@ -1039,16 +1039,33 @@ class TaskServiceQualificationTest {
             Assumptions.assumeTrue(conn.getMetaData().getDatabaseProductName()
                 .toLowerCase().contains("postgresql"));
         }
+        assertCancellationCompletionRace(false);
+        assertCancellationCompletionRace(true);
+    }
+
+    private void assertCancellationCompletionRace(boolean reconcile) throws Exception {
         var t=tenant();
-        var task=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),
-            DUE,"task-r3-cancel-race-create");
+        UUID source=reconcile?crmInteraction(t,"OPEN"):null;
+        var task=reconcile
+            ?followups.create(t.manager(),t.id(),source,"Review order",t.staff().userId(),
+                DUE,"task-r3-cancel-race-create")
+            :tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),
+                DUE,"task-r3-cancel-race-create");
         tasks.start(t.staff(),t.id(),task.id(),0,"task-r3-cancel-race-start");
+        if(reconcile)jdbc.update("""
+            UPDATE crm.customer_interaction SET status='CANCELLED',row_version=row_version+1
+            WHERE tenant_id=? AND id=?
+            """,t.id(),source);
         var gate=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->{
                 gate.await(5,TimeUnit.SECONDS);
-                try {tasks.cancel(t.manager(),t.id(),task.id(),1,
-                    "task-r3-cancel-race-key");return "OK";}
+                try {
+                    if(reconcile)reconciliation.reconcileCancelled(t.manager(),t.id(),source,task.id(),1,
+                        "task-r3-cancel-race-key");
+                    else tasks.cancel(t.manager(),t.id(),task.id(),1,"task-r3-cancel-race-key");
+                    return "OK";
+                }
                 catch(IllegalStateException e){return e.getMessage();}
             });
             var b=pool.submit(()->{
@@ -1130,7 +1147,7 @@ class TaskServiceQualificationTest {
             .hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
         assertThatThrownBy(()->reconciliation.reconcileCancelled(b.manager(),b.id(),
             foreignSource,task.id(),0,"task-review-foreign-tenant-001"))
-            .hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
         assertThat(tasks.getMine(a.manager(),a.id(),task.id()).state())
             .isEqualTo(TaskState.OPEN);
         assertThat(jdbc.queryForObject("""

@@ -1163,6 +1163,73 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].action").value("ASSIGNED"));
         NativeBusinessInvariantEvidence.unchanged(jdbc,afterOrdinaryAssign,"Tasks ordinary assignment replay and denied former assignee");
+
+        // FAS Tasks FINAL.3: cancel the real CRM source, review, then reconcile explicitly.
+        String linkedRoot=interaction+"/tasks";
+        String pendingRoot=linkedRoot+"/pending-reconciliation";
+        String pendingBody=followupBody.replace("journey_crm_followup_001","fas_reconcile_create_001");
+        String workingBody=followupBody.replace("journey_crm_followup_001","fas_reconcile_create_002");
+        String reconcileId=mapper.readTree(mvc.perform(write(post(linkedRoot),owner,ownerCsrf).content(pendingBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String workingId=mapper.readTree(mvc.perform(write(post(linkedRoot),owner,ownerCsrf).content(workingBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String reconcileRoute=linkedRoot+"/"+reconcileId+"/reconcile-cancelled";
+        String reconcileBody="{\"expectedVersion\":0,\"requestKey\":\"fas_reconcile_cancel_001\"}";
+        var beforeSourceCancel=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(get(pendingRoot).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(write(post(reconcileRoute),owner,ownerCsrf).content(reconcileBody))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_CRM_SOURCE_NOT_CANCELLED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeSourceCancel,"Tasks reconciliation requires cancelled source");
+        mvc.perform(write(post(interaction+"/cancel"),owner,ownerCsrf)
+            .content("{\"expectedVersion\":1}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+        var afterSourceCancel=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        for(String table:java.util.List.of("crm.task_item","crm.task_event","crm.task_crm_followup"))
+            assertThat(afterSourceCancel.fingerprints().get(table))
+                .containsExactlyElementsOf(beforeSourceCancel.fingerprints().get(table));
+        mvc.perform(write(post(linkedRoot),owner,ownerCsrf).content(pendingBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(reconcileId));
+        mvc.perform(write(post(linkedRoot),owner,ownerCsrf)
+            .content(pendingBody.replace("fas_reconcile_create_001","fas_closed_source_new")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_CRM_INTERACTION_NOT_ACTIVE"));
+        var pendingPage=mapper.readTree(mvc.perform(get(pendingRoot).secure(true).cookie(owner).param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andReturn().getResponse().getContentAsString());
+        String pendingFirst=pendingPage.get("items").get(0).get("taskId").asText();
+        var pendingNext=mapper.readTree(mvc.perform(get(pendingRoot).secure(true).cookie(owner).param("limit","1")
+            .param("afterTaskId",pendingPage.get("nextAfterTaskId").asText()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andReturn().getResponse().getContentAsString());
+        assertThat(java.util.List.of(pendingFirst,pendingNext.get("items").get(0).get("taskId").asText()))
+            .containsExactlyInAnyOrder(reconcileId,workingId);
+        mvc.perform(get(pendingRoot).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(pendingRoot).secure(true).cookie(owner).param("limit","101")).andExpect(status().isBadRequest());
+        mvc.perform(write(post(reconcileRoute),employee,employeeCsrf).content(reconcileBody))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post(linkedRoot+"/"+UUID.randomUUID()+"/reconcile-cancelled"),owner,ownerCsrf).content(reconcileBody))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_CRM_SOURCE_NOT_CANCELLED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,afterSourceCancel,"Tasks cancelled source replay and rejected reconciliation");
+        mvc.perform(write(post(tasksRoot+"/"+workingId+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"fas_closed_source_start\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(write(post(tasksRoot+"/"+workingId+"/complete"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":1,\"requestKey\":\"fas_closed_source_complete\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"));
+        mvc.perform(write(post(reconcileRoute),owner,ownerCsrf).content(reconcileBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("CANCELLED"))
+            .andExpect(jsonPath("$.version").value(1));
+        var afterReconcile=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(reconcileRoute),owner,ownerCsrf).content(reconcileBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get(pendingRoot).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(tasksRoot+"/"+reconcileId+"/history").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].reasonCode").value("SOURCE_CANCELLED"));
+        mvc.perform(get(tasksRoot+"/"+followupId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,afterReconcile,"Tasks reconciliation replay and immutable history");
     }
 
     @Test void readyPickerOffboardingAndRehireUseNativeHttp() throws Exception {

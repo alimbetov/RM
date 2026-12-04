@@ -498,7 +498,7 @@ public class TaskService {
                 AND i.status='CANCELLED'
             FOR UPDATE OF i
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,interactionId,id);
-        if(rows.isEmpty())throw new IllegalStateException("TASK_CRM_SOURCE_NOT_CANCELLED");
+        if(rows.isEmpty())throw new TaskConflictException("TASK_CRM_SOURCE_NOT_CANCELLED");
         hierarchy.requireManagementScope(actor,tenant);
         return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
     }

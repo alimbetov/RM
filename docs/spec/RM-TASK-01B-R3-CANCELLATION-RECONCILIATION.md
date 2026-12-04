@@ -36,3 +36,7 @@
 - Queue-wide manager search with cross-team RBAC, retention of abandoned tasks, reconciliation SLAs and user-controlled confidential descriptions need separate designs.
 - Real OIDC/JWKS, external CRM cancellation tests, load/recovery, REST/UI and production admission remain **HOLD**.
 - Keep all changes on `base_dev` with no merge to `main`.
+
+## FAS FINAL.3
+
+The combined source/link rejection uses typed `TASK_CRM_SOURCE_NOT_CANCELLED` (HTTP 409), without distinguishing unrelated, missing or non-cancelled sources. Explicit reconciliation remains separate from CRM source cancellation; authorized execution can continue until task reconciliation commits.

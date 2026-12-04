@@ -34,3 +34,7 @@ A CRM employee creates an OPEN customer interaction. An authorized manager with 
 - No arbitrary confidential text, no new controllers, no merge into `main`.
 
 **Admission decision:** a passing specialized suite is necessary but insufficient. A successful mandatory exact-SHA workflow (same SHA, all required artifact digests) is also required before moving to RM-TASK-01B/R2.
+
+## FAS FINAL.3
+
+Inactive CRM source and cross-interaction replay conflicts are typed `TaskConflictException` (HTTP 409). If the source lock query fails its active predicate after the initial lookup, repeat the committed creation-link lookup before denying a replay. Fresh admission and task fingerprint verification still apply.
