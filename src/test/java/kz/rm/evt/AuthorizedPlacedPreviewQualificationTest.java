@@ -323,6 +323,7 @@ class AuthorizedPlacedPreviewQualificationTest {
     }
 
     @Autowired GlobalAccountStatusService globalAccounts;
+    @Autowired GlobalAccountDeletionService globalDeletion;
 
     private VerifiedActor simulationAdmin(JourneySignedActorFixture issuer) {
         UUID id=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
@@ -387,6 +388,9 @@ class AuthorizedPlacedPreviewQualificationTest {
                 SELECT count(*) FROM public.iam_account_status_event WHERE target_user_id=?
                 """,Long.class,f.recipient()));
             if(restore){
+                assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,x.source().event(),f.recipient()).orElseThrow());
+                assertRetired(x,claim);
+                assertEquals(generation,pinnedGeneration(x));
                 var fresh=placed(f);
                 UUID id=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
                 var freshClaim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
@@ -407,6 +411,49 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     @Test void simulationGlobalAccountRestoreDoesNotReviveOldGenerationPg() throws Exception {
         pgOnly();globalAccountLifecycle(false,true);globalAccountLifecycle(true,true);
+    }
+
+
+    private void globalAccountDeletion(boolean leased,boolean expired) throws Exception {
+        var x=simulationFixture();var f=x.f();
+        var claim=leased?simulation.claim(f.operator(),f.tenant()).orElseThrow():null;
+        var generation=pinnedGeneration(x);
+        long old=accountVersion(f.recipient());
+        try(var issuer=new JourneySignedActorFixture()){
+            var admin=simulationAdmin(issuer);
+            String request=UUID.randomUUID().toString();
+            globalDeletion.deleteAccount(admin,f.recipient(),request);
+            globalDeletion.deleteAccount(admin,f.recipient(),request); // exact IAM replay
+            assertEquals(old+1,accountVersion(f.recipient()));
+            assertEquals("DELETED",jdbc.queryForObject(
+                "SELECT status FROM public.iam_user_account WHERE id=?",String.class,f.recipient()));
+            assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_account_deletion_event
+                WHERE target_user_id=? AND request_key=?
+                """,Long.class,f.recipient(),request));
+            if(expired)expireCrashLease(x);
+            if(leased&&!expired)
+                assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+            else assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+            assertRetired(x,claim);
+            assertEquals(generation,pinnedGeneration(x));
+            assertThrows(SecurityException.class,()->simulation.enqueue(f.operator(),f.tenant(),
+                x.rule(),1,x.source().event(),f.recipient()));
+            assertEquals(1L,jdbc.queryForObject(
+                "SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,f.tenant()));
+        }
+    }
+
+    @Test void simulationGlobalAccountDeletionBeforeClaimPg() throws Exception {
+        pgOnly();globalAccountDeletion(false,false);
+    }
+
+    @Test void simulationGlobalAccountDeletionBeforeCompletePg() throws Exception {
+        pgOnly();globalAccountDeletion(true,false);
+    }
+
+    @Test void simulationDeletedRecipientExpiredLeaseCannotBeReclaimedPg() throws Exception {
+        pgOnly();globalAccountDeletion(true,true);
     }
 
     @Test void simulationRecipientGenerationCannotBeRewrittenPg() throws Exception {
@@ -614,6 +661,11 @@ class AuthorizedPlacedPreviewQualificationTest {
             else assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
             assertEquals("DEAD",simulationState(x));
             assertEquals(leased?List.of("PERMANENT"):List.of(),simulationHistory(x));
+            var generation=pinnedGeneration(x);
+            assertEquals(oldVersion,generation.getFirst());
+            assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,x.source().event(),f.recipient()).orElseThrow());
+            assertRetired(x,claim);
+            assertEquals(generation,pinnedGeneration(x));
             var fresh=placed(f);
             var newIntent=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
             assertNotEquals(x.intent(),newIntent);
