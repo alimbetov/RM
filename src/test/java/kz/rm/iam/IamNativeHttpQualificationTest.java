@@ -1320,6 +1320,50 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(put(manageGrant),owner,oc)).andExpect(status().isNoContent());
             mvc.perform(get(storeRoot+"/offers").secure(true).cookie(employee))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+
+            // Same actor with legitimate grants in two tenants cannot address
+            // first-tenant object IDs by substituting a second tenant path.
+            UUID isolated=UUID.randomUUID();
+            String isolation="/api/v1/tenants/"+isolated;
+            mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,oc)
+                .content("{\"tenantId\":\""+isolated+"\",\"legalName\":\"Store isolation LLP\",\"displayName\":\"Store isolation\",\"countryCode\":\"KZ\",\"additional\":true}"))
+                .andExpect(status().isOk());
+            String isolationRole=mapper.readTree(mvc.perform(write(post(isolation+"/iam/roles"),owner,oc)
+                .content("{\"code\":\"STORE_ISOLATION\",\"displayName\":\"Store isolation\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+            for(String permission:java.util.List.of("STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH"))
+                mvc.perform(write(put(isolation+"/iam/roles/"+isolationRole+"/permissions/"+permission),owner,oc))
+                    .andExpect(status().isNoContent());
+            mvc.perform(write(put(isolation+"/iam/roles/"+isolationRole+"/own-working-role"),owner,oc))
+                .andExpect(status().isNoContent());
+            mvc.perform(write(post(isolation+"/organization/currency-policy/initialize"),owner,oc)).andExpect(status().isOk());
+            String isolatedStore=isolation+"/storefront";
+            mvc.perform(write(post(isolatedStore),owner,oc)
+                .content("{\"slug\":\"isolation-"+UUID.randomUUID()+"\"}")).andExpect(status().isCreated());
+            mvc.perform(get(isolatedStore+"/offers").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            String foreignStore=isolatedStore+"/"+store.get("id").asText();
+            String foreignOffer=isolatedStore+"/offers/"+another;
+            for(String endpoint:java.util.List.of(foreignStore,foreignOffer,foreignOffer+"/price-history",
+                    foreignOffer+"/commercial-context",foreignOffer+"/qr/status"))
+                mvc.perform(get(endpoint).secure(true).cookie(owner)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            mvc.perform(write(post(foreignStore+"/pause"),owner,oc).content("{\"expectedVersion\":3}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            mvc.perform(write(put(foreignOffer+"/price"),owner,oc)
+                .content("{\"title\":\"Foreign\",\"amount\":1,\"currency\":\"KZT\",\"expectedVersion\":6}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            mvc.perform(write(post(foreignOffer+"/qr/reissue"),owner,oc)
+                .content("{\"expectedGeneration\":2,\"expectedVersion\":6,\"requestKey\":\"fas_foreign_qr_001\"}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                Long.class,tenant,UUID.fromString(another))).isEqualTo(6L);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",
+                Integer.class,tenant,UUID.fromString(another))).isEqualTo(4);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer WHERE tenant_id=?",Integer.class,isolated)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=?",Integer.class,isolated)).isZero();
         }
         String receiptBody=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse.toString(),
             "itemId",itemId.toString(),"quantity",10,"requestKey","qr_stock_"+UUID.randomUUID()));
