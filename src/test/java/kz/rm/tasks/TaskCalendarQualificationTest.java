@@ -22,6 +22,8 @@ class TaskCalendarQualificationTest {
     @Autowired TaskService tasks;
     @Autowired TaskCalendarQueryService calendar;
     @Autowired ReportingHierarchyService hierarchy;
+    @Autowired TenantAuthorization authorization;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired TaskTimingQueryService timing;
     @Autowired UserAccountRepository users;
     @Autowired OrganizationRepository organizations;
@@ -419,6 +421,25 @@ class TaskCalendarQualificationTest {
         clock.at(BASE.plusSeconds(3));var next=page(t,null,1,p.nextCursor());
         assertThat(pageIds(next)).containsExactly(b);assertThat(next.items().getFirst().timing().timeliness()).isEqualTo(OVERDUE);
         assertThat(next.evaluatedAt()).isEqualTo(BASE.plusSeconds(3));
+        // FE-RAD-001: the transport adapter must sample the clock only once,
+        // after admission. Force a month rollover between hypothetical samples.
+        Instant before=Instant.parse("2026-11-30T23:59:59.999999Z");
+        Instant after=Instant.parse("2026-12-01T00:00:00Z");
+        for(boolean managed:List.of(false,true)){
+            var boundaryClock=org.mockito.Mockito.mock(Clock.class);
+            org.mockito.Mockito.when(boundaryClock.instant()).thenReturn(before,after);
+            var service=new TaskCalendarQueryService(jdbc,authorization,boundaryClock,hierarchy);
+            service.initialize();
+            var boundaryPage=new org.springframework.transaction.support.TransactionTemplate(transactions)
+                .execute(status->managed
+                    ?service.listManagedAfter(t.manager(),t.id(),null,1,p.nextCursor().lastDate(),a)
+                    :service.listMineAfter(t.staff(),t.id(),null,1,p.nextCursor().lastDate(),a));
+            assertThat(pageIds(boundaryPage)).containsExactly(b);
+            assertThat(boundaryPage.evaluatedAt()).isEqualTo(before);
+            assertThat(boundaryPage.appliedFilter().dateFrom()).isEqualTo(LocalDate.of(2026,11,1));
+            assertThat(boundaryPage.items().getFirst().timing().timeliness()).isEqualTo(OVERDUE);
+            org.mockito.Mockito.verify(boundaryClock,org.mockito.Mockito.times(1)).instant();
+        }
         clock.at(Instant.parse("2026-12-01T00:00:00Z"));
         assertThatThrownBy(()->page(t,null,1,p.nextCursor())).isInstanceOf(IllegalArgumentException.class);
     }

@@ -124,9 +124,7 @@ public class TaskCalendarQueryService {
     public Page listMineAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
-        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
-        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId);
-        return listMine(actor,tenant,filter,limit,cursor);
+        return listScoped(actor,tenant,filter,limit,null,false,afterDate,afterTaskId);
     }
 
     @Transactional
@@ -138,9 +136,7 @@ public class TaskCalendarQueryService {
     public Page listManagedAfter(VerifiedActor actor,UUID tenant,Filter filter,int limit,Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         if(afterTaskId==null&&afterDate!=null)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
-        AppliedFilter applied=normalize(filter,clock.instant().truncatedTo(ChronoUnit.MICROS));
-        Cursor cursor=afterTaskId==null?null:new Cursor(tenant,actor.userId(),applied,limit,afterDate,afterTaskId,true);
-        return listScoped(actor,tenant,filter,limit,cursor,true);
+        return listScoped(actor,tenant,filter,limit,null,true,afterDate,afterTaskId);
     }
 
     @Transactional
@@ -149,6 +145,11 @@ public class TaskCalendarQueryService {
     }
 
     private Page listScoped(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after,boolean managed){
+        return listScoped(actor,tenant,filter,limit,after,managed,null,null);
+    }
+
+    private Page listScoped(VerifiedActor actor,UUID tenant,Filter filter,int limit,Cursor after,boolean managed,
+                            Instant afterDate,UUID afterTaskId){
         if(actor==null||tenant==null)throw new SecurityException("TASK_VERIFIED_TENANT_REQUIRED");
         UUID user=actor.userId();
         if(managed)hierarchy.requireManagementScope(actor,tenant);else auth.requireTaskRead(user,tenant);
@@ -156,6 +157,9 @@ public class TaskCalendarQueryService {
         Instant cutoff=clock.instant().truncatedTo(ChronoUnit.MICROS);
         TaskTimingQueryService.requireSupported(cutoff);
         AppliedFilter f=normalize(filter,cutoff);
+        // HTTP coordinates are bound to the same admitted cutoff and normalized
+        // filter used by the SQL query, including a default-month rollover.
+        if(afterTaskId!=null)after=new Cursor(tenant,user,f,limit,afterDate,afterTaskId,managed);
         verifyCursor(after,user,tenant,f,limit);
         if(after!=null&&after.managed()!=managed)throw new IllegalArgumentException("TASK_CALENDAR_CURSOR_INVALID");
         QueryPlan query=prepareQuery(pg,pg,false,f,cutoff,tenant,user,limit,after,managed);

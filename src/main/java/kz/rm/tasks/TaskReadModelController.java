@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.*;
 import kz.rm.iam.NativeSessionCookie;
 import kz.rm.iam.NativeSessionService;
+import kz.rm.http.BusinessApiAudit;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 import java.time.*;
@@ -50,6 +51,7 @@ public class TaskReadModelController {
                 next == null ? null : new OverdueCursor(next.lastDueAt(), next.lastTaskId()));
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-001"})
     @GetMapping("/calendar")
     public TaskCalendarHttpPage calendar(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,@RequestParam(required=false) TaskCalendarQueryService.Perspective perspective,@RequestParam(required=false) Set<TaskState> states,@RequestParam(required=false) Set<TaskTimingSnapshot.Timeliness> timeliness,@RequestParam(required=false) TaskCalendarQueryService.DateBasis dateBasis,@RequestParam(required=false) LocalDate dateFrom,@RequestParam(required=false) LocalDate dateTo,@RequestParam(defaultValue="UTC") @Size(max=80) String zone,@RequestParam(defaultValue="false") boolean undated,@RequestParam(required=false) Instant afterDate,@RequestParam(required=false) UUID afterTaskId) {
         return TaskCalendarHttpPage.from(sessions.withActor(NativeSessionCookie.require(request),a->calendar.listMineAfter(a,tenantId,new TaskCalendarQueryService.Filter(perspective,states,timeliness,dateBasis,dateFrom,dateTo,zone,undated),limit,afterDate,afterTaskId)));

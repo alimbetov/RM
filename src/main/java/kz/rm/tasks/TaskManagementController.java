@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import kz.rm.iam.NativeSessionCookie;
 import kz.rm.iam.NativeSessionService;
+import kz.rm.http.BusinessApiAudit;
 import kz.rm.validation.RmValidationRules;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,7 @@ public class TaskManagementController {
         this.calendar=calendar;
     }
 
+    @BusinessApiAudit(status=BusinessApiAudit.Status.NEEDS_REWORK, findings={"FE-RAD-001"})
     @GetMapping("/calendar")
     public TaskCalendarHttpPage calendar(HttpServletRequest request,@PathVariable UUID tenantId,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int limit,

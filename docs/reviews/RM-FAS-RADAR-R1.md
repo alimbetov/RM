@@ -1,0 +1,9 @@
+# RM-FAS-RADAR-R1 — calendar cutoff consistency
+
+Source baseline: 2c4017e5912ac706f6900e90558e551985a68ccf. Scope: TASK-owned Radar read APIs; no new domain or public routes.
+
+FE-RAD-001 — confirmed source defect, NEEDS_REWORK pending execution. Both transport calendar methods normalized the filter before admission using one Clock sample, then the common scoped service sampled again. At month rollover with a default month and a continuation coordinate the synthetic cursor could mismatch the applied filter and fail despite a valid coordinate for the first sample. The common service now binds transport coordinates after admission to its single normalized filter and cutoff. No change to explicit internal cursor verification, scope, SQL, HTTP shapes or production flags. Live pagination remains live, not a snapshot; clients should repeat explicit applied dateFrom/dateTo across requests.
+
+Regression source: extend existing f11DefaultMonthAndFreshTimingOnLivePages (existing 15-case workflow manifest unchanged) with a deterministic two-value Clock and actual owner authorization, transactions and database query for personal and managed adapters. Verify one sample, applied month, item identity and overdue classification. Existing native HTTP calendar/overdue journey in IamNativeHttpQualificationTest already covers explicit-range continuation, role denial and no-store. Dedicated rollover HTTP execution and exact-SHA results not asserted. Remaining review: timing detail, CRM link, manager list/detail/history, overdue lifecycle, role/revocation, PostgreSQL performance and OpenAPI reconciliation. Do not promote either controller to AUDITED until required evidence is complete.
+
+Tests executed by this change author: none (connector source edit only). No CI or production admission claim.
