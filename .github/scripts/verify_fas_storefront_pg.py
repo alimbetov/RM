@@ -42,17 +42,53 @@ REQUIRED = {
 }
 
 
+REAL_REQUIRED = {
+    "kz.rm.files.StorefrontRealMediaInfrastructureE2ETest": (
+        "realStorefrontMediaUsesClamdRustFsAndPublicHttp",
+    ),
+}
+EXPECTED_NATIVE_ROUTES = frozenset([
+    "GET /api/v1/tenants/{tenantId}/storefront",
+    "GET /api/v1/tenants/{tenantId}/storefront/offers",
+    "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}",
+    "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+    "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
+    "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+    "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status",
+    "GET /api/v1/tenants/{tenantId}/storefront/{storefrontId}",
+    "POST /api/v1/tenants/{tenantId}/storefront",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/approve-kzt",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/pause",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+    "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
+    "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+    "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish",
+    "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+    "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price"
+])
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
 
 
-def verify(evidence, sha, run_id, attempt):
+def verify(evidence, sha, run_id, attempt, real_infra=False):
+    output = evidence / ("fas-storefront-real-infra-evidence.json" if real_infra
+                         else "fas-storefront-pg-evidence.json")
+    output.unlink(missing_ok=True)
     require(re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid exact SHA")
-    require((evidence.parent / "exact-sha.txt").read_text().strip() == sha,
-            "Populated run exact SHA mismatch")
+    require(re.fullmatch(r"[1-9][0-9]*", run_id), "Invalid run ID")
+    require(re.fullmatch(r"[1-9][0-9]*", attempt), "Invalid run attempt")
+    sha_file = (evidence if real_infra else evidence.parent) / "exact-sha.txt"
+    require(sha_file.read_text().strip() == sha, "Run exact SHA mismatch")
+    required = REAL_REQUIRED if real_infra else REQUIRED
     reports = {}
-    for cls, names in REQUIRED.items():
+    for cls, names in required.items():
         path = evidence / ("TEST-" + cls + ".xml")
         raw = path.read_bytes()
         suite = ET.fromstring(raw)
@@ -68,12 +104,25 @@ def verify(evidence, sha, run_id, attempt):
                             for tag in ("failure", "error", "skipped")),
                     f"Nonpassing case: {cls}#{name}")
         reports[cls] = {"sha256": hashlib.sha256(raw).hexdigest(), "passedCases": list(names)}
+    if real_infra:
+        result = {"schemaVersion": 1, "exactSha": sha, "runId": run_id,
+                  "runAttempt": attempt, "status": "REAL_INFRA_REQUIRED_CASES_PASSED",
+                  "productionAdmission": "HOLD", "businessAuditStatus": "NOT_ASSERTED",
+                  "requiredCases": sum(map(len, required.values())), "reports": reports,
+                  "limitations": ["Seller owner-service fixture, not Native HTTP upload",
+                                  "No controller-wide AUDITED promotion"]}
+        output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        return result
     reconciliation = evidence / "native-openapi" / "rm-native-v1-reconciliation.json"
     raw = reconciliation.read_bytes()
     inv = json.loads(raw)
     operations = {k: v for k, v in inv["operations"].items()
                   if k.split(" ", 1)[1].startswith("/api/v1/tenants/{tenantId}/storefront")}
-    require(len(operations) == 21, "Native Storefront operation inventory drift")
+    require(set(operations) == EXPECTED_NATIVE_ROUTES, "Native Storefront operation inventory drift")
+    for key, row in operations.items():
+        require(row.get("contractStatus") == "REVIEWED_DOCUMENT", f"Unreviewed contract: {key}")
+        require(row.get("transportAdmission") == "SESSION", f"Wrong admission: {key}")
+    require(inv.get("productionAdmission") == "HOLD", "Unexpected production admission")
     result = {"schemaVersion": 1, "exactSha": sha, "runId": run_id,
               "runAttempt": attempt, "status": "PG_REQUIRED_CASES_PASSED",
               "productionAdmission": "HOLD", "businessAuditStatus": "NOT_ASSERTED",
@@ -83,7 +132,7 @@ def verify(evidence, sha, run_id, attempt):
               "limitations": ["Real RustFS/ClamAV public media journey not established",
                               "Historical receipt fixture is not previous-binary migration",
                               "No controller-wide AUDITED promotion"]}
-    (evidence / "fas-storefront-pg-evidence.json").write_text(
+    output.write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n")
     return result
 
@@ -94,5 +143,6 @@ if __name__ == "__main__":
     parser.add_argument("--sha", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--attempt", required=True)
+    parser.add_argument("--real-infra", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(verify(args.evidence, args.sha, args.run_id, args.attempt)))
+    print(json.dumps(verify(args.evidence, args.sha, args.run_id, args.attempt, args.real_infra)))
