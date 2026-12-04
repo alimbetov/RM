@@ -159,7 +159,7 @@ public final class NativeOpenApiQualificationExport {
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
         for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
-                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json","rm-native-handover-v1.openapi.json")){
+                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json","rm-native-handover-v1.openapi.json","rm-native-returns-v1.openapi.json")){
             var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
             for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
                 Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
@@ -198,6 +198,13 @@ public final class NativeOpenApiQualificationExport {
                     .contains(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed CRM contract "+key);
                 verifyCrmContract(key,manual,inferred);
+            }
+            if(Set.of("BuyerReturnController","SellerReturnController","WarehouseReturnController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Returns contract "+key);
+                verifyCrmContract(key,manual,inferred);
+                require(map(manual.get("responses")).containsKey("409"),"Missing Returns conflict "+key);
+                require(manual.containsKey("x-rm-domain-admission"),"Missing Returns service admission "+key);
             }
             if(Set.of("PickupHandoverController","BuyerPickupController","PickupRecoveryController")
                     .contains(e.getValue().getBeanType().getSimpleName())){

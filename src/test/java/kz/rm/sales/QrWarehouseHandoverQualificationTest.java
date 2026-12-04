@@ -72,6 +72,7 @@ class QrWarehouseHandoverQualificationTest {
     @Autowired kz.rm.inventory.AuthenticatedInventoryCommands inventoryCommands;
     @Autowired kz.rm.inventory.AuthenticatedInventoryReconciliation reconciliation;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired SalesReturnQueryService returnQueries;
     @Autowired GlobalAccountStatusService globalAccountStatus;
     @Autowired GlobalRoleAssignmentRepository globalRoles;
     @Autowired TenantAccessStatusService tenantAccessStatus;
@@ -4457,6 +4458,36 @@ class QrWarehouseHandoverQualificationTest {
                 Integer.class,c.tenant(),second.requestId())).isZero();
         assertThat(returnPhysical.receive(c.staff(),c.tenant(),c.warehouse(),first.requestId(),
                 2,current.rawProof(),key()).state()).isEqualTo("RECEIVED");
+    }
+
+    @Test void qr07R25DetailSnapshotAcrossConcurrentReviewCommit() throws Exception {
+        requirePostgres();
+        var c=context();var claim=qr07R1Claim(c,ready(c,false),1);
+        roles.grant(c.owner(),c.tenant(),assignedRole(c),DomainPermission.SALES_RETURN_REVIEW);
+        var written=new CountDownLatch(1);var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var writer=pool.submit(()->new TransactionTemplate(transactionManager).execute(status->{
+                returnReview.startReview(c.staff(),c.tenant(),claim.requestId(),0,"UAT_1",key());
+                written.countDown();
+                try{if(!release.await(30,TimeUnit.SECONDS))throw new IllegalStateException("REVIEW_COMMIT_GATE_TIMEOUT");}
+                catch(InterruptedException ex){Thread.currentThread().interrupt();throw new IllegalStateException(ex);}
+                return true;
+            }));
+            try{
+                assertThat(written.await(20,TimeUnit.SECONDS)).isTrue();
+                var before=pool.submit(()->returnQueries.buyerDetail(c.buyer(),c.tenant(),claim.requestId())).get(20,TimeUnit.SECONDS);
+                assertThat(before.summary().state()).isEqualTo(SalesReturnState.REQUESTED);
+                assertThat(before.summary().rowVersion()).isZero();
+                assertThat(before.lines()).hasSize(1);
+                assertThat(before.events()).extracting(SalesReturnQueryService.Event::eventType).containsExactly("REQUESTED");
+            }finally{release.countDown();}
+            assertThat(writer.get(30,TimeUnit.SECONDS)).isTrue();
+            var after=returnQueries.buyerDetail(c.buyer(),c.tenant(),claim.requestId());
+            assertThat(after.summary().state()).isEqualTo(SalesReturnState.UNDER_REVIEW);
+            assertThat(after.summary().rowVersion()).isEqualTo(1);
+            assertThat(after.events()).extracting(SalesReturnQueryService.Event::eventType).containsExactly("REQUESTED","UNDER_REVIEW");
+            assertThat(after.lines()).hasSize(1);
+        }finally{release.countDown();}
     }
 
     @Test void qr07R0CrossOrderDifferentBuyersSameKeyOneWinner() throws Exception {
