@@ -25,6 +25,19 @@ class RmHttpErrorHandlerTest {
         assertThat(handler.internal(new IllegalStateException("QUOTE_PROPOSAL_INCONSISTENT")).getStatusCode().value()).isEqualTo(500);
     }
 
+    @Test void sellerOrderLifecycleConflictsAreTypedAndSafe(){
+        var handler=new RmHttpErrorHandler();
+        for(var code:kz.rm.sales.SalesOrderConflictException.Code.values()){
+            var response=handler.salesOrderConflict(new kz.rm.sales.SalesOrderConflictException(code,"private diagnostic"));
+            assertThat(response.getStatusCode().value()).isEqualTo(409);
+            assertThat(response.getBody().getProperties().get("code")).isEqualTo(code.name());
+            assertThat(response.getBody().toString()).doesNotContain("private diagnostic");
+            assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        }
+        assertThat(handler.internal(new IllegalStateException("Confirmed order has inconsistent reservations"))
+            .getStatusCode().value()).isEqualTo(500);
+    }
+
     @Test void qrProofRecordsRedactDiagnosticsWithoutChangingAccessor(){
         String secret="X".repeat(43);
         var preview=new kz.rm.sales.PickupHandoverController.Proof(secret);

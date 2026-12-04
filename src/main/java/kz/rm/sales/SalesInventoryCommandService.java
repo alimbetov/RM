@@ -79,7 +79,7 @@ public class SalesInventoryCommandService {
             if(wrongLocation!=0)throw new IllegalArgumentException("Retry location changed");
             return new CommandResult(orderId,"CONFIRMED",0);
         }
-        if(!"PLACED".equals(status))throw new IllegalStateException("Order not confirmable");
+        if(!"PLACED".equals(status))throw new SalesOrderConflictException(SalesOrderConflictException.Code.ORDER_CONFIRM_STATE_INVALID,"Order not confirmable");
         List<Line> lines=lines(tenantId,orderId);
         if(lines.isEmpty())throw new IllegalStateException("Order has no lines");
         // Historical lines cannot reconstruct a buyer-accepted SKU from a live offer.
@@ -112,7 +112,7 @@ public class SalesInventoryCommandService {
         if("COMPLETED".equals(state) || "OUT_FOR_DELIVERY".equals(state)
                 || "READY_FOR_PICKUP".equals(state) || "REVERSE_PICK_PENDING".equals(state)
                 || "REJECTED".equals(state))
-            throw new IllegalStateException("Order cannot be cancelled");
+            throw new SalesOrderConflictException(SalesOrderConflictException.Code.ORDER_CANCEL_STATE_INVALID,"Order cannot be cancelled");
         SalesOrderPreparationService.assertNoOpenException(jdbc,tenantId,orderId);
         // FC-40/DEC-SAL-02 conservative policy: physical pick evidence is append-only.
         // Do not release stock or cancel an order after any line has been picked.
@@ -122,7 +122,7 @@ public class SalesInventoryCommandService {
             WHERE tenant_id=? AND order_id=?
             """,Integer.class,tenantId,orderId);
         if(picked!=null && picked>0)
-            throw new IllegalStateException("ORDER_CANCEL_REQUIRES_REVERSE_PICK");
+            throw new SalesOrderConflictException(SalesOrderConflictException.Code.ORDER_CANCEL_REQUIRES_REVERSE_PICK,"ORDER_CANCEL_REQUIRES_REVERSE_PICK");
         List<UUID> active=jdbc.query("""
             SELECT id FROM crm.inv_stock_reservation
             WHERE tenant_id=? AND order_id=? AND state='ACTIVE'
@@ -156,7 +156,7 @@ public class SalesInventoryCommandService {
             WHERE tenant_id=? AND id=?
             """,String.class,tenantId,orderId);
         if(!"STANDARD".equals(fulfillmentMode))
-            throw new IllegalStateException("ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
+            throw new SalesOrderConflictException(SalesOrderConflictException.Code.ORDER_FULFILL_REQUIRES_PICKUP_PROOF,"ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
         if("COMPLETED".equals(state)) {
             int expected=lines(tenantId,orderId).size();
             Integer completed=jdbc.queryForObject("""
@@ -168,7 +168,7 @@ public class SalesInventoryCommandService {
             return new CommandResult(orderId,state,0);
         }
         if(!"CONFIRMED".equals(state) && !"PREPARING".equals(state))
-            throw new IllegalStateException("Order not ready for fulfillment");
+            throw new SalesOrderConflictException(SalesOrderConflictException.Code.ORDER_FULFILL_STATE_INVALID,"Order not ready for fulfillment");
         SalesOrderPreparationService.assertNoOpenException(jdbc,tenantId,orderId);
         // FC-40 interim safety fence: once physical picking has begun,
         // the generic completion path cannot bypass the secure handover.
@@ -178,7 +178,7 @@ public class SalesInventoryCommandService {
             WHERE tenant_id=? AND order_id=?
             """,Integer.class,tenantId,orderId);
         if(picked!=null && picked>0)
-            throw new IllegalStateException("ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
+            throw new SalesOrderConflictException(SalesOrderConflictException.Code.ORDER_FULFILL_REQUIRES_PICKUP_PROOF,"ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
         int lineCount=lines(tenantId,orderId).size();
         List<UUID> active=jdbc.query("""
             SELECT id FROM crm.inv_stock_reservation

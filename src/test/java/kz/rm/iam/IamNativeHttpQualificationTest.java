@@ -1577,6 +1577,19 @@ class IamNativeHttpQualificationTest {
             .content("{\"expectedVersion\":"+(version+3)+",\"requestKey\":\"qr_http_ready_001\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("READY_FOR_PICKUP"))
             .andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        String sellerOrderPath=prefix+"/sales/orders/"+order;
+        var readyBeforeConflict=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        mvc.perform(write(post(sellerOrderPath+"/confirm"),owner,oc)
+            .content("{\"warehouseId\":\""+warehouse+"\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_CONFIRM_STATE_INVALID"));
+        mvc.perform(write(post(sellerOrderPath+"/cancel"),owner,oc))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_CANCEL_STATE_INVALID"));
+        mvc.perform(write(post(sellerOrderPath+"/fulfill"),owner,oc))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_FULFILL_REQUIRES_PICKUP_PROOF"))
+            .andExpect(header().string("Cache-Control","no-store"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,readyBeforeConflict,"ready order rejects ordinary confirm/cancel/fulfill");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",
+            Long.class,tenant,order)).isEqualTo(readyVersion);
         String ref=mapper.readTree(mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
         String proof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof"),buyer,bc)
