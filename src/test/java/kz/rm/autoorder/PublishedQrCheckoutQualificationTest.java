@@ -539,6 +539,160 @@ class PublishedQrCheckoutQualificationTest {
         assertThat(orders(f)).isEqualTo(1);
     }
 
+    @Test void xdPublishedQrPriceVsCheckoutBothCommitOrdersPg() throws Exception {
+        xdSellerCheckoutRace("PRICE",false);
+        xdSellerCheckoutRace("PRICE",true);
+    }
+
+    @Test void xdPublishedQrHideVsCheckoutBothCommitOrdersPg() throws Exception {
+        xdSellerCheckoutRace("HIDE",false);
+        xdSellerCheckoutRace("HIDE",true);
+    }
+
+    @Test void xdPublishedQrRevokeVsCheckoutBothCommitOrdersPg() throws Exception {
+        xdSellerCheckoutRace("REVOKE",false);
+        xdSellerCheckoutRace("REVOKE",true);
+    }
+
+    // Fixed owner-table inventory. Compare contents, not merely row counts.
+    // These fixtures exercise service commands, not HTTP or signed JWT validation.
+    private java.util.Map<String,List<String>> xdCheckoutFingerprints(Fixture f) {
+        var result=new java.util.TreeMap<String,List<String>>();
+        for(String table:List.of("crm.sales_order","crm.sales_order_line","crm.sales_order_status_event",
+                "crm.sales_checkout_receipt","crm.sales_order_qr_reference","crm.sales_accepted_quote",
+                "crm.inv_stock_balance","crm.inv_stock_reservation","crm.inv_stock_movement",
+                "crm.int_canonical_fact")){
+            result.put(table,jdbc.queryForList("SELECT md5(to_jsonb(t)::text) AS fingerprint FROM "+table+
+                " t WHERE tenant_id=? ORDER BY fingerprint",String.class,f.tenant()));
+        }
+        return result;
+    }
+
+    private java.util.Map<String,List<String>> xdSellerFingerprints(Fixture f) {
+        var result=new java.util.TreeMap<String,List<String>>();
+        for(String table:List.of("crm.cat_item","crm.store_front","crm.store_offer",
+                "crm.store_offer_price_revision","crm.store_offer_qr_ref","crm.store_offer_qr_receipt",
+                "crm.store_offer_commercial_context")){
+            result.put(table,jdbc.queryForList("SELECT md5(to_jsonb(t)::text) AS fingerprint FROM "+table+
+                " t WHERE tenant_id=? ORDER BY fingerprint",String.class,f.tenant()));
+        }
+        return result;
+    }
+
+    private void xdSellerCheckoutRace(String action,boolean sellerFirst) throws Exception {
+        try(var c=dataSource.getConnection()){
+            Assumptions.assumeTrue("PostgreSQL".equals(c.getMetaData().getDatabaseProductName()));
+        }
+        var f=setup();
+        var buyer=mvpBuyer(true);
+        String requestKey=key(),qrKey=key();
+        var before=xdCheckoutFingerprints(f);
+        var sellerBefore=xdSellerFingerprints(f);
+        var accepted=new java.util.concurrent.atomic.AtomicReference<AutoOrderService.CheckoutResult>();
+        var firstCheckoutSnapshot=new java.util.concurrent.atomic.AtomicReference<java.util.Map<String,List<String>>>();
+        var firstSellerSnapshot=new java.util.concurrent.atomic.AtomicReference<java.util.Map<String,List<String>>>();
+        Runnable checkout=()->{
+            accepted.set(buy(f,buyer,2,0,new BigDecimal("250"),requestKey));
+            firstCheckoutSnapshot.set(xdCheckoutFingerprints(f));
+        };
+        Runnable change=()->{
+            switch(action){
+                case "PRICE" -> assertThat(sellerOffers.updatePrice(f.seller(),f.tenant(),f.offer(),
+                    "Revised QR item",new BigDecimal("310"),"KZT",0).rowVersion()).isEqualTo(1);
+                case "HIDE" -> assertThat(sellerOffers.hide(f.seller(),f.tenant(),f.offer(),0).state().name()).isEqualTo("HIDDEN");
+                case "REVOKE" -> assertThat(qr.revoke(f.seller(),f.tenant(),f.offer(),1,0,qrKey).state().name()).isEqualTo("REVOKED");
+                default -> throw new AssertionError("Unexpected fixture operation");
+            }
+            firstSellerSnapshot.set(xdSellerFingerprints(f));
+        };
+        String rejected=switch(action){
+            case "PRICE" -> "PRICE_RECONFIRM_REQUIRED";
+            case "HIDE" -> "Offer unavailable or SKU not a published PRODUCT";
+            case "REVOKE" -> "QR_UNAVAILABLE";
+            default -> throw new AssertionError("Unexpected fixture operation");
+        };
+        var tx=new TransactionTemplate(transactions);
+        var held=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var holderPid=new CompletableFuture<Integer>();
+        var waiterPid=new CompletableFuture<Integer>();
+        try(var pool=Executors.newFixedThreadPool(2)){
+            try{
+                var first=pool.submit(()->tx.execute(status->{
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    (sellerFirst?change:checkout).run();
+                    held.countDown();
+                    awaitLatch(release);
+                    return true;
+                }));
+                assertThat(held.await(10,TimeUnit.SECONDS)).isTrue();
+                var second=pool.submit(()->tx.execute(status->{
+                    waiterPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                    (sellerFirst?checkout:change).run();
+                    return true;
+                }));
+                int holder=holderPid.get(10,TimeUnit.SECONDS),waiter=waiterPid.get(10,TimeUnit.SECONDS);
+                long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                boolean blocked=false;
+                while(System.nanoTime()<deadline){
+                    blocked=Boolean.TRUE.equals(jdbc.queryForObject("SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",
+                        Boolean.class,holder,waiter));
+                    if(blocked)break;
+                    Thread.sleep(20);
+                }
+                assertThat(blocked).as(action+" / actual checkout-seller lock ordering").isTrue();
+                release.countDown();
+                assertThat(first.get(30,TimeUnit.SECONDS)).isTrue();
+                if(sellerFirst){
+                    assertThatThrownBy(()->second.get(30,TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class).hasRootCauseMessage(rejected);
+                    assertThat(accepted.get()).isNull();
+                    assertThat(xdCheckoutFingerprints(f)).isEqualTo(before);
+                    assertThat(salesEffects(f)).containsExactly(0,0,0,0,0,0);
+                }else{
+                    assertThat(second.get(30,TimeUnit.SECONDS)).isTrue();
+                    assertThat(xdCheckoutFingerprints(f)).isEqualTo(firstCheckoutSnapshot.get());
+                    assertThat(salesEffects(f)).containsExactly(1,1,1,1,1,0);
+                }
+            }finally{release.countDown();}
+        }
+        assertThat(xdSellerFingerprints(f)).isEqualTo(firstSellerSnapshot.get());
+        assertThat(xdSellerFingerprints(f)).isNotEqualTo(sellerBefore);
+        var committed=xdCheckoutFingerprints(f);
+        var sellerCommitted=xdSellerFingerprints(f);
+        // A changed offer or revoked alias must never create a second order on stale terms.
+        assertThatThrownBy(()->buy(f,buyer,2,0,new BigDecimal("250"),key()))
+            .hasMessage(rejected);
+        if(!sellerFirst){
+            var original=accepted.get();
+            UUID order=original.order().orderId();
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                BigDecimal.class,f.tenant(),order)).isEqualByComparingTo("500");
+            assertThat(jdbc.queryForObject("SELECT currency FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                String.class,f.tenant(),order)).isEqualTo("KZT");
+            assertThat(jdbc.queryForObject("SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                BigDecimal.class,f.tenant(),order)).isEqualByComparingTo("250");
+            assertThat(jdbc.queryForObject("SELECT title_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                String.class,f.tenant(),order)).isEqualTo("QR Commercial Item");
+            assertThat(jdbc.queryForObject("SELECT quantity FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                Integer.class,f.tenant(),order)).isEqualTo(2);
+            assertThat(buy(f,buyer,2,0,new BigDecimal("250"),requestKey).order().orderId()).isEqualTo(order);
+            var own=orderQr.readOwn(buyer.actor(),storedOrderRef(f,order));
+            assertThat(own.totalAmount()).isEqualByComparingTo("500");
+            assertThat(own.lines().getFirst().unitPrice()).isEqualByComparingTo("250");
+        }
+        assertThat(xdCheckoutFingerprints(f)).isEqualTo(committed);
+        assertThat(xdSellerFingerprints(f)).isEqualTo(sellerCommitted);
+        if(sellerFirst && "PRICE".equals(action)){
+            var fresh=buy(f,buyer,2,1,new BigDecimal("310"),requestKey);
+            assertThat(jdbc.queryForObject("SELECT total_amount FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                BigDecimal.class,f.tenant(),fresh.order().orderId())).isEqualByComparingTo("620");
+            assertThat(jdbc.queryForObject("SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                BigDecimal.class,f.tenant(),fresh.order().orderId())).isEqualByComparingTo("310");
+            assertThat(salesEffects(f)).containsExactly(1,1,1,1,1,0);
+        }
+    }
+
     @Test void qr03RevokeBlocksNewCheckoutYetExactCommittedReplayWorks() {
         var f=setup();var buyer=mvpBuyer(true);String requestKey=key();
         var first=buy(f,buyer,1,0,new BigDecimal("250"),requestKey);

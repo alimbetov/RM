@@ -159,6 +159,11 @@ jobs:
               'kz.rm.iam.VirtualEnterpriseWorkforceSimulationTest': {
                   'enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer',
               },
+              'kz.rm.autoorder.PublishedQrCheckoutQualificationTest': {
+                  'xdPublishedQrPriceVsCheckoutBothCommitOrdersPg',
+                  'xdPublishedQrHideVsCheckoutBothCommitOrdersPg',
+                  'xdPublishedQrRevokeVsCheckoutBothCommitOrdersPg',
+              },
               'kz.rm.iam.IamNativeHttpQualificationTest': {
                   'suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions',
                   'readyPickerOffboardingAndRehireUseNativeHttp',
