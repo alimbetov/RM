@@ -1252,6 +1252,19 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(offerPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
         if(!reverse){
             // Exercise discovery with a real second offer and a fresh role revocation.
+            // THIRD-Q.1: failed creation must not create an offer, history or audit.
+            var beforeRejectedCreate=jdbc.queryForList("SELECT * FROM crm.store_offer WHERE tenant_id=? ORDER BY id",tenant);
+            var beforeRejectedCreateHistory=jdbc.queryForList("SELECT * FROM crm.store_offer_price_revision WHERE tenant_id=? ORDER BY id",tenant);
+            var beforeRejectedCreateAudit=jdbc.queryForList("SELECT * FROM crm.audit_event WHERE tenant_id=? AND action_code='STOREFRONT_OFFER_CREATED' ORDER BY id",tenant);
+            String badOffer=mapper.writeValueAsString(java.util.Map.of("catalogItemId",UUID.randomUUID().toString(),
+                "title","Missing item","amount",100,"currency","KZT"));
+            mvc.perform(write(post(storeRoot+"/offers"),owner,oc).content(badOffer))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CATALOG_ITEM_NOT_ELIGIBLE"));
+            mvc.perform(write(post(storeRoot+"/offers"),buyer,bc).content(badOffer))
+                .andExpect(status().isForbidden());
+            assertThat(jdbc.queryForList("SELECT * FROM crm.store_offer WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(beforeRejectedCreate);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.store_offer_price_revision WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(beforeRejectedCreateHistory);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.audit_event WHERE tenant_id=? AND action_code='STOREFRONT_OFFER_CREATED' ORDER BY id",tenant)).isEqualTo(beforeRejectedCreateAudit);
             String another=mapper.readTree(mvc.perform(write(post(storeRoot+"/offers"),owner,oc)
                 .content(mapper.writeValueAsString(java.util.Map.of("catalogItemId",itemId.toString(),
                     "title","Second draft","amount",110,"currency","KZT"))))
@@ -1291,6 +1304,27 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3));
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=? AND action_code IN ('STOREFRONT_CREATED','STOREFRONT_PUBLISHED','STOREFRONT_PAUSED')",
                 Integer.class,tenant,UUID.fromString(store.get("id").asText()))).isEqualTo(4);
+            UUID secondId=UUID.fromString(another);
+            var beforeDraftDenials=jdbc.queryForList("SELECT * FROM crm.store_offer WHERE tenant_id=? AND id=?",tenant,secondId);
+            var beforeDraftAudit=jdbc.queryForList("SELECT * FROM crm.audit_event WHERE tenant_id=? AND entity_id=? ORDER BY id",tenant,secondId);
+            for(String action:java.util.List.of("pause","hide"))
+                mvc.perform(write(post(secondPath+"/"+action),owner,oc).content("{\"expectedVersion\":0}"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OFFER_INVALID_STATE"));
+            mvc.perform(write(post(secondPath+"/publish"),owner,oc).content("{\"expectedVersion\":99}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_OFFER_VERSION"));
+            for(String action:java.util.List.of("publish","pause","hide"))
+                mvc.perform(write(post(secondPath+"/"+action),buyer,bc).content("{\"expectedVersion\":0}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(write(post(secondPath+"/approve-kzt"),owner,oc).content("{\"amount\":125,\"expectedVersion\":0}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FX_SELLER_APPROVAL_PUBLISHED_ONLY"));
+            mvc.perform(get(secondPath+"/qr").secure(true).cookie(owner))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QR_NOT_ISSUED"));
+            mvc.perform(write(post(secondPath+"/qr"),owner,oc).content("{\"expectedVersion\":0,\"requestKey\":\"fas_draft_issue_001\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QR_OFFER_NOT_PUBLISHED"));
+            assertThat(jdbc.queryForList("SELECT * FROM crm.store_offer WHERE tenant_id=? AND id=?",tenant,secondId)).isEqualTo(beforeDraftDenials);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.audit_event WHERE tenant_id=? AND entity_id=? ORDER BY id",tenant,secondId)).isEqualTo(beforeDraftAudit);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,secondId)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,secondId)).isZero();
             mvc.perform(write(post(secondPath+"/publish"),owner,oc).content("{\"expectedVersion\":0}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1));
             String priceBody="{\"title\":\"Second updated\",\"amount\":120,\"currency\":\"KZT\",\"expectedVersion\":1}";
@@ -1331,6 +1365,18 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.generation").value(1))
                 .andExpect(jsonPath("$.rowVersion").value(0)).andReturn().getResponse().getContentAsString());
             String firstRef=firstQr.get("publicRef").asText();
+            // THIRD-Q.3: exact HTTP receipt replay and stale distinct command.
+            mvc.perform(write(post(secondPath+"/qr"),owner,oc).content(issue))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(firstRef))
+                .andExpect(jsonPath("$.generation").value(1));
+            mvc.perform(write(post(secondPath+"/qr"),owner,oc)
+                .content("{\"expectedVersion\":4,\"requestKey\":\"fas_stale_issue_001\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_OFFER_VERSION"));
+            mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].publicRef").value(firstRef)).andExpect(jsonPath("$[0].state").value("ACTIVE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,secondId)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,secondId)).isEqualTo(1);
             String firstPublic="/api/v1/public/storefront/offers/"+firstRef;
             mvc.perform(get(firstPublic).secure(true)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.unitPrice").value(120))
@@ -1399,6 +1445,13 @@ class IamNativeHttpQualificationTest {
             mvc.perform(get(secondPath+"/qr/status").secure(true).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].generation").value(2))
                 .andExpect(jsonPath("$[0].state").value("REVOKED"));
+            mvc.perform(get(secondPath+"/qr").secure(true).cookie(owner))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QR_NOT_ISSUED"));
+            mvc.perform(write(post(secondPath+"/qr"),owner,oc).content(issue))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.publicRef").value(firstRef))
+                .andExpect(jsonPath("$.state").value("ACTIVE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_ref WHERE tenant_id=? AND offer_id=? AND state='ACTIVE'",Integer.class,tenant,secondId)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_qr_receipt WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,secondId)).isEqualTo(4);
             // Existing offer, missing context: distinguish onboarding from a missing object.
             mvc.perform(get(secondPath+"/commercial-context").secure(true).cookie(owner))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMERCIAL_CONTEXT_NOT_CONFIGURED"));
@@ -1417,6 +1470,16 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(confirmed.get("id").asText()));
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_commercial_context WHERE tenant_id=? AND offer_id=?",
                 Integer.class,tenant,UUID.fromString(another))).isEqualTo(1);
+            // THIRD-Q.2: change context without changing commercial price revision.
+            var contextPriceBefore=jdbc.queryForList("SELECT * FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=? ORDER BY id",tenant,secondId);
+            String changedContext=contextBody.replace("expectedContextRevision\":0","expectedContextRevision\":1").replace("PIECE","BOX");
+            mvc.perform(write(put(secondPath+"/commercial-context"),owner,oc).content(changedContext))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.unitCode").value("BOX"));
+            mvc.perform(write(put(secondPath+"/commercial-context"),owner,oc).content(changedContext))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_COMMERCIAL_CONTEXT"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_commercial_context WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,secondId)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",Long.class,tenant,secondId)).isEqualTo(5L);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=? ORDER BY id",tenant,secondId)).isEqualTo(contextPriceBefore);
             String approved="{\"amount\":125,\"expectedVersion\":5}";
             mvc.perform(write(post(secondPath+"/approve-kzt"),owner,oc).content(approved))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unitPrice").value(125))
@@ -1436,10 +1499,29 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(get(endpoint).secure(true).cookie(owner)).andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
             mvc.perform(get(secondPath+"/commercial-context").secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(owner).param("page","1").param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].newPrice").value(120));
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(owner).param("page","3").param("size","1"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(owner).param("page","-1")).andExpect(status().isBadRequest());
+            mvc.perform(get(secondPath+"/price-history").secure(true).cookie(buyer)).andExpect(status().isForbidden());
             String manageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
             mvc.perform(write(delete(manageGrant),owner,oc)).andExpect(status().isNoContent());
             for(String endpoint:java.util.List.of(storeRoot,storeRoot+"/offers",storePath,offerPath,secondPath+"/qr/status"))
                 mvc.perform(get(endpoint).secure(true).cookie(employee)).andExpect(status().isForbidden());
+            for(String endpoint:java.util.List.of(secondPath+"/price-history",secondPath+"/qr"))
+                mvc.perform(get(endpoint).secure(true).cookie(employee)).andExpect(status().isForbidden());
+            var revokedOfferBefore=jdbc.queryForList("SELECT * FROM crm.store_offer WHERE tenant_id=? AND id=?",tenant,secondId);
+            var revokedAuditBefore=jdbc.queryForList("SELECT * FROM crm.audit_event WHERE tenant_id=? AND entity_id=? ORDER BY id",tenant,secondId);
+            for(String action:java.util.List.of("pause","hide"))
+                mvc.perform(write(post(secondPath+"/"+action),employee,ec).content("{\"expectedVersion\":6}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(write(post(secondPath+"/approve-kzt"),employee,ec).content("{\"amount\":130,\"expectedVersion\":6}"))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(secondPath+"/qr"),employee,ec).content(issue)).andExpect(status().isForbidden());
+            assertThat(jdbc.queryForList("SELECT * FROM crm.store_offer WHERE tenant_id=? AND id=?",tenant,secondId)).isEqualTo(revokedOfferBefore);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.audit_event WHERE tenant_id=? AND entity_id=? ORDER BY id",tenant,secondId)).isEqualTo(revokedAuditBefore);
             mvc.perform(write(put(manageGrant),owner,oc)).andExpect(status().isNoContent());
             mvc.perform(get(storeRoot+"/offers").secure(true).cookie(employee))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
