@@ -1,0 +1,205 @@
+# RM-MVP-ONBOARD-R1U/R1 — Unified Product XLSX: функциональное и техническое задание
+
+Дата: 2026-12-04. Ветка: base_dev. Source baseline: 2163e0094bd07cada80187026ac11f6f4d434f5c. Статус: SPEC SAVED / DESIGN REVIEW REQUIRED / IMPLEMENTATION HOLD. Запрос владельца: один удобный выгружаемый Excel-шаблон для товаров, цен и количества, с контролируемой загрузкой. Это детализация §9 [действующего ONBOARD-01](RM-MVP-ONBOARD-01-XLSX-SELLER-EDITS-TENANT-RBAC-R1.md), не второй управляющий реестр, не изменение denominator 59 BSR, не самостоятельная подсистема. Нормативы: [MVP Freeze](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md), [FAS FINAL](RM-FAS-ALL-R1.md), [seller edit diagnostic](../reviews/RM-SELLER-EDIT-R0-DIAGNOSTIC-2026-11-24.md). При конфликте нормативов — HOLD и явное решение владельца, не ослабление требований. GATE-0 SERVICE_FUNCTIONAL_COMPLETE@SHA, SELLER_EDIT_SECURITY_PASS, §6 SEC/EDIT, G2 и production gates сохранены. Настоящее ТЗ разрешает проектирование, но не начало XLSX runtime до G0/R0, не объявляет qualification PASS. Граница первоначального среза не является заменой всех ранее согласованных ONBOARD режимов.
+
+## 1. Цель и критерий продукта
+
+Новый сотрудник с необходимыми правами способен загрузить до 1000 товарных строк без ручного повторения карточек, цен и приходов. Он видит конкретный результат по каждой строке до подтверждения, понимает отличие каталожной цены от розничного предложения и прихода от остатка, исправляет ошибки в исходном Excel. После подтверждения получает достоверный итог, доступный после потери ответа, без повторных эффектов. Экран должен быть понятным без знания UUID, SQL, rowVersion, requestKey и доменных enum. Существующая ручная работа остаётся доступной. Нет цели заменить складской/бухгалтерский учёт, создавать ERP import engine или мигрировать внешнюю БД.
+
+### 1.1 Scope и очередность
+
+| ID | Mode | Что делает | Что не делает |
+|---|---|---|---|
+| UC-01 | INITIAL_CREATE | Новый PRODUCT SKU, опциональная группа, каталожная KZT цена, опциональный приход на один склад | Не обновляет существующий SKU, не публикует, не создаёт offer автоматически |
+| UC-02 | CATALOG_EDIT | Экспорт и разрешённые изменения существующих карточек с CAS | Не меняет SKU, kind, tenant, не обходит DRAFT-only ограничения |
+| UC-03 | PRICE_UPDATE | Явный CATALOG_PRICE или OFFER_PRICE; новая разрешённая ревизия/обычное изменение owner | Не пересчитывает принятые quotes/orders, не делает FX_AUTO |
+| UC-04 | STOCK_RECEIVE | Приход >0 по стабильному документу на выбранный склад | Не устанавливает абсолютный остаток, не корректирует резервы |
+| UC-05 | RESULT/RETRY | Просмотр результата и безопасное повторение | Не повторяет бизнес-эффект |
+
+UC-01 — первый поставляемый срез после G0/R0. UC-02..04 — последующие срезы исходного ONBOARD §4–8, квалифицируются отдельно; UC-05 обязателен для каждого пишущего режима. Отдельное штатное управление публикацией и предложениями после INITIAL_CREATE, включая выбор действующего storefront и существующие grants. Не обещать массовую публикацию через настоящий импорт. Существующие четыре шаблона §4 остаются совместимыми техническими контрактами, но один workbook не превращается в четыре независимо подтверждённых записи.
+
+## 2. Source contract review
+
+Статические наблюдения на baseline (не исполняемая квалификация):
+- CatalogItemService.createDraft принимает SKU, PRODUCT, sourceLocale, sourceName, modelCode. SKU/model: trim, NFC, uppercase Locale.ROOT, regex [A-Z0-9][A-Z0-9._/-]{0,79}. Title trim, 1..240 Java chars. Locale ru/kk/en/zh-Hans; локализованные шаблоны первой поставки ru/kk/en. Никакого универсального UOM в этом контракте.
+- CatalogGroupService.search/getNode требуют CATALOG_READ; assign требует CATALOG_WRITE, проверяет kind и immutable node id, использует отдельную assignment revision; код не равен identity. Owner допускает исторический node: импорт не вправе выдавать read-only проверку current head за защищённый CAS.
+- CatalogItemService.addPriceRevision требует CATALOG_PRICE_MANAGE, item rowVersion, currency, validFrom; archived запрещён, amount>=0, scale<=4, повтор validFrom отклоняется. Публикация требует исходный перевод и effective price. Каталожная цена не равна offer price. Реальная DB precision/scale и границы Instant подлежат проверке R0.
+- AuthenticatedInventoryCommands.receive вызывает транзакционный InventoryAuthorizedCommandService.receive, INVENTORY_RECEIVE; warehouse assignment проверяется при strict service mode. StockEligibility.requireReceivable допускает неархивный PRODUCT, в том числе DRAFT; requireReservable требует PUBLISHED. Следовательно draft+receipt концептуально допустим без публикации, но составной commit ещё не доказан. InventoryMovementService: положительное количество, precision<=19, scale<=4, requestKey 8..100 ASCII [A-Za-z0-9_-], immutable movement и canonical fact в TX; request stripe до owner row/stock (внешняя scope admission предшествует движению). Source ref обычного receipt не является универсальным номером документа поставки; нельзя считать существующий requestKey полным документным registry.
+- StorefrontOfferService.createDraft/updatePrice отделены от publish. Offer currency/state/version gates сохраняются. confirmCommercialContext(unitCode,taxBasis) требует отдельной authorisation, не является единицей складского учёта.
+- Native VerifiedActor действует только в owning session-admitted transaction. NativeSessionService.withActor / withActorReadCommitted не разрешают сохранение actor в preview, thread-local или передачу в отдельную TX/JVM; OIDC допускается только в квалифицированном режиме. TenantAuthorization.requireForCommand MANDATORY; current grants, account/workspace fences; enforced RBAC проверять отдельно, fallback membership запрещён для импорта.
+- RmHttpErrorHandler использует RmProblems / ProblemDetail. Generic IllegalArgumentException -> INVALID_REQUEST, SecurityException -> ACCESS_DENIED, IOException -> BINARY_IO_UNAVAILABLE; не обещать новых HTTP code mappings без G2 tests.
+- Источники: [CatalogItemService](../../src/main/java/kz/rm/catalog/CatalogItemService.java), [CatalogGroupService](../../src/main/java/kz/rm/catalog/CatalogGroupService.java), [StockEligibility](../../src/main/java/kz/rm/inventory/StockEligibility.java), [InventoryMovementService](../../src/main/java/kz/rm/inventory/InventoryMovementService.java), [InventoryAuthorizedCommandService](../../src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java), [StorefrontOfferService](../../src/main/java/kz/rm/storefront/StorefrontOfferService.java), [VerifiedActor](../../src/main/java/kz/rm/iam/VerifiedActor.java), [NativeSessionService](../../src/main/java/kz/rm/iam/NativeSessionService.java). В R0 повторно проверить применимость к HEAD и реальные SQL constraints; не копировать исторический source review как PASS.
+
+## 3. Пользовательский сценарий
+
+1. Войти, выбрать активное предприятие. RM показывает только допустимые режимы. Для данных/склада без grant не отображать чужие названия/числа.
+2. Выбрать INITIAL_CREATE, язык названия, при необходимости назначенный активный склад, документ поступления, effectiveAt для цены. Склад/документ обязательны при любой quantityDelta>0; иначе отсутствуют. KZT фиксирован для первого выпуска. Время цены явно показывается, например «действует с момента проверки» (server Instant фиксируется на successful preview), не меняется при apply/replay; пользователь может осознанно выбрать допустимую будущую дату. Никаких автоматических backdated stock postings.
+3. Скачать актуальный шаблон, открыть Excel/LibreOffice, заполнить строки. Список категорий текущего tenant, примеры отдельно, артикул форматирован как текст. Пользователь может вставить данные обычным copy/paste.
+4. Загрузить workbook. Проверка полного файла, без бизнес-записей. Превью показывает действия и предупреждения, количество новых SKU, ценовых ревизий, приходов; склад/документ/effectiveAt явно видны. Список ошибок содержит номер физической строки Excel и поле.
+5. Если есть ошибки, кнопка подтверждения недоступна. Скачать тот же набор разрешённых пользовательских данных с диагностикой, исправить и загрузить новый чистый файл либо исправленный error workbook в предусмотренном формате (§4.3). Не требовать заново вводить общие настройки. Любой новый файл/изменение настройки создаёт новый preview, старое подтверждение не применяется к изменённому содержимому.
+6. Если ошибок нет, явное подтверждение плана и warnings, apply. При timeout UI не пишет «неуспешно» или «успешно» без receipt; повторяет тот же requestKey либо запрашивает его результат. Не предлагает загрузить заново новым документом при неизвестном результате.
+7. Получить итог с количествами и пооперационными статусами. DRAFT товары не доступны для checkout; карточка может иметь физический остаток без sellable публикации. Ссылка на обычную работу с каталогом/витриной, никакой скрытой публикации.
+
+## 4. Контракт workbook RM-PRODUCT-XLSX-01 v1
+
+### 4.1 Структура
+
+| Лист | Назначение |
+|---|---|
+| RM_DATA | Единственный источник команд; row 1 machine keys, row 2 локализованные подписи, rows 3..1002 data. Машинная строка защищена/может быть скрыта только для удобства, не для безопасности |
+| RM_META | templateId, templateVersion, locale, mode, template context marker, dictionary revision/digest hints; не authority |
+| RM_DICT | Текущие доступные PRODUCT group codes + labels; dropdown с кодом, название рядом; без tenant secrets |
+| RM_GUIDE | Инструкция и примеры, не импортируются |
+| RM_ERRORS | Только в error export; диагностика по rowNo/key; никогда не источник команд |
+
+Sheet names и machine keys фиксированы; локализованные подписи могут отличаться; порядок колонок по v1, неизвестные/дублированные keys или изменение обязательного layout отклоняются. Не выполнять hidden/filtered rows «мимо пользователя»: все data rows проверяются, скрытая заполненная строка — диагностическая ошибка, filter не отбрасывает строки. Merged data cells запрещены. Пустые строки пропускать, не использовать позицию как identity. Максимум 1000 непустых строк и не дальше row 1002; лишние data cells — ошибка. Не интерпретировать RM_DICT/RM_GUIDE как указания. Не полагаться на sheet protection, скрытые ID или проверку клиентом.
+
+### 4.2 Data dictionary INITIAL_CREATE
+
+| Key | Тип и обязательность | Валидация и смысл |
+|---|---|---|
+| sku | TEXT required | Канонический owner normalization; 1..80 ASCII после нормализации; reject numeric/formula/date cell, не угадывать ведущие нули. Дубли после нормализации — все затронутые строки. |
+| title | TEXT required | Trim 1..240 согласно owner; blank error; управляющие символы/неподдерживаемые текстовые значения отклонять до owner. |
+| modelCode | TEXT optional | Та же нормализация/длина что SKU, blank -> absent. |
+| groupCode | TEXT optional | Точное соответствие текущему PRODUCT group code в tenant; label не identity. Resolve exact node id/revision в preview. Blank -> no assignment. |
+| unitPrice | DECIMAL optional | CATALOG_PRICE KZT; blank -> no command; 0 допустим только по owner/DB, показывать предупреждение ZERO_PRICE; negative reject; scale<=4, точность подтверждается R0; без FX и округления. |
+| quantityDelta | DECIMAL optional | blank/0 -> no movement; >0 -> RECEIPT; precision<=19, scale<=4 и итоговый owner/DB bound; negative reject; не является onHand. |
+
+Числовая ячейка читается из исходного OOXML decimal lexical representation (не double); применять owner limit после точной нормализации (trailing zero canonicalization явно тестируется, не округление). Excel ограничен примерно 15 значащими цифрами: ввод больших точных чисел как TEXT, иначе reject при обнаруживаемой недостоверной точности; уже потерянные Excel цифры восстановить нельзя, инструкция предупреждает. Для TEXT decimal допускается цифры и одна десятичная точка либо запятая, без разделителей тысяч, валютных символов, экспоненты и неоднозначных дат; numeric scientific serialization допускается только как точное bounded decimal. Reject NaN, infinity, date/time style, bool, error/formula. Запрещены конвертация валют, UOM, налоговая/финансовая оценка, supplier/cost и purchase price в v1. Пробельное значение опционального поля — absent, не DELETE. Цена и количество не суммируются как деньги в preview, если это не квалифицированная метрика.
+
+Глобальные настройки вне RM_DATA: trusted tenant and actor, mode, sourceLocale, warehouseId, documentRef, priceTarget, validFrom, templateId/version. Данные пользователя в meta только hints; сервер сверяет с контекстом, никогда не принимает tenant/user/role/warehouse IDs из data. Шаблон для одного tenant не становится разрешением на импорт в другой.
+
+### 4.3 Файл ошибок и последующие режимы
+
+Error workbook сохраняет исходные допустимые RM_DATA values/row positions и добавляет RM_ERRORS (rowNo, field, code, severity, localizedMessage), без чужих значений. Его можно исправить и повторно загрузить: RM_ERRORS игнорируется как диагностический лист, проверки выполняются заново; ошибочные формулы/макросы/внешние связи не копируются, опасный исходный workbook не отражается в файл. Строки с опасными ячейками возвращаются только как безопасный буквальный текст либо пустое поле с диагностикой. Не создавать Excel formulas/hyperlinks из пользовательского текста. Для CATALOG_EDIT и PRICE_UPDATE отдельные versioned layout/mode с экспортированным server-bound identity/version, явными редактируемыми колонками; blank means unchanged, очистка не поддерживается без отдельного owner contract. OFFER_PRICE не отождествлять с каталогом; offer ID определяется однозначно из авторизованного выбора, не «первое предложение». STOCK_RECEIVE использует sku, quantityDelta и глобальный документ; не принимает zero rows как успешный приход. Детализация этих режимов проходит отдельный review до их реализации.
+
+## 5. Validation pipeline и DTO (концептуальный service contract)
+
+PARSE -> NORMALIZE -> ADMIT -> RESOLVE -> PLAN -> PREVIEW -> APPLY -> RESULT. Проверка размера/типа и parser до длинной DB transaction, до доступа к бизнес-данным — admission. Сырые входные данные не логировать. Parsing без записи; owner reads только авторизованные. Native session проверяется повторно при preview и apply; VerifiedActor существует только в его текущей транзакции. Никакого хранения actor/cookie/JWT в workbook или preview.
+
+- TemplateRequest(mode, locale, scopedContext); TemplateResult(fileName, mimeType, version, bytes).
+- ValidateRequest(templateId, version, settings, bounded XLSX bytes); PreviewResult(previewId? only if confirmable, expiresAt?, planDigest?, settingsSummary, rowCount, operationCounts, warningCount, errorCount, issues, rows).
+- RowPreview(rowNo, sku, disposition CREATE/UPDATE/UNCHANGED/REJECT, actions[], warnings[]). ActionPreview(kind, authorized old/new values, proposed effectiveAt, target identity only if visible). Issues ordered by rowNo, field ordinal, stable code; all detectable errors bounded, count exact if not truncated; no confirm if truncation or structural failure. Warnings and errors separate from row counts; one row may have several issues.
+- ApplyRequest(previewId, planDigest, requestKey, acknowledgedWarningsDigest); immutable context, no writable values. ApplyResult(receiptId, committedAt, counts, rowResults). Result read by receiptId or original requestKey, fresh admission; no raw hashes, internal storage locators or sensitive tokens in ordinary JSON except opaque plan confirmation values.
+- Per row operations ordered by dependency (create -> group/price as allowed -> receipt), but physical execution may use phased ordering after transaction DAG proof. New item version comes only from actual returned Item. Group assignment revision separate. Price update unchanged comparison must not suppress an explicitly requested different effectiveAt revision; identical operation replay via receipt, not by best-effort value comparison.
+
+Diagnostic code contract (proposed import-specific enum; reuse existing typed owner errors where semantically exact):
+
+| Code | Level | Field/condition |
+|---|---|---|
+| XLSX_INVALID_FORMAT / XLSX_LIMIT_EXCEEDED / XLSX_UNSUPPORTED_VERSION | ERROR | file |
+| XLSX_UNSAFE_CONTENT / XLSX_INVALID_LAYOUT | ERROR | file/cell |
+| FIELD_REQUIRED / FIELD_INVALID / DECIMAL_OUT_OF_RANGE | ERROR | concrete key |
+| SKU_DUPLICATE_IN_FILE / SKU_ALREADY_EXISTS / SKU_UNAVAILABLE | ERROR | sku |
+| GROUP_UNAVAILABLE / GROUP_CHANGED | ERROR | groupCode |
+| PRICE_TARGET_AMBIGUOUS / PRICE_EFFECTIVE_TIME_CONFLICT | ERROR | unitPrice/settings |
+| WAREHOUSE_REQUIRED / WAREHOUSE_UNAVAILABLE | ERROR | settings |
+| DOCUMENT_REQUIRED / DOCUMENT_CONFLICT | ERROR | settings |
+| ZERO_PRICE / NO_PRICE / NO_RECEIPT / DRAFT_NOT_SELLABLE | WARNING | where applicable; no disclosure of foreign state |
+| PREVIEW_EXPIRED / PREVIEW_CHANGED / VERSION_CONFLICT | ERROR | apply; fresh preview required for uncommitted command |
+| REQUEST_KEY_CONFLICT / IMPORT_BUSY / IMPORT_OUTCOME_UNKNOWN | ERROR | apply/result; retry contract §6 |
+
+For foreign and missing references use existing fail-closed semantics, do not expose existence via diagnostics or counts. Localized messages derived from code; stable code not translation. File errors before parsing rows are file-level, not fabricated row errors. An invalid preview is not executable.
+
+## 6. Lifecycle, confirmation and exactly-once effects
+
+States are logical contract, not mandated new tables: INVALID (not confirmable), READY (immutable plan + expiry), EXPIRED (no new apply), COMMITTED (durable immutable receipt). In-flight transaction can be represented as BUSY without durable success claim. Rollback leaves no owner effects and no COMMITTED receipt; retry allowed with valid plan/fresh grants; if outcome uncertain use original key. No permanent APPLYING orphan state is allowed in synchronous first slice. Cancellation before apply simply discards preview; no cancel after commit, use normal owner correction workflow outside import. Do not retain raw workbook by default.
+
+Plan binds actor, tenant, template/version, mode, fileSha256, canonical rowSet digest, resolved target IDs + versions, warehouse, document, price target/currency, effectiveAt, settings, required warning acknowledgement and expiry. Encoding of hash input must be unambiguous/versioned (length-prefixed or canonical typed encoding, no delimiter ambiguity); hash not authorization, opaque previewId unguessable; equality checked server-side. Proposed preview TTL 30 minutes from validation; limits configurable only within qualified caps, measure clock boundaries. Store minimal normalized payload/plan, no credentials. Cross-node/restart preview recovery optional: if uncommitted preview lost, require revalidation; committed result must survive restart independently of preview expiration. Design may use minimal technical persistence with additive migration after G0 and review; volatile cache is not durable receipt.
+
+Two identities:
+1. Operation key scoped by tenant + actor + requestKey; bind normalized settings and payload fingerprint, preview identity, template/version and acknowledgement. Same key/same input after COMMITTED returns original receipt under fresh read/operation grants, even if preview expired or SKU now exists. Same key/different payload conflict. Cross-actor/tenant key use must not return another actor result; if same literal key allowed in a different scope, it is a distinct identity and cannot bypass document uniqueness. Resolve existing committed receipt before stale create checks but after current admission. No re-execution.
+2. Receipt source document identity for any stock-bearing file: (tenant, warehouse, normalized businessDocumentRef) with immutable manifest of normalized SKU + quantities and stable generated per-SKU movement key. DocumentRef proposed trim+NFC, case-sensitive, 1..120 chars, no controls; user instruction preserve same document reference. Scope is one whole document for one warehouse, not row order or file hash. Same document submitted with a new requestKey or different employee: reject DOCUMENT_CONFLICT (do not reveal prior receipt), even if identical; original actor with original key can replay. Changed quantities require separate ordinary correction/new genuine document, not overwrite. No partial re-import/split of one source document in v1. Multiple files for >1000 positions require explicitly distinct legitimate document parts under a future reviewed policy; never silently duplicate. Document identity reserved and committed atomically with business effects; two simultaneous submissions exactly one successful. Document uniqueness pertains to XLSX import, not an assertion that legacy manual receipt exposes a source document field; R0/R1C assess collision with manual receipts and disclose limits. Never infer historical document uniqueness from requestKey alone.
+
+Receipt and owner operations must commit atomically in same PostgreSQL transaction. Receipt contains scoped identity, fingerprint, actual command result references and immutable counts, not full workbook. Use unique DB enforcement or equivalent proven transaction fence; no independent REQUIRES_NEW success insert. Failure after owner mutations before commit rolls back all. Failure after commit before response: exactly one receipt and same replay. Result retention and cleanup: no automatic removal of replay/document tombstones until approved retention policy preserves dedup semantics; preview payload cleanup must not delete receipts. Technical storage schema/lock design to be reviewed at R1B/C, not specified as approved migration here.
+
+## 7. Transaction composition and concurrency (P0)
+
+Dry-run no owner writes (catalog/items/translations/groups/prices, offers, stock, ledger, orders, owner audit/events/canonical facts). Technical preview metadata and existing IAM session activity explicitly not business writes. Use independent SQL fingerprints for before/after. Preview does not reserve rights, versions or stock. Apply re-admits all required owner grants and settings, active assigned warehouse, strict service mode, enforced RBAC, price currency, canonical target identity and CAS within transaction. Recheck before actual commit through existing fences; do not forge actor or weaken revocation. Both revoke orderings must be linearizable (commit first legitimately preserved; revoke first zero effects).
+
+Important lock analysis: Native account/session -> tenant admission; warehouse scope location/scope locks; InventoryMovementService tenant-key stripe is shared across movement/transfer, then owner location/product and stock. Catalog item lock protects price/archive; archive uses nonlocking owner usage checks to avoid inverse locks. Storefront currency/storefront/item/offer locks separate. Group assignment locks item, does not itself enforce current group head. Multiple calls per file can accumulate locks in conflicting order (stripes not sorted by SKU; item-before-location inversion if catalog called before receipt). Do NOT assume sorted spreadsheet rows, @Transactional or retry alone proves no deadlock. R1C must document actual transaction propagation incl. CanonicalFactAppender, Audit/Event paths, FK locks, request stripes and multi-row order; use owner-approved composition/fences if required, not direct domain SQL from importer. For group change between preview/apply require current node under qualified fence or fail GROUP_CHANGED; owner allows historical node, do not silently switch to newest. If no safe current-head fence, HOLD group assignment slice pending owner decision (explicit pin immutable historical revision with user-visible semantics is alternative, not implicit authorization).
+
+Whole-file all-or-nothing is mandatory for batch mode. Test real joins including session transaction, same actor and independent JVM. Lock/statement/transaction timeouts and resource use bounded; choose actual safe limits with R1D measurements. Timeout/deadlock rollback entire batch; retry same key, no parallel half-commit. If full 1000-row safe atomism cannot be proven, do not claim pass: HOLD, propose smaller explicit qualified file cap or separately approved one-row mode per master §5. No hidden chunks, no asynchronous job queue, no external effects inside write TX; no Redis/RabbitMQ, no new generic batch engine.
+
+## 8. Security and infrastructure
+
+Access requires fresh authenticated principal, active account/membership/workspace, enforced RBAC, precise owner grants; read permissions for exposed current values/dictionaries, write permissions for all planned commands, warehouse scope for receipt. OWNER/admin alone not wildcard. Read-only users may access ordinary authorized reads but cannot obtain executable preview/apply. Foreign workspace/group/item/warehouse not exposed. Rehire/role change/session logout/expiry after preview invalidate use if current admission fails; preview token is not capability. Native unsafe HTTP requires existing CSRF/Origin/session cookie; OIDC release separate. Use existing Files/security infrastructure where applicable; no new public upload or reusable file URLs. Uploaded spreadsheet is untrusted even from employee; parser preflight and anti-malware policy compatible with existing Files admission, fail closed if mandated scanner unavailable; do not attach workbook as media or persist PII by default. R1A review need for real ClamAV evidence before G2, no scanner bypass.
+
+Limits: master max 5 MiB input, 1000 data rows, 50 columns. Candidate additional caps for testing/review: 50 MiB aggregate uncompressed OOXML, 10 MiB per entry, 256 ZIP entries, 100000 cells/strings inspected, 1000 row diagnostics with explicit truncation, max 240 chars user title per owner; fail before uncontrolled allocation, preflight actual streamed counts not ZIP header declarations only. Bound XML processing/DTD/entities, external relationships, shared strings/styles and workbook dimensions; reject encrypted/password-protected, macro-enabled, embedded objects, external links, formulas, unsupported archive layouts/duplicate entries/path traversal. No formula evaluation (including cached value). Apache POI existing baseline; R1A verify safe parser APIs/config and no global limit weakening for other report paths. Bound concurrent parse/apply using existing infrastructure; proposed caps require stress/compatibility evidence before activation. No raw workbook, tenant secret, cookie, user token, unescaped formula or stack trace in logs. Safe response/attachment filename, no-store, existing audit and metrics with counts/duration/error code only, no SKU as metric label. No new permanent import permission.
+
+## 9. Proposed G2 HTTP surface (not registered; subject to existing gates)
+
+Prefix /api/v1/tenants/{tenantId}/product-imports; Native session admitted, current controller convention/allowlist reviewed before implementation. No route, OpenAPI path or public/OIDC exposure added by this spec.
+
+| Method/path relative to prefix | Purpose | Contract |
+|---|---|---|
+| GET /template | Generate scoped versioned XLSX | bounded settings/query, XLSX attachment, no-store |
+| POST /validate | Upload and preview | multipart bounded bytes + typed settings; 200 structured validation result even with row errors; invalid transport rejected |
+| POST /apply | Confirm immutable plan | typed JSON previewId/planDigest/requestKey/warnings; 200 committed result including exact replay |
+| GET /results/{receiptId} | Read committed result | scoped read and fresh operation admission |
+| GET /results/by-request/{requestKey} | Resolve uncertain outcome | scoped lookup; no receipt means no confirmed commit observed, not proof in-flight cannot commit |
+| GET /previews/{previewId}/errors | Download safe error workbook | if error export retained under scoped short-lived diagnostic handle; invalid preview still cannot execute |
+
+Separate diagnostic handle may be returned for invalid preview, distinct from executable previewId. Candidate mapping using existing RmProblems: malformed/invalid input 400, unauthenticated 401 per security boundary, denied 403, scoped missing 404 only where existing no-leak convention allows, stale/identity conflict 409, oversized 413, unsupported media 415, limit 429 as applicable, unavailable/lock timeout 503; typed import codes must be deliberately integrated and tested, not generic exception-message parsing. Expired uncommitted plan candidate 409 PREVIEW_EXPIRED. All results no-store. No GET mutation, no new API surface until G2 admission. UI must not make independent per-row writes.
+
+## 10. Acceptance matrix (supplement to SEC-01..24 / EDIT-01..06)
+
+Each ID maps to actual method(s), independent DB oracle, applicable exact SHA/run/job/attempt/artifact digest; no duplicate BSR registry. All mandatory cases zero skips, PostgreSQL for write/lock/migration. Unit tests for pure parser and normalization alone insufficient.
+
+| ID | Scenario | Independent expected proof |
+|---|---|---|
+| U01 | 3 new SKU, one group, mixed price/qty | 3 draft items + translations; exact group assignment/price counts; one movement per positive qty; no offers/orders/publish; actual balances and canonical facts |
+| U02 | blank vs zero vs negative, zero price | absent/zero quantity no position or movement creation; allowed zero price explicit warning; invalid negative blocks file |
+| U03 | leading zeros, NFC/upper, duplicate after normalization | exact stored SKU; reject numeric SKU; duplicate all implicated rows; zero writes |
+| U04 | limits of title/model/SKU/BigDecimal, 15-digit Excel issue | owner parity, no silent rounding; rejected unsupported cases |
+| U05 | 1000 valid rows / 1001 rows / last row invalid | whole valid file or qualified cap; 1001 preflight denial; last error zero owner writes |
+| U06 | group code valid, duplicate label, foreign/wrong-kind, head revision race | exact group node; no implicit create/retarget; both schedules or HOLD |
+| U07 | draft stock admission vs reservation | receipt exists, draft remains not reservable; normal publish/checkout still guarded |
+| U08 | tenant A/B same SKU/warehouse/doc and dual membership | only selected tenant changed; foreign attempts zero effects; no leak |
+| U09 | read-only, owner without grants, RBAC fallback, strict mode disabled | no executable plan or apply, independent no-effect |
+| U10 | revoked role/session/account/membership after preview; warehouse closed/revoked | no commit if revoke wins, admitted prior commit legal if wins; both lock schedules |
+| U11 | exact retry, timeout after commit, separate JVM | same receipt/timestamp/IDs, one price revision and movement per intended command |
+| U12 | same key changed file/settings/actor | conflict/no cross-actor lookup; no write on conflicting reuse |
+| U13 | same document reordered workbook/new key/new actor/concurrent submits | one accepted document, changed manifest rejected, other tenant/warehouse independently allowed only under own grants |
+| U14 | concurrent initial SKU creation, ordinary edit vs price import | one legal winner, no partial item/price/group state |
+| U15 | fault after nth owner operation and before commit | all owner effects + receipt absent; independent SQL fingerprint; retry succeeds once |
+| U16 | hard JVM halt after commit before response | durable receipt, consistent all owner effects, retry from independent JVM same result |
+| U17 | receipt import vs ordinary movement/transfer/stocktake/closure/archive | deterministic lock schedules, conserved onHand/reserved, no deadlock leak or partial commit |
+| U18 | price revision vs checkout/QR accepted quote | existing immutable snapshot untouched; new checkout follows existing price rules |
+| U19 | stale/expired plan, changed settings, warning digest, lost preview | no mutation; committed replay works despite preview expiry under current auth |
+| U20 | unsafe ZIP/XML, formulas/cached values/macros, external links, oversized/shared strings | bounded safe refusal, no evaluation/egress/owner writes |
+| U21 | localized Excel, export error -> corrected upload | exact row mapping; safe literal values; only RM_DATA creates commands; no reused stale plan |
+| U22 | result isolation/revocation and receipt lookup | no unauthorized result/diagnostic bytes, no replay bypass |
+| U23 | later edit/price/stock modes | export CAS, permitted state and target, same SEC/EDIT; separate release scope |
+| U24 | G2 transport and frontend journey | native real session, CSRF, MIME, bounded body, typed errors, DTO/OpenAPI parity, actual upload/preview/apply/result, scanner where required |
+
+R0 proves existing single-operation invariants before XLSX implementation; SEC/EDIT items intrinsically requiring workbook or batch remain deferred to R1A-D per existing diagnostic, not waived, not used to pretend R0 includes an implemented importer. Full ONBOARD_SERVICE_QUALIFIED requires all applicable master SEC/EDIT plus U matrix, explicit scope for modes not released. No current SHA accepted by this document.
+
+## 11. Work packages, gates and Definition of Done
+
+| Package | Required output | Gate |
+|---|---|---|
+| G0/R0 | Current FAS and seller edit evidence, recheck source/DB precision and draft receipt, inventory scope, lock DAG review plan; resolve P0 | SERVICE_FUNCTIONAL_COMPLETE@SHA + SELLER_EDIT_SECURITY_PASS |
+| R1A | Versioned template, parser, data dictionary, malicious input and exact decimal tests | TEMPLATE_PASS |
+| R1B | Authorized dry-run, diagnostic export, immutable plan and expiry, no-effect SQL | PREVIEW_PASS |
+| R1C | INITIAL_CREATE composition, document uniqueness/receipt design review, atomic apply/replay, failure tests | IMPORT_PASS for named initial slice |
+| R1D | Populated PostgreSQL, real concurrency/crash independent JVM, 1000-row resource evidence or explicit reviewed cap | ONBOARD_SERVICE_QUALIFIED only with master gate and applicable mode denominator |
+| R1E (later) | CATALOG_EDIT, PRICE_UPDATE, STOCK_RECEIVE per original scope, separately qualified | No silent extension of initial acceptance |
+| G2 | Narrow Native HTTP/OpenAPI, Files admission applicability, UAT wizard, existing transport gates | No production activation by code alone |
+
+Initial acceptance: one user can create new products, optional catalogue prices and stock receipts from one validated workbook; no silent overwrite, no hidden publish, no partial success; errors actionable; all scopes/grants and ledger/price/owner history intact; exact commit/replay verified. UX target: user can complete initial import with a single workbook and one confirmation after preview, no technical input. Performance targets before implementation are measurement candidates: benchmark 10/100/1000 rows on representative populated PG, report parse/preview/apply p50/p95, SQL count, max heap, lock waits and timeout/rollback, concurrent ordinary order/warehouse workload; no invented SLA or bypass of bounded transaction. Final cap/timeout approved from evidence, not from successful happy-path only.
+
+## 12. Open decisions / mandatory review before code
+
+| Decision | Proposed disposition |
+|---|---|
+| D01 Initial catalogue price vs immediate public offer | Catalog-only by default; offer/publish normal separate operations; user may request later integrated explicit publish workflow via change control |
+| D02 Whole file transaction and request stripes | Prove DAG, canonical fact/audit join, deterministic races; HOLD if unsafe |
+| D03 Preview storage, receipt schema and source-document namespace | Minimal technical persistence if required; no generic import subsystem; compare manual receipt duplicate boundary, no claim of cross-channel doc dedup until proven |
+| D04 Current group revision fence | qualify owner-supported current node check; explicit pinned historical alternative requires approval |
+| D05 DB numeric scale/precision, Excel limits, price date | R0 owner/schema confirmation and R1A parser test; no rounding |
+| D06 Security resource caps / scanner applicability | R1A/G2 review; do not waive existing binary admission |
+| D07 1000-row transaction and document splitting | benchmark; smaller cap/splitting only by explicit decision, no silent partial import |
+| D08 UOM, stock correction, CRM/IAM imports, asynchronous ETL | out of first slice; original privacy/change gates retained |
+
+All defaults and proposed API/DTO names above are design decisions pending implementation review, not existing runtime facts. No new service, migration, controller, route, test, dependency, CI policy or AUDITED promotion in this documentation commit. Production HOLD.

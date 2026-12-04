@@ -261,3 +261,7 @@ Preview связывает immutable normalized plan и исходный file ha
 - G2: after ONBOARD_SERVICE_QUALIFIED and existing transport gates, thin native REST + OpenAPI (template, validate/preview, apply, result/error export), stable RFC 9457 errors, no-store, bounded uploads, CSRF/session, current authorization; one wizard, no generic spreadsheet editor. No HTTP path is approved by this design alone.
 
 **Exit:** user can import a valid product workbook through the qualified workflow without manual per-item data entry, understands rejected rows and actual receipt/publication state; invalid workbook has zero business effects; duplicate/unauthorized/stale commands do not change data. All existing FAS, G0/R0, exact-SHA, security and production policies unchanged. No code, migrations, dependency, route, CI gate or AUDITED status changed in this design increment.
+
+### 9.6. Детализированное ТЗ для реализации
+
+[RM-MVP-ONBOARD-R1U/R1 — Unified Product XLSX](RM-MVP-ONBOARD-R1U-UNIFIED-PRODUCT-XLSX-R1.md) — versioned workbook, mode semantics, DTO/diagnostics, preview/receipt and document identity, transaction DAG, security, G2 candidate API, acceptance U01–U24 and open design decisions. Это подчинённая детализация §9, не новый управляющий реестр и не снятие G0/R0/FAS/production HOLD. Source review подтвердил StockEligibility: неархивный PRODUCT (включая DRAFT) допускает receipt; reservation требует PUBLISHED. Композитная атомарность ещё не доказана. Остальные исходные четыре режима и SEC/EDIT не отменены.
