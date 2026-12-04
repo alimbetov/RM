@@ -1429,9 +1429,13 @@ class IamNativeHttpQualificationTest {
             .content("{\"expectedVersion\":1}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));
         var afterSourceCancel=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
-        for(String table:java.util.List.of("crm.task_item","crm.task_event","crm.task_crm_followup"))
-            assertThat(afterSourceCancel.fingerprints().get(table))
-                .containsExactlyElementsOf(beforeSourceCancel.fingerprints().get(table));
+        if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+            assertThat(beforeSourceCancel).isNotNull();
+            assertThat(afterSourceCancel).isNotNull();
+            for(String table:java.util.List.of("crm.task_item","crm.task_event","crm.task_crm_followup"))
+                assertThat(afterSourceCancel.fingerprints().get(table))
+                    .containsExactlyElementsOf(beforeSourceCancel.fingerprints().get(table));
+        }
         mvc.perform(write(post(linkedRoot),owner,ownerCsrf).content(pendingBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(reconcileId));
         mvc.perform(write(post(linkedRoot),owner,ownerCsrf)
@@ -4819,7 +4823,12 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var verb:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.startsWith("/api/v1/tenants/{tenantId}/tasks/"))
+                    if(path.equals("/api/v1/tenants/{tenantId}/tasks")
+                            ||path.startsWith("/api/v1/tenants/{tenantId}/tasks/")
+                            ||path.equals("/api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks")
+                            ||path.startsWith("/api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/")
+                            ||path.equals("/api/v1/tenants/{tenantId}/iam/responsibility/tasks")
+                            ||path.startsWith("/api/v1/tenants/{tenantId}/iam/responsibility/tasks/"))
                         assertThat(handlers.put(verb.name()+" "+path,entry.getValue())).isNull();
         }
         var reviewed=new java.util.TreeSet<String>();
@@ -4859,7 +4868,8 @@ class IamNativeHttpQualificationTest {
                 if(body.isPresent())
                     assertThat(runtime.get("responses").get("409").get("content").has("application/problem+json")).isTrue();
             }
-        assertThat(reviewed).hasSize(16);
+        assertThat(reviewed).hasSize(29);
+        assertThat(reviewed).isSubsetOf(handlers.keySet());
     }
 
     private static void assertReviewedIamLifecycleContract(

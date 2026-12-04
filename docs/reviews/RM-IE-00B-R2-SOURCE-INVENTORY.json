@@ -15,27 +15,30 @@
     {
       "path": "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java",
       "designBlob": "77d5cdd92d826e69c22478a8af13a2bf0661fc39",
-      "baselineBlob": "d178c71d34c3029204635ff31d4745206bfbee7c",
+      "baselineBlob": "8839bcb92a68b171998c89f97a2f85c4feb8c528",
       "status": "DRIFT",
       "preBpcW1WarehouseEligibilityBlob": "a66efeba99fda15bb2d506f08fb303e1efcaf831",
       "priorBaselineBlob": "77d5cdd92d826e69c22478a8af13a2bf0661fc39",
       "intermediateObservedBlob": "d879d4f8c82119b58e90debfa38174d657ffdb74",
-      "preEvtR12C2QBaselineBlob": "a024d13b8b3fe31cd0c252a5d58ffa134a452345"
+      "preEvtR12C2QBaselineBlob": "a024d13b8b3fe31cd0c252a5d58ffa134a452345",
+      "preGreenBaselineRq2Blob": "d178c71d34c3029204635ff31d4745206bfbee7c",
+      "lastObservedChangeset": "Native product receipt scope and version fence"
     },
     {
       "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
       "designBlob": "358a01f06b6bf31f049565d2fadd86be7a96cd13",
-      "baselineBlob": "c524594b3fe2f8a7dc4473c2567c1738582d0acc",
+      "baselineBlob": "879392e28b23d9ebc507932d3a92c8de522d872e",
       "status": "DRIFT",
       "preIamEffectiveAccessBaselineBlob": "74002ef13cfee24b91b23ee874146798ab0a636f",
       "priorBaselineBlob": "812dbed1121cee7354a914ce2ee962f57bd34887",
       "preEvtR12C2QBaselineBlob": "e0563786cf6417819dfc0bfb66754a2fd5887a11",
       "prePickingGenerationBaselineBlob": "ab587fc53756edf38e4f3947f7111c57628196d6",
       "preFinal2CommandScopeBaselineBlob": "1ced95373512c1026abe5271038a6320881289c7",
-      "lastObservedChangeset": "RM-HTTP-FINAL.2 CRM responsibility participant fencing",
+      "lastObservedChangeset": "Native preview lifecycle fence",
       "preFinal2CrmFenceBlob": "6434ca4145e0611a9e90aad5462c2918c7140d32",
       "preFinal2QrRecoveryBaselineBlob": "2cd3e8033e1d7a7048c868b44c1dbe7fda122da5",
-      "preAvatarAccountFenceBaselineBlob": "628e8eafcecb644427836160d2675d736fb63fd1"
+      "preAvatarAccountFenceBaselineBlob": "628e8eafcecb644427836160d2675d736fb63fd1",
+      "preGreenBaselineRq2Blob": "c524594b3fe2f8a7dc4473c2567c1738582d0acc"
     },
     {
       "path": "src/main/java/kz/rm/iam/VerifiedActor.java",
@@ -63,7 +66,7 @@
     {
       "path": "src/main/resources/db/changelog/db.changelog-master.sql",
       "designBlob": "121f3c8929975a673058b95bd90666743be70bd6",
-      "baselineBlob": "2cc5a3bbc3469806ddf37fd49827cd617ee2a0a8",
+      "baselineBlob": "cb29cd33ba18adc8042748e0adfff0bb1d3b1c08",
       "preReportingDispatchBaselineBlob": "7b759e0a83339712b62d0d1b9111193c54d82624",
       "status": "DRIFT",
       "preOidcRetirementIndexBlob": "92bf93e115328598ce4d9ba757e8335135163d1a",
@@ -84,7 +87,7 @@
       "preNativeSessionBlob": "0bac0cbde8bb57bb638500c291bb047457e132e9",
       "preNativeHttpAdmissionBlob": "14b1bbab567f9e17413820f7cad7386a7dc96289",
       "prePersonnelDirectoryBaselineBlob": "85d9ccb7d96a28b5884449cec1cdf3d6d0c6ed66",
-      "lastObservedChangeset": "rm:0293-files-single-active-avatar",
+      "lastObservedChangeset": "Returns 0300 request-key history",
       "preInvitationCodeBaselineBlob": "06dccc7bed420202497207d1b786aa204fb2a687",
       "preIndependentSearchKeyBaselineBlob": "f80ebca13eda2bf80a9fed6a58138ef1126ac812",
       "prePromotionAuditBaselineBlob": "b8ad15acba4acb00a75c93dfbc61519f3ab7b938",
@@ -99,7 +102,8 @@
       "preCrmUnsubscribeBaselineBlob": "3b48c5eacfd35f555a4f4b56f04b0be53ef4e440",
       "preCrmPreferencesBaselineBlob": "968a21d84f928631675a0c0e8a321aefc61f7086",
       "preAvatarUniquenessBaselineBlob": "a73f829ae66799442963d86b23d418732b87840c",
-      "preIntegratedRestQ1BaselineBlob": "03491dfc82a49be84295a1ac5e36ce4732f6b508"
+      "preIntegratedRestQ1BaselineBlob": "03491dfc82a49be84295a1ac5e36ce4732f6b508",
+      "preGreenBaselineRq2Blob": "2cc5a3bbc3469806ddf37fd49827cd617ee2a0a8"
     },
     {
       "path": "src/main/java/kz/rm/crm/ContractExpiryPolicy.java",
@@ -176,15 +180,19 @@
     {
       "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
       "designBlob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
-      "baselineBlob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
-      "status": "UNCHANGED"
+      "baselineBlob": "f25b3bf8b23841c0d142f471a592d1981c2dcacd",
+      "status": "DRIFT",
+      "preGreenBaselineRq2Blob": "44ce849d5cd378aadaf2d91a7b5cf51f43724a51",
+      "lastObservedChangeset": "Typed Returns conflicts"
     },
     {
       "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
       "designBlob": "3b25e1bd965131d95ddab478492516b06e51c040",
-      "baselineBlob": "f0047773e4af5f4991e692554534c38e01c7b9e4",
+      "baselineBlob": "dfd49093bc218e1ba7759124d8842641a7e91190",
       "status": "DRIFT",
-      "previousBaselineBlob": "17e89594332f6daacbd36aebca7000658649a231"
+      "previousBaselineBlob": "17e89594332f6daacbd36aebca7000658649a231",
+      "preGreenBaselineRq2Blob": "f0047773e4af5f4991e692554534c38e01c7b9e4",
+      "lastObservedChangeset": "Shared Inventory request locking refactor"
     },
     {
       "path": "src/main/java/kz/rm/inventory/StockBalanceRepository.java",
@@ -223,16 +231,20 @@
     {
       "path": "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
       "designBlob": "06ae22df66e4f95666744160c0913415c900357b",
-      "baselineBlob": "06ae22df66e4f95666744160c0913415c900357b",
-      "status": "UNCHANGED"
+      "baselineBlob": "6dae0710d01d7c682f4363761bfa1001696009e7",
+      "status": "DRIFT",
+      "preGreenBaselineRq2Blob": "06ae22df66e4f95666744160c0913415c900357b",
+      "lastObservedChangeset": "Typed quarantine conflicts"
     },
     {
       "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
       "designBlob": "2d0eb7f5cc8d7b4d798f14f1db531ae103083fcc",
-      "baselineBlob": "e8938f163d9937ae349679e1f6c9fde30976ca82",
+      "baselineBlob": "04d76f37fb6f25c442ce01c06f1a18a0073b4a38",
       "status": "DRIFT",
       "previousBaselineBlob": "b3f2c483e419bd668305df7c47d624047200486b",
-      "preIntegratedRestQ1BaselineBlob": "0700b7a8e0b7b3d31d450ef5c2d881740d2280c7"
+      "preIntegratedRestQ1BaselineBlob": "0700b7a8e0b7b3d31d450ef5c2d881740d2280c7",
+      "preGreenBaselineRq2Blob": "e8938f163d9937ae349679e1f6c9fde30976ca82",
+      "lastObservedChangeset": "Shared Inventory request locking refactor"
     },
     {
       "path": "src/main/java/kz/rm/inventory/InventoryPostingVersion.java",
@@ -249,12 +261,12 @@
     {
       "path": "src/main/java/kz/rm/tasks/TaskService.java",
       "designBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
-      "baselineBlob": "29aad0d174f2133fa30f7fb2177d1e3f0204e041",
+      "baselineBlob": "9df8580f82a9359c59c687de00f1e001a114a1a9",
       "status": "DRIFT",
       "preRadarF2HQ0BaselineBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
       "preXdR10C3QBaselineBlob": "348dab73c1e101157c220604c25b89854e162f8a",
       "preResponsibilityHttpBaselineBlob": "0c0043bb34ab131d6cf9d4406f58e74f5cfe8139",
-      "lastObservedChangeset": "7dc72159ad25ed689475c39698ae61cce109b2c4",
+      "lastObservedChangeset": "Task no-change and reconciliation errors",
       "preHttpFinalRegressionBaselineBlob": "ec53c0ddf093ebbefeca26964be102d7c04b4b92",
       "preFinal2Q1AReadScopeBlob": "08d28b2e7adae55a2333d632bc56745d29ce2e37",
       "preFinal2CommandScopeBaselineBlob": "a7d67bfc0b6526c54ada948ca181eecb09d0267a",
@@ -265,17 +277,19 @@
       "preFinal2RecoveryMutationBlob": "206fc1d20fdbada9c3259268d3af1c121701f6a4",
       "preFinal2RecoverableAssigneeBlob": "bc65747aeade5df89883d1405f14df39c40dc0fd",
       "preFasCiRecoveryBaselineBlob": "0e1fbb55ab24985de44a8cd75890613336c0f885",
-      "preFasFinalRqBaselineBlob": "e40a27ac8821ff5e0ae3f90d18897d4ebc1806e9"
+      "preFasFinalRqBaselineBlob": "e40a27ac8821ff5e0ae3f90d18897d4ebc1806e9",
+      "preGreenBaselineRq2Blob": "29aad0d174f2133fa30f7fb2177d1e3f0204e041"
     },
     {
       "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
       "designBlob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
-      "baselineBlob": "adb3aaa010bfe2bda14504e027b9d77528529c5a",
+      "baselineBlob": "572951476df78ea69cb3f886b641055f3a79c9bb",
       "status": "DRIFT",
       "preFinal2CommandScopeBaselineBlob": "011f66b480de7661c96f633d71384c5d3b1d28cf",
-      "lastObservedChangeset": "FF-01E append-only personal customer task read; original writers and getMine unchanged; tenant/creator/assignee predicates precede LIMIT",
+      "lastObservedChangeset": "CRM followup request replay and cancellation checks",
       "preFinal2CreateScopeBlob": "c645daf9728c3216300f0314609fa9404da1a8fb",
-      "preFf01CustomerReadBaselineBlob": "1ba2c939e47ff1ff57d06f18848f61beed79273f"
+      "preFf01CustomerReadBaselineBlob": "1ba2c939e47ff1ff57d06f18848f61beed79273f",
+      "preGreenBaselineRq2Blob": "adb3aaa010bfe2bda14504e027b9d77528529c5a"
     },
     {
       "path": "src/main/java/kz/rm/tasks/TaskTimingQueryService.java",
@@ -335,7 +349,7 @@
     {
       "path": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
       "designBlob": "d6edc12766f22e937bf101dfc0262d11eb56ee4e",
-      "baselineBlob": "b48bb8b9be9d7437413da2ade5ef82519f9bdfa0",
+      "baselineBlob": "9b63c6b8cee6a66d8c96dc16425174b84293c74e",
       "status": "DRIFT",
       "previousBaselineBlob": "d7dd0c75de77e66c7c65cd4666057fea51fe9237",
       "preXdR10C3QBaselineBlob": "e0ae0757e99d78aca7a083970f1d38f93572968c",
@@ -348,7 +362,9 @@
       "preFinal2Q21LockOrderReviewedBlob": "77dbd0a359809b441ee420a308e686e43b2c743a",
       "preFinal2Q22PickupReceiptReviewedBlob": "4ac524d158c15bf913b753370ee897690629ebc2",
       "preOrganizationReturnLifecycleReviewedBlob": "6392e1a767961cbc9afa52176a542fc91cab18af",
-      "preOrgFinalBaselineBlob": "95a1e5eec26b74f7aaf02b74eba7bddf5750dd5f"
+      "preOrgFinalBaselineBlob": "95a1e5eec26b74f7aaf02b74eba7bddf5750dd5f",
+      "preGreenBaselineRq2Blob": "b48bb8b9be9d7437413da2ade5ef82519f9bdfa0",
+      "lastObservedChangeset": "Picking/Returns FAS candidates and R0 registration evidence routing"
     },
     {
       "path": "src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java",

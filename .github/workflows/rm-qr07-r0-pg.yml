@@ -181,6 +181,22 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "676ce9c6a5818733cc1dd0a0a9e5eda1c52491fb"
           mkdir -p "$RUNNER_TEMP/returns-0300/seed"
+          # Historical revision has an unrelated duplicate local variable in IAM testCompile.
+          # Repair only the historical test source; keep historical production binary inputs intact.
+          test "$(git hash-object src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java)" = c51b10d52fec6ae7d57dc22dca60d63e9b314ed0
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java')
+          s = p.read_text()
+          start = s.index('String proofPath="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof";')
+          end = s.index('assertThat(returnProof).isNotEqualTo(oldReturnProof);', start)
+          chunk = s[start:end]
+          assert chunk.count('proofPath') == 3
+          p.write_text(s[:start] + chunk.replace('proofPath', 'returnProofPath') + s[end:])
+          PY
+          test "$(git diff --name-only)" = src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java
+          git diff -- src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java > "$RUNNER_TEMP/returns-0300/seed/historical-test-compile.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/returns-0300/seed/historical-sha.txt"
           mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce' -Dsurefire.failIfNoSpecifiedTests=true test
           cp target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml "$RUNNER_TEMP/returns-0300/seed/"
           sql() { docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "$1"; }

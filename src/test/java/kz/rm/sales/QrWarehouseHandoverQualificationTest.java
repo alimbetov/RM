@@ -4492,7 +4492,9 @@ class QrWarehouseHandoverQualificationTest {
 
     @Test void qr07R0CrossOrderDifferentBuyersSameKeyOneWinner() throws Exception {
         requirePostgres();
-        var c=strictRet04Context();
+        // This is an R0 race, not an existing named CORE-RET-04 registration-evidence case.
+        // Keep real verified email admission without writing a mislabeled evidence bundle.
+        var c=context(true,false,false);
         UUID otherId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
             "return-buyer-"+UUID.randomUUID(),"Other buyer")).getId();
         var otherActor=verified(otherId);String email="return-other-"+UUID.randomUUID()+"@example.kz";

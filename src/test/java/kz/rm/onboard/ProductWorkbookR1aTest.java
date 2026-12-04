@@ -207,7 +207,24 @@ class ProductWorkbookR1aTest {
                     if(!process.waitFor(60,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("LibreOffice timeout");
                     assertThat(process.exitValue()).isZero();
                 }finally{if(process.isAlive()){process.destroyForcibly();process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS);}}
-                var parsed=codec.parseBound(java.nio.file.Files.readAllBytes(out.resolve(file.getFileName())),locale,"diagnostic-context");
+                byte[] roundtrip=java.nio.file.Files.readAllBytes(out.resolve(file.getFileName()));
+                ProductWorkbookR1a.Parsed parsed;
+                try{
+                    parsed=codec.parseBound(roundtrip,locale,"diagnostic-context");
+                }catch(WorkbookRejected rejected){
+                    // Only this generated synthetic fixture may be logged, never an uploaded workbook.
+                    try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(roundtrip))){
+                        for(var entry=zip.getNextEntry();entry!=null;entry=zip.getNextEntry()){
+                            if(!"xl/workbook.xml".equals(entry.getName()))continue;
+                            String xml=new String(zip.readNBytes(262144),java.nio.charset.StandardCharsets.UTF_8);
+                            int from=xml.indexOf("<extLst"),to=xml.indexOf("</extLst>",from);
+                            if(from>=0&&to>=from&&to-from<=4096)
+                                System.out.println("ONBOARD_SYNTHETIC_CALC_EXTENSION "+xml.substring(from,to+"</extLst>".length()));
+                            break;
+                        }
+                    }
+                    throw rejected;
+                }
                 assertThat(parsed.structurallyValid()).isTrue();
                 var r=parsed.rows().getFirst();assertThat(r.sku()).isEqualTo("000123");
                 assertThat(r.groupCode()).isEqualTo("A");

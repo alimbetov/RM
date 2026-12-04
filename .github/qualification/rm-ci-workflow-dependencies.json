@@ -353,7 +353,7 @@
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
-      "reviewedBlob": "0162018872ba58cd6fd74aa1676833200bbdcdb4",
+      "reviewedBlob": "ce9719074c742376d7a5276e5ba8956761cca325",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": true,
       "workflowName": "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification",
