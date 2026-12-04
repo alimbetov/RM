@@ -126,6 +126,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+          import os, json, hashlib, re
           from pathlib import Path
           root = ET.parse(Path('target/surefire-reports/TEST-kz.rm.evt.AuthorizedPlacedPreviewQualificationTest.xml')).getroot()
           required = {
@@ -203,7 +204,10 @@ jobs:
           assert [c.get('name') for c in report_cases] == ['reportDispatchRecoveryAndNativeBinaryPg']
           assert all(report_cases[0].find(tag) is None for tag in ('skipped', 'error', 'failure'))
           cases = root.findall('testcase')
-          assert required <= {case.attrib['name'] for case in cases}, 'Missing mandatory EVT test'
+          source = Path('src/test/java/kz/rm/evt/AuthorizedPlacedPreviewQualificationTest.java').read_text()
+          declared = re.findall(r'@Test\s+void\s+(\w+)\(', source)
+          assert len(declared) == len(set(declared)) and set(declared) == required, 'EVT source/manifest drift'
+          assert len(cases) == len(required) and required == {case.attrib['name'] for case in cases}, 'EVT case inventory mismatch'
           assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
           assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
           for name in required:
@@ -221,18 +225,45 @@ jobs:
               output = '\n'.join(case.itertext())
               for marker in markers:
                   assert output.count('EVT-JVM-EXIT ' + marker) == 1, (name, marker)
+          pure = {
+              'PlacedNotificationTemplateTest': {'immutableRevisionAndTypedPreview','boundsRevisionBytesAndTokenCount'},
+              'PlacedNotificationRuleTest': {'explicitAudienceIsImmutableAndDeterministic','eachRequiredGateDeniesUnknownAndDenied','typedOrderConditionCannotMatchAnotherOrder','rejectsCrossTenantCrossEventCrossOrderAndUnlistedRecipients','rejectsInvalidRevisionAndUnboundedAudience','typedCatalogMatchesCanonicalOwnerAndAdmitsSalesDrafts','typedConditionsUseExactDecimalAndThreeValuedLogic','typedCompilerRejectsUnsupportedTypesFieldsAndBounds','lifecycleRuleRequiresExactKindAndHistoricalStatus','inventoryConditionsAndTemplatesAreDomainBound'},
+              'PlacedNotificationPolicyTest': {'immutablePolicyPinsTemplateAndRuleRevisions','noRenderingWithoutCandidateEvidence','rejectsForeignTemplateAndSubstitutedOccurrenceOrRecipient','rejectsInvalidTemplateAtPolicyConstructionBoundary'},
+          }
+          reports = Path('target/surefire-reports')
+          files = [reports / 'TEST-kz.rm.evt.AuthorizedPlacedPreviewQualificationTest.xml',
+                   reports / 'TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml']
+          for cls, names in pure.items():
+              path = reports / ('TEST-kz.rm.evt.' + cls + '.xml')
+              suite = ET.parse(path).getroot()
+              executed = suite.findall('testcase')
+              assert len(executed) == len(names) and {c.get('name') for c in executed} == names, cls
+              assert all(c.find(tag) is None for c in executed for tag in ('skipped','error','failure')), cls
+              assert all(int(suite.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures')), cls
+              files.append(path)
+          assert all(int(reporting.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures'))
+          evidence = {
+              'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
+              'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'mandatory_cases': len(cases), 'pure_cases': sum(map(len, pure.values())),
+              'report_http_cases': len(report_cases),
+              'xml_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
+          }
+          Path('target/evt-preview-evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
           print('EVT mandatory PostgreSQL test cases:', len(cases))
+          print('EVT pure test cases:', evidence['pure_cases'])
           PY
       - name: Publish EVT exact-SHA test evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evt-ie06-preview-${{ github.sha }}
+          name: evt-ie06-preview-${{ github.sha }}-attempt-${{ github.run_attempt }}
           path: |
             target/surefire-reports/TEST-kz.rm.evt.*.xml
             target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
             target/report-dispatch-*.log
-          if-no-files-found: warn
+            target/evt-preview-evidence.json
+          if-no-files-found: error
 
   evt-recipient-populated-upgrade:
     runs-on: ubuntu-latest
@@ -301,6 +332,13 @@ jobs:
               assert len(cases) == 1 and cases[0].get('name') == case
               assert all(cases[0].find(tag) is None for tag in ('skipped','error','failure'))
           (p / 'sha.txt').write_text(os.environ['GITHUB_SHA'] + '\n')
+          import hashlib, json
+          (p / 'evidence.json').write_text(json.dumps({
+              'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
+              'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'xml_sha256': {name: hashlib.sha256((p / name).read_bytes()).hexdigest()
+                             for name in ('seed.xml', 'upgrade.xml')},
+          }, indent=2) + '\n')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
