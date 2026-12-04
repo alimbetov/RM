@@ -106,7 +106,30 @@ jobs:
       - name: Real RustFS and real ClamAV clean EICAR error qualification
         env:
           RM_CLAMAV_LIVE_E2E: "true"
-        run: mvn -B -ntp test -Dtest=RustFsRealClamAvE2ETest
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rm -f target/surefire-reports/TEST-kz.rm.files.RustFsRealClamAvE2ETest.xml
+          mvn -B -ntp test -Dtest=RustFsRealClamAvE2ETest
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = 'kz.rm.files.RustFsRealClamAvE2ETest'
+          root = ET.parse('target/surefire-reports/TEST-' + suite + '.xml').getroot()
+          assert root.get('name') == suite
+          cases = root.findall('testcase')
+          names = {
+              'realClamdRespondsCleanInfectedAndFailClosedForUnavailableEndpoint',
+              'actualClamAvScansAuthenticatedV1PlaintextNotCiphertext',
+              'realClamdProductWorkbookBytesCleanAndInfectedOrUnavailableDenied',
+          }
+          by_name = {c.get('name'): c for c in cases}
+          assert len(by_name) == len(cases)
+          for name in names:
+              c = by_name[name]
+              assert c.get('classname') == suite
+              assert all(c.find(t) is None for t in ('skipped','failure','error')), name
+          print('ONBOARD_REAL_CLAMAV_CASE_EXECUTED')
+          PY
 
       - name: FAS evidence verifier unit tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_verify_fas_storefront_pg.py' -v

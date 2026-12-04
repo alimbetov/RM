@@ -81,7 +81,7 @@ Initial checkpoint descriptions are taken from existing FAS reports and dispatch
 
 ### ONBOARD extension dependency checkpoint (not a new FAS denominator)
 
-[RM-MVP-ONBOARD-R1D-FINAL](RM-MVP-ONBOARD-R1D-FINAL.md) — reviewed source `a5f7676ccedfa6e6653026b6c354c7d76cd20dfe`; GATE-0 / R0 evidence not admitted in this review; R1D candidate execution pending. Existing owner-facing FAS journeys remain in their respective modules. ONBOARD extension FAS activation is HOLD under parent specification §9; no new route, AUDITED entry, BSR count change or G2/production admission. Missing real workbook ClamAV and full-batch mixed workload evidence recorded in the linked report.
+[RM-MVP-ONBOARD-R1D-FINAL](RM-MVP-ONBOARD-R1D-FINAL.md) — reviewed source `a5f7676ccedfa6e6653026b6c354c7d76cd20dfe`; GATE-0 / R0 evidence not admitted in this review; R1D candidate execution pending. Existing owner-facing FAS journeys remain in their respective modules. ONBOARD extension FAS activation is HOLD under parent specification §9; no new route, AUDITED entry, BSR count change or G2/production admission. Existing real workbook ClamAV test located and named evidence gate strengthened; full-batch manual receipt collision and invalid-last-row qualification candidates saved. Actual execution, remaining mixed workload and populated upgrade open; see linked report.
 
 ## 3. Reopened / superseded audit history
 

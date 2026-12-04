@@ -92,7 +92,7 @@ class RustFsRealClamAvE2ETest {
     }
 
 
-    @Test void realClamdProductWorkbookBytesCleanAndInfectedOrUnavailableDenied(){
+    @Test void realClamdProductWorkbookBytesCleanAndInfectedOrUnavailableDenied()throws Exception{
         // Existing live daemon infrastructure. Direct INSTREAM adapter, no
         // storage write for uploaded workbook, no production authorization claim.
         try(var api=client()){
@@ -102,7 +102,13 @@ class RustFsRealClamAvE2ETest {
             byte[] workbook=codec.template(new kz.rm.onboard.ProductWorkbookR1a.TemplateContext("en","real-av-marker",java.util.List.of()));
             var clean=new ProductWorkbookScanAdmission(scanner);
             var proof=clean.scanBound(workbook,"en","real-av-marker");
-            assertThat(proof.fileSha256()).matches("[0-9a-f]{64}");
+            String expectedHash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(workbook));
+            assertThat(proof.fileSha256()).isEqualTo(expectedHash);
+            assertThat(proof.locale()).isEqualTo("en");
+            assertThat(proof.marker()).isEqualTo("real-av-marker");
+            assertThatThrownBy(()->clean.scanBound(workbook,"en","different-marker"))
+                .isInstanceOfSatisfying(kz.rm.onboard.ProductWorkbookR1a.WorkbookRejected.class,
+                    e->assertThat(e.code()).isEqualTo(kz.rm.onboard.ProductWorkbookR1a.Code.TEMPLATE_CONTEXT_CHANGED));
             assertThat(proof.parsed().rows()).isEmpty();
             byte[] eicar=EICAR.getBytes(StandardCharsets.US_ASCII);
             assertThat(scanner.scanProductWorkbook(new ByteArrayInputStream(eicar),eicar.length)).isEqualTo(FileScanPort.Verdict.INFECTED);

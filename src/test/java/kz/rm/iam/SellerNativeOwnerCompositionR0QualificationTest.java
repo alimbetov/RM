@@ -1020,8 +1020,10 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     @Test void onboardR1dOneThousandRowsAllOrNothingMeasurementPg()throws Exception{
         pgOnly();heavyOnboardQualification();previewSchema();Fixture f=setup();previewGrant(f);
         var engine=previewEngine();var imp=importer();
+        Account manual=manualEmployee(f,secondWarehouse(f));
         // Three sizes; genuine XLSX -> scan stub -> validation -> actual owner TX.
         // Measurement candidate, not asserted SLA or production proof.
+        // 1000-row timing includes invalid-preview and forced manual receipt contention.
         for(int size:List.of(10,100,1000)){
             var ctx=sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"ru"));
             byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),ctx.id()));
@@ -1039,16 +1041,55 @@ class SellerNativeOwnerCompositionR0QualificationTest {
             var scanned=kz.rm.files.ProductWorkbookScanFixture.clean(bytes,"ru",ctx.id().toString());
             long parsed=System.nanoTime();
             var before=importFootprint(f.tenant());
-            var p=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),ctx.id(),
-                new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse(),"R1D-LOAD-"+size,null),scanned));
+            var settings=new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse(),"R1D-LOAD-"+size,null);
+            if(size==1000){
+                // Reject the last physical data row; no owner writes or apply token.
+                byte[] invalidBytes;
+                try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes));
+                    var out=new java.io.ByteArrayOutputStream()){
+                    book.getSheet("RM_DATA").getRow(1001).getCell(3).setCellValue("UNKNOWN-GROUP");
+                    book.write(out);invalidBytes=out.toByteArray();
+                }
+                var invalidScan=kz.rm.files.ProductWorkbookScanFixture.clean(invalidBytes,"ru",ctx.id().toString());
+                var invalid=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),ctx.id(),settings,invalidScan));
+                assertThat(invalid.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.INVALID);
+                assertThat(invalid.requestKey()).isNull();
+                assertThat(invalid.previewId()).isNull();
+                assertThat(invalid.payload().issues()).anyMatch(issue->issue.rowNo()==1002&&!issue.warning());
+                assertThat(importFootprint(f.tenant())).isEqualTo(before);
+            }
+            var p=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),ctx.id(),settings,scanned));
             long validated=System.nanoTime();
             assertThat(p.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.READY);
             assertThat(importFootprint(f.tenant())).isEqualTo(before);
-            var receipt=imp.apply(f.staff().token(),f.tenant(),confirm(p));
+            kz.rm.onboard.ProductImportReceipt receipt;
+            if(size==1000){
+                // Existing stock from the 10-row import; use a different key
+                // in the same physical receipt bucket as a planned batch row.
+                UUID existing=jdbc.queryForObject("SELECT id FROM crm.cat_item WHERE tenant_id=? AND sku=?",
+                    UUID.class,f.tenant(),"R1D-10-0");
+                String plannedKey=p.payload().rows().getFirst().receiptKey();
+                int bucket=Math.floorMod(java.util.Arrays.hashCode(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((f.tenant()+":"+plannedKey).getBytes(java.nio.charset.StandardCharsets.UTF_8))),64);
+                String manualKey=keyAt(f.tenant(),bucket,"r1d-load-manual");
+                assertThat(manualKey).isNotEqualTo(plannedKey);
+                var race=orderedNativeRace(manual,actor->inventory.receive(actor,f.tenant(),f.warehouse(),
+                    existing,manualKey,new BigDecimal("1.5000")),f.staff(),actor->
+                    kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(imp,actor,f.tenant(),confirm(p)));
+                assertThat(race.secondFailure()).isNull();
+                assertThat(race.first().after()).isEqualByComparingTo("4");
+                receipt=race.second();
+                assertReceiptLedger(f,existing,manualKey,new BigDecimal("2.5"),new BigDecimal("4"));
+                assertThat(onHand(f,f.warehouse(),existing)).isEqualByComparingTo("4");
+                System.out.println("ONBOARD_R1D_MIXED_RECEIPT_WAIT_EDGE rows=1000");
+            }else{
+                receipt=imp.apply(f.staff().token(),f.tenant(),confirm(p));
+            }
             long committed=System.nanoTime();
             assertThat(receipt.rows()).hasSize(size);
             var after=importFootprint(f.tenant());
-            var expected=List.of(size,size,size,size,2*size,size,size,size,size,1,size,1);
+            int manualDelta=size==1000?1:0;
+            var expected=List.of(size,size,size,size,2*size,size,size+manualDelta,size+manualDelta,size+manualDelta,1,size,1);
             for(int i=0;i<expected.size();i++)assertThat(after.get(i)-before.get(i)).isEqualTo(expected.get(i));
             assertThat(imp.apply(f.staff().token(),f.tenant(),confirm(p))).isEqualTo(receipt);
             assertThat(importFootprint(f.tenant())).isEqualTo(after);
