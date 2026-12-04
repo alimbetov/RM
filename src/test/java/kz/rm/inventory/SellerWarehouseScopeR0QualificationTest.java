@@ -451,4 +451,159 @@ class SellerWarehouseScopeR0QualificationTest {
         assertComposition(f,committed,1);
     }
 
+
+    // Actual PostgreSQL wait-for evidence, not a sleep or a mere unfinished Future.
+    private int backendPid() {
+        return java.util.Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+    }
+
+    private void awaitBlockedBy(int waiter,int blocker) throws InterruptedException {
+        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+        do {
+            if(Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT ? = ANY(pg_blocking_pids(?))",Boolean.class,blocker,waiter)))return;
+            Thread.sleep(25);
+        } while(System.nanoTime()<until);
+        throw new AssertionError("Expected PostgreSQL blocker "+blocker+" for backend "+waiter);
+    }
+
+    private java.util.List<Integer> compositionFootprint(UUID tenant) {
+        // Closed test-only identifier list. Each count is read after the tested TX.
+        return java.util.List.of("cat_item","cat_item_i18n","cat_group_assignment","cat_price",
+                "cat_item_event","inv_stock_balance","inv_stock_movement","int_canonical_fact")
+                .stream().map(table->jdbc.queryForObject("SELECT count(*) FROM crm."+table+" WHERE tenant_id=?",
+                        Integer.class,tenant)).toList();
+    }
+
+    @Test void sellerR0PgComposedOwnerCommitFencesConcurrentReceiptGrantRevoke() throws Exception {
+        pgOnly();
+        Fixture f=setup(); UUID group=prepareComposition(f);
+        var applied=new CountDownLatch(1); var release=new CountDownLatch(1);
+        var writerPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var revokePid=new java.util.concurrent.CompletableFuture<Integer>();
+        var tx=new TransactionTemplate(manager); tx.setTimeout(30);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var write=pool.submit(()->tx.execute(status->{
+                writerPid.complete(backendPid());
+                var result=composeOwnerCommands(f,group,"R0-COMPOSE-WIN-"+UUID.randomUUID(),key());
+                applied.countDown(); await(release);
+                return result;
+            }));
+            assertThat(applied.await(10,TimeUnit.SECONDS)).isTrue();
+            var revoke=pool.submit(()->tx.execute(status->{
+                revokePid.complete(backendPid());
+                roles.revoke(f.owner(),f.tenant(),f.roleId(),DomainPermission.INVENTORY_RECEIVE);
+                return true;
+            }));
+            awaitBlockedBy(revokePid.get(8,TimeUnit.SECONDS),writerPid.get(8,TimeUnit.SECONDS));
+            release.countDown();
+            var outcome=write.get(20,TimeUnit.SECONDS);
+            assertThat(outcome).isNotNull();
+            assertThat(revoke.get(20,TimeUnit.SECONDS)).isTrue();
+            assertComposition(f,outcome,1);
+            assertThatThrownBy(()->inventory.receive(f.staff(),f.tenant(),f.warehouseA(),
+                    outcome.itemId(),key(),BigDecimal.ONE)).isInstanceOf(SecurityException.class);
+            assertComposition(f,outcome,1);
+        } finally {
+            release.countDown(); pool.shutdownNow();
+        }
+    }
+
+    @Test void sellerR0PgReceiptGrantRevokeWinsAndComposedOwnerWritesRollback() throws Exception {
+        pgOnly();
+        Fixture f=setup(); UUID group=prepareComposition(f);
+        var before=compositionFootprint(f.tenant());
+        String sku="R0-REVOKE-WIN-"+UUID.randomUUID(), movementKey=key();
+        var revoked=new CountDownLatch(1); var release=new CountDownLatch(1);
+        var revokePid=new java.util.concurrent.CompletableFuture<Integer>();
+        var writerPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var tx=new TransactionTemplate(manager); tx.setTimeout(30);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var revoke=pool.submit(()->tx.execute(status->{
+                revokePid.complete(backendPid());
+                roles.revoke(f.owner(),f.tenant(),f.roleId(),DomainPermission.INVENTORY_RECEIVE);
+                revoked.countDown(); await(release);
+                return true;
+            }));
+            assertThat(revoked.await(10,TimeUnit.SECONDS)).isTrue();
+            var write=pool.submit(()->{
+                try {
+                    tx.execute(status->{
+                        writerPid.complete(backendPid());
+                        return composeOwnerCommands(f,group,sku,movementKey);
+                    });
+                    return false;
+                } catch(SecurityException denied) { return true; }
+            });
+            awaitBlockedBy(writerPid.get(8,TimeUnit.SECONDS),revokePid.get(8,TimeUnit.SECONDS));
+            release.countDown();
+            assertThat(revoke.get(20,TimeUnit.SECONDS)).isTrue();
+            assertThat(write.get(20,TimeUnit.SECONDS)).isTrue();
+            assertThat(compositionFootprint(f.tenant())).isEqualTo(before);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=? AND sku=?",
+                    Integer.class,f.tenant(),sku)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND request_key=?",
+                    Integer.class,f.tenant(),movementKey)).isZero();
+            // Restoring an ordinary grant is a distinct owner action, not a retry bypass.
+            roles.grant(f.owner(),f.tenant(),f.roleId(),DomainPermission.INVENTORY_RECEIVE);
+            var outcome=tx.execute(status->composeOwnerCommands(f,group,sku,movementKey));
+            assertThat(outcome).isNotNull();
+            assertComposition(f,outcome,1);
+        } finally {
+            release.countDown(); pool.shutdownNow();
+        }
+    }
+
+    private static int movementBucket(UUID tenant,String key) throws Exception {
+        // White-box selection of a collision in the existing 64-bucket implementation.
+        // The actual owner command still computes and acquires its own lock.
+        return Math.floorMod(java.util.Arrays.hashCode(java.security.MessageDigest.getInstance("SHA-256")
+                .digest((tenant+":"+key).getBytes(java.nio.charset.StandardCharsets.UTF_8))),64);
+    }
+
+    @Test void sellerR0PgGlobalMovementBucketSerializesDifferentTenantsWithoutDataLeak() throws Exception {
+        pgOnly();
+        Fixture a=setup(), b=setup();
+        scopes.assign(a.owner(),a.tenant(),a.warehouseA(),a.staffId());
+        scopes.assign(b.owner(),b.tenant(),b.warehouseA(),b.staffId());
+        String firstKey=key();
+        int bucket=movementBucket(a.tenant(),firstKey);
+        String candidate=null;
+        for(int n=0;n<4096;n++){
+            String k="r0-bucket-"+n;
+            if(movementBucket(b.tenant(),k)==bucket){candidate=k;break;}
+        }
+        assertThat(candidate).isNotNull();
+        final String secondKey=candidate;
+        var admitted=new CountDownLatch(1); var release=new CountDownLatch(1);
+        var aPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var bPid=new java.util.concurrent.CompletableFuture<Integer>();
+        var tx=new TransactionTemplate(manager); tx.setTimeout(30);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var first=pool.submit(()->tx.execute(status->{
+                aPid.complete(backendPid());
+                var m=inventory.receive(a.staff(),a.tenant(),a.warehouseA(),a.itemId(),firstKey,new BigDecimal("2"));
+                admitted.countDown(); await(release); return m;
+            }));
+            assertThat(admitted.await(10,TimeUnit.SECONDS)).isTrue();
+            var second=pool.submit(()->tx.execute(status->{
+                bPid.complete(backendPid());
+                return inventory.receive(b.staff(),b.tenant(),b.warehouseA(),b.itemId(),secondKey,new BigDecimal("3"));
+            }));
+            awaitBlockedBy(bPid.get(8,TimeUnit.SECONDS),aPid.get(8,TimeUnit.SECONDS));
+            release.countDown();
+            assertThat(first.get(20,TimeUnit.SECONDS).tenantId()).isEqualTo(a.tenant());
+            assertThat(second.get(20,TimeUnit.SECONDS).tenantId()).isEqualTo(b.tenant());
+            assertThat(onHand(a,a.warehouseA())).isEqualByComparingTo("2");
+            assertThat(onHand(b,b.warehouseA())).isEqualByComparingTo("3");
+            assertThat(movementCount(a)).isEqualTo(1);
+            assertThat(movementCount(b)).isEqualTo(1);
+        } finally {
+            release.countDown(); pool.shutdownNow();
+        }
+    }
+
 }

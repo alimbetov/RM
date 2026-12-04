@@ -113,3 +113,34 @@ Static source review:
 - Catalog native HTTP price DTO uses @Digits(15,4); service checks nonnegative and scale<=4, actual DB precision to verify; inventory DTO same digits, service precision<=19 scale<=4, aggregate balance guard. Need schema and owner numeric parity review, no importer validation bypass.
 
 Current baseline push inventory had 24 workflows (23 queued, 1 pending as observed), dedicated seller-edit path filter had not run on documentation-only SHA. New test paths trigger dedicated PostgreSQL workflow on base_dev push. Require exact new SHA, actual Surefire reports and zero required skips/failures. No historical 36/36 or static review promoted to SELLER_EDIT_SECURITY_PASS. Existing parent gates unchanged. Next: verify 18-name evidence, resolve confirmed failures, complete owner lock graph and lifecycle fence; maintain GATE-0 HOLD until actual admission.
+
+## 6. R1U-R0.2Q — concurrent owner qualification and lock graph (2026-12-04)
+
+Source baseline 021ab1aab490777c319c79018fead1fba3058972. Prior dedicated run [47390697568](https://github.com/alimbetov/RM/actions/runs/47390697568), job 145242939057 was queued when inspected; no 18-name execution evidence observed. Added three named PG tests to same dedicated workflow, now 21 mandatory names, no prior case removed. No new runtime implementation or global admission gate change. Test-only OIDC actors, separate database sessions/transactions via TransactionTemplate, independent SQL oracles, bounded barriers and actual pg_blocking_pids(waiter) showing the expected blocker. Not Native session/independent JVM or full batch proof.
+
+- sellerR0PgComposedOwnerCommitFencesConcurrentReceiptGrantRevoke: composition completes under admitted transaction, concurrent grant revoke waits on actual DB lock, commit then revoke, all eight owner footprints committed once, next receipt denied.
+- sellerR0PgReceiptGrantRevokeWinsAndComposedOwnerWritesRollback: revoke holds transaction, writer waits on real DB lock, revoke commits, catalog/group/price work followed by denied receipt rolls back; compare eight tenant-table counts and SKU/key absence; explicit regrant then normal composition succeeds.
+- sellerR0PgGlobalMovementBucketSerializesDifferentTenantsWithoutDataLeak: select two legitimate movement keys with same existing bucket in separate tenant fixtures; actual second owner command waits on first backend, both eventually commit only own ledger/balance.
+
+### R0.2Q lock graph: source-confirmed edges, not approved batch order
+
+| Boundary | Source acquisition / constraints |
+|---|---|
+| NativeSessionService.withActor / withActorAndAccounts | account FOR UPDATE (sorted participating account IDs) -> current session eligibility/touch -> callback in same owning writable transaction; no escaped actor. withActorReadCommitted uses REQUIRES_NEW; do not nest it inside a would-be outer batch TX |
+| TenantAuthorization.requireForCommand | actor account -> workspace shared on PG; fresh membership and explicit enforced grants; owner revoke workspace exclusive; lifecycle writers must share protocol |
+| WarehouseStaffScopeService.requireAssigned | MANDATORY, location SHARE -> assignment SHARE after domain grant; assignment writer locks accounts -> workspace -> location UPDATE -> scope UPDATE |
+| CatalogItemService | create inserts tenant SKU and translation/event; price locks item UPDATE, checks CAS and effective time; archive locks item UPDATE, then only nonlocking inventory/offer blocker reads |
+| CatalogGroupService | append checks head then unique revision insert; assign locks item UPDATE and checks immutable node/kind and assignment revision; no common current-head fence |
+| InventoryMovementService | after strict scope, global request bucket UPDATE -> location SHARE -> item SHARE -> position initialize ON CONFLICT DO NOTHING -> stock UPDATE -> immutable movement -> MANDATORY canonical fact/dimension capture |
+| InventoryTransferService | same global request lock table and hash, then sorted locations/item, stock rows and legs |
+| StorefrontOfferService | currency -> storefront -> owner item/offer fences as applicable; not initial import scope |
+
+Critical correction to earlier comments: PG StockEligibility uses SHARE on location and item, not warehouse UPDATE; ensureZeroPosition uses ON CONFLICT DO NOTHING. Movement request namespace is tenant-qualified at ledger level, but physical lock rows are global 64 buckets (hash includes tenant and requestKey, SELECT bucket WHERE bucket only). Cross-tenant contention expected, not tenant data leak. Do not infer disjoint tenant implies disjoint lock acquisition.
+
+P0 batch-composition blockers:
+1. Opposite bucket sequence across files (A holds X then waits Y, B holds Y then waits X) can cycle even across tenants; sorting SKU alone insufficient. Same namespace transfer participates. Candidate owner-side bounded lock planning must consider all touched buckets and their order before conflicting owner writes; no importer direct lock-table SQL or blanket tenant serialization. Prove all other paths and actual deadlock handling; no claim of global DAG from this diagnostic.
+2. Catalog-created item locks and unique SKU insert wait may interact with previously acquired bucket/stock locks across multi-row files. One-row positive/negative and revoke tests do not prove multi-row lock order. Need owner-supported preflight lock planning/transaction protocol with bounded timeouts, deterministic opposing row/stripe tests, concurrent manual writers, independent JVM and full-file rollback. No hidden partial commits.
+3. Current-head category assignment: unique append protects competing same revision only; historical node assignment remains legal ordinary contract. Need explicit current-head owner fence shared by append and import assignment; do not weaken existing historical assignment or silently retarget.
+4. Native admission: use real session callback for composition qualification; REQUIRES_NEW must be root boundary if chosen, not child of another supposedly atomic write TX. Confirm all owner transactions, canonical dimensions, rollback and lifecycle/version fences on actual PG. No cached VerifiedActor.
+
+R0.2Q remains OPEN until exact-SHA 21-name Surefire and independent oracle execution, full applicable owner/gate evidence, and open design blockers resolved. No SELLER_EDIT_SECURITY_PASS or GATE-0 admission. Existing exact SHA manifest remains unchanged; dedicated 21-name workflow is strengthened, not a replacement for canonical qualification. No importer code, no new API, no production admission.
