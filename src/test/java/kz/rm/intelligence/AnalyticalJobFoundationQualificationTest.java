@@ -1391,7 +1391,7 @@ class AnalyticalJobFoundationQualificationTest {
     @Test void schedulerAutomaticClosedDayOwnerReplayPg() throws Exception {
         var instant=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
         // Do not straddle the nominal UTC midnight slot during this fixture.
-        var next=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+        var next=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneId.of("Etc/UTC"),1))
             .slot().plusSeconds(86400);
         String zone=next.isBefore(instant.plusSeconds(600))?"Asia/Almaty":"Etc/UTC";
         var source=ownerFacts(zone);
@@ -1641,7 +1641,7 @@ class AnalyticalJobFoundationQualificationTest {
 
     @Test void schedulerTwoJvmConcurrentNightOraclePg() throws Exception {
         var instant=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
-        String zone=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+        String zone=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneId.of("Etc/UTC"),1))
             .slot().plusSeconds(86400).isBefore(instant.plusSeconds(900))?"Asia/Almaty":"Etc/UTC";
         var first=ownerFacts(zone);var second=ownerFacts(zone);
         var tz=java.time.ZoneId.of(zone);
@@ -1707,7 +1707,7 @@ class AnalyticalJobFoundationQualificationTest {
 
     @Test void schedulerIndependentJvmComputeReceiptCrashPg() throws Exception {
         var instant=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
-        String zone=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+        String zone=AnalyticalJobService.latestNight(instant,new PeriodResolver.Policy(java.time.ZoneId.of("Etc/UTC"),1))
             .slot().plusSeconds(86400).isBefore(instant.plusSeconds(900))?"Asia/Almaty":"Etc/UTC";
         var source=ownerFacts(zone);UUID tenant=source.tenant();
         var tz=java.time.ZoneId.of(zone);
@@ -1908,7 +1908,7 @@ class AnalyticalJobFoundationQualificationTest {
         var source=ownerFacts("Etc/UTC");
         UUID tenant=source.tenant();
         var now=jdbc.queryForObject("SELECT clock_timestamp()",OffsetDateTime.class).toInstant();
-        LocalDate until=AnalyticalJobService.latestNight(now,new PeriodResolver.Policy(java.time.ZoneOffset.UTC,1))
+        LocalDate until=AnalyticalJobService.latestNight(now,new PeriodResolver.Policy(java.time.ZoneId.of("Etc/UTC"),1))
             .until(),from=until.minusDays(7),day=until.minusDays(2);
         UUID template=jdbc.queryForObject("SELECT id FROM crm.sales_order WHERE tenant_id=? ORDER BY created_at,id LIMIT 1",UUID.class,tenant);
         var manager=context.getBean(org.springframework.transaction.PlatformTransactionManager.class);
