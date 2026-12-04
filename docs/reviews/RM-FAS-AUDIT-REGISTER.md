@@ -28,7 +28,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Storefront | C | FE-STO-001..005 repair checkpoints; execution proof pending | Pending |
 | FX | C | FE-FX-001 repair saved; qualification pending | Pending |
 | Sales | D | Review/open | Pending |
-| Inventory | D | FE-INV-001/002 repair saved; qualification pending | Pending |
+| Inventory | D | FE-INV-001/002 repair saved; 14 existing operations now documented, MVC parity and terminal recovery test source extended; exact-SHA execution pending | [FINAL checkpoint — QUALIFICATION_PENDING](RM-FAS-INVENTORY-R1.md) |
 | Buyer | E | Review/open | Pending |
 | QR | E | Review/open; coordinate Storefront and Sales | Pending |
 | Picking | E | Review/open | Pending |

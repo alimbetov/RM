@@ -1921,7 +1921,7 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront)(/.*)?"))
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation))(/.*)?"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
         var mapper=new tools.jackson.databind.ObjectMapper();
@@ -1981,7 +1981,17 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(66).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(80).containsExactlyElementsOf(handlers.keySet());
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryStocktakeLine"),
+            schemas,kz.rm.inventory.dto.InventoryStocktakeDto.Line.class);
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryReconciliationCursor"),
+            schemas,kz.rm.inventory.AuthenticatedInventoryReconciliation.Cursor.class);
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryReconciliationDiscrepancy"),
+            schemas,kz.rm.inventory.AuthenticatedInventoryReconciliation.Discrepancy.class);
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryReconciliationRun"),
+            schemas,kz.rm.inventory.AuthenticatedInventoryReconciliationRuns.Run.class);
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/InventoryReconciliationFinding"),
+            schemas,kz.rm.inventory.AuthenticatedInventoryReconciliationRuns.Finding.class);
     }
 
     private static java.util.Map<?,?> nativeFoundationJsonSchema(java.util.Map<?,?> holder){
@@ -2927,6 +2937,20 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RUNNING"));
         mvc.perform(write(post(path+"/"+next+"/fail"),owner,oc))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"));
+        mvc.perform(write(post(path+"/"+next+"/advance"),owner,oc).content("{\"size\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.run.status").value("FAILED"))
+            .andExpect(jsonPath("$.run.inspectedPositions").value(0))
+            .andExpect(jsonPath("$.newFindings").isEmpty());
+        mvc.perform(write(post(path+"/"+first+"/fail"),owner,oc))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+        String positions=path.substring(0,path.length()-"/runs".length())+"/positions";
+        mvc.perform(get(positions).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.inspected").value(0))
+            .andExpect(jsonPath("$.findings").isEmpty()).andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get(positions).secure(true).cookie(owner).param("afterLocationId",UUID.randomUUID().toString()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(positions+"/"+UUID.randomUUID()+"/"+UUID.randomUUID()).secure(true).cookie(owner))
+            .andExpect(status().isBadRequest());
         var found=new java.util.HashSet<String>();
         for(int page=0;page<2;page++){
             var response=mapper.readTree(mvc.perform(get(path).secure(true).cookie(owner)
@@ -2952,6 +2976,9 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(delete("/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/INVENTORY_STOCK_READ"),owner,oc))
             .andExpect(status().isNoContent());
         mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(positions).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(write(post(path+"/"+first+"/advance"),owner,oc).content("{\"size\":1}"))
+            .andExpect(status().isForbidden());
     }
 
     @Test void fasPublicStorefrontOpenApiMatchesAnonymousHandlers() throws Exception {
