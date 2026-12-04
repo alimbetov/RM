@@ -111,6 +111,8 @@ jobs:
                   'onboardR1dIndependentJvmBeforeAfterCommitAndReplayPg',
                   'onboardR1dOneThousandRowsAllOrNothingMeasurementPg',
                   'onboardR1dFinalContextAndPreviewQuotaPg',
+                  'onboardR1dRepeatedBatchTransferStocktakeAndReservationPg',
+                  'onboardR1dCandidateSchemaOnPopulatedOwnersPreservesExistingFactsPg',
               },
               'kz.rm.onboard.ProductWorkbookR1aTest': {
                   'localizedBlankTemplatesHaveFixedLayoutAndScopedDictionary',

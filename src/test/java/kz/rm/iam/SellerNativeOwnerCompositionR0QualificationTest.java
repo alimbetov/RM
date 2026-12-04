@@ -1099,6 +1099,180 @@ class SellerNativeOwnerCompositionR0QualificationTest {
     }
 
 
+    private kz.rm.onboard.ProductPreviewPlan.Preview mixedImportPlan(Fixture f,String tag,int size)throws Exception{
+        var engine=previewEngine();
+        var context=sessions.withActor(f.staff().token(),actor->engine.issue(actor,f.tenant(),"ru"));
+        byte[] template=sessions.withActor(f.staff().token(),actor->engine.template(actor,f.tenant(),context.id()));
+        byte[] bytes;
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(template));
+            var out=new java.io.ByteArrayOutputStream()){
+            for(int i=0;i<size;i++){
+                var row=book.getSheet("RM_DATA").createRow(i+2);
+                row.createCell(0).setCellValue(tag+"-"+i);row.createCell(1).setCellValue("Mixed load draft");
+                row.createCell(3).setCellValue("R0-NATIVE");row.createCell(4).setCellValue("123.45");
+                row.createCell(5).setCellValue("2.5");
+            }
+            book.write(out);bytes=out.toByteArray();
+        }
+        var scan=kz.rm.files.ProductWorkbookScanFixture.clean(bytes,"ru",context.id().toString());
+        var p=sessions.withActor(f.staff().token(),actor->engine.validate(actor,f.tenant(),context.id(),
+            new kz.rm.onboard.ProductPreviewPlan.Settings(f.warehouse(),tag,null),scan));
+        assertThat(p.state()).isEqualTo(kz.rm.onboard.ProductPreviewPlan.State.READY);
+        assertThat(p.payload().rows()).hasSize(size);
+        return p;
+    }
+
+    private String collisionKey(Fixture f,kz.rm.onboard.ProductPreviewPlan.Preview p,String prefix)throws Exception{
+        String planned=p.payload().rows().getFirst().receiptKey();
+        int bucket=Math.floorMod(java.util.Arrays.hashCode(java.security.MessageDigest.getInstance("SHA-256")
+            .digest((f.tenant()+":"+planned).getBytes(java.nio.charset.StandardCharsets.UTF_8))),64);
+        String key=keyAt(f.tenant(),bucket,prefix);
+        assertThat(key).isNotEqualTo(planned);
+        return key;
+    }
+
+    private kz.rm.onboard.ProductImportReceipt executeMixed(Fixture f,VerifiedActor actor,
+            kz.rm.onboard.ProductPreviewPlan.Preview p){
+        return kz.rm.onboard.AtomicProductImportFixture.executeInOwningTransaction(importer(),actor,f.tenant(),confirm(p));
+    }
+
+    private void assertMixedBatch(Fixture f,kz.rm.onboard.ProductPreviewPlan.Preview p,
+            kz.rm.onboard.ProductImportReceipt receipt){
+        int size=p.payload().rows().size();
+        assertThat(receipt.rows()).hasSize(size);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.onboard_receipt_row_r1c r
+            JOIN crm.cat_item i ON i.tenant_id=r.tenant_id AND i.id=r.item_id
+            JOIN crm.cat_price pr ON pr.tenant_id=r.tenant_id AND pr.id=r.price_id AND pr.item_id=r.item_id
+            JOIN crm.inv_stock_balance b ON b.tenant_id=r.tenant_id AND b.item_id=r.item_id AND b.location_id=?
+            JOIN crm.inv_stock_movement m ON m.tenant_id=r.tenant_id AND m.id=r.movement_id
+              AND m.item_id=r.item_id AND m.location_id=b.location_id
+            JOIN crm.int_canonical_fact c ON c.tenant_id=m.tenant_id AND c.source_id=m.id AND c.source_kind='STOCK_MOVEMENT'
+            JOIN crm.int_movement_dimension d ON d.tenant_id=m.tenant_id AND d.movement_id=m.id
+            WHERE r.tenant_id=? AND r.receipt_id=? AND i.state='DRAFT' AND i.sku=r.sku
+              AND pr.unit_price=123.45 AND b.on_hand=2.5 AND b.reserved=0
+              AND m.reason_code='RECEIPT' AND m.balance_before=0 AND m.balance_after=2.5
+            """,Integer.class,f.warehouse(),f.tenant(),receipt.id())).isEqualTo(size);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_document_r1c WHERE tenant_id=? AND receipt_id=?",
+            Integer.class,f.tenant(),receipt.id())).isEqualTo(1);
+        var before=importFootprint(f.tenant());
+        assertThat(importer().apply(f.staff().token(),f.tenant(),confirm(p))).isEqualTo(receipt);
+        assertThat(importFootprint(f.tenant())).isEqualTo(before);
+    }
+
+    // For distinct positions, do not invent a blocking edge. Both root transactions
+    // must start before either owner command, then either legal commit order is accepted.
+    private <A,B> RaceResult<A,B> concurrentNativeCommands(Account a,Function<VerifiedActor,A> left,
+            Account b,Function<VerifiedActor,B> right)throws Exception{
+        var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
+        var leftPid=new CompletableFuture<Integer>();var rightPid=new CompletableFuture<Integer>();
+        var tx=admittedTx();var pool=Executors.newFixedThreadPool(2);
+        try{
+            var first=pool.submit(()->tx.execute(status->{
+                leftPid.complete(backendPid());ready.countDown();await(start);
+                return sessions.withActor(a.token(),left);
+            }));
+            var second=pool.submit(()->tx.execute(status->{
+                rightPid.complete(backendPid());ready.countDown();await(start);
+                return sessions.withActor(b.token(),right);
+            }));
+            await(ready);
+            assertThat(leftPid.get(10,TimeUnit.SECONDS)).isNotEqualTo(rightPid.get(10,TimeUnit.SECONDS));
+            start.countDown();
+            return new RaceResult<>(first.get(45,TimeUnit.SECONDS),second.get(45,TimeUnit.SECONDS),null);
+        }finally{start.countDown();pool.shutdownNow();}
+    }
+
+    @Test void onboardR1dRepeatedBatchTransferStocktakeAndReservationPg()throws Exception{
+        pgOnly();heavyOnboardQualification();previewSchema();Fixture f=setup();previewGrant(f);
+        UUID target=secondWarehouse(f);Account manual=manualEmployee(f,target);
+        Outcome seed=sessions.withActor(f.staff().token(),actor->compose(f,actor,"R1D-MIX-SEED","r1d-"+UUID.randomUUID()));
+        Sellable published=sellable(f,manual);
+        int size=100;
+        // Forced owner-bucket collision in both legal orders.
+        var transferFirst=mixedImportPlan(f,"R1D-MIX-TA",size);
+        String transferKey=collisionKey(f,transferFirst,"r1d-mix-transfer-a");
+        var a=orderedNativeRace(manual,actor->inventory.transfer(actor,f.tenant(),f.warehouse(),target,seed.item(),
+            new BigDecimal("0.5"),transferKey),f.staff(),actor->executeMixed(f,actor,transferFirst));
+        assertThat(a.secondFailure()).isNull();assertMixedBatch(f,transferFirst,a.second());
+        var importFirst=mixedImportPlan(f,"R1D-MIX-TB",size);
+        String transferKey2=collisionKey(f,importFirst,"r1d-mix-transfer-b");
+        var b=orderedNativeRace(f.staff(),actor->executeMixed(f,actor,importFirst),manual,actor->
+            inventory.transfer(actor,f.tenant(),f.warehouse(),target,seed.item(),new BigDecimal("0.5"),transferKey2));
+        assertThat(b.secondFailure()).isNull();assertMixedBatch(f,importFirst,b.first());
+        assertThat(onHand(f,f.warehouse(),seed.item())).isEqualByComparingTo("1.5");
+        assertThat(onHand(f,target,seed.item())).isEqualByComparingTo("1");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.inv_stock_movement m
+            JOIN crm.int_canonical_fact c ON c.tenant_id=m.tenant_id AND c.source_id=m.id AND c.source_kind='STOCK_MOVEMENT'
+            JOIN crm.int_movement_dimension d ON d.tenant_id=m.tenant_id AND d.movement_id=m.id
+            WHERE m.tenant_id=? AND m.item_id=? AND m.source_type='TRANSFER' AND m.source_id IN (?,?)
+            """,Integer.class,f.tenant(),seed.item(),a.first().id(),b.second().id())).isEqualTo(4);
+
+        var countFirst=mixedImportPlan(f,"R1D-MIX-SA",size);
+        String countKey=collisionKey(f,countFirst,"r1d-mix-count-a");
+        var c=orderedNativeRace(manual,actor->inventory.startStocktake(actor,f.tenant(),f.warehouse(),List.of(seed.item()),countKey),
+            f.staff(),actor->executeMixed(f,actor,countFirst));
+        assertThat(c.secondFailure()).isNull();assertMixedBatch(f,countFirst,c.second());
+        assertThat(c.first().lines().getFirst().bookOnHand()).isEqualByComparingTo("1.5");
+        sessions.withActor(manual.token(),actor->inventory.cancelStocktake(actor,f.tenant(),c.first().id()));
+
+        var batchFirst=mixedImportPlan(f,"R1D-MIX-SB",size);
+        String countKey2=collisionKey(f,batchFirst,"r1d-mix-count-b");
+        var e=orderedNativeRace(f.staff(),actor->executeMixed(f,actor,batchFirst),manual,actor->
+            inventory.startStocktake(actor,f.tenant(),f.warehouse(),List.of(seed.item()),countKey2));
+        assertThat(e.secondFailure()).isNull();assertMixedBatch(f,batchFirst,e.first());
+        assertThat(e.second().lines().getFirst().bookOnHand()).isEqualByComparingTo("1.5");
+        sessions.withActor(manual.token(),actor->inventory.cancelStocktake(actor,f.tenant(),e.second().id()));
+
+        var reservationPlan=mixedImportPlan(f,"R1D-MIX-R",size);
+        UUID order=place(published,1);
+        var reservedRace=concurrentNativeCommands(f.staff(),actor->executeMixed(f,actor,reservationPlan),
+            manual,actor->sales.confirm(actor,f.tenant(),order,f.warehouse()));
+        assertMixedBatch(f,reservationPlan,reservedRace.first());
+        assertThat(reservedRace.second().status()).isEqualTo("CONFIRMED");
+        assertReservation(f,published.item(),order,1);
+        assertThat(onHand(f,f.warehouse(),published.item())).isEqualByComparingTo("2.5");
+        assertThat(reserved(f,published.item())).isEqualByComparingTo("1");
+
+        var count=counted(f,manual,seed.item(),new BigDecimal("2"));
+        var postPlan=mixedImportPlan(f,"R1D-MIX-POST",size);
+        var posted=concurrentNativeCommands(f.staff(),actor->executeMixed(f,actor,postPlan),
+            manual,actor->inventory.postStocktake(actor,f.tenant(),count.id(),"r1d-"+UUID.randomUUID()));
+        assertMixedBatch(f,postPlan,posted.first());
+        assertThat(posted.second().status()).isEqualTo("POSTED");
+        assertThat(onHand(f,f.warehouse(),seed.item())).isEqualByComparingTo("2");
+        assertThat(onHand(f,target,seed.item())).isEqualByComparingTo("1");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.inv_stock_movement m
+            JOIN crm.int_canonical_fact c ON c.tenant_id=m.tenant_id AND c.source_id=m.id AND c.source_kind='STOCK_MOVEMENT'
+            JOIN crm.int_movement_dimension d ON d.tenant_id=m.tenant_id AND d.movement_id=m.id
+            WHERE m.tenant_id=? AND m.source_type='STOCKTAKE' AND m.source_id=?
+              AND m.balance_before=1.5 AND m.balance_after=2 AND m.delta_quantity=0.5
+            """,Integer.class,f.tenant(),count.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_receipt_r1c WHERE tenant_id=?",
+            Integer.class,f.tenant())).isEqualTo(6);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.onboard_receipt_row_r1c WHERE tenant_id=?",
+            Integer.class,f.tenant())).isEqualTo(6*size);
+        System.out.println("ONBOARD_R1D_REPEATED_MIXED_BATCHES count=6 rowsPerBatch=100");
+    }
+
+    @Test void onboardR1dCandidateSchemaOnPopulatedOwnersPreservesExistingFactsPg()throws Exception{
+        pgOnly();Fixture f=setup();
+        Outcome existing=sessions.withActor(f.staff().token(),actor->compose(f,actor,"R1D-POPULATED-SEED","r1d-"+UUID.randomUUID()));
+        var before=completeFootprint(f.tenant());
+        previewSchema();previewSchema(); // test-only idempotent candidate DDL, not Liquibase admission
+        assertThat(completeFootprint(f.tenant())).isEqualTo(before);
+        assertThat(onHand(f,f.warehouse(),existing.item())).isEqualByComparingTo("2.5");
+        previewGrant(f);
+        var p=importPlan(f,"R1D-POPULATED-NEW","R1D-POPULATED-DOC");
+        var receipt=importer().apply(f.staff().token(),f.tenant(),confirm(p));
+        assertMixedBatch(f,p,receipt);
+        assertThat(onHand(f,f.warehouse(),existing.item())).isEqualByComparingTo("2.5");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=? AND source_id=? AND source_kind='STOCK_MOVEMENT'",
+            Integer.class,f.tenant(),existing.movement())).isEqualTo(1);
+    }
+
     @Test void onboardR1dFinalContextAndPreviewQuotaPg()throws Exception{
         pgOnly();previewSchema();Fixture f=setup();previewGrant(f);var engine=previewEngine();
         var before=importFootprint(f.tenant());
