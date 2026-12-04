@@ -52,8 +52,9 @@ public class SalesReturnReceptionProofService {
             throw new SecurityException("RETURN_PROOF_NOT_OWNED");
         if(!"APPROVED".equals(source.state()))
             throw new CommercialConflictException(CommercialConflictException.Code.RETURN_PROOF_REQUIRES_APPROVAL);
+        SalesReturnRequestKeyFence.proof(jdbc,tenant,key);
         Integer duplicates=jdbc.queryForObject("""
-                SELECT count(*) FROM crm.sales_return_reception_proof
+                SELECT count(*) FROM crm.sales_return_proof_key
                 WHERE tenant_id=? AND request_key=?
                 """,Integer.class,tenant,key);
         if(duplicates!=null&&duplicates!=0)
@@ -82,6 +83,10 @@ public class SalesReturnReceptionProofService {
                 WHERE tenant_id=? AND return_id=? AND state='ISSUED'
                 """,digest,next,key,Timestamp.from(now),Timestamp.from(now.plus(TTL)),
                 tenant,returnId)!=1)throw new IllegalStateException("RETURN_PROOF_ROTATION_INVARIANT");
+        jdbc.update("""
+                INSERT INTO crm.sales_return_proof_key(tenant_id,request_key,return_id,generation)
+                VALUES (?,?,?,?)
+                """,tenant,key,returnId,next);
         return new Issued(raw,now.plus(TTL),next);
     }
 

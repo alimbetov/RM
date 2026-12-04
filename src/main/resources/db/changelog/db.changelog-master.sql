@@ -9990,3 +9990,28 @@ CREATE TRIGGER trg_report_inapp_no_truncate BEFORE TRUNCATE ON reporting.int_rep
  FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
 REVOKE ALL ON reporting.int_report_dispatch,reporting.int_report_inapp FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_INAPP_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0300-returns-request-key-history
+-- Separate bounded lock namespaces; no raw proof or digest in the durable key history.
+CREATE TABLE crm.sales_return_request_lock (bucket INTEGER NOT NULL PRIMARY KEY);
+INSERT INTO crm.sales_return_request_lock(bucket) VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),(18),(19),(20),(21),(22),(23),(24),(25),(26),(27),(28),(29),(30),(31),(32),(33),(34),(35),(36),(37),(38),(39),(40),(41),(42),(43),(44),(45),(46),(47),(48),(49),(50),(51),(52),(53),(54),(55),(56),(57),(58),(59),(60),(61),(62),(63),(64),(65),(66),(67),(68),(69),(70),(71),(72),(73),(74),(75),(76),(77),(78),(79),(80),(81),(82),(83),(84),(85),(86),(87),(88),(89),(90),(91),(92),(93),(94),(95),(96),(97),(98),(99),(100),(101),(102),(103),(104),(105),(106),(107),(108),(109),(110),(111),(112),(113),(114),(115),(116),(117),(118),(119),(120),(121),(122),(123),(124),(125),(126),(127);
+CREATE TABLE crm.sales_return_proof_key (
+ tenant_id UUID NOT NULL, request_key VARCHAR(100) NOT NULL,
+ return_id UUID NOT NULL, generation INTEGER NOT NULL CHECK(generation>0),
+ PRIMARY KEY(tenant_id,request_key), UNIQUE(tenant_id,return_id,generation),
+ FOREIGN KEY(tenant_id,return_id) REFERENCES crm.sales_return_request(tenant_id,id)
+);
+-- Previously rotated keys are not reconstructible. Preserve every current key on upgrade.
+INSERT INTO crm.sales_return_proof_key(tenant_id,request_key,return_id,generation)
+ SELECT tenant_id,request_key,return_id,generation FROM crm.sales_return_reception_proof;
+--rollback DROP TABLE crm.sales_return_proof_key;
+--rollback DROP TABLE crm.sales_return_request_lock;
+
+--changeset rm:0300-returns-proof-key-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_return_proof_key_immutable BEFORE UPDATE OR DELETE ON crm.sales_return_proof_key
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_return_proof_key_no_truncate BEFORE TRUNCATE ON crm.sales_return_proof_key
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON crm.sales_return_proof_key FROM PUBLIC;
+--rollback DROP TRIGGER trg_return_proof_key_no_truncate ON crm.sales_return_proof_key;
+--rollback DROP TRIGGER trg_return_proof_key_immutable ON crm.sales_return_proof_key;

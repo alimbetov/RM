@@ -31,9 +31,10 @@ public final class QrReturnProcessWorker {
         long version=Long.parseLong(args[5]);
         String key=args[6];
         Path ready=Path.of(args[7]),release=Path.of(args[8]);
-        String jwks,bearer;
+        String jwks,bearer,receptionProof;
         try(var input=new BufferedReader(new InputStreamReader(System.in,StandardCharsets.UTF_8))){
             jwks=input.readLine();bearer=input.readLine();
+            receptionProof=mode.startsWith("RECEIVE_")?input.readLine():null;
         }
         if(jwks==null||bearer==null||bearer.isBlank())
             throw new IllegalStateException("Signed worker identity input missing");
@@ -91,6 +92,23 @@ public final class QrReturnProcessWorker {
                     System.out.flush();
                     System.exit(88);
                 }
+                return;
+            }
+            if(mode.startsWith("RECEIVE_")){
+                if(!java.util.Set.of("RECEIVE_HALT_BEFORE_COMMIT","RECEIVE_HALT_AFTER_COMMIT","RECEIVE_NORMAL").contains(mode)
+                        ||receptionProof==null||!receptionProof.matches("[A-Za-z0-9_-]{43}"))
+                    throw new IllegalArgumentException("Invalid reception worker input");
+                var physical=app.getBean(SalesReturnPhysicalService.class);
+                var tx=new TransactionTemplate(app.getBean(PlatformTransactionManager.class));
+                var result=tx.execute(status->{
+                    var out=physical.receive(principal,tenant,warehouse,returnId,version,receptionProof,key);
+                    if(!"RECEIVED".equals(out.state())||out.version()!=4||out.evidenceId()==null)
+                        throw new IllegalStateException("RECEPTION_INCOMPLETE");
+                    if("RECEIVE_HALT_BEFORE_COMMIT".equals(mode))Runtime.getRuntime().halt(86);
+                    return out;
+                });
+                if("RECEIVE_HALT_AFTER_COMMIT".equals(mode))Runtime.getRuntime().halt(87);
+                System.out.println("QR07_RECEPTION_OK "+result.evidenceId());
                 return;
             }
             if(!java.util.Set.of("POST_NORMAL","POST_HALT_BEFORE_COMMIT","POST_HALT_AFTER_COMMIT").contains(mode))
