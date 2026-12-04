@@ -9943,3 +9943,19 @@ CREATE TRIGGER trg_report_event_receipt_no_truncate BEFORE TRUNCATE ON reporting
  FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
 REVOKE ALL ON reporting.int_report_event_receipt FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EVENT_RECEIPT_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0298-report-event-discovery dbms:postgresql splitStatements:false
+-- Immutable source discovery only. No notification or retention acknowledgement.
+CREATE TABLE reporting.int_report_event_discovery (
+ tenant_id uuid NOT NULL, event_id uuid NOT NULL,
+ worker_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ discovered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(tenant_id,event_id),
+ FOREIGN KEY(tenant_id,event_id) REFERENCES reporting.int_report_publication(tenant_id,event_id)
+);
+CREATE TRIGGER trg_report_event_discovery_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_event_discovery
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_report_event_discovery_no_truncate BEFORE TRUNCATE ON reporting.int_report_event_discovery
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_event_discovery FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EVENT_DISCOVERY_FORWARD_ONLY'; END; $$;
