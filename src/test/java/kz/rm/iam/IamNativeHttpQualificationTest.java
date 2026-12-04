@@ -816,9 +816,32 @@ class IamNativeHttpQualificationTest {
             SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
                 ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=?
             """,Long.class,tenant,employeeId);
-        long leftVersion=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,ownerCsrf)
-            .content("{\"expectedVersion\":"+membershipVersion+"}"))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("rowVersion").asLong();
+        String separationBody="{\"expectedVersion\":"+membershipVersion+"}";
+        long leftVersion;
+        if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+            var beforeSeparation=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            var deniedStart=orderedNativeHttpRace(
+                ()->mvc.perform(write(post(member+"/offboard"),owner,ownerCsrf)
+                    .content(separationBody)).andReturn(),
+                ()->mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
+                    .content("{\"expectedVersion\":0,\"requestKey\":\"xd_offboard_race_start\"}")).andReturn(),false);
+            assertThat(deniedStart.getResponse().getStatus()).isEqualTo(403);
+            leftVersion=jdbc.queryForObject("""
+                SELECT m.row_version FROM public.iam_org_membership m JOIN public.iam_workspace w
+                ON w.organization_id=m.organization_id WHERE w.id=? AND m.user_id=? AND m.status='LEFT'
+                """,Long.class,tenant,employeeId);
+            assertThat(leftVersion).isEqualTo(membershipVersion+1);
+            var afterSeparation=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            beforeSeparation.fingerprints().forEach((table,rows)->{
+                if(table.startsWith("crm."))
+                    assertThat(afterSeparation.fingerprints().get(table))
+                        .as("Offboarding and rejected task start / "+table).containsExactlyElementsOf(rows);
+            });
+        }else{
+            leftVersion=mapper.readTree(mvc.perform(write(post(member+"/offboard"),owner,ownerCsrf)
+                .content(separationBody)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("rowVersion").asLong();
+        }
         String rehire="{\"expectedVersion\":"+leftVersion+",\"requestId\":\""+UUID.randomUUID()+"\"}";
         mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.clear").value(false)).andExpect(jsonPath("$.pending.TASKS").value(1))
@@ -851,16 +874,42 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_INTERACTION_VERSION"));
         mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
             .content("{\"userId\":\""+employeeId+"\",\"expectedVersion\":0}")).andExpect(status().isForbidden());
-        mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf)
-            .content("{\"userId\":\""+ownerId+"\",\"expectedVersion\":0}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
-            .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString()));
+        String transferBody="{\"userId\":\""+ownerId+"\",\"expectedVersion\":0}";
+        org.springframework.test.web.servlet.MvcResult concurrentCrmInvitation=null;
+        if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+            var beforeCrmRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> transferCrm=()->mvc.perform(
+                write(put(interaction+"/responsible"),owner,ownerCsrf).content(transferBody)).andReturn();
+            java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> enrollCrm=()->mvc.perform(
+                write(post(member+"/rehire"),owner,ownerCsrf).content(rehire)).andReturn();
+            var deniedRehire=orderedNativeHttpRace(transferCrm,enrollCrm,true);
+            assertThat(deniedRehire.getResponse().getStatus()).isEqualTo(409);
+            assertThat(mapper.readTree(deniedRehire.getResponse().getContentAsString()).get("code").asText())
+                .isEqualTo("IAM_RESPONSIBILITY_RECOVERY_REQUIRED");
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeCrmRecovery,"CRM recovery rollback and denied rehire");
+            concurrentCrmInvitation=orderedNativeHttpRace(transferCrm,enrollCrm,false);
+            assertThat(concurrentCrmInvitation.getResponse().getStatus()).isEqualTo(200);
+            mvc.perform(get(interaction).secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rowVersion").value(1))
+                .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString()));
+        }else{
+            mvc.perform(write(put(interaction+"/responsible"),owner,ownerCsrf).content(transferBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
+                .andExpect(jsonPath("$.responsibleUserId").value(ownerId.toString()));
+        }
         mvc.perform(get(interaction+"/history").secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2));
         mvc.perform(get(member+"/offboarding").secure(true).cookie(owner)).andExpect(status().isOk())
             .andExpect(jsonPath("$.clear").value(true));
         var invitation=mapper.readTree(mvc.perform(write(post(member+"/rehire"),owner,ownerCsrf).content(rehire))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        if(concurrentCrmInvitation!=null){
+            var committedInvitation=mapper.readTree(concurrentCrmInvitation.getResponse().getContentAsString());
+            assertThat(invitation.get("invitationId")).isEqualTo(committedInvitation.get("invitationId"));
+            assertThat(invitation.get("generation")).isEqualTo(committedInvitation.get("generation"));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_rehire_receipt WHERE tenant_id=? AND target_user_id=?",
+            Integer.class,tenant,employeeId)).isEqualTo(1);
         String invitationId=invitation.get("invitationId").asText();
         long generation=invitation.get("generation").asLong();
         assertThat(generation).isGreaterThan(1L);
@@ -871,6 +920,11 @@ class IamNativeHttpQualificationTest {
         // domain command: public writers already deny assignment to INVITED.
         // Acceptance must still independently recheck each live source.
         String acceptance="{\"generation\":"+generation+",\"expectedVersion\":0}";
+        var beforeStaleInvitation=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(root+"/invitations/"+invitationId+"/accept"),employee,employeeCsrf)
+            .content("{\"generation\":"+(generation-1)+",\"expectedVersion\":0}"))
+            .andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeStaleInvitation,"stale invitation generation");
         UUID interactionUuid=UUID.fromString(interactionId);
         assertThat(jdbc.update("UPDATE crm.customer_interaction SET responsible_user_id=? WHERE tenant_id=? AND id=?",
             employeeId,tenant,interactionUuid)).isEqualTo(1);

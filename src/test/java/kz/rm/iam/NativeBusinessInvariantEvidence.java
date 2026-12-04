@@ -23,6 +23,7 @@ final class NativeBusinessInvariantEvidence {
     private static final List<String> SALES_TABLES=List.of(
         "crm.sales_order","crm.sales_order_line","crm.sales_order_status_event","crm.sales_checkout_receipt",
         "crm.sales_order_qr_reference","crm.sales_order_pick_confirmation","crm.sales_reverse_pick_line",
+        "crm.sales_picking_assignment",
         "crm.inv_stocktake","crm.inv_stocktake_line",
         "crm.sales_preparation_receipt","crm.sales_pickup_credential","crm.sales_pickup_handover",
         "crm.sales_pickup_handover_line","crm.inv_stock_balance","crm.inv_stock_movement",
@@ -31,7 +32,8 @@ final class NativeBusinessInvariantEvidence {
         "crm.sales_return_inspection","crm.sales_return_posting","crm.int_canonical_fact");
     private static final List<String> IAM_TABLES=List.of(
         "public.iam_member_invitation","public.iam_rehire_receipt","public.iam_tenant_user_role",
-        "public.iam_warehouse_staff_scope","public.iam_tenant_rbac_event");
+        "public.iam_warehouse_staff_scope","public.iam_tenant_rbac_event",
+        "public.iam_owner_transfer_request","public.iam_reporting_line");
 
     static boolean postgres(JdbcTemplate jdbc) throws Exception {
         try(var c=Objects.requireNonNull(jdbc.getDataSource()).getConnection()){
