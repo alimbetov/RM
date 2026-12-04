@@ -126,7 +126,7 @@
     {
       "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
       "designBlob": "7478c4162433011e7df2df3f875bf27413023e30",
-      "baselineBlob": "f8fed1400892cb9425f3e4c1e9b8b2558fea6461",
+      "baselineBlob": "8ed61b42d88dda30d999ebaa0a34048e5e7a27e0",
       "status": "DRIFT",
       "prePickingExceptionBaselineBlob": "7478c4162433011e7df2df3f875bf27413023e30",
       "prePickingGenerationBaselineBlob": "adcc39daff97e51b83a6f1c34f7fae4f332a312f",

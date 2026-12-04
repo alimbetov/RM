@@ -889,6 +889,27 @@ class QrWarehouseHandoverQualificationTest {
         assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
     }
 
+    @Test void fasPickingCurrentIncidentRequiresOrderWarehouseEvenWhenEmpty(){
+        var c=context();var o=ready(c,false);
+        scopes.assign(c.owner(),c.tenant(),c.otherWarehouse(),c.staff().userId());
+        long before=version(c,o);
+        assertThat(prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse())).isNull();
+        assertThatThrownBy(()->prep.getOpenException(c.staff(),c.tenant(),o.id(),c.otherWarehouse()))
+                .isInstanceOf(SecurityException.class).hasMessage("ORDER_NOT_ACCESSIBLE");
+        assertThatThrownBy(()->prep.getOpenException(c.staff(),c.tenant(),UUID.randomUUID(),c.otherWarehouse()))
+                .isInstanceOf(SecurityException.class).hasMessage("ORDER_NOT_ACCESSIBLE");
+        assertThat(version(c,o)).isEqualTo(before);
+        var opened=prep.reportException(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM,o.lines().getFirst(),before,key());
+        assertThat(prep.getOpenException(c.staff(),c.tenant(),o.id(),c.warehouse()).reason())
+                .isEqualTo(SalesOrderPreparationService.ExceptionReason.DAMAGED_ITEM);
+        assertThatThrownBy(()->prep.getOpenException(c.staff(),c.tenant(),o.id(),c.otherWarehouse()))
+                .isInstanceOf(SecurityException.class).hasMessage("ORDER_NOT_ACCESSIBLE");
+        assertThat(version(c,o)).isEqualTo(opened.rowVersion());
+        assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+        assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
+    }
+
     @Test void xdPreparationPhysicalIncidentHoldsReadyAndRequiresExactRecheck(){
         var c=context();var o=ready(c,false);grantNoShow(c);
         var proof=pickup.issue(c.buyer(),o.publicRef(),key());

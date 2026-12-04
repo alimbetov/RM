@@ -374,6 +374,23 @@ public class SalesOrderPreparationService {
         authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_STOCK_READ);
         lockOrder(tenant,order);
         warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        // A warehouse grant alone does not authorize discovering an order
+        // belonging to another warehouse, even when no incident exists.
+        // Active reservations take precedence over historical reservations.
+        boolean orderInWarehouse=Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM crm.inv_stock_reservation r
+                    WHERE r.tenant_id=? AND r.order_id=? AND r.location_id=?
+                      AND (r.state='ACTIVE' OR NOT EXISTS(
+                          SELECT 1 FROM crm.inv_stock_reservation a
+                          WHERE a.tenant_id=r.tenant_id AND a.order_id=r.order_id
+                            AND a.state='ACTIVE'))
+                      AND NOT EXISTS(
+                          SELECT 1 FROM crm.inv_stock_reservation a
+                          WHERE a.tenant_id=r.tenant_id AND a.order_id=r.order_id
+                            AND a.state='ACTIVE' AND a.location_id<>r.location_id))
+                """,Boolean.class,tenant,order,warehouse));
+        if(!orderInWarehouse)throw new SecurityException("ORDER_NOT_ACCESSIBLE");
         var incident=openException(jdbc,tenant,order);
         if(incident!=null&&!warehouse.equals(incident.warehouseId()))
             throw new SecurityException("ORDER_NOT_ACCESSIBLE");
