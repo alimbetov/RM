@@ -108,6 +108,8 @@ jobs:
           RM_CLAMAV_LIVE_E2E: "true"
         run: mvn -B -ntp test -Dtest=RustFsRealClamAvE2ETest
 
+      - name: FAS evidence verifier unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_verify_fas_storefront_pg.py' -v
       - name: Real Storefront public image qualification
         env:
           RM_CLAMAV_LIVE_E2E: "true"

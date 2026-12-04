@@ -20,6 +20,22 @@ The canonical short command «Фас!» (case-insensitive, e.g. «фас! Storef
 
 The command authorizes audit and necessary remediation within existing approved scope, not new product capabilities, weakened security or production deployment. No artificial public API for internal-only services.
 
+## Owner-approved completion and skip rule — FAS audit checkpoint
+
+A verified operation MUST be recorded as AUDITED in the evidence register, not left in the active FAS queue. Promote a controller as soon as all its applicable routes and end-to-end journeys have verified closure. Do not postpone promotion until unrelated controllers or modules finish. Record controller/route identity, closed findings, accepted exact SHA, test cases, successful workflow run/attempt references and evidence artifact checksums. A positive assertion in source or a saved test is not verification.
+
+Resume FAS from the recorded checkpoint. Reuse still-applicable AUDITED results and do not repeat their full source review or rewrite their tests merely because the FAS command was issued again. For a saved repair awaiting CI, first inspect existing exact-SHA evidence instead of reopening the same source finding; report its qualification as pending. Retain already verified individual scenarios even when another route remains open. Reopen only the affected audit scope for changed controller/DTO/authorization/owner service/schema/dependency/contract/test or new regression; if dependency impact cannot be established, fail closed and re-review. A change unrelated to the audited scope does not by itself justify repeating the manual audit; it does not waive any required current exact-SHA CI admission. The audit evidence registry is distinct from the source annotation and production admission.
+
+### Storefront checkpoint (candidate 8dd6f2c685dab6cfaa5c4348393502bf546435df)
+
+| Scope | Source checkpoint | Execution checkpoint | Effective audit |
+|---|---|---|---|
+| StorefrontManagementController (5 routes) | FE-STO-001/003/005 repair saved, reviewed contract | Required HTTP/PG evidence pending | NEEDS_REWORK until verified |
+| StorefrontOfferController (16 routes) | FE-STO-002/003/004/005 repair saved, reviewed contract | Required HTTP/PG, QR and historical evidence pending | NEEDS_REWORK until verified |
+| PublicStorefrontController (2 routes) | SOURCE_REVIEWED; public HTTP and real-infrastructure test saved | Required PG and real-infrastructure evidence pending | SOURCE_REVIEWED |
+
+At the candidate SHA W3-Q1 was queued, RustFS Real Infrastructure and Exact-SHA Admission pending; no successful execution evidence was available. The checkpoint is a source/evidence inventory, not an automatic AUDITED promotion. Do not repeat FE-STO-001..005 source fixes unless qualification or a relevant source change reveals a defect.
+
 ## First findings (confirmed by controller and owner service source)
 | ID | Controller | Gap | Acceptance |
 |---|---|---|---|

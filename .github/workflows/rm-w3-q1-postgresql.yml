@@ -100,6 +100,8 @@ jobs:
               assert f"W3-Q1.4 process mode={mode} exit={code}" in log, mode
           assert log.count("W3-Q1.4 process mode=RECOVER exit=0") >= 2
           PY
+      - name: FAS evidence verifier unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_verify_fas_storefront_pg.py' -v
       - name: FAS Storefront exact-SHA PostgreSQL evidence
         run: |
           set -euo pipefail
