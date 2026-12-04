@@ -63,7 +63,7 @@ Use full controller class name or exact HTTP route. A controller-level row must 
 | Returns | E | Review/open | Pending |
 | Intelligence | F | R06.1D owner history sources reviewed; historical availability revision gap; prior targeted PG 116/116 at b1e926ce, diagnostic only; stock availability counterexample candidate; XYZ UNKNOWN retained | [R06 report](RM-FAS-RISK-R06.md) — QUALIFICATION_PENDING |
 | Radar | F | Five bounded GET operations AUDITED at 42e9ffc6 (calendar x2, timing, managed detail/history); 11/16 remaining; manual R0.1C3 open; current exact-SHA separate | [Radar report](RM-FAS-RADAR-R1.md) — PARTIAL / QUALIFICATION_PENDING |
-| Reporting | F | RP-J01 source review at 4e324c80; RP-FAS-001 static compile repair saved; tenant-owned R02 access, publication and event candidates pending execution; Radar/EVT/HTTP and native session fence open | [RP-J01 review](RM-RP-J01-FAS-REVIEW.md) — NEEDS_REWORK / QUALIFICATION_PENDING |
+| Reporting | F | RP-J01 source review at 4e324c80; RP-FAS-001 static compile repair saved; tenant-owned R02 access, publication and event candidates pending execution; Radar/EVT/HTTP and native session fence open; native re-admission and dormant Radar/recipient projection candidates saved, canonical delivery open | [RP-J01 review](RM-RP-J01-FAS-REVIEW.md) — NEEDS_REWORK / QUALIFICATION_PENDING |
 | Scheduler | F | Owner journey qualification open | Pending |
 | EVT | G | R05.1 historical PostgreSQL 48/48, eight mandatory lifecycle cases verified at 42e9ffc6; residual global account and populated 0294 tests saved, execution pending | [R05.1Q.2](RM-FAS-RISK-R05.1Q.2.md); [R05.3Q–5Q](RM-FAS-RISK-R05.3Q-5Q.md) — QUALIFICATION_PENDING |
 | Notifications | G | Owner journey qualification open | Pending |

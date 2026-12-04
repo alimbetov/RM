@@ -19,7 +19,7 @@ import java.util.UUID;
 
 /** Dormant tenant-owned R02 catalog and binary admission candidate.
  * No cross-tenant audience, HTTP endpoint, storage URL or generation permission.
- * Native session transport requires a separate transaction-bound admission design. */
+ * Native reads use separate existing session admission callbacks; no HTTP activation. */
 public final class PublishedReportAccess {
     private static final String MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final JdbcTemplate jdbc;
@@ -104,35 +104,65 @@ public final class PublishedReportAccess {
     }
     public Page list(VerifiedActor actor,UUID tenant,String reportCode,Cursor after,int limit){
         ownTransaction();
+        return Objects.requireNonNull(tx.execute(status->listAdmitted(actor,tenant,reportCode,after,limit)));
+    }
+    public Page listNative(kz.rm.iam.NativeSessionService sessions,String token,UUID tenant,String reportCode,Cursor after,int limit){
+        ownTransaction();
+        return sessions.withActorReadCommitted(token,actor->listAdmitted(actor,tenant,reportCode,after,limit));
+    }
+    private Page listAdmitted(VerifiedActor actor,UUID tenant,String reportCode,Cursor after,int limit){
         if(limit<1||limit>100)throw new IllegalArgumentException("REPORT_PAGE_LIMIT");
         if(reportCode!=null&&!"RM-R02".equals(reportCode))throw new IllegalArgumentException("REPORT_CODE_NOT_ADMITTED");
-        return Objects.requireNonNull(tx.execute(status->{
-            admit(actor,tenant);
-            var args=new java.util.ArrayList<Object>(List.of(tenant));
-            String where="";
-            if(after!=null){
-                where=" AND (p.published_at,p.instance_id)<(?,?) ";
-                args.add(after.publishedAt());args.add(after.instanceId());
-            }
-            args.add(limit+1);
-            var rows=jdbc.query(SELECT+FROM+where+" ORDER BY p.published_at DESC,p.instance_id DESC LIMIT ?",
-                (rs,n)->item(rs),args.toArray());
-            boolean more=rows.size()>limit;
-            var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
-            var last=more?page.getLast():null;
-            actor.userId();
-            return new Page(page,last==null?null:new Cursor(last.publishedAt(),last.instanceId()));
-        }));
+        admit(actor,tenant);
+        var args=new java.util.ArrayList<Object>(List.of(tenant));
+        String where="";
+        if(after!=null){
+            where=" AND (p.published_at,p.instance_id)<(?,?) ";
+            args.add(after.publishedAt());args.add(after.instanceId());
+        }
+        args.add(limit+1);
+        var rows=jdbc.query(SELECT+FROM+where+" ORDER BY p.published_at DESC,p.instance_id DESC LIMIT ?",
+            (rs,n)->item(rs),args.toArray());
+        boolean more=rows.size()>limit;
+        var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        var last=more?page.getLast():null;
+        actor.userId();
+        return new Page(page,last==null?null:new Cursor(last.publishedAt(),last.instanceId()));
     }
     public Optional<Item> detail(VerifiedActor actor,UUID tenant,UUID instance){
-        ownTransaction();Objects.requireNonNull(instance);
-        return Objects.requireNonNull(tx.execute(status->{
-            admit(actor,tenant);
-            var rows=jdbc.query(SELECT+FROM+" AND p.instance_id=?",(rs,n)->item(rs),tenant,instance);
-            if(rows.size()>1)throw new SecurityException("REPORT_ACCESS_AMBIGUOUS");
-            actor.userId();
-            return rows.stream().findFirst();
-        }));
+        ownTransaction();
+        return Objects.requireNonNull(tx.execute(status->detailAdmitted(actor,tenant,instance)));
+    }
+    public Optional<Item> detailNative(kz.rm.iam.NativeSessionService sessions,String token,UUID tenant,UUID instance){
+        ownTransaction();
+        return sessions.withActorReadCommitted(token,actor->detailAdmitted(actor,tenant,instance));
+    }
+    private Optional<Item> detailAdmitted(VerifiedActor actor,UUID tenant,UUID instance){
+        Objects.requireNonNull(instance);
+        admit(actor,tenant);
+        var rows=jdbc.query(SELECT+FROM+" AND p.instance_id=?",(rs,n)->item(rs),tenant,instance);
+        if(rows.size()>1)throw new SecurityException("REPORT_ACCESS_AMBIGUOUS");
+        actor.userId();
+        return rows.stream().findFirst();
+    }
+
+    /** Typed event view uses exactly the catalog predicate, never the generator capability. */
+    public record ReadyEvent(UUID eventId,Item report){}
+    public Optional<ReadyEvent> event(VerifiedActor actor,UUID tenant,UUID event){
+        ownTransaction();Objects.requireNonNull(event);
+        return Objects.requireNonNull(tx.execute(status->eventAdmitted(actor,tenant,event)));
+    }
+    public Optional<ReadyEvent> eventNative(kz.rm.iam.NativeSessionService sessions,String token,UUID tenant,UUID event){
+        ownTransaction();Objects.requireNonNull(event);
+        return sessions.withActorReadCommitted(token,actor->eventAdmitted(actor,tenant,event));
+    }
+    private Optional<ReadyEvent> eventAdmitted(VerifiedActor actor,UUID tenant,UUID event){
+        admit(actor,tenant);
+        var rows=jdbc.query(SELECT+",p.event_id "+FROM+" AND p.event_id=?",
+            (rs,n)->new ReadyEvent(rs.getObject(7,UUID.class),item(rs)),tenant,event);
+        if(rows.size()>1)throw new SecurityException("REPORT_ACCESS_AMBIGUOUS");
+        actor.userId();
+        return rows.stream().findFirst();
     }
     private Pointer pointer(VerifiedActor actor,UUID tenant,UUID instance){
         admit(actor,tenant);
@@ -143,6 +173,28 @@ public final class PublishedReportAccess {
         if(rows.size()!=1)throw new SecurityException("REPORT_ACCESS_UNAVAILABLE");
         actor.userId();
         return rows.getFirst();
+    }
+    /** Re-admit the same opaque session independently after storage I/O.
+     * No native VerifiedActor or transaction marker escapes either callback. */
+    public Download downloadNative(kz.rm.iam.NativeSessionService sessions,String token,UUID tenant,UUID instance)throws IOException{
+        ownTransaction();Objects.requireNonNull(instance);
+        Pointer before=sessions.withActorReadCommitted(token,actor->pointer(actor,tenant,instance));
+        byte[] bytes=readVerified(tenant,before);
+        try{
+            return sessions.withActorReadCommitted(token,actor->finish(actor,tenant,instance,before,bytes));
+        }finally{Arrays.fill(bytes,(byte)0);}
+    }
+    private byte[] readVerified(UUID tenant,Pointer before)throws IOException{
+        var ref=PlainReportStorage.persisted(tenant,before.file(),before.key(),MIME,
+            before.item().sizeBytes(),before.item().sha256());
+        ref.requireKey(before.key(),"RUSTFS".equals(before.provider()),false);
+        return storage.read(ref,before.key(),false,InputStream::readAllBytes);
+    }
+    private Download finish(VerifiedActor actor,UUID tenant,UUID instance,Pointer before,byte[] bytes){
+        Pointer current=pointer(actor,tenant,instance);
+        if(!before.equals(current))throw new SecurityException("REPORT_ACCESS_CHANGED");
+        actor.userId();
+        return new Download(current.item(),bytes);
     }
     public Download download(VerifiedActor actor,UUID tenant,UUID instance)throws IOException{
         ownTransaction();Objects.requireNonNull(instance);

@@ -301,6 +301,21 @@ public final class ReportUploadQualificationEvidence {
             WHERE tenant_id=? AND instance_id=? AND format_code='XLSX'
             """,UUID.class,tenant,instance);
         assertNotEquals(requester,colleague.userId());
+        UUID event=jdbc.queryForObject("SELECT event_id FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",
+            UUID.class,tenant,instance);
+        var radar=new kz.rm.tasks.ReportReadySignalProvider(access);
+        var evt=new kz.rm.evt.ReportReadyRecipientSource(access);
+        var signal=radar.list(colleague,tenant,"RM-R02",null,100).signals().stream()
+            .filter(i->i.target().instanceId().equals(instance)).findFirst().orElseThrow();
+        assertEquals(tenant,signal.target().tenantId());
+        assertEquals("REPORT_READY",signal.kind());
+        assertEquals(instance,evt.find(colleague,tenant,event).orElseThrow().report().instanceId());
+        assertEquals(evt.find(colleague,tenant,event),evt.find(colleague,tenant,event));
+        assertThrows(SecurityException.class,()->radar.list(foreign,tenant,null,null,100));
+        assertThrows(SecurityException.class,()->evt.find(foreign,tenant,event));
+        assertTrue(evt.find(foreign,foreignTenant,event).isEmpty());
+        assertTrue(radar.list(foreign,foreignTenant,null,null,100).signals().stream()
+            .noneMatch(i->i.target().instanceId().equals(instance)));
         var card=access.detail(colleague,tenant,instance).orElseThrow();
         assertTrue(access.list(colleague,tenant,"RM-R02",null,100).items().contains(card));
         var downloaded=access.download(colleague,tenant,instance);
@@ -318,6 +333,8 @@ public final class ReportUploadQualificationEvidence {
         assertThrows(SecurityException.class,()->access.download(foreign,foreignTenant,instance));
         revokeRead.run();
         try{
+            assertThrows(SecurityException.class,()->radar.list(colleague,tenant,null,null,100));
+            assertThrows(SecurityException.class,()->evt.find(colleague,tenant,event));
             assertThrows(SecurityException.class,()->access.list(colleague,tenant,null,null,100));
             assertThrows(SecurityException.class,()->access.detail(colleague,tenant,instance));
             assertThrows(SecurityException.class,()->access.download(colleague,tenant,instance));
