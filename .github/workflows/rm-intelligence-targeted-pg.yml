@@ -180,6 +180,18 @@ jobs:
           name: rm-d06c-xlsx-fixture-${{ github.sha }}
           path: target/rm-d06c-fixture-xlsx/
           if-no-files-found: error
+      - name: Bind verified evidence to run and SHA-256 manifest
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'sha=%s\nrun_id=%s\nrun_attempt=%s\njob=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" > rm-scheduler-evidence-context.txt
+          {
+            printf '%s\0' rm-scheduler-evidence-context.txt rm-intelligence-targeted.json rm-intelligence-role-gate.log
+            find target/surefire-reports -maxdepth 1 -type f -name 'TEST-*.xml' -print0
+            find target -maxdepth 1 -type f -name 'scheduler-*.log' -print0
+          } | sort -z | xargs -0 sha256sum > rm-scheduler-evidence-sha256.txt
+          sha256sum --strict -c rm-scheduler-evidence-sha256.txt
       - name: Publish targeted evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -189,6 +201,8 @@ jobs:
             target/surefire-reports/
             rm-intelligence-targeted.json
             rm-intelligence-role-gate.log
+            rm-scheduler-evidence-context.txt
+            rm-scheduler-evidence-sha256.txt
             target/scheduler-crash-*.log
             target/scheduler-oidc-transport-*.log
             target/scheduler-parallel-*.log
