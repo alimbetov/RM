@@ -849,8 +849,10 @@ public final class NativeOpenApiQualificationExport {
         var mr=map(m.get(success));var ir=map(i.get(success));
         require(mr.containsKey("content")==ir.containsKey("content"),"CRM response body drift "+key);
         if(ir.containsKey("content"))verifyCrmShape(crmJsonSchema(mr),crmJsonSchema(ir),key+" response",false);
-        for(String status:List.of("400","401","403","503","default"))
-            require(map(map(m.get(status)).get("content")).containsKey("application/problem+json"),"CRM problem response missing "+key+" "+status);
+        for(String status:List.of("400","401","403","503","default")){
+            require(m.containsKey(status),"Reviewed problem response missing "+key+" "+status);
+            require(map(map(m.get(status)).get("content")).containsKey("application/problem+json"),"Reviewed problem media missing "+key+" "+status);
+        }
         if(EMPTY_404.contains(key))require(!map(m.get("404")).containsKey("content"),"CRM absent link must have empty 404");
     }
     private static Set<String> crmParameterKeys(Map<String,Object> op){

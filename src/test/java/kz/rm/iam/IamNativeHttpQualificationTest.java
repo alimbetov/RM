@@ -3587,7 +3587,11 @@ class IamNativeHttpQualificationTest {
             var documentedParams=new java.util.TreeSet<String>();
             for(var p:parameters){
                 var parameter=(java.util.Map<?,?>)p;
-                if(!"header".equals(parameter.get("in")))
+                if("cookie".equals(parameter.get("in"))){
+                    assertThat(parameter.get("name")).as(key+" security cookie").isEqualTo("__Host-rm-csrf");
+                    assertThat(parameter.get("required")).isEqualTo(true);
+                    assertThat(key.startsWith("GET ")).isFalse();
+                }else if(!"header".equals(parameter.get("in")))
                     assertThat(documentedParams.add(parameter.get("in")+":"+parameter.get("name"))).isTrue();
             }
             var handlerParams=new java.util.TreeSet<String>();

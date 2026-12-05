@@ -35,6 +35,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -107,6 +115,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -145,6 +163,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -210,6 +236,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -327,6 +363,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -373,6 +419,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -438,6 +492,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -555,6 +619,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -601,6 +675,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -673,6 +755,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -729,6 +821,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -794,6 +894,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -953,6 +1063,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1037,6 +1157,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1161,6 +1291,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -1208,6 +1348,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1273,6 +1421,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1337,6 +1495,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1402,6 +1568,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1456,6 +1632,14 @@
               "format": "uri"
             },
             "description": "Configured trusted origin; browsers supply this header."
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1521,6 +1705,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1617,6 +1811,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1743,6 +1947,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1896,6 +2110,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2100,6 +2324,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "description": "Verified buyer ownership and current active reference; revoked or inaccessible ref denied. Immutable order lines and chronological status events."
@@ -2220,6 +2454,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2407,6 +2651,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "description": "SALES_ORDER_READ; tenant must match active locator. No buyer identity disclosed."
@@ -2535,6 +2789,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2694,6 +2958,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2914,6 +3188,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3091,6 +3375,16 @@
           },
           "503": {
             "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3280,6 +3574,16 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Other typed errors; unexpected failures remain internal.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3369,7 +3673,8 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,100}$"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Proposal": {
         "type": "object",
@@ -3404,7 +3709,8 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,100}$"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Respond": {
         "type": "object",
@@ -3446,7 +3752,8 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,100}$"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Quote": {
         "type": "object",
@@ -3482,7 +3789,8 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,100}$"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "ProposalResult": {
         "type": "object",
@@ -3850,7 +4158,8 @@
             "type": "string",
             "format": "uuid"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "SellerOrderCommandResult": {
         "type": "object",
