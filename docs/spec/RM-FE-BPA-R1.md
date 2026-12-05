@@ -1256,6 +1256,7 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | GAZ-01 / авторский OpenAPI CRM Interactions | `gaz in process` | `2996599a9db9f6ceb5e58964f0262fd46c6c04b2` | §34.23: 8/8 авторских операций, 51 уникальный operationId | Runtime parity и FAS admission |
 | GAZ-01 / Catalog item и group перед R1Q | `gaz in process` | `ae90f6404ebba273d46b57f77de3680df8beae43` | §34.24: 15/15 маршрутов и раздельные permissions, уточнены правила версий | Продолжить Gallery/Files и принять применимые FAS evidence |
 | GAZ-01 / Gallery и Files перед R1Q | `gaz in process` | `0cd5834169e23cab48529fd09206d02d1110300e` | §34.25: 18/18 маршрутов, матрица Gallery grants и recovery | Storefront/QR и runtime evidence |
+| GAZ-01 / Storefront и QR перед R1Q | `gaz in process` | `938aa083fd9fa162464ca0f2b41aaa1a5755fa5c` | §34.26: 21/21 Native routes, 2/2 public contracts, QR version semantics и lifecycle | Sales/Inventory/FX и принятие runtime evidence |
 
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
@@ -1751,3 +1752,43 @@ UI must not mix item rowVersion, logical group revision, and item assignment rev
 **Public projection.** Оригинальный файл не публикуется: безопасный PNG derivative проходит проверку целостности и сканирование. Публичный binary read повторно авторизуется после IO, до выдачи байтов. UI не трактует gallery publicRef как безусловно доступный URL.
 
 Статическая сверка: 18/18 method/path в Foundation OpenAPI и Native route inventory; Java handlers проверены. В каноническом FAS есть историческое принятие Gallery 4/4 и контроллера на cd338c993eecc44a62ff710f168d2bb63cdf8292; перенос на текущий SHA не утверждается. Runtime HTTP/PG не запускался в этом пакете; исходные [Domain PG](https://github.com/alimbetov/RM/actions/runs/47530283979) и [Exact-SHA](https://github.com/alimbetov/RM/actions/runs/47530284016) не завершены. Новые API/бизнес-код не требуются по проверенному срезу. Следующий пакет Storefront/QR, затем приёмка применимых доказательств. GAZ-01: gaz in process.
+
+### 34.26. GAZ-01 — Storefront, Offer и QR перед R1Q
+
+Срез на `938aa083fd9fa162464ca0f2b41aaa1a5755fa5c`. Ревью §34.25: Gallery revision independent, publicRef не является credential, public media read re-admitted after IO. Источники: [Foundation OpenAPI](../api/rm-native-foundation-v1.openapi.json), [Public OpenAPI](../api/rm-public-storefront-v1.openapi.json), [Management](../../src/main/java/kz/rm/storefront/StorefrontManagementService.java), [Offer](../../src/main/java/kz/rm/storefront/StorefrontOfferService.java), [QR](../../src/main/java/kz/rm/storefront/PublishedOfferQrService.java), [Public card](../../src/main/java/kz/rm/storefront/PublishedOfferCardQuery.java). T = /api/v1/tenants/{tenantId}. Native Session/CSRF для seller commands; публичные GET анонимны, отдельный qualification flag.
+
+| Метод и путь | operationId |
+|---|---|
+| GET `T/storefront` | `discoverTenantStorefront` |
+| POST `T/storefront` | `createTenantStorefront` |
+| GET `T/storefront/offers` | `searchTenantStorefrontOffers` |
+| POST `T/storefront/offers` | `createTenantStorefrontOffer` |
+| GET `T/storefront/offers/{offerId}/qr` | `reprintStorefrontQr` |
+| POST `T/storefront/offers/{offerId}/qr` | `issueStorefrontQr` |
+| GET `T/storefront/offers/{offerId}/qr/status` | `readStorefrontQrStatus` |
+| POST `T/storefront/offers/{offerId}/qr/revoke` | `revokeStorefrontQr` |
+| POST `T/storefront/offers/{offerId}/qr/reissue` | `reissueStorefrontQr` |
+| GET `T/storefront/{storefrontId}` | `readTenantStorefront` |
+| POST `T/storefront/{storefrontId}/publish` | `publishTenantStorefront` |
+| POST `T/storefront/{storefrontId}/pause` | `pauseTenantStorefront` |
+| GET `T/storefront/offers/{offerId}` | `readTenantStorefrontOffer` |
+| PUT `T/storefront/offers/{offerId}/price` | `updateTenantStorefrontPrice` |
+| POST `T/storefront/offers/{offerId}/approve-kzt` | `approveTenantStorefrontKzt` |
+| POST `T/storefront/offers/{offerId}/publish` | `publishTenantStorefrontOffer` |
+| POST `T/storefront/offers/{offerId}/pause` | `pauseTenantStorefrontOffer` |
+| POST `T/storefront/offers/{offerId}/hide` | `hideTenantStorefrontOffer` |
+| GET `T/storefront/offers/{offerId}/price-history` | `readTenantStorefrontPriceHistory` |
+| GET `T/storefront/offers/{offerId}/commercial-context` | `readTenantStorefrontCommercialContext` |
+| PUT `T/storefront/offers/{offerId}/commercial-context` | `confirmTenantStorefrontCommercialContext` |
+| GET `/api/v1/public/storefront/offers/{publicRef}` | `readPublicOffer` |
+| GET `/api/v1/public/storefront/images/{publicRef}` | `readPublicImage` |
+
+**Management:** discover returns zero/one storefront (including draft/paused), get/create require STOREFRONT_OFFER_MANAGE; create 201, no requestKey, reread discover after unknown result. Publish/pause require STOREFRONT_OFFER_PUBLISH, storefront rowVersion; same-state with fresh version is no-op.
+
+**Offer:** list/detail/create/price/history/pause/hide require STOREFRONT_OFFER_MANAGE. Publish requires STOREFRONT_OFFER_PUBLISH, current published storefront and eligible catalog item/currency. Create 201; no requestKey; filter by catalogItemId after unknown outcome, do not assume uniqueness without owner proof. Search page=0,size=20 (1–100), optional state/catalogItemId; price-history is array, page/size, not page envelope. Publish from DRAFT/PAUSED/HIDDEN; pause/hide from other non-DRAFT states; same-state offer transition returns OFFER_INVALID_STATE, unlike storefront transition. Price no-op with fresh version and unchanged title/amount/currency; price history only on amount/currency change. Manual approve-kzt requires existing PUBLISHED KZT offer, MANAGE, amount and current offer version; no automatic FX. Confirm commercial context requires TENANT_RBAC_MANAGE + STOREFRONT_OFFER_MANAGE, expectedOfferVersion and expectedContextRevision (0 initializes), unitCode/taxBasis, KZT; GET missing context returns explicit onboarding 404.
+
+**QR:** all five require STOREFRONT_OFFER_MANAGE. Issue expectedVersion = offer rowVersion. Reprint GET does not issue a generation. Status GET returns zero/one latest generation including REVOKED. Revoke expectedVersion = QR rowVersion; reissue expectedVersion = offer rowVersion. Revoke/reissue expectedGeneration references active/latest revoked generation respectively. All three mutations use requestKey; exact replay may be historical, reread status before new command. Never mutate original payload/key for a retry. Keep separate storefront version, offer version, context revision, QR generation, QR rowVersion and Gallery revision.
+
+**Public:** 32-character opaque ref, locale defaults ru (kk/ru/en/zh-Hans); kato and quantity paired (9 digits, 1–1000), PRODUCT only. Card/availability/gallery share one statement snapshot. checkoutAllowed is kind eligibility, not reservation or checkout authorization. SERVICE stock NOT_APPLICABLE and no checkout; PRODUCT unqualified regional availability UNKNOWN. Public image sanitized PNG only, no-store/nosniff, current visibility rechecked; 404 is normal after revocation. No private original URL or tenant ID in public DTO.
+
+Статическая сверка: 21/21 seller method/path в Native inventory и Foundation OpenAPI; 2/2 публичных mappings соответствуют отдельному Public OpenAPI (не входят в Native Session inventory). Исторический FAS: 15/23 принятых операций, Public 2/2, Management 5/5, Offer 8/16; применимость к текущему SHA не утверждается. Исходные [Domain PG](https://github.com/alimbetov/RM/actions/runs/47530420911) и [Exact-SHA](https://github.com/alimbetov/RM/actions/runs/47530420904) queued. Runtime tests не запускались в текущем пакете; бизнес-код/контракты не менялись. Следующий пакет Sales/Inventory/FX; продолжить приёмку применимого runtime/FAS evidence. GAZ-01: gaz in process.
