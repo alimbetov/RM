@@ -1242,6 +1242,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / управленческие чтения Tasks и Radar перед R1Q | `gaz in process` | `ae6cecf7df6c053fb01720673b3a83597f3a448a` | В §34.16 сверены девять GET по Java, OpenAPI и Native route inventory (9/9). Зафиксированы различные курсоры просрочек и граница доступа к timing и CRM-link | Продолжить пооперационную трассировку CRM, затем сверить оставшиеся обязательные действия и runtime-контракты |
 
+| GAZ-01 / взаимодействия и договоры CRM перед R1Q | `gaz in process` | `0e2ed0ec460265d8709d0025b46b341fad2f6d16` | В §34.17 сверены 15 операций Java/Native route inventory. FE-BPA-004 подтверждён для 15 операций авторского CRM OpenAPI | Продолжить CRM Customer/Contact/Buyer Link, затем сверить runtime-экспорт и применимость FAS |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1547,3 +1549,29 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 Оба календаря поддерживают `perspective`, `states`, `timeliness`, `dateBasis`, `dateFrom/dateTo`, `zone`, `undated`, `limit` и `afterDate/afterTaskId`. Для следующей страницы передавать `nextCursor.lastDate/lastTaskId` в параметры `afterDate/afterTaskId` с прежними фильтрами. Для недатированных строк `lastDate` может отсутствовать. При смене периода, фильтров или tenant сбрасывать курсор.
 
 Ревью §34.15 подтвердило управленческий маршрут повторного открытия карточки и истории. Статическая сверка прошла для 9/9 GET, включая имена параметров запроса. В [реестре FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) зарегистрированы исторические доказательства для двух календарей, timing, управленческой карточки и истории на `42e9ffc63255b865632f069893fb719ee7780d46`. Для текущей ревизии остаются открыты проверка применимости доказательств и runtime parity. При последней проверке исходного SHA [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47518322512) ожидал выполнения, [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47518322530) находился в очереди.
+
+### 34.17. GAZ-01 — взаимодействия и договоры CRM перед R1Q
+
+Срез на `0e2ed0ec460265d8709d0025b46b341fad2f6d16`. Область CORE-CRM-01–04. Пути относительны к `/api/v1/tenants/{tenantId}/crm`. Источники: [Interaction Controller](../../src/main/java/kz/rm/crm/CrmInteractionController.java), [Contract Controller](../../src/main/java/kz/rm/crm/CrmContractController.java), [Native route inventory](../../src/test/resources/contracts/native-v1.routes), [CRM OpenAPI](../api/rm-native-crm-v1.openapi.json). Чтения требуют `CRM_READ`, команды — `CRM_WRITE`. Используется Native Session, для команд применим CSRF.
+
+| Страница | Метод, путь и handler | Параметры или тело и результат |
+|---|---|---|
+| CRM-P04, P09–P10 | GET `/interactions` → `CrmInteractionController.list` | `customerId?, responsibleUserId?, status?, page, size` → `CrmHttpPage<Interaction>` |
+| CRM-P04, P09–P10 | GET `/interactions/{id}` → `CrmInteractionController.get` | `Interaction` с `rowVersion` |
+| CRM-P04, P09–P10 | GET `/interactions/{id}/history` → `CrmInteractionController.history` | `limit` (по умолчанию 50) → `Event[]` |
+| CRM-P04, P09–P10 | POST `/interactions` → `CrmInteractionController.create` | `Create(customerId, contactId?, kind, responsibleUserId?, occurredAt, nextActionAt?, requestKey)` → 200 `Interaction` |
+| CRM-P04, P09–P10 | PUT `/interactions/{id}/responsible` → `CrmInteractionController.assign` | `Responsible(userId, expectedVersion)` → `Interaction` |
+| CRM-P04, P09–P10 | PUT `/interactions/{id}/next-action` → `CrmInteractionController.next` | `NextAction(nextActionAt, expectedVersion)` → `Interaction` |
+| CRM-P04, P09–P10 | POST `/interactions/{id}/complete` → `CrmInteractionController.complete` | `Version(expectedVersion)` → `Interaction`, OPEN → COMPLETED |
+| CRM-P04, P09–P10 | POST `/interactions/{id}/cancel` → `CrmInteractionController.cancel` | `Version(expectedVersion)` → `Interaction`, OPEN → CANCELLED |
+| CRM-P04, P07–P08 | GET `/contracts` → `CrmContractController.list` | `customerId?, asOf, warningDays, page, size` → `CrmHttpPage<Contract>` |
+| CRM-P04, P07–P08 | GET `/contracts/{id}` → `CrmContractController.get` | `asOf, warningDays` → `Contract` с `rowVersion` |
+| CRM-P04, P07–P08 | GET `/contracts/{id}/history` → `CrmContractController.history` | `limit` (по умолчанию 50) → `ContractRevision[]` |
+| CRM-P04, P07–P08 | POST `/contracts` → `CrmContractController.create` | `Create(customerId, code, startsOn, endsOn?, asOf)` → 201 `Contract` |
+| CRM-P04, P07–P08 | PUT `/contracts/{id}/dates` → `CrmContractController.dates` | `Dates(startsOn, endsOn?, expectedVersion, asOf)` → `Contract` |
+| CRM-P04, P07–P08 | PUT `/contracts/{id}/status` → `CrmContractController.state` | `State(status, expectedVersion, asOf)` → `Contract` |
+| CRM-P04, P07–P08 | POST `/contracts/{id}/renew` → `CrmContractController.renew` | `Renew(extendedEnd, expectedVersion, asOf)` → `Contract` |
+
+Для повторного открытия взаимодействия или договора из Customer 360 использовать `customerId` для списка и сохранённый `id` для карточки. Договоры требуют `asOf` для списка, карточки и команд. После конфликта версии перечитать карточку в текущем tenant. Создание взаимодействия допускает повтор исходного запроса с тем же `requestKey` и payload. У создания договора отдельного `requestKey` в HTTP DTO нет. При неизвестном исходе сначала сверить договор в списке по клиенту и коду. Изменения взаимодействия требуют OPEN. Продление договора требует ACTIVE и установленную дату окончания.
+
+**Ревью и доказательства.** §34.16 подтверждает навигацию от доступной личной задачи через `crm-link` с `CRM_READ` к `interactionId`. Для 15/15 операций сверены Java mapping, handler и Native route inventory. В авторском CRM OpenAPI отсутствуют все 15, поэтому FE-BPA-004 остаётся открытым до сверки runtime-экспорта и согласования авторского контракта. На исходном SHA успешны [CRM Populated PostgreSQL Upgrade](https://github.com/alimbetov/RM/actions/runs/47518468187) и [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47518468162). [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47518468210) отменён. Пооперационная HTTP/PostgreSQL-квалификация и приёмка через [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) остаются открытыми.
