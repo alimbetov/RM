@@ -45,7 +45,7 @@ Finance, Marketing, Subscription, полноценный бухгалтерск�
 
 Проверить актуальные пути и редакции до реализации:
 - RM-PLATFORM-STANDARD-R2.md
-- RM-MVP-CLOSURE-FREEZE-R1.md
+- [RM-MVP-CLOSURE-FREEZE-R1](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md)
 - RM-CORE-FUNCTIONAL-CLOSURE-R1.md
 - RM-USER-SCENARIO-MASTER-REGISTRY-v1.json
 - RM-USER-ROLE-BUSINESS-SCENARIO-DIAGNOSTICS-R1.md
@@ -1183,12 +1183,12 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | Шаг | Пакет | Зависимость | Результат для закрытия | Статус |
 |---|---|---|---|---|
-| GAZ-01 | R1A–R1I, R1Q | — | Сверены 59 BSR, страницы, действия, runtime API, DTO, RBAC и признаки подтверждённых разрывов. Зафиксировано решение R1Q | — |
+| GAZ-01 | R1A–R1I, R1Q | — | Сверены 59 BSR, страницы, действия, runtime API, DTO, RBAC и признаки подтверждённых разрывов. Зафиксировано решение R1Q | `gaz in process` |
 | GAZ-02 | R2A — IAM / Organization / KMS / GEO | 01 для соответствующей области | Контекст предприятия, приглашение, полномочия, увольнение и повторный приём работают через серверные контракты. KMS проверен через сценарии владельцев | — |
 | GAZ-03 | R2B — CRM / Tasks / Recovery | 01 и затронутые контракты 02 | Клиент, взаимодействие, задача и восстановление ответственности проходят сквозные проверки. Проверены reopen и иерархический scope | — |
 | GAZ-04 | R2C — Catalog / Files / Storefront | 01 и доступы из 02 | Позиция, цена, галерея, публикация и публичная карточка согласованы с runtime/OpenAPI. Проверены отзыв и повторное открытие | — |
 | GAZ-05 | R2D — Sales / Negotiation / Inventory / FX | 01, применимые договорённости 04 | Заказ и переговоры доступны по утверждённому scope. Резерв, складские документы и неизменяемый коммерческий снимок подтверждены | — |
-| GAZ-06 | R2E — QR / Buyer / Picking / Handover / Returns | 04–05 для сквозного допуска | Checkout, комплектация, выдача и возврат сохраняют согласованные эффекты при повторах и конкуренции | — |
+| GAZ-06 | R2E — QR / Buyer / Picking / Handover / Returns | 04–05 для сквозного допуска | Checkout, комплектация, выдача и возврат сохраняют согласованные эффекты при повторах и конкуренции. Проверена достаточность существующих данных Picking для идентификации позиции по SKU или штрихкоду в утверждённом сценарии | — |
 | GAZ-07 | R2F–R2G — Intelligence / Radar / Scheduler / Reporting / EVT | 01, принятые контракты поставщиков данных | Показатели, календарь, отчёты и доступная доставка работают в применимом scope. Подтверждены бюджеты и необходимые recovery-сценарии | — |
 | GAZ-08 | R2H–R2Q — междоменные проверки и серверный допуск | 02–07 | Приняты обязательные доказательства FAS, выполнена сверка OpenAPI, подтверждён backend-допуск по §28 | — |
 | GAZ-09 | R3 — Frontend Foundation | Принятые серверные контракты среза | Работают типизированный клиент, сессия, tenant context, маршруты и ошибки. Выполнен R3Q | — |
@@ -1214,3 +1214,70 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | Шаг / инкремент | Статус | Проверенный SHA | Изменение / доказательство | Следующее действие или блокер |
 |---|---|---|---|---|
+| GAZ-01 / R1A–R1B | `gaz in process` | `61ddc5da131fa351bee600015877f2873b1d1e20` | Проверены границы MVP, реестры и CI исходной ревизии. Исправлена ссылка на freeze. В §34.3 добавлены 59 предварительных сопоставлений. На исходном SHA 23 workflow успешны, [Exact-SHA Qualification Admission](https://github.com/alimbetov/RM/actions/runs/47491177598) завершился ошибкой | R1C–R1F: проверить навигацию и действия сначала для IAM/Organization, затем привязать handler, DTO, permission, применимость OpenAPI и FAS |
+
+### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
+
+Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
+
+| BSR | Ожидаемое поведение | Кандидаты рабочих мест §5 | Кандидаты страниц §8 |
+|---|---|---|---|
+| CORE-IAM-01 | Verified account provisions exactly one first organization tenant | WP-01 | IAM-P06 |
+| CORE-IAM-02 | Unverified suspended or foreign principal cannot provision or select tenant | WP-01 | IAM-P03, IAM-P05, IAM-P06 |
+| CORE-IAM-03 | Active tenant staff obtains only explicit functional grants | WP-01 | ORG-P10, ORG-P11, ORG-P12 |
+| CORE-IAM-04 | Active employee/order → revoke and confirm A→B/B→A → committed authorized winner only | WP-01, WP-04 | ORG-P16, SAL-P04 |
+| CORE-IAM-05 | Linked buyer → suspend/delete races link read/checkout → no post-revoke new access, retain permitted immutable evidence | WP-12, WP-04 | IAM-P12, BUY-P03, CRM-P14 |
+| CORE-IAM-06 | Warehouse A grant only → attempt B; revoke × pick/handover both orders → scope enforced | WP-06, WP-08, WP-09 | ORG-P14, PCK-P04, HND-P03 |
+| CORE-ORG-01 | An active warehouse cannot be deactivated after reserved stock commits | WP-01, WP-06 | ORG-P05, INV-P16 |
+| CORE-ORG-02 | Deactivation first prevents later stock reservation | WP-01, WP-06 | ORG-P05, SAL-P04 |
+| CORE-CRM-01 | Customer contact interaction and contract persisted tenant scoped | WP-03 | CRM-P01, CRM-P05, CRM-P07, CRM-P09 |
+| CORE-CRM-02 | Two updates with same version, search empty/bounded/filter → one correct version, no foreign rows | WP-03 | CRM-P01, CRM-P04 |
+| CORE-CRM-03 | Archive customer/contract × open order creation both orders → approved policy, order snapshot retained | WP-03, WP-04 | CRM-P04, CRM-P08, SAL-P02 |
+| CORE-CRM-04 | Record interaction→assign→nextAction→complete; repeated request and inactive assignee → correct history | WP-03, WP-02 | CRM-P09, CRM-P10, TSK-P04 |
+| CORE-CAT-01 | Published product SKU and price are tenant qualified | WP-05 | CAT-P01, CAT-P03, CAT-P07, CAT-P10 |
+| CORE-CAT-02 | Catalog version CAS prevents stale price revision and cross tenant write | WP-05 | CAT-P05, CAT-P07 |
+| CORE-CAT-03 | Active sellable SKU cannot be archived across concurrent offers | WP-05 | CAT-P10, STO-P06 |
+| CORE-STO-01 | Seller storefront publish pause resume preserve revision and audit | WP-05 | STO-P01, STO-P03 |
+| CORE-STO-02 | Offer authoritative price version and accepted order snapshot are consistent | WP-05, WP-04 | STO-P07, SAL-P02 |
+| CORE-STO-03 | Paused storefront cannot accept new checkout | WP-05, WP-12 | STO-P03, BUY-P03 |
+| CORE-SAL-01 | Single seller checkout uses immutable accepted price and SKU snapshot | WP-04, WP-12 | SAL-P02, BUY-P03, BUY-P08 |
+| CORE-SAL-02 | Price/pause change×checkout both orders → acknowledged version or reconfirm, no new order on deny | WP-04, WP-12 | SAL-P02, STO-P07, STO-P10, BUY-P03 |
+| CORE-SAL-03 | Full reserve only after seller confirmation | WP-04, WP-06 | SAL-P04, INV-P16 |
+| CORE-SAL-04 | Insufficient stock rolls back all reservations and status | WP-04, WP-06 | SAL-P04, INV-P16 |
+| CORE-SAL-05 | Two orders compete for last units and reversed SKU ordering → no oversell/deadlock leak | WP-04, WP-06 | SAL-P04, INV-P01 |
+| CORE-SAL-06 | Cancel×confirm and cancel×fulfill both orders → one valid final state/release/debit | WP-04, WP-06 | SAL-P04, SAL-P05, SAL-P06, INV-P16 |
+| CORE-SAL-07 | Cancellation before pick releases once and retries idempotently | WP-04 | SAL-P05, INV-P16 |
+| CORE-SAL-08 | Proof-required QR order cannot use generic fulfillment | WP-04, WP-09 | SAL-P06, HND-P03 |
+| CORE-SAL-09 | Generic fulfill×secure pickup both orders → exactly one legal debit with proof | WP-04, WP-09 | SAL-P06, HND-P03 |
+| CORE-SAL-10 | Warehouse grants A not B; revoke × each confirm/prepare/fulfill both orders | WP-04, WP-06, WP-08, WP-09 | SAL-P04, SAL-P06, PCK-P04, HND-P03, ORG-P14 |
+| CORE-INV-01 | Same request key stock posting records one movement | WP-07 | INV-P04, INV-P03 |
+| CORE-INV-02 | Reserved on hand ledger conserves quantities under concurrent checkout and reconciliation | WP-06, WP-07 | INV-P01, INV-P16, INV-P17 |
+| CORE-QR-01 | Published product QR remains stable and reflects authoritative offer price | WP-12 | BUY-P01, STO-P11 |
+| CORE-QR-02 | Hidden unpublished and revoked references never expose public card | WP-12 | BUY-P01, STO-P10, STO-P11 |
+| CORE-QR-03 | Available/partial/unknown region preview including empty → advisory only | WP-12 | BUY-P01 |
+| CORE-QR-04 | List price checkout requires active verified buyer and exact price/version | WP-12 | BUY-P03 |
+| CORE-QR-05 | Buyer and seller alternate valid bargaining turns and persist agreement | WP-04, WP-12 | SAL-P10, SAL-P11, BUY-P05 |
+| CORE-QR-06 | Accepted quote creates an immutable priced order with buyer identity | WP-04, WP-12 | SAL-P02, BUY-P03, BUY-P08 |
+| CORE-QR-07 | Expire/withdraw/revoke/suspend×checkout both orders, exact cutoff → winner only | WP-04, WP-12 | SAL-P11, BUY-P03, BUY-P05 |
+| CORE-PICK-01 | Order preparation requires full reserved pick before READY without stock debit | WP-08 | PCK-P03, PCK-P04 |
+| CORE-PICK-02 | Buyer issues credential; scoped staff previews; foreign/expired deny | WP-09, WP-12 | HND-P02, BUY-P09 |
+| CORE-PICK-03 | Only verified buyer can issue fresh one time pickup proof | WP-12 | BUY-P10 |
+| CORE-PICK-04 | Multiple simultaneous pickup scans produce one stock debit | WP-09 | HND-P03, HND-P04 |
+| CORE-PICK-05 | Crash after commit and lost response cannot cause second stock debit | WP-09 | HND-P03, HND-P04 |
+| CORE-RET-01 | Return claims cannot exceed quantity in immutable completed handover | WP-12, WP-10 | BUY-P12, RET-P02 |
+| CORE-RET-02 | Only authorized staff reviews and approves return with durable evidence | WP-10 | RET-P03, RET-P04 |
+| CORE-RET-03 | Receipt inspection and restock link one returned quantity to one stock movement | WP-10, WP-07 | RET-P06, RET-P07, RET-P08 |
+| CORE-RET-04 | Concurrent quarantine resolution in both orders → one resolution/conserved qty | WP-10, WP-07 | RET-P09, RET-P10 |
+| CORE-RET-05 | Repeated physical returns cannot post a second restock movement | WP-10, WP-07 | RET-P06, RET-P08, RET-P11 |
+| CORE-CRM-05 | Explicit verified buyer link is required to expose order history | WP-03, WP-04, WP-12 | CRM-P14, CRM-P12 |
+| CORE-CRM-06 | Dispute and revocation hide seller order history without mutating ledger | WP-03, WP-04, WP-12 | CRM-P15, CRM-P12 |
+| BSR-TASK-01 | Создание, назначение, выполнение и история задачи | WP-02 | TSK-P03, TSK-P04, TSK-P05, TSK-P09 |
+| BSR-TASK-02 | Границы полномочий и отзыв доступа при работе с задачами | WP-01, WP-02 | TSK-P04, TSK-P08, ORG-P16 |
+| BSR-FILES-01 | Допуск файлов и использование в утверждённых сценариях | WP-05 | FIL-P02, FIL-P03, CAT-P09, BUY-P01 |
+| BSR-FX-01 | Валютная политика и согласованность коммерческих условий | WP-05, WP-04 | FX-P01, FX-P04, FX-P07, STO-P07, SAL-P02 |
+| BSR-FIN-01 | Сохранение коммерческих данных заказа и возврата | WP-04, WP-10 | SAL-P02, RET-P08 |
+| CORE-XD-01 | Business journey integrates IAM CRM TASK catalog stock and order | WP-01, WP-03, WP-05, WP-04 | IAM-P06, CRM-P09, TSK-P03, CAT-P07, INV-P04, SAL-P02 |
+| CORE-XD-02 | Verified QR list price reaches immutable pickup and returned stock | WP-12, WP-09, WP-10 | BUY-P01, BUY-P03, BUY-P10, HND-P03, RET-P08 |
+| CORE-XD-03 | A/B/AB actor tries foreign customer/offer/order/stock/QR/media using UUIDs and list filters | — | CRM-P04, STO-P06, SAL-P02, INV-P02, BUY-P01, FIL-P02 |
+| CORE-XD-04 | Populated old schema→Liquibase→restart→read and replay historical orders/link/receipt/stock | — | SAL-P02, CRM-P14, INV-P03 |
+| CORE-XD-05 | Frozen candidate SHA → mandatory H2/PG/security/infra jobs and per-ID evidence → no unexpected skip | — | — |
