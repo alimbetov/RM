@@ -1244,6 +1244,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / взаимодействия и договоры CRM перед R1Q | `gaz in process` | `0e2ed0ec460265d8709d0025b46b341fad2f6d16` | В §34.17 сверены 15 операций Java/Native route inventory. FE-BPA-004 подтверждён для 15 операций авторского CRM OpenAPI | Продолжить CRM Customer/Contact/Buyer Link, затем сверить runtime-экспорт и применимость FAS |
 
+| GAZ-01 / CRM Customer, Contact и Buyer Link перед R1Q | `gaz in process` | `10c83f15e2ac008ba6a60126760bf903b61b38f9` | §34.18: 27/27 Java/Native route inventory/OpenAPI; повторная сверка 15/15 операций §34.17 и уточнение параметров | Сверить runtime-экспорт CRM и применимость FAS. FE-BPA-004 открыт |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1564,8 +1566,8 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 | CRM-P04, P09–P10 | PUT `/interactions/{id}/next-action` → `CrmInteractionController.next` | `NextAction(nextActionAt, expectedVersion)` → `Interaction` |
 | CRM-P04, P09–P10 | POST `/interactions/{id}/complete` → `CrmInteractionController.complete` | `Version(expectedVersion)` → `Interaction`, OPEN → COMPLETED |
 | CRM-P04, P09–P10 | POST `/interactions/{id}/cancel` → `CrmInteractionController.cancel` | `Version(expectedVersion)` → `Interaction`, OPEN → CANCELLED |
-| CRM-P04, P07–P08 | GET `/contracts` → `CrmContractController.list` | `customerId?, asOf, warningDays, page, size` → `CrmHttpPage<Contract>` |
-| CRM-P04, P07–P08 | GET `/contracts/{id}` → `CrmContractController.get` | `asOf, warningDays` → `Contract` с `rowVersion` |
+| CRM-P04, P07–P08 | GET `/contracts` → `CrmContractController.list` | `customerId?, asOf, warningDays=30, page=0, size=20` → `CrmHttpPage<Contract>` |
+| CRM-P04, P07–P08 | GET `/contracts/{id}` → `CrmContractController.get` | `asOf, warningDays=30` → `Contract` с `rowVersion` |
 | CRM-P04, P07–P08 | GET `/contracts/{id}/history` → `CrmContractController.history` | `limit` (по умолчанию 50) → `ContractRevision[]` |
 | CRM-P04, P07–P08 | POST `/contracts` → `CrmContractController.create` | `Create(customerId, code, startsOn, endsOn?, asOf)` → 201 `Contract` |
 | CRM-P04, P07–P08 | PUT `/contracts/{id}/dates` → `CrmContractController.dates` | `Dates(startsOn, endsOn?, expectedVersion, asOf)` → `Contract` |
@@ -1575,3 +1577,43 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 Для повторного открытия взаимодействия или договора из Customer 360 использовать `customerId` для списка и сохранённый `id` для карточки. Договоры требуют `asOf` для списка, карточки и команд. После конфликта версии перечитать карточку в текущем tenant. Создание взаимодействия допускает повтор исходного запроса с тем же `requestKey` и payload. У создания договора отдельного `requestKey` в HTTP DTO нет. При неизвестном исходе сначала сверить договор в списке по клиенту и коду. Изменения взаимодействия требуют OPEN. Продление договора требует ACTIVE и установленную дату окончания.
 
 **Ревью и доказательства.** §34.16 подтверждает навигацию от доступной личной задачи через `crm-link` с `CRM_READ` к `interactionId`. Для 15/15 операций сверены Java mapping, handler и Native route inventory. В авторском CRM OpenAPI отсутствуют все 15, поэтому FE-BPA-004 остаётся открытым до сверки runtime-экспорта и согласования авторского контракта. На исходном SHA успешны [CRM Populated PostgreSQL Upgrade](https://github.com/alimbetov/RM/actions/runs/47518468187) и [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47518468162). [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47518468210) отменён. Пооперационная HTTP/PostgreSQL-квалификация и приёмка через [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) остаются открытыми.
+
+### 34.18. GAZ-01 — CRM Customer, Contact и Buyer Link перед R1Q
+
+Срез на `10c83f15e2ac008ba6a60126760bf903b61b38f9`. Пути относительны к `/api/v1/tenants/{tenantId}/crm`. Handler указан в одноимённом `Crm…Controller`. Используются Native Session и CSRF для изменяющих запросов. Seller-чтения используют CRM_READ, команды используют CRM_WRITE с доменными проверками целевого объекта.
+
+| Контроллер | Метод и путь | Handler | Operation ID |
+|---|---|---|---|
+| Customer | GET `/customers` | `list` | `crmCustomerList` |
+| Customer | GET `/customers/{id}` | `get` | `crmCustomerGet` |
+| Customer | GET `/customers/{id}/status` | `status` | `crmCustomerStatus` |
+| Customer | POST `/customers/persons` | `person` | `crmCreatepersons` |
+| Customer | POST `/customers/companies` | `company` | `crmCreatecompanies` |
+| Customer | PUT `/customers/{id}/person` | `updatePerson` | `crmUpdateperson` |
+| Customer | PUT `/customers/{id}/company` | `updateCompany` | `crmUpdatecompany` |
+| Customer | POST `/customers/{id}/archive` | `archive` | `crmArchiveCustomer` |
+| Customer | POST `/customers/{id}/restore` | `restore` | `crmRestoreCustomer` |
+| Customer | PUT `/customers/{id}/primary-category` | `assignCategory` | `crmAssignCategory` |
+| Customer | GET `/customers/{id}/history` | `history` | `crmCustomerHistory` |
+| Contact | GET `/contacts` | `list` | `crmContactList` |
+| Contact | GET `/contacts/{id}` | `get` | `crmContactGet` |
+| Contact | GET `/contacts/{id}/status` | `status` | `crmContactStatus` |
+| Contact | POST `/contacts` | `create` | `crmCreateContact` |
+| Contact | PUT `/contacts/{id}` | `update` | `crmUpdateContact` |
+| Contact | POST `/contacts/{id}/archive` | `archive` | `crmarchiveContact` |
+| Contact | POST `/contacts/{id}/restore` | `restore` | `crmrestoreContact` |
+| Contact | POST `/contacts/{id}/email-consents` | `consent` | `crmRecordConsent` |
+| Contact | GET `/contacts/{id}/email-consents` | `hasConsent` | `crmHasConsent` |
+| Contact | GET `/contacts/{id}/history` | `history` | `crmContactHistory` |
+| BuyerLink | GET `/customers/{customerId}/buyer-link` | `get` | `crmCurrentLink` |
+| BuyerLink | POST `/customers/{customerId}/buyer-link` | `propose` | `crmProposeLink` |
+| BuyerLink | GET `/customers/{customerId}/buyer-link/history` | `history` | `crmLinkHistory` |
+| BuyerLink | GET `/customers/{customerId}/buyer-orders` | `orders` | `crmBuyerOrders` |
+| BuyerLink | POST `/buyer-links/{linkId}/release` | `release` | `crmReleaseLink` |
+| BuyerLink | POST `/buyer-links/{linkId}/adjudicate` | `adjudicate` | `crmAdjudicateLink` |
+
+- **CRM-P01–P04, P06, P17.** Для повторного открытия клиента использовать ID и GET карточки. Из карточки брать текущую версию для `Update`, `Version` и `CategoryAssignment`. Назначение категории, архивирование и восстановление возвращают 204. Обновить карточку после команды. Status возвращает состояние, history принимает `limit` с умолчанием 50.
+- **CRM-P05, P16–P17.** Список контактов принимает `customerId?, status?, primaryOnly?, page=0, size=20`. Создание использует `Create(customerId,name,email?,phone?)` и возвращает 201 Contact. Для обновления и lifecycle используется версия карточки контакта. Чтение согласия требует `purpose` и возвращает boolean. Запись использует `Consent(granted,purpose,policyVersion,source,requestKey)` и возвращает UUID. При неизвестном исходе сохранять исходный ключ и тело записи согласия.
+- **CRM-P12, P14–P15.** Seller открывает текущий Link по ID клиента. Отсутствие связи возвращает 404. Для предложения использовать `Propose(buyerUserId,requestKey)`. Для release и adjudicate брать `linkId` и `rowVersion` из актуального Link. Adjudicate также требует `reason`. Buyer orders требует `expectedBuyerUserId` из текущей связи и принимает `limit` 1–100, по умолчанию 20. Buyer-side действия имеют отдельные контракты.
+
+**Ревью и итоговая проверка.** Для §34.17 повторно сверены 15 Java mappings и записи Native route inventory. Авторский CRM OpenAPI по-прежнему не содержит эти операции. В §34.17 уточнены значения по умолчанию для запросов договоров. Для нового среза статическая сверка Java / Native route inventory / авторского CRM OpenAPI прошла для 27/27 операций. Изменения касаются документации. Runtime HTTP/PG в этом пакете не запускался. На исходном SHA [CRM Populated PostgreSQL Upgrade](https://github.com/alimbetov/RM/actions/runs/47522709061) успешен. [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47522709028) и [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47522708971) при проверке выполнялись. [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) сохраняет исторические доказательства FE-CRM-001/002. Применимость к текущему SHA и приёмка операций открыты. Следующий пункт — сверка CRM с runtime-экспортом и фиксация доказательств для FE-BPA-004.
