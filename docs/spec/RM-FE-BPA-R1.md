@@ -1258,6 +1258,7 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | GAZ-01 / Gallery и Files перед R1Q | `gaz in process` | `0cd5834169e23cab48529fd09206d02d1110300e` | §34.25: 18/18 маршрутов, матрица Gallery grants и recovery | Storefront/QR и runtime evidence |
 | GAZ-01 / Storefront и QR перед R1Q | `gaz in process` | `938aa083fd9fa162464ca0f2b41aaa1a5755fa5c` | §34.26: 21/21 Native routes, 2/2 public contracts, QR version semantics и lifecycle | Sales/Inventory/FX и принятие runtime evidence |
 | GAZ-01 / Inventory stock OpenAPI | `gaz in process` | `e1a5f7b243b71edcfd54ce23ece3e7fe8568c93c` | §34.27: 8 existing stock contracts, mandatory exporter shape check | Runtime qualification and remaining Sales/FX scope |
+| GAZ-01 / Sales и Negotiation перед R1Q | `gaz in process` | `0f812b2620562f23fb6e03e4d5eb7e049c2599dd` | §34.28: 13/13 Commerce routes, Sales owner transitions, negotiation revision/turn and discovery gaps | FX/Currency and runtime evidence |
 
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
@@ -1797,3 +1798,31 @@ UI must not mix item rowVersion, logical group revision, and item assignment rev
 ### 34.27. GAZ-01 — Inventory Stock authoring before R1Q
 
 Parent `e1a5f7b243b71edcfd54ce23ece3e7fe8568c93c`. §34.7 identified eight InventoryStockController mappings without Foundation contracts. Review confirmed all eight absent from the eight authored Native documents loaded by exporter. Existing controller, DTOs and InventoryAuthorizedCommandService/InventoryHistoryQueryService reviewed. Added 8/8 inline reviewed operations in Foundation (92→100), with mandatory shape/parameter verification via existing exporter parity helper. All reads INVENTORY_STOCK_READ; receipt INVENTORY_RECEIVE; correction/write-off/transfer INVENTORY_ADJUST; strict MVP warehouse admission, both warehouses for transfer. No new routes, Java business behavior, grants or DDL. Read page is BusinessHttpPage, missing position 400, unknown reservation yields empty page. Mutation receipt is not a complete document discovery API; FE-BPA-010–013 remain separate. Reserved staff key prefixes rejected; retry exact payload/key, quantity-only, no accounting valuation. Stocktake/reconciliation 14 existing contracts preserved. Static JSON parse, 100 unique operation IDs and 8/8 route membership verified; runtime Maven/JUnit/PG not executed in connector environment. FAS Inventory remains QUALIFICATION_PENDING. Next accept runtime evidence and continue Sales/FX, without relaxing gates.
+
+### 34.28. GAZ-01 — Sales и Negotiation перед R1Q
+
+Parent `0f812b2620562f23fb6e03e4d5eb7e049c2599dd`. Review §34.27: Foundation 100 authored operations including eight stock routes; mandatory exporter check present. No runtime admission yet. [Commerce OpenAPI](../api/rm-native-commerce-v1.openapi.json), [SalesOrderController](../../src/main/java/kz/rm/sales/SalesOrderController.java), [Sales owner](../../src/main/java/kz/rm/sales/SalesInventoryCommandService.java), [Negotiation owner](../../src/main/java/kz/rm/sales/SalesPriceProposalService.java).
+
+| Метод и путь | operationId |
+|---|---|
+| POST `/api/v1/buyer/checkout/qr` | `checkoutQr` |
+| POST `/api/v1/buyer/price-proposals` | `submitProposal` |
+| GET `/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}` | `buyerProposalDetail` |
+| POST `/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}/respond` | `buyerRespond` |
+| GET `/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}` | `sellerProposalDetail` |
+| POST `/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}/respond` | `sellerRespond` |
+| POST `/api/v1/buyer/tenants/{tenantId}/quotes/{quoteId}/checkout` | `checkoutAcceptedQuote` |
+| GET `/api/v1/tenants/{tenantId}/sales/orders` | `searchSellerOrders` |
+| GET `/api/v1/tenants/{tenantId}/sales/orders/{orderId}` | `getSellerOrder` |
+| GET `/api/v1/tenants/{tenantId}/sales/orders/{orderId}/events` | `getSellerOrderEvents` |
+| POST `/api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm` | `confirmSellerOrder` |
+| POST `/api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel` | `cancelSellerOrder` |
+| POST `/api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill` | `fulfillSellerOrder` |
+
+**Seller orders (6).** Search uses status,from inclusive,before exclusive,page=0,size=20 (1–100). History is array, not page envelope. Read permission SALES_ORDER_READ. Confirm takes warehouseId only; SALES_ORDER_CONFIRM + INVENTORY_RESERVE; PLACED -> CONFIRMED, same confirmed warehouse replay returns affectedLines=0; changed warehouse rejected. Cancel has no body; SALES_ORDER_CANCEL + INVENTORY_RELEASE, rejects completed/out-for-delivery/ready/reverse-pick-pending/rejected and picked evidence; terminal cancelled replay no new effects. In strict mode scope is resolved from active reservations when cancellation has stock effects. Fulfill has no body; SALES_ORDER_FULFILL + INVENTORY_FULFILL; STANDARD mode only even on replay, CONFIRMED/PREPARING, no physical pick/open exception; completed replay verifies fulfilled reservations. Warehouse scope for mutation derived from persisted active reservations, not unchecked browser fields. Both grants and stock/order invariants enforced atomically. Terminal no-effect replay is not blanket current warehouse entitlement. Do not add optimistic version or requestKey to these command DTOs where none exists; on unknown outcome reread order and events, then follow state and replay contract.
+
+**Negotiation (5 routes including submit).** Seller detail/respond both require SALES_PROPOSAL_RESPOND; buyer detail is buyer-owned, buyer mutation uses verified active buyer. expectedRevision>=1 at owner boundary even though controller annotation is PositiveOrZero. COUNTER requires positive newPrice different from current price, max three counters; ACCEPT/REJECT/WITHDRAW require absent/null newPrice. COUNTER/ACCEPT/REJECT require current nextActor; WITHDRAW is only for last proposer (opposite nextActor). Expiry can be projected before persistent expiry event, so UI must not infer admission from history alone. Terminal states AGREED/REJECTED/WITHDRAWN/EXPIRED. Exact replay returns stored Result, potentially historical; refresh detail before another action. Accepted quote references agreedRevision=revision-1, not AGREED event revision. No automatic checkout on acceptance. Existing list/discovery and manual seller order gaps FE-BPA-007/008/009 remain open; no scope expansion or invented routes.
+
+**Checkout (2).** Authored contracts and Native route membership verified, owner runtime still separate. QR checkout uses publicRef,quantity,acceptedOfferVersion,acceptedUnitPrice,currency,requestKey. Quote checkout uses quoteId, agreedRevision,quantity,agreedUnitPrice,currency,requestKey. Persist original payload/key for exact replay; fresh changed commercial conditions require renewed consent. Checkout owner and immutable snapshot qualification remain separate.
+
+Static verification: 13/13 Commerce method/path in Native inventory, seller controller and owner source reviewed (8 routes); buyer routes (5) authoring/inventory only. No runtime tests executed. Parent [Domain PG](https://github.com/alimbetov/RM/actions/runs/47530811893) queued, [Exact-SHA](https://github.com/alimbetov/RM/actions/runs/47530811912) in progress at inspection. FAS Sales remains QUALIFICATION_PENDING; historical evidence unchanged. Next FX/Currency, then buyer checkout owner and discovery gap review. GAZ-01: gaz in process.
