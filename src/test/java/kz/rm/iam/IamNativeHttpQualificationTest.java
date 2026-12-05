@@ -3495,7 +3495,7 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(19).isSubsetOf(actual);
+        assertThat(documented).hasSize(24).isSubsetOf(actual);
         var buyerHistory=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get("/api/v1/buyer/orders")).get("get");
         var buyerHistoryHandler=mapping.getHandlerMethods().entrySet().stream()
             .filter(e->e.getKey().getPatternValues().contains("/api/v1/buyer/orders")
@@ -3505,13 +3505,10 @@ class IamNativeHttpQualificationTest {
         assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)buyerHistoryResponses.get("200")),
             (java.util.Map<?,?>)((java.util.Map<?,?>)openapi.get("components")).get("schemas"),
             buyerHistoryHandler.getMethod().getGenericReturnType());
-        // Eight reviewed seller order routes; packaging remains structural.
-        var additionalSales=java.util.Set.of(
-            "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging");
+        // All nine existing seller order routes have reviewed contracts.
         var reviewedSales=new java.util.TreeSet<String>(documented.stream()
             .filter(route->route.contains("/sales/orders")).toList());
-        assertThat(reviewedSales).hasSize(8).doesNotContainAnyElementsOf(additionalSales);
-        reviewedSales.addAll(additionalSales);
+        assertThat(reviewedSales).hasSize(9);
         assertThat(reviewedSales).containsExactlyInAnyOrderElementsOf(actual.stream()
             .filter(route->route.contains("/sales/orders")).toList());
         var components=(java.util.Map<?,?>)openapi.get("components");

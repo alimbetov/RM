@@ -1262,6 +1262,7 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | GAZ-01 / FX и Currency Policy | `gaz in process` | `f0fe1847e3529d8a05cab236c19249a8dfc9fb58` | §34.29: 17/17 routes, governance/currency owner review, FAS count reconciliation | Seller FX/rate owner source and runtime evidence |
 | GAZ-01 / Buyer Checkout and parity regression | `gaz in process` | `96c7aca0a595af65057b6b74cc558f5740b84c3d` | §34.30: buyer history authored; Commerce 14; Foundation MVC parity restored 100 | QR order recovery and runtime qualification |
 | GAZ-01 / Order QR | `gaz in process` | `dfdf717d5b08bc6a328530c1da295d32f883422c` | §34.31: 5 Order QR authored contracts; Commerce 19; required exporter parity | Packaging and Pickup Recovery review; runtime evidence |
+| GAZ-01 / Packaging | `gaz in process` | `24b8ada32ee1b3eeb3f418f208422def714e95b7` | §34.32: 5 existing contracts, Commerce 24, required exporter parity | Pickup recovery and picking runtime evidence |
 
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
@@ -1877,3 +1878,17 @@ Parent `dfdf717d5b08bc6a328530c1da295d32f883422c`. Prior Buyer history and Found
 | GET `/api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}` | `readSellerOrderByQr` |
 
 Buyer requires active account/current verified email and persisted order ownership. Seller SALES_ORDER_READ, tenant matches active locator. QR is locator not credential; no buyer PII in view. Buyer own GET may initialize legacy generation 1 only after ownership proof; seller reprint cannot mint. Rotation CAS compares expectedPublicRef + expectedVersion (QR rowVersion, resets to zero per generation), not order rowVersion; old ref revoked atomically; stale replay 409, no requestKey, reread own reference after uncertain result. Current ref rechecked after order lock. View contains immutable commercial lines, chronological events, tenantId and separate order rowVersion. Handover proof distinct, secret not returned by QR operations. Static 5/5 frozen membership and 19 unique Commerce IDs; no local Java/PG execution. Pickup/packaging remain next package. No AUDITED promotion. GAZ-01 remains gaz in process.
+
+### 34.32. GAZ-01 — Packaging before R1Q
+
+Parent `24b8ada32ee1b3eeb3f418f208422def714e95b7`. Prior QR source/contract package retained. Five Packaging routes absent from eight exporter-loaded authored specs and Picking spec. Reviewed PackagingCatalogController, SellerPackagingController, BuyerPackagingController, PackagingServiceCatalogService, OrderPackagingService. Added Commerce authoring 19→24; mandatory exporter parity and existing seller order parity now 9/9.
+
+| Method/path | operationId |
+|---|---|
+| GET `/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}` | `readPackagingCatalogHead` |
+| PUT `/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}` | `publishPackagingCatalogVersion` |
+| POST `/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}/deactivate` | `deactivatePackagingCatalogVersion` |
+| POST `/api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging` | `offerOrderPackaging` |
+| POST `/api/v1/buyer/orders/{publicRef}/packaging/{serviceLineId}/decision` | `decideOrderPackaging` |
+
+Catalog reads/publish/deactivate and seller offer SALES_PACKAGING_MANAGE. Publish expectedVersion is version.number (0 initializes), deactivate expectedVersion plus expectedRevision=head.rowVersion. No requestKey for catalog mutations; reread known code after uncertain outcome; no list route asserted. Seller offer requires PLACED/CONFIRMED, linked buyer, active catalog and matching currency. Immutable service price/tax/policy/catalog version; no physical stock/payment effects. Buyer decision requires live verified owner/current active QR and OFFERED serviceLineId, expectedRevision; ACCEPT/REJECT/CANCEL terminal; exact receipt replay may be historical. Service line revision independent of order/QR/catalog revision. Existing expected conflicts are IllegalStateException in owner source; no invented 409 mapping, typed conflict/error mapping remains to verify and repair under approved scope. Buyer service-line discovery not demonstrated by these commands; do not invent client-only discovery. Handover OpenAPI 8 existing routes retained; detailed recovery review next. Static JSON/unique IDs 24 and frozen membership 5/5; local Java/PG not executed. No new business route or AUDITED promotion. GAZ-01 remains gaz in process.
