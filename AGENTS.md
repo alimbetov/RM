@@ -9,3 +9,7 @@ For `FAS! ALL`, `FAS! <module>`, and any FAS audit/remediation task, first read:
 - [Canonical FAS audit register](docs/reviews/RM-FAS-AUDIT-REGISTER.md).
 
 Do not expand the approved MVP. Fix known deficiencies and qualify existing business journeys. Record actually verified AUDITED operations/controllers immediately in the canonical register; produce a final report per module. Reuse applicable evidence and reopen only impacted scope. Maintain existing security and exact-SHA gates. Coordinate shared files with current HEAD and non-force expected-SHA writes. This instruction does not authorize new product scope, deployment, or background execution.
+
+## RM-FE-BPA-R1 shortcut
+
+When the user sends `gaz` as a standalone command, execute the roadmap and saved prompt in [RM-FE-BPA-R1 §34](docs/spec/RM-FE-BPA-R1.md#34-дорожная-карта-и-команда-gaz) on `base_dev`. Read the live roadmap before choosing work. Resume the first eligible `gaz in process` step or start the first eligible unmarked step. Skip still-valid `gaz done` rows. Perform the next authorized implementation or qualification increment, commit the result promptly, and persist the step status and evidence in the roadmap. Apply the FAS instructions above to work covered by FAS. Existing release and exact-SHA gates apply.
