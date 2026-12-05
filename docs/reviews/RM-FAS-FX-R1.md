@@ -28,3 +28,7 @@ Parent f83c5d8e91167b170540fff2010e3b66a73e1250. Existing expected stale rate/po
 ## R04.3A–B — reviewed FX contracts and error matrix candidate
 
 Parent 3a1f1f4c5d27c74b073e12bac5721e8dea9fb0ce. Add six existing seller and official-rate operations to reviewed foundation OpenAPI (12 FX routes total), explicit record fields, request constraints, session/CSRF/Origin, expected conflict codes and exact-date rate absence semantics. Expand existing MVC route/record/parameter reconciliation to all FX paths and JSON ResponseEntity rate read. Add error handler regression for every typed seller conflict, no-store and invariant 500 redaction. Existing CUR-R2A/R2B service race scenarios include correction vs approval, negotiation vs approval, checkout, seller suspension, available quote and identical calculation concurrency. Source review only; actual job/attempt artifacts and exact-SHA evidence still required. No AUDITED promotion or issue closure.
+
+## GAZ-01 §34.29 — contract inventory reconciliation
+
+Parent `f0fe1847e3529d8a05cab236c19249a8dfc9fb58`. Confirmed 12/12 FX authored method/path pairs in Foundation and frozen Native inventory, plus 5 Currency Policy routes. Corrected canonical register count to 12, preserving NEEDS_REWORK. Currency and governance controller/selected owner source reviewed; six seller/rate routes static only, source paths unresolved. Existing R04 evidence candidates unchanged, no local execution or accepted exact SHA. No AUDITED promotion.

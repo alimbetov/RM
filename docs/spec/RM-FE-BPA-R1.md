@@ -1259,6 +1259,7 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | GAZ-01 / Storefront и QR перед R1Q | `gaz in process` | `938aa083fd9fa162464ca0f2b41aaa1a5755fa5c` | §34.26: 21/21 Native routes, 2/2 public contracts, QR version semantics и lifecycle | Sales/Inventory/FX и принятие runtime evidence |
 | GAZ-01 / Inventory stock OpenAPI | `gaz in process` | `e1a5f7b243b71edcfd54ce23ece3e7fe8568c93c` | §34.27: 8 existing stock contracts, mandatory exporter shape check | Runtime qualification and remaining Sales/FX scope |
 | GAZ-01 / Sales и Negotiation перед R1Q | `gaz in process` | `0f812b2620562f23fb6e03e4d5eb7e049c2599dd` | §34.28: 13/13 Commerce routes, Sales owner transitions, negotiation revision/turn and discovery gaps | FX/Currency and runtime evidence |
+| GAZ-01 / FX и Currency Policy | `gaz in process` | `f0fe1847e3529d8a05cab236c19249a8dfc9fb58` | §34.29: 17/17 routes, governance/currency owner review, FAS count reconciliation | Seller FX/rate owner source and runtime evidence |
 
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
@@ -1826,3 +1827,33 @@ Parent `0f812b2620562f23fb6e03e4d5eb7e049c2599dd`. Review §34.27: Foundation 10
 **Checkout (2).** Authored contracts and Native route membership verified, owner runtime still separate. QR checkout uses publicRef,quantity,acceptedOfferVersion,acceptedUnitPrice,currency,requestKey. Quote checkout uses quoteId, agreedRevision,quantity,agreedUnitPrice,currency,requestKey. Persist original payload/key for exact replay; fresh changed commercial conditions require renewed consent. Checkout owner and immutable snapshot qualification remain separate.
 
 Static verification: 13/13 Commerce method/path in Native inventory, seller controller and owner source reviewed (8 routes); buyer routes (5) authoring/inventory only. No runtime tests executed. Parent [Domain PG](https://github.com/alimbetov/RM/actions/runs/47530811893) queued, [Exact-SHA](https://github.com/alimbetov/RM/actions/runs/47530811912) in progress at inspection. FAS Sales remains QUALIFICATION_PENDING; historical evidence unchanged. Next FX/Currency, then buyer checkout owner and discovery gap review. GAZ-01: gaz in process.
+
+### 34.29. GAZ-01 — FX и Currency Policy перед R1Q
+
+Parent `f0fe1847e3529d8a05cab236c19249a8dfc9fb58`. Review §34.28 retained Sales/Negotiation contract traceability. [Foundation OpenAPI](../api/rm-native-foundation-v1.openapi.json), [Currency controller](../../src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java), [Currency owner](../../src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java), [Governance controller](../../src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java), [FAS FX](../reviews/RM-FAS-FX-R1.md). All routes SESSION; mutations CSRF/Origin. Static exact method/path membership 17/17.
+
+| Method/path | operationId |
+|---|---|
+| GET `/api/v1/tenants/{tenantId}/organization/currency-policy` | `getCurrencyPolicy` |
+| POST `/api/v1/tenants/{tenantId}/organization/currency-policy/initialize` | `initializeCurrencyPolicy` |
+| GET `/api/v1/tenants/{tenantId}/organization/currency-policy/allowed` | `getAllowedCurrencies` |
+| PUT `/api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}` | `setAllowedCurrency` |
+| PUT `/api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}` | `setPricingAnchor` |
+| GET `/api/v1/tenants/{tenantId}/fx/auto/policy-revisions` | `listFxAutoOwnDrafts` |
+| POST `/api/v1/tenants/{tenantId}/fx/auto/policy-revisions` | `createFxAutoPolicyRevision` |
+| GET `/api/v1/tenants/{tenantId}/fx/auto/activations` | `listFxAutoActivations` |
+| POST `/api/v1/tenants/{tenantId}/fx/auto/approvals` | `approveFxAutoDraft` |
+| POST `/api/v1/tenants/{tenantId}/fx/auto/revocations` | `revokeFxAutoConsent` |
+| POST `/api/v1/tenants/{tenantId}/fx/auto/simulations` | `simulateFxAutoPolicy` |
+| PUT `/api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy` | `configureFxSellerPolicy` |
+| PUT `/api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails` | `configureFxSellerGuardrail` |
+| POST `/api/v1/tenants/{tenantId}/fx/calculations` | `calculateFxSellerPrice` |
+| POST `/api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision` | `decideFxSellerPrice` |
+| GET `/api/v1/reference/fx/nbrk/{currency}` | `getOfficialNbrkRate` |
+| GET `/api/v1/reference/fx/nbrk/{currency}/revisions` | `listOfficialNbrkRateRevisions` |
+
+**Currency:** five controller/owner mappings reviewed. TENANT_RBAC_MANAGE; initialize without body; update enabled + expectedVersion from policy, separate purpose grants. Mandatory public KZT for KZ, foreign purchase/internal allowance is not public permission. Typed stale/policy review conflicts; reread policy and allowed after command.
+
+**Governance:** six mappings reviewed. Lists return arrays, page=0,size=20 (1–100). Own drafts require OWNER + TENANT_RBAC_MANAGE + STOREFRONT_OFFER_MANAGE. Activation discovery retains PAUSED/REVOKED even if currency grants removed. Draft expectedRevision, immutable targets and limits, exact requestKey; approval exact revisionId/payloadSha256/scopeSha256/expiresAt and current grants; creates PAUSED only. Simulation uses policyId/approvalId/expectedEpoch/currency (USD/EUR/CNY)/validDate/sourceSnapshotId/requestKey, diagnostic only. Revocation uses policyId/approvalId/expectedEpoch, no requestKey; terminal exact previous epoch replay returns original revoked epoch. No automatic execution or resume implied. Governance is PostgreSQL-bound.
+
+**Seller FX and official source:** six authored contracts matched frozen routes; seller calculation binds official exact-date snapshot, policy/guardrail/offer revision; approval via storefront CAS, rejection no price effect. Official reads no fallback. Source location for these two controller groups not resolved in this invocation (guessed paths 404, default-branch code search empty); no owner parity claim for these six. Existing FAS R04.3A–B already documents all 12 FX routes, so correct stale register count from six to twelve without changing qualification status. Accepted-order immutable commercial snapshot evidence remains pending; existing FAS R04 candidate not executed here. Parent Domain PG 47530952603 and Exact-SHA 47530952627 queued. No local Java/PG tests. No new functionality, grants, price execution or production admission. GAZ-01 remains gaz in process.
