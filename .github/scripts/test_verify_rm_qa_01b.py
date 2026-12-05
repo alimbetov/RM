@@ -526,24 +526,44 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
     def test_required_postgresql_case_skipped_fails_closed(self):
         artifact_id = next(a["id"] for a in self.manifest["required"][0]["artifacts"]
                            if a["name"] == "kms-postgres-surefire")
-        cases = {
-            "CommercialCoreE2EQualificationTest": [
-                "postgresSec09SuspendCommitsBeforeCheckoutMustFailWithoutOrderEffects",
-                "postgresSec09CheckoutCommitsBeforeSuspendKeepsOneAcceptedSnapshot",
-            ],
-            "AutoOrderR1QualificationTest": ["retryIsIdempotentAndChangesAreRejected"],
-            "InventoryTransferStocktakeQualificationTest": [
-                "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings",
-                "postgresInv16DurableAdvanceAndConcurrentReceivingHaveNoFalseDrift",
-                "durableReconciliationRollbackDoesNotAdvanceCursorOrPersistFindings",
-                "durableReconciliationStreamsEntireLedgerBeyondFiveHundredMovements",
-            ],
-        }
-        missing = {("InventoryTransferStocktakeQualificationTest",
-                    "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings")}
-        self.artifact_bytes[artifact_id] = self.make_zip(cases, missing)
+        suite = "InventoryTransferStocktakeQualificationTest"
+        method = "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings"
+        self.assertIn((suite, method), gate.REQUIRED_CASES["kms-postgres-surefire"])
+        original = self.artifact_bytes[artifact_id]
+        output = io.BytesIO()
+        changed = 0
+        # Mutate just the required case in the complete positive fixture.
+        # Rebuilding a partial archive loses unrelated mandatory seller evidence.
+        with zipfile.ZipFile(io.BytesIO(original)) as source, zipfile.ZipFile(output, "w") as target:
+            for member in source.namelist():
+                data = source.read(member)
+                if member == "TEST-" + suite + ".xml":
+                    root = ET.fromstring(data)
+                    matches = [case for case in root.findall("testcase")
+                               if case.get("name") == method]
+                    self.assertEqual(len(matches), 1)
+                    case = matches[0]
+                    self.assertIsNone(case.find("skipped"))
+                    self.assertIsNone(case.find("failure"))
+                    self.assertIsNone(case.find("error"))
+                    ET.SubElement(case, "skipped", {"message": "required test skipped"})
+                    root.set("skipped", str(int(root.get("skipped", "0")) + 1))
+                    data = ET.tostring(root)
+                    changed += 1
+                target.writestr(member, data)
+        self.assertEqual(changed, 1)
+        self.artifact_bytes[artifact_id] = output.getvalue()
         self.assertEqual(self.verify_fixture(), 1)
-        self.assertIn("missing/skipped", json.loads(self.manifest_path.read_text())["evidenceErrors"][0])
+        result = json.loads(self.manifest_path.read_text())
+        self.assertEqual(result["qa01bGate"], "FAIL")
+        self.assertEqual(result["developmentCiGate"], "FAIL")
+        self.assertEqual(result["businessQualificationGate"], "HOLD")
+        self.assertEqual(result["productionReleaseGate"], "HOLD")
+        errors = result["evidenceErrors"]
+        self.assertTrue(any("required PostgreSQL tests missing/skipped" in error
+                            and method in error for error in errors), errors)
+        self.assertFalse(any("seller full-class evidence missing" in error
+                             for error in errors), errors)
 
     def test_task_evidence_requires_exact_methods_and_exact_h2_skips(self):
         suite = "TaskServiceQualificationTest"
