@@ -1230,6 +1230,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / R1G–R1I | `gaz in process` | `3e3856154934ee102968030ebe193e6308b5b86d` | Ревью read models, 25 проверок discovery/reopen и пять сквозных переходов в §34.10 | Завершить пооперационную трассировку и runtime/OpenAPI parity перед R1Q |
 
+| GAZ-01 / трассировка IAM перед R1Q | `gaz in process` | `a654a16dfe9f2a538aaccbc40e940a235c6a5bce` | Шесть действий IAM и источник версии членства в §34.11 | Продолжить пооперационную трассировку CRM/Tasks и сверку runtime |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1437,3 +1439,18 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 - **CORE-XD-05.** Привязать обязательное действие к handler, тесту и фактическому артефакту. Проверить SHA и применимость доказательств до допуска.
 
 **Ревью §34.9.** Для Intelligence и Customer 360 следует уточнять полноту действующих маршрутов. Для Reporting отдельно учитывать восстановление метаданных и бинарную выдачу. Исторические строки FAS сохраняют заявленную область. R1Q остаётся открытым до полной трассировки и решений по недостаточности API.
+
+### 34.11. GAZ-01 — пооперационная трассировка IAM перед R1Q
+
+Сверка Java и [IAM Lifecycle OpenAPI](../api/rm-native-iam-lifecycle-v1.openapi.json) на `a654a16dfe9f2a538aaccbc40e940a235c6a5bce`. `T` — `/api/v1/tenants/{tenantId}`. Идентификаторы действий ниже служат привязками внутри GAZ-01.
+
+| Действие / страница / BSR | HTTP, handler и DTO | Полномочия и результат | Статус |
+|---|---|---|---|
+| IAM-A01 / ORG-P07 / CORE-IAM-04 | GET `T/iam/members/{userId}` → `IamManagementController.member` → `MemberDetail` | `IamManagementQueryService` применяет tenant authorization с `TENANT_RBAC_MANAGE`. `member.rowVersion` даёт версию членства для зависимых команд | Java подтверждён. Авторский operationId требует сверки |
+| IAM-A02 / ORG-P16 / CORE-IAM-04/06 | GET `T/iam/members/{userId}/offboarding` → `IamMemberController.offboarding`, `reviewOffboarding` → `OffboardingSummary` | `EmployeeResponsibilityRecoveryService` блокирует и авторизует владельца с целевым сотрудником. Ответ даёт pending CRM/TASKS/QR и clear. Версия берётся из IAM-A01 | Статическая сверка |
+| IAM-A03 / ORG-P16 / CORE-IAM-04/06 | POST `T/iam/members/{userId}/offboard` → `IamMemberController.offboard`, `offboardMember`, `Separation.expectedVersion` → `Receipt` | `TenantEmployeeSeparationService` применяет версию членства. Receipt содержит новую `rowVersion` и счётчики отозванных ролей и складских scope. Сверить persisted результат и запрет при устаревшей версии | Статическая сверка |
+| IAM-A04 / ORG-P18 / CORE-IAM-04 | POST `T/iam/members/{userId}/rehire` → `IamMemberController.rehire`, `rehireMember`, `RehireRequest(expectedVersion,requestId)` → `Invitation` | Сохранить UUID requestId для повтора логической команды. `TenantMemberEnrollmentService` проверяет владельца и целевой аккаунт. Проверить новое поколение приглашения и отсутствие восстановления прежних прав | Статическая сверка |
+| IAM-A05 / IAM-P11 / CORE-IAM-03 | GET `/api/v1/iam/me/invitations/versioned` → `IamAccessController.versionedInvitations`, `listVersionedInvitations` → `Invitation[]` | Запрос scoped по получателю из проверенной сессии. Использовать для восстановления входящего приглашения | Статическая сверка |
+| IAM-A06 / ORG-P09 / CORE-IAM-03 | POST `T/iam/invitations/{invitationId}/cancel` → `IamMemberController.cancelVersioned`, `cancelVersioned`, `Cancellation(userId,generation,expectedVersion,membershipVersion)` → `Receipt` | Владелец авторизуется с целевым сотрудником. `expectedVersion` относится к приглашению, `membershipVersion` — к членству. Источники значений для повторного открытия исходящего приглашения остаются на проверке FE-BPA-005 | Команда сверена статически, discovery открыт |
+
+**Ревью §34.10.** Подтверждён источник версии членства для увольнения, повторного приёма и отмены приглашения. Это закрывает вопрос о версии членства в текущем срезе. Отдельная версия приглашения требует подтверждённого seller read при reopen. Сверены обязательные поля трёх DTO с документом. Результаты текущих HTTP/PG и принятие IAM-операций отслеживаются в [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md). R1Q остаётся открыт до трассировки остальных действий и фактической сверки runtime.
