@@ -212,7 +212,8 @@ public final class NativeOpenApiQualificationExport {
                 for(String status:List.of("400","401","403","503","default"))
                     require(map(map(responses.get(status)).get("content")).containsKey("application/problem+json"),"Tasks problem response missing "+key+" "+status);
             }
-            if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController")
+            if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController",
+                    "CrmCategoryController")
                     .contains(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed CRM contract "+key);
                 verifyCrmContract(key,manual,inferred);

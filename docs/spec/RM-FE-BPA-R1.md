@@ -1250,6 +1250,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / runtime OpenAPI CRM перед R1Q | `gaz in process` | `66be8d4fa0c9f7b5ca6569e9dd539b74f25f974c` | §34.20: SHA и ZIP digest проверены, 51/51 CRM и 3/3 CRM→Tasks сверены с runtime reconciliation, шесть JUnit-сценариев PASS | Согласовать авторский OpenAPI для 20 draft-операций и принять пооперационные доказательства FAS |
 
+| GAZ-01 / авторский OpenAPI CRM Categories | `gaz in process` | `96589e8588c830ef880d4bd428809ec066a40a64` (исходный HEAD) | §34.21: добавлены 5/5 контрактов категорий и проверка паритета в runtime-экспортёре. Статическая сверка прошла | Получить повторный экспорт и пооперационный FAS. Описать 7 Contracts и 8 Interactions |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1655,3 +1657,13 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 **JUnit на проверенном SHA.** PASS для `exportCompleteNativeOpenApiStructuralContract`, `crmNativeNamespaceRejectsAnonymousBearerAndMissingCsrf`, `fasCrmCustomerContactArchiveRestorePreservesHistory`, `tenantIsoR12CategoriesAndContractsScopedPaginationAndCrossTenantFks`, `crmSvc01CustomerContactInteractionAndContractJourneyPersistsAcrossReads` и `postgresInteractionEventsAreImmutableAndContactOwnershipIsTenantQualified`. [CRM Populated Upgrade](https://github.com/alimbetov/RM/actions/runs/47523289628) завершился успешно. [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47523289665) отменён. Reconciliation сохраняет `exactShaBusinessQualification=NOT_ASSERTED` для сверенных операций.
 
 **Остаток R1Q.** Добавить авторские контракты для 20 операций FE-BPA-004 и сверить их с повторным runtime-экспортом. Сопоставить HTTP/PostgreSQL-тесты с каждой обязательной операцией и принять применимые доказательства в [реестре FAS](../reviews/RM-FAS-AUDIT-REGISTER.md). Статус GAZ-01 — `gaz in process`.
+
+### 34.21. GAZ-01 — авторский контракт CRM Categories
+
+Ревью §34.20 на исходном HEAD `96589e8588c830ef880d4bd428809ec066a40a64` подтвердило исходный SHA и SHA-256 [архива](https://github.com/alimbetov/RM/actions/runs/47523289715/artifacts/15935295817). Пять операций Categories в архиве имеют статус `STRUCTURAL_DRAFT`. Исторический экспорт подтверждает форму API. Пооперационная приёмка FAS остаётся открытой.
+
+В [CRM OpenAPI](../api/rm-native-crm-v1.openapi.json) добавлены list, get, create, rename и archive. Контракты фиксируют tenant scope, CRM_READ / CRM_WRITE, Native Session, CSRF для команд, параметры пагинации и ожидаемую версию категории. Экспортёр теперь требует авторский контракт для всех операций CrmCategoryController и проверяет параметры, тела запросов и ответы по существующим правилам CRM. Для действующих маршрутов, бизнес-логики и MVP scope изменений нет.
+
+Проверки пакета: `git diff --check` и статическая сверка 5/5 маршрутов, параметров, схем входа и успешного ответа с сохранённым экспортом и route inventory прошли. Целевой JUnit `IamNativeHttpQualificationTest#exportCompleteNativeOpenApiStructuralContract` остановился до сборки: Maven Central недоступен по DNS, Spring Boot parent 4.1.3 отсутствует в кэше.
+
+Для исходного HEAD [CRM Populated Upgrade](https://github.com/alimbetov/RM/actions/runs/47526541771) успешен. [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47526541738), [Development Admission](https://github.com/alimbetov/RM/actions/runs/47526541733) и [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47526542000) выполнялись при проверке. Для приёмки пакета нужен свежий runtime-экспорт и применимые HTTP/PostgreSQL-доказательства на SHA реализации. По FE-BPA-004 остаются 15 авторских операций, 7 Contracts и 8 Interactions. GAZ-01 сохраняет `gaz in process`.
