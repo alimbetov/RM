@@ -3495,7 +3495,16 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(13).isSubsetOf(actual);
+        assertThat(documented).hasSize(14).isSubsetOf(actual);
+        var buyerHistory=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get("/api/v1/buyer/orders")).get("get");
+        var buyerHistoryHandler=mapping.getHandlerMethods().entrySet().stream()
+            .filter(e->e.getKey().getPatternValues().contains("/api/v1/buyer/orders")
+                &&e.getKey().getMethodsCondition().getMethods().contains(org.springframework.web.bind.annotation.RequestMethod.GET))
+            .map(java.util.Map.Entry::getValue).findFirst().orElseThrow();
+        var buyerHistoryResponses=(java.util.Map<?,?>)buyerHistory.get("responses");
+        assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)buyerHistoryResponses.get("200")),
+            (java.util.Map<?,?>)((java.util.Map<?,?>)openapi.get("components")).get("schemas"),
+            buyerHistoryHandler.getMethod().getGenericReturnType());
         // Reviewed commerce covers six lifecycle routes. The three additional
         // QR/packaging operations remain covered by the complete structural export.
         var additionalSales=java.util.Set.of(
@@ -3529,7 +3538,7 @@ class IamNativeHttpQualificationTest {
             if(!kz.rm.http.NativeHttpContracts.isNativeController(entry.getValue().getBeanType()))continue;
             for(var method:entry.getKey().getMethodsCondition().getMethods())
                 for(String path:entry.getKey().getPatternValues())
-                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation)|fx)(/.*)?")
+                    if(path.matches("/api/v1/tenants/\\{tenantId\\}/(catalog|organization|files|storefront|inventory/(stocktakes|reconciliation|positions|movements|reservations|receipts|corrections|write-offs|transfers)|fx)(/.*)?")
                         ||path.startsWith("/api/v1/reference/fx/"))
                         assertThat(handlers.put(method.name()+" "+path,entry.getValue())).isNull();
         }
@@ -3596,7 +3605,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(92).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(100).containsExactlyElementsOf(handlers.keySet());
         var galleryPaths=paths.entrySet().stream().filter(e->e.getKey().toString().contains("/gallery")).toList();
         assertThat(galleryPaths).hasSize(4);
         for(var entry:galleryPaths)for(var method:((java.util.Map<?,?>)entry.getValue()).entrySet()){
@@ -3645,8 +3654,11 @@ class IamNativeHttpQualificationTest {
             ? (Class<?>)generic.getRawType() : (Class<?>)type;
         assertThat(raw.isRecord()).as(raw.getName()).isTrue();
         String reference=(String)schema.get("$ref");
-        assertThat(reference).startsWith("#/components/schemas/");
-        var definition=(java.util.Map<?,?>)schemas.get(reference.substring("#/components/schemas/".length()));
+        java.util.Map<?,?> definition=schema;
+        if(reference!=null){
+            assertThat(reference).startsWith("#/components/schemas/");
+            definition=(java.util.Map<?,?>)schemas.get(reference.substring("#/components/schemas/".length()));
+        }else assertThat(schema.get("type")).isEqualTo("object");
         var properties=(java.util.Map<?,?>)definition.get("properties");
         assertThat(properties.keySet().stream().map(Object::toString).sorted().toList()).as(raw.getName())
             .containsExactlyElementsOf(java.util.Arrays.stream(raw.getRecordComponents())
