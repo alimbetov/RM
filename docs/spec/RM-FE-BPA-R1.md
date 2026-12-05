@@ -1255,6 +1255,7 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | GAZ-01 / авторский OpenAPI CRM Contracts | `gaz in process` | `0ad998d360e7ebd6ba15953a1a1067c0c60f935a` (исходный HEAD) | §34.22: 7/7 контрактов договоров, повторная сверка 5/5 Categories | Описать 8 Interactions, получить runtime-экспорт и принять HTTP/PG-доказательства FAS |
 | GAZ-01 / авторский OpenAPI CRM Interactions | `gaz in process` | `2996599a9db9f6ceb5e58964f0262fd46c6c04b2` | §34.23: 8/8 авторских операций, 51 уникальный operationId | Runtime parity и FAS admission |
 | GAZ-01 / Catalog item и group перед R1Q | `gaz in process` | `ae90f6404ebba273d46b57f77de3680df8beae43` | §34.24: 15/15 маршрутов и раздельные permissions, уточнены правила версий | Продолжить Gallery/Files и принять применимые FAS evidence |
+| GAZ-01 / Gallery и Files перед R1Q | `gaz in process` | `0cd5834169e23cab48529fd09206d02d1110300e` | §34.25: 18/18 маршрутов, матрица Gallery grants и recovery | Storefront/QR и runtime evidence |
 
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
@@ -1715,3 +1716,38 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 UI must not mix item rowVersion, logical group revision, and item assignment revision. Group hierarchy links point to exact immutable parent IDs, so historical parents must be resolved by GET detail even when absent from current-only list. A new logical group starts with expectedRevision=0. An unassigned item uses expectedRevision=0 for first assignment. For stale conflicts reread the appropriate owner object. Never assume CATALOG_WRITE implies CATALOG_PRICE_MANAGE or CATALOG_PUBLISH. Item create has no requestKey; after lost response search by SKU before retrying. FE-CAT-001/002/003 remain qualification pending; no new route or source defect asserted.
 
 Статическая проверка: 15/15 method/path в Native route inventory и Foundation OpenAPI; controller/service permissions reviewed. Runtime HTTP/PG не запускался; статическая сверка не является FAS admission. Следующий пункт: Gallery/Files и проверка доступных CI evidence. GAZ-01 сохраняет `gaz in process`.
+
+### 34.25. GAZ-01 — Gallery и Files перед R1Q
+
+Срез на `0cd5834169e23cab48529fd09206d02d1110300e`. Ревью §34.24: Catalog Item/Group traceability сохранена; отдельные версии item, group и assignment не заменяют gallery revision. Источники: [Foundation OpenAPI](../api/rm-native-foundation-v1.openapi.json), [CatalogGalleryController](../../src/main/java/kz/rm/files/CatalogGalleryController.java), [EnterpriseMediaController](../../src/main/java/kz/rm/files/EnterpriseMediaController.java), [FileMetadataController](../../src/main/java/kz/rm/files/FileMetadataController.java), [CatalogPublicMediaPolicy](../../src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java). Native Session и CSRF для изменяющих запросов. Все пути относительно `/api/v1/tenants/{tenantId}`.
+
+| Метод и путь | operationId |
+|---|---|
+| POST `/files/upload-intents` | `beginFileUploadIntent` |
+| GET `/files/upload-intents/{fileId}` | `getStagedFile` |
+| POST `/files/customer-attachments` | `attachCustomerFile` |
+| GET `/files/customers/{customerId}/attachments` | `listCustomerFiles` |
+| DELETE `/files/customer-attachments/{attachmentId}` | `detachCustomerFile` |
+| PUT `/files/upload-intents/{fileId}/content` | `completeNativeUpload` |
+| POST `/files/media/upload-intents` | `beginCatalogMedia` |
+| GET `/files/media` | `searchEnterpriseMedia` |
+| GET `/files/media/{fileId}/content` | `readEnterpriseMedia` |
+| GET `/files/customer-attachments/{attachmentId}/content` | `readNativeCustomerAttachment` |
+| GET `/catalog/items/{itemId}/gallery` | `getCatalogGallery` |
+| POST `/catalog/items/{itemId}/gallery/images` | `addOrReplaceCatalogGalleryImage` |
+| PUT `/catalog/items/{itemId}/gallery/order` | `reorderCatalogGallery` |
+| POST `/catalog/items/{itemId}/gallery/images/{imageId}/remove` | `removeCatalogGalleryImage` |
+| GET `/files/media/{fileId}/references` | `inspectMediaReferences` |
+| POST `/files/media/{fileId}/delete` | `deleteUnreferencedMedia` |
+| GET `/files/avatars/{ownerType}/{ownerId}` | `getAvatar` |
+| PUT `/files/avatars/{ownerType}/{ownerId}` | `changeAvatar` |
+
+**CAT-P09.** GET требует FILES_READ + CATALOG_READ. Add дополнительно FILES_ATTACH + CATALOG_WRITE + FILES_UPLOAD; replace дополнительно FILES_DETACH. Reorder требует FILES_READ + CATALOG_READ + CATALOG_WRITE + FILES_ATTACH. Remove требует FILES_READ + CATALOG_READ + CATALOG_WRITE + FILES_DETACH. Gallery revision — непрозрачная строка из 64 hex-символов; брать из GET, не вычислять в браузере. Add принимает sourceFileId, sortOrder 0–19, requestKey, expectedRevision, sellerApproved=true, optional replaceImageId. Reorder требует полную перестановку текущих ID (до 20). Remove отзывает активный вариант, не означает удаление приватного исходника. Replay возвращает сохранённый снимок команды; после неизвестного результата повторить тот же payload/key либо перечитать gallery, не подменять expectedRevision при повторе. После replay перечитать текущую галерею перед новой командой.
+
+**FIL-P01–P04.** Catalog media intent допускает PNG/JPEG; общий intent также WEBP/PDF, не считать их допустимыми исходниками галереи. Upload через PUT application/octet-stream, известный Content-Length, 1–26214400 bytes транспортного лимита, исходный uploader и актуальные права. После потери ответа читать исходный intent и повторять только те же байты; AVAILABLE + CLEAN до использования. Media list: scope CATALOG_MEDIA по умолчанию или OWN_UPLOADS; fileId?,mimeType?,state?,page=0 (0–10000),size=20 (1–100). CATALOG_MEDIA требует FILES_READ + CATALOG_READ. Binary read возвращает attachment/no-store/nosniff. Reference inspection и delete требуют FILES_DELETE; дополнительные права зависят от области. Delete принимает expectedVersion; ссылки повторно проверяет owner service. Не удалять файл автоматически после remove gallery.
+
+**FIL-P05/P06.** AvatarChange требует expectedVersion и remove; fileId присутствует только при замене. Attach принимает fileId,customerId,purpose; list limit=50 (1–100), detach 204, затем reread. Не смешивать attachmentId и fileId. Объектные права и lifecycle для каждого владельца подлежат отдельной квалификации.
+
+**Public projection.** Оригинальный файл не публикуется: безопасный PNG derivative проходит проверку целостности и сканирование. Публичный binary read повторно авторизуется после IO, до выдачи байтов. UI не трактует gallery publicRef как безусловно доступный URL.
+
+Статическая сверка: 18/18 method/path в Foundation OpenAPI и Native route inventory; Java handlers проверены. В каноническом FAS есть историческое принятие Gallery 4/4 и контроллера на cd338c993eecc44a62ff710f168d2bb63cdf8292; перенос на текущий SHA не утверждается. Runtime HTTP/PG не запускался в этом пакете; исходные [Domain PG](https://github.com/alimbetov/RM/actions/runs/47530283979) и [Exact-SHA](https://github.com/alimbetov/RM/actions/runs/47530284016) не завершены. Новые API/бизнес-код не требуются по проверенному срезу. Следующий пакет Storefront/QR, затем приёмка применимых доказательств. GAZ-01: gaz in process.
