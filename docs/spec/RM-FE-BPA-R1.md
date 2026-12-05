@@ -1253,6 +1253,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | GAZ-01 / авторский OpenAPI CRM Categories | `gaz in process` | `96589e8588c830ef880d4bd428809ec066a40a64` (исходный HEAD) | §34.21: добавлены 5/5 контрактов категорий и проверка паритета в runtime-экспортёре. Статическая сверка прошла | Получить повторный экспорт и пооперационный FAS. Описать 7 Contracts и 8 Interactions |
 
 | GAZ-01 / авторский OpenAPI CRM Contracts | `gaz in process` | `0ad998d360e7ebd6ba15953a1a1067c0c60f935a` (исходный HEAD) | §34.22: 7/7 контрактов договоров, повторная сверка 5/5 Categories | Описать 8 Interactions, получить runtime-экспорт и принять HTTP/PG-доказательства FAS |
+| GAZ-01 / авторский OpenAPI CRM Interactions | `gaz in process` | `2996599a9db9f6ceb5e58964f0262fd46c6c04b2` | §34.23: 8/8 авторских операций, 51 уникальный operationId | Runtime parity и FAS admission |
+| GAZ-01 / Catalog item и group перед R1Q | `gaz in process` | `ae90f6404ebba273d46b57f77de3680df8beae43` | §34.24: 15/15 маршрутов и раздельные permissions, уточнены правила версий | Продолжить Gallery/Files и принять применимые FAS evidence |
 
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
@@ -1685,3 +1687,31 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 Исходный HEAD `2996599a9db9f6ceb5e58964f0262fd46c6c04b2`. Повторное ревью §34.22 и CrmInteractionController/CrmInteractionService подтвердило восемь существующих маршрутов, tenant scope, CRM_READ/CRM_WRITE, Native Session/CSRF, OPEN lifecycle, active customer/contact/member checks, expectedVersion и replay исходного requestKey. История неизвестного interaction возвращает пустой массив; карточка возвращает INTERACTION_NOT_FOUND. Создание возвращает HTTP 200. Добавлены восемь авторских операций и обязательная проверка паритета CrmInteractionController в существующем экспортёре. Бизнес-код, маршруты, security gates и MVP scope не менялись.
 
 Статическая проверка: 8/8 новых маршрутов совпали с Native route inventory; 51/51 operationId уникальны; JSON успешно разобран; предыдущие операции сохранены. Runtime JUnit/PG не исполнялся в текущей среде. На исходном SHA CRM Populated Upgrade [47529719364](https://github.com/alimbetov/RM/actions/runs/47529719364) успешен; Exact-SHA [47529719369](https://github.com/alimbetov/RM/actions/runs/47529719369) и Domain PG [47529719375](https://github.com/alimbetov/RM/actions/runs/47529719375) при проверке выполнялись. Авторское покрытие FE-BPA-004 20/20; runtime reconciliation и пооперационная FAS admission остаются открыты. GAZ-01: gaz in process.
+
+### 34.24. GAZ-01 — Catalog Item и Group перед R1Q
+
+Срез на `ae90f6404ebba273d46b57f77de3680df8beae43`. Ревью §34.23: CRM OpenAPI сохраняет 51 операцию, включая восемь Interactions; runtime/Exact-SHA остаются открытыми ([Domain PG](https://github.com/alimbetov/RM/actions/runs/47530158806), [Exact-SHA](https://github.com/alimbetov/RM/actions/runs/47530159022)). Независимый пакет Catalog не меняет бизнес-код.
+
+Пути ниже относительны к `/api/v1/tenants/{tenantId}/catalog`. Native Session, CSRF для команд. Источники: [Foundation OpenAPI](../api/rm-native-foundation-v1.openapi.json), [Item controller](../../src/main/java/kz/rm/catalog/CatalogItemController.java), [Group controller](../../src/main/java/kz/rm/catalog/CatalogGroupController.java), [FAS Catalog](../reviews/RM-FAS-CATALOG-R1.md).
+
+| Page | Метод и путь | operationId | Permission / контракт |
+|---|---|---|---|
+| CAT-P01 | GET /items | searchCatalogItems | CATALOG_READ; kind?,state?,sku?,modelCode?,page=0,size=20 (1–100) |
+| CAT-P03/P04 | POST /items | createCatalogItem | CATALOG_WRITE; Create(sku,kind,locale,sourceName,modelCode?) → 201 Item |
+| CAT-P05 | GET /items/{itemId} | getCatalogItem | CATALOG_READ; обязательный asOf Instant → Details(item,sourceName,effectivePrice,groupAssignment) |
+| CAT-P07 | GET /items/{itemId}/prices | getCatalogPrices | CATALOG_READ; page,size → page of Price |
+| CAT-P07 | POST /items/{itemId}/prices | addCatalogPrice | CATALOG_PRICE_MANAGE; amount,currency,validFrom,expectedVersion |
+| CAT-P11 | GET /items/{itemId}/history | getCatalogHistory | CATALOG_READ; limit=50 (1–100) → Event[] |
+| CAT-P06 | PUT /items/{itemId}/model | updateCatalogModel | CATALOG_WRITE; Model(modelCode?,expectedVersion); DRAFT |
+| CAT-P06 | PUT /items/{itemId}/translation | translateCatalogItem | CATALOG_WRITE; Translation(locale,name,expectedVersion); DRAFT |
+| CAT-P10 | POST /items/{itemId}/publish | publishCatalogItem | CATALOG_PUBLISH; expectedVersion, source translation and effective price |
+| CAT-P10 | POST /items/{itemId}/archive | archiveCatalogItem | CATALOG_PUBLISH; expectedVersion; inventory and published offer blockers |
+| CAT-P02 | GET /groups | searchCatalogGroups | CATALOG_READ; kind required,currentOnly=true,page,size |
+| CAT-P02 | GET /groups/{groupId} | getCatalogGroupRevision | CATALOG_READ; exact immutable revision ID |
+| CAT-P02 | POST /groups | appendCatalogGroup | CATALOG_WRITE; kind,code,label,parentId?,expectedRevision |
+| CAT-P08 | GET /groups/items/{itemId}/assignment | getCatalogGroupAssignment | CATALOG_READ; revision optional; absent assignment returns revision=0,groupId=null |
+| CAT-P08 | PUT /groups/items/{itemId}/assignment | assignCatalogGroup | CATALOG_WRITE; groupId,expectedRevision of assignment |
+
+UI must not mix item rowVersion, logical group revision, and item assignment revision. Group hierarchy links point to exact immutable parent IDs, so historical parents must be resolved by GET detail even when absent from current-only list. A new logical group starts with expectedRevision=0. An unassigned item uses expectedRevision=0 for first assignment. For stale conflicts reread the appropriate owner object. Never assume CATALOG_WRITE implies CATALOG_PRICE_MANAGE or CATALOG_PUBLISH. Item create has no requestKey; after lost response search by SKU before retrying. FE-CAT-001/002/003 remain qualification pending; no new route or source defect asserted.
+
+Статическая проверка: 15/15 method/path в Native route inventory и Foundation OpenAPI; controller/service permissions reviewed. Runtime HTTP/PG не запускался; статическая сверка не является FAS admission. Следующий пункт: Gallery/Files и проверка доступных CI evidence. GAZ-01 сохраняет `gaz in process`.
