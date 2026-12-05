@@ -218,6 +218,10 @@ public final class NativeOpenApiQualificationExport {
                 require(manual!=null,"Missing reviewed CRM contract "+key);
                 verifyCrmContract(key,manual,inferred);
             }
+            if(Set.of("BuyerOrderQrController","SellerOrderQrController").contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Order QR contract "+key);
+                verifyCrmContract(key,manual,inferred);
+            }
             if("InventoryStockController".equals(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed Inventory stock contract "+key);
                 verifyCrmContract(key,manual,inferred);

@@ -3495,7 +3495,7 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(14).isSubsetOf(actual);
+        assertThat(documented).hasSize(19).isSubsetOf(actual);
         var buyerHistory=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get("/api/v1/buyer/orders")).get("get");
         var buyerHistoryHandler=mapping.getHandlerMethods().entrySet().stream()
             .filter(e->e.getKey().getPatternValues().contains("/api/v1/buyer/orders")
@@ -3505,15 +3505,12 @@ class IamNativeHttpQualificationTest {
         assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)buyerHistoryResponses.get("200")),
             (java.util.Map<?,?>)((java.util.Map<?,?>)openapi.get("components")).get("schemas"),
             buyerHistoryHandler.getMethod().getGenericReturnType());
-        // Reviewed commerce covers six lifecycle routes. The three additional
-        // QR/packaging operations remain covered by the complete structural export.
+        // Eight reviewed seller order routes; packaging remains structural.
         var additionalSales=java.util.Set.of(
-            "GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
-            "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
             "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging");
         var reviewedSales=new java.util.TreeSet<String>(documented.stream()
             .filter(route->route.contains("/sales/orders")).toList());
-        assertThat(reviewedSales).hasSize(6).doesNotContainAnyElementsOf(additionalSales);
+        assertThat(reviewedSales).hasSize(8).doesNotContainAnyElementsOf(additionalSales);
         reviewedSales.addAll(additionalSales);
         assertThat(reviewedSales).containsExactlyInAnyOrderElementsOf(actual.stream()
             .filter(route->route.contains("/sales/orders")).toList());
