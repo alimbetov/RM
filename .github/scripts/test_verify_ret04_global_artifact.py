@@ -29,6 +29,9 @@ class GlobalRet04ArtifactTest(unittest.TestCase):
                       "surefireSha256":hashlib.sha256(self.raw).hexdigest(),
                       "evidence":[{"method":m} for m in sorted(g.CORE)]}
         self.files[g.TARGET+"ret04-e6c-manifest.json"]=json.dumps(self.lineage).encode()
+        self.files[g.TARGET+"returns-r19-service.json"]=json.dumps({
+            "scope":"service","required":len(g.r19.SERVICE),
+            "passed":[g.SUITE+"#"+method for method in g.r19.SERVICE]}).encode()
     def archive(self,files=None):
         data=io.BytesIO()
         with zipfile.ZipFile(data,"w") as z:
@@ -48,6 +51,51 @@ class GlobalRet04ArtifactTest(unittest.TestCase):
         self.assertEqual(result["cases"],56)
         self.assertEqual(len(result["manifests"]),3)
         self.assertEqual(result["checkoutLineage"]["cases"],56)
+    def test_returns_service_report_tamper(self):
+        self.files[g.TARGET+"returns-r19-service.json"]=b'{}'
+        with self.mock_verifiers(),self.archive() as z,self.assertRaisesRegex(ValueError,"service report differs"):
+            g.verify_target_archive(z,SHA)
+
+    def test_returns_service_report_missing(self):
+        del self.files[g.TARGET+"returns-r19-service.json"]
+        with self.mock_verifiers(),self.archive() as z,self.assertRaisesRegex(ValueError,"missing Returns R1.9"):
+            g.verify_target_archive(z,SHA)
+
+    def upgrade_files(self):
+        files={"exact-sha.txt":SHA.encode(),
+               "seed/historical-sha.txt":g.HISTORICAL_0300_SHA.encode(),
+               "seed/historical-test-compile.patch":b"historical test-only patch",
+               "sql-result.txt":b"POPULATED_UPGRADE_0300_PASS\n"}
+        for path,report,scope,method in (
+                ("seed/TEST-"+g.SUITE+".xml","seed-result.json","upgrade-seed",g.SEED_METHOD),
+                ("upgrade.xml","upgrade-result.json","upgrade",g.UPGRADE_METHOD)):
+            root=ET.Element("testsuite",name=g.SUITE,tests="1",failures="0",errors="0",skipped="0")
+            ET.SubElement(root,"testcase",name=method,classname=g.SUITE)
+            files[path]=ET.tostring(root)
+            files[report]=json.dumps({"scope":scope,"required":1,"passed":[g.SUITE+"#"+method]}).encode()
+        for name in ("proofs","returns","reception","keys"):
+            files[name+"-before.txt"]=b"a"*32+b"\n"
+            files[name+"-after.txt"]=b"a"*32+b"\n"+b"b"*32+b"\n"
+            files[name+"-missing.txt"]=b""
+        return files
+
+    def test_returns_0300_archive_reverified_and_fail_closed(self):
+        files=self.upgrade_files()
+        with self.archive(files) as z:
+            self.assertEqual(g.verify_upgrade_archive(z,SHA)["status"],"PASS")
+        for path,replacement in (
+                ("exact-sha.txt",b"b"*40),
+                ("seed/historical-sha.txt",b"b"*40),
+                ("upgrade-result.json",b"{}"),
+                ("proofs-after.txt",b"b"*32+b"\n"),
+                ("keys-missing.txt",b"x"),
+                ("sql-result.txt",b"FAIL")):
+            with self.subTest(path=path),self.archive(dict(files,**{path:replacement})) as z,self.assertRaises(ValueError):
+                g.verify_upgrade_archive(z,SHA)
+        files.pop("upgrade.xml")
+        with self.archive(files) as z,self.assertRaises(ValueError):
+            g.verify_upgrade_archive(z,SHA)
+
     def test_checkout_lineage_tamper(self):
         self.files[g.TARGET+"ret04-e6c-manifest.json"]=b'{"status":"PASS"}'
         with self.mock_verifiers(),self.archive() as z,self.assertRaisesRegex(ValueError,"lineage manifest differs"):

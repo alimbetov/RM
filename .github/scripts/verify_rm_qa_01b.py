@@ -16,7 +16,8 @@ from rm_r3_functional_coverage import assess
 from rm_user_role_qualification import assess_role_cases
 from rm_mvp_service_evidence import assess as assess_mvp_service
 from rm_seller_edit_evidence import REQUIRED_SHORT as SELLER_EDIT_CASES, REQUIRED_FULL as SELLER_EDIT_FULL
-from verify_ret04_global_artifact import verify_target_archive, verify_full_archive, WORKFLOW as RET04_WORKFLOW
+from verify_ret04_global_artifact import (verify_target_archive, verify_full_archive,
+                                          verify_upgrade_archive, WORKFLOW as RET04_WORKFLOW)
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path("rm-exact-sha-manifest.json")
@@ -30,7 +31,7 @@ REQUIRED = {
     "RM TASK R3.2A Populated PostgreSQL Upgrade Qualification": ("rm-task-r32a-populated-pg-{sha}",),
     "RM TASK R32B T00 PostgreSQL Contract Qualification": ("rm-task-t00-postgresql-{sha}",),
     "RM CUR-R2C Policy Schema PostgreSQL Qualification": ("cur-r2c-policy-pg-{sha}", "cur-r2c-populated-pg-{sha}", "cur-r2c-anchor-populated-pg-{sha}", "cur-r2c-revoke-populated-pg-{sha}"),
-    RET04_WORKFLOW: ("qr07-r0-r1-{sha}", "qr07-full-pg-{sha}"),
+    RET04_WORKFLOW: ("qr07-r0-r1-{sha}", "qr07-full-pg-{sha}", "returns-0300-upgrade-{sha}"),
     "RM Intelligence A1 PostgreSQL Source Schema": ("rm-intelligence-a1-schema-{sha}", "rm-intelligence-populated-seal-{sha}"),
     "RM MVP W2-W5 Service Journeys PostgreSQL Qualification": ("rm-mvp-w25-strict-pg-{sha}",),
 }
@@ -439,6 +440,7 @@ def verify():
     full_skips = []
     class_identities = {}
     ret04_artifacts = {}
+    manifest["returns0300PopulatedUpgrade"] = {"status": "HOLD", "sha": sha}
     manifest["ret04DurableQualification"] = {"status": "HOLD", "sha": sha,
         "mappingVerdict": "SUPPORTING_PARTIAL", "productionAdmission": "HOLD"}
     seen_artifact_ids = set()
@@ -482,6 +484,17 @@ def verify():
                 if artifact.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
                     raise ValueError("Artifact archive digest mismatch")
                 archive = zipfile.ZipFile(BytesIO(data))
+                if name == RET04_WORKFLOW and artifact_name == "returns-0300-upgrade-" + sha:
+                    upgrade = verify_upgrade_archive(archive, sha)
+                    accepted = dict(upgrade, artifactId=artifact["id"],
+                                    artifactSha256=hashlib.sha256(data).hexdigest())
+                    manifest["returns0300PopulatedUpgrade"] = accepted
+                    gate["verifiedArtifacts"].append({
+                        "name": artifact_name, "id": artifact["id"],
+                        "sha256": accepted["artifactSha256"], "populatedUpgrade": accepted,
+                    })
+                    # Historical seed XML is never current-SHA business proof.
+                    continue
                 xmls = [n for n in archive.namelist() if n.endswith(".xml") and
                         Path(n).name.startswith("TEST-")]
                 if not xmls:

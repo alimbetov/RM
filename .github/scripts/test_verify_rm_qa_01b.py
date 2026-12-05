@@ -236,6 +236,8 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                 "status":"PASS","sha":"f"*40,"cases":56,"javaTests":81}),
             mock.patch.object(gate, "verify_full_archive", return_value={
                 "status":"PASS","sha":"f"*40,"coreCases":56,"suiteTests":81}),
+            mock.patch.object(gate, "verify_upgrade_archive", return_value={
+                "status":"PASS","sha":"f"*40}),
             mock.patch.object(gate, "api", side_effect=self.fake_api),
             mock.patch.dict(os.environ, {
                 "GITHUB_SHA": "f" * 40, "GITHUB_REPOSITORY": "alimbetov/RM",
@@ -389,6 +391,14 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         result=json.loads(self.manifest_path.read_text())
         self.assertEqual(result["ret04DurableQualification"]["status"],"HOLD")
         self.assertTrue(any("missing RET04 snapshots" in e for e in result["evidenceErrors"]))
+
+    def test_returns_0300_missing_or_invalid_evidence_blocks_global_gate(self):
+        with mock.patch.object(gate,"verify_upgrade_archive",side_effect=ValueError("invalid 0300 evidence")):
+            self.assertEqual(self.verify_fixture(),1)
+        result=json.loads(self.manifest_path.read_text())
+        self.assertEqual(result["returns0300PopulatedUpgrade"]["status"],"HOLD")
+        self.assertEqual(result["qa01bGate"],"FAIL")
+        self.assertTrue(any("invalid 0300 evidence" in error for error in result["evidenceErrors"]))
 
     def test_ret04_reverified_evidence_does_not_promote_semantic_verdict(self):
         self.assertEqual(self.verify_fixture(), 0)
