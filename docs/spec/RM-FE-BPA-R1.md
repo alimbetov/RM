@@ -895,6 +895,45 @@ API/controller: NOT_AUDITED, SOURCE_REVIEWED, NEEDS_REWORK, QUALIFICATION_PENDIN
 
 Браузерные проверки относятся к R8 и оформляются по §19. Квалификация API в FAS учитывается по §21.
 
+### 22.3. Storefront и публичная карточка — привязка к Java
+
+Контракты ниже сверены по исходникам ревизии `cf74929770fbab74c0303132f3625d0cc09fd479`. Точка входа продавца — [StorefrontManagementController](../../src/main/java/kz/rm/storefront/StorefrontManagementController.java) и [StorefrontOfferController](../../src/main/java/kz/rm/storefront/StorefrontOfferController.java). Публичные чтения проходят через [PublicStorefrontController](../../src/main/java/kz/rm/storefront/PublicStorefrontController.java). Учитывать существующие qualification gates обоих типов. Для предложений `O` означает `/api/v1/tenants/{tenantId}/storefront/offers`, `O/{id}` — карточку по ID предложения.
+
+| Действие | Запрос и проверка | Ответ и обработка в UI |
+|---|---|---|
+| STO-A001, A013 | `GET /storefront` и `GET /storefront/{storefrontId}` под tenant prefix | Коллекция `Storefront[]`, затем `Storefront(tenantId,id,slug,state,rowVersion)`. Пустая коллекция запускает сценарий создания при наличии доступа |
+| STO-A002 | `POST /storefront`, `{slug}`, шаблон `[a-z0-9][a-z0-9-]{2,99}` | 201, новая витрина `DRAFT`. При конфликте создания обновить список, не раскрывать принадлежность занятого slug |
+| STO-A014, A015 | `POST /storefront/{storefrontId}/publish` и `/pause`, `{expectedVersion}` из `Storefront.rowVersion` | `Storefront`. Публикация из `DRAFT` или `PAUSED`, пауза из `PUBLISHED`. Свежая версия уже целевого состояния даёт no-op |
+| STO-A003 | `GET O`, optional `state,catalogItemId`, `page=0,size=20`, size 1–100. Состояния `DRAFT/PUBLISHED/PAUSED/HIDDEN` | `BusinessHttpPage<Offer>` с `items,page,size,totalElements,totalPages`. Поиск по каталожной позиции начинается с выбора позиции |
+| STO-A004, A005 | `POST O` с `catalogItemId,title,amount,currency`, `GET O/{id}` для повторного открытия. title до 240, amount > 0 и до 15 целых/4 дробных цифр, currency `[A-Z]{3}` | 201 для создания, `Offer(tenantId,id,catalogItemId,title,unitPrice,currency,state,rowVersion)` для обеих операций |
+| STO-A006, A020 | `PUT O/{id}/price` с `title,amount,currency,expectedVersion`. `POST O/{id}/approve-kzt` с `amount,expectedVersion` | `Offer`. Использовать `rowVersion` из актуального предложения, затем обновить предложение и историю цен |
+| STO-A007 | `GET O/{id}/price-history`, `page=0,size=20`, size 1–100 | `PriceRevision[]`. Управление загрузкой страниц следует контракту массива |
+| STO-A008, A021, A022 | `POST O/{id}/publish\|pause\|hide`, тело `{expectedVersion}` | `Offer`. Повторно прочитать зависимые представления QR и публичной карточки |
+| STO-A016, A023 | `GET\|PUT O/{id}/commercial-context`. PUT передаёт `expectedOfferVersion,expectedContextRevision,unitCode,taxBasis`. unitCode `[A-Z0-9_]{1,64}`, taxBasis `TAX_INCLUDED/TAX_EXCLUDED/NONE` | `CommercialContext` с `revision`. Привязка к версии предложения и отдельной ревизии контекста обязательна |
+| STO-A009 | `POST O/{id}/qr`, `{expectedVersion,requestKey}` | `Reference(offerId,publicRef,generation,state,rowVersion,issuedAt)`. Для точного повтора сохранить исходный payload и ключ |
+| STO-A011, A012 | `POST O/{id}/qr/revoke\|reissue`, `{expectedGeneration,expectedVersion,requestKey}`. Поколение берётся из текущего QR, версия — из актуального предложения | `Reference`, затем `GET /qr/status`. Запоздавший отзыв прежнего поколения не должен менять следующее |
+| STO-A017, A010 | `GET O/{id}/qr` и `GET O/{id}/qr/status` | `Reference` / `Reference[]`. Печатать выданный активный QR, использовать статусы `ACTIVE/REVOKED` |
+| STO-A018 | `GET /api/v1/public/storefront/offers/{publicRef}`. publicRef `[A-Za-z0-9_-]{32}`, locale `kk/ru/en/zh-Hans`, по умолчанию `ru`. `kato` из 9 цифр и `quantity` 1–1000 только парой | [PublicCard](../../src/main/java/kz/rm/storefront/PublishedOfferCardQuery.java) с публичной ценой, `offerRowVersion,availabilityBand,images,itemKind,checkoutAllowed`. Кнопка checkout учитывает серверный `checkoutAllowed`. Ответ `no-store` |
+| STO-A019 | `GET /api/v1/public/storefront/images/{publicRef}` по ссылке изображения из проекции | `image/png`, `no-store`, `nosniff`. Недоступное изображение заменяется штатным состоянием галереи |
+
+STO-A020 относится к STO-P07, STO-A021–022 к STO-P10, STO-A023 к STO-P09. Для них и маршрутов со статусом «Требуется сверка» актуальный FAS допуск проверяется по §21. Для QR `requestKey` соответствует `[A-Za-z0-9_-]{8,100}`. Версия ответа `Reference.rowVersion` относится к QR и не подставляется вместо версии предложения. Для витрины `StorefrontManagementService` требует `STOREFRONT_OFFER_MANAGE` при create/get/discover, `STOREFRONT_OFFER_PUBLISH` при publish/pause. Для предложений и QR брать permission из конкретной команды owner service. Проверки PG для витрины подтверждают ограничение одной витрины на tenant, актуальную CAS-версию и отсутствие нового audit event при свежем no-op. Для QR подтвердить один эффект точного replay, отсутствие эффекта stale generation и доступность публичной проекции после допустимой ротации.
+
+### 22.4. CRM Customer — привязка к Java
+
+Точка входа [CrmCustomerController](../../src/main/java/kz/rm/crm/CrmCustomerController.java). Префикс `/api/v1/tenants/{tenantId}/crm/customers`. Проверенный актёр передаётся `AuthenticatedCrmQueries/Commands`, `CrmCategoryService` и `CrmHistoryService` в зависимости от операции. Контракт карточки `Customer(tenantId,id,type,name,regionZoneId,katoCode,status,rowVersion,primaryCategoryId)`.
+
+| Страница | Action ID | Request | Результат и поведение |
+|---|---|---|---|
+| CRM-P01 | CRM-A001 | GET коллекции. Фильтры `type,status,regionZoneId,companyNameContains,categoryCode,createdFrom,createdTo,asOfDate,expiresWithinDays`, `page=0,size=20`, size 1–100 | `CrmHttpPage<CustomerSummary>`. Подпись `companyNameContains` отражает поиск по названию компании. Поиск физлица сверяется отдельно по BSR |
+| CRM-P02/P03 | CRM-A002/A003 | POST `/persons` или `/companies`, тело `{name,katoCode?}` | 201 Customer. Открыть detail по ID ответа. `name` обязателен, до 200 символов, optional KATO из 9 цифр |
+| CRM-P04 | CRM-A004/A005 | GET `/{id}`, GET `/{id}/status` | Карточка и статус. Ошибка дополнительного чтения обрабатывается локально. Команды опираются на свежий detail |
+| Карточка клиента | CRM-A006/A007 | PUT `/{id}/person` или `/{id}/company`, `{name,katoCode?,expectedVersion}` | Customer. Выбрать endpoint по типу сервера, применить новую версию и обновить коллекции |
+| Lifecycle клиента | CRM-A008/A009 | POST `/{id}/archive` или `/{id}/restore`, `{expectedVersion}` | 204. Повторно загрузить карточку и обновить списки со статусом. Проверить, что архивный клиент открывается по допустимому сценарию |
+| Категория клиента | CRM-A010 | PUT `/{id}/primary-category`, `{categoryId,expectedVersion}`, применимость отсутствующего значения сверить по category service | 204. Повторно прочитать `primaryCategoryId`, обновить применимые выборки |
+| История клиента | CRM-A011 | GET `/{id}/history`, `limit=50`, диапазон 1–100 | `CustomerChange[]`. Отдельное состояние загрузки и ошибки. В браузер выводить разрешённые поля истории |
+
+`type` принимает `PERSON/COMPANY`, `status` — `ACTIVE/ARCHIVED`, `regionZoneId` — две цифры, `companyNameContains` — до 100 символов. `createdFrom/createdTo` передаются как Instant, `asOfDate` как LocalDate. Проверить tenant и объектный scope для detail/history, stale update и persisted no-effect при отказе. Для создания после потери ответа вернуть пользователя к допустимому discovery; проверка результата опирается на подтверждённое чтение. POST создания не включает `requestKey` в этот DTO.
+
 ## 23. Результирующие материалы
 
 Настоящий документ — единое ТЗ. Исполняемые приложения могут формироваться при реализации, без дублирования канонической информации:
