@@ -2,7 +2,9 @@
 
 **Консолидированное техническое задание.** Проект RM Business & RM QR Commerce. Ветка `base_dev`. Приоритет P0. Исходная ревизия анализа: `c2dc86bfd69688a978a38f3b069241d75aeef847`. Дата: 2026-12-05. Связанные программы: RM-FAS-FINAL, RM-P1, RM-Backend-Closure, RM-MVP-ONBOARD, RM-CI-OPT.
 
-Статус: спецификация проектирования, аудита достаточности API, устранения подтверждённых недостатков и последующей реализации Frontend. Проектные предложения не являются разрешением расширять MVP. Текстовая Markdown-версия консолидированного ТЗ из обсуждения; интерактивные макеты и чек-листы представлены статическими требованиями и таблицами.
+Статус редакции: согласовано с нормативными ограничениями проекта для пооперационной сверки. Утверждение владельцем спорных продуктовых решений и приёмка реализации фиксируются отдельными решениями.
+
+Базовая редакция ТЗ в `base_dev` перед согласованием — `5da12d3aa65d28b8dc7f97dd79537509daa4043c`.
 
 ## 1. Цель и задачи
 
@@ -113,6 +115,8 @@ NAV-01 активный tenant; NAV-02 динамическое меню; NAV-03
 
 Неприменимые критерии исключаются из знаменателя с обоснованием N/A. Публичная карточка не обязана раскрывать историю или внутренние данные продавца.
 
+Для каждой страницы вести независимые признаки `scope`, `contract`, `backendEvidence`, `uiEvidence`. Заявленное покрытие в §8 служит очередью сверки. Действие допускается к интеграции после проверки контракта и требований его этапа. Обязательное действие с недопущенным серверным контрактом блокирует приёмку страницы.
+
 ### 7.1. Спецификация страницы
 ```yaml
 pageId:
@@ -165,6 +169,12 @@ errorOutcomes:
 noEffectInvariant:
 refreshStrategy:
 recoveryStrategy:
+contractDisposition:
+reviewedSourceSha:
+ownerService:
+persistedInvariant:
+fasEvidenceRef:
+browserEvidenceRef:
 testEvidence:
 fasStatus:
 ```
@@ -800,7 +810,7 @@ CI-01 reuse contexts; 02 reuse owner journeys; 03 deduplicate scenarios; 04 smok
 
 API/controller: NOT_AUDITED, SOURCE_REVIEWED, NEEDS_REWORK, QUALIFICATION_PENDING, AUDITED, BLOCKED, OUT_OF_SCOPE по каноническим правилам. NEEDS_REWORK сохраняется до необходимого подтверждения ремонта; AUDITED — только derived accepted evidence, не новая source enum.
 
-Страница: DESIGNED → API_MAPPED → API_GAP (если выявлен) → API_CANDIDATE → API_QUALIFIED → UI_IMPLEMENTED → UI_QUALIFIED → E2E_QUALIFIED → FRONTEND_READY; BLOCKED/OUT_OF_SCOPE отдельные disposition.
+Страница: DESIGNED → API_MAPPED → API_CANDIDATE → API_QUALIFIED → UI_IMPLEMENTED → UI_QUALIFIED → E2E_QUALIFIED → FRONTEND_READY. `API_GAP` — отклонение, требующее устранения или решения по области действия. `BLOCKED` и `OUT_OF_SCOPE` фиксируются отдельно с причиной и ссылкой на решение.
 
 Приёмка операции: controller FQCN, method/path, Page ID, Action ID, BSR, finding ID, accepted SHA, фактические test methods, run/job/attempt, artifact URI/checksum, applicability/disposition. Все применимые операции и owner journeys для controller/module closure. Повторно использовать применимые доказательства, переоткрывать только затронутый scope. Обновлять общий реестр non-force с контролем ожидаемого HEAD. Production gate отдельно.
 
@@ -873,7 +883,7 @@ API/controller: NOT_AUDITED, SOURCE_REVIEWED, NEEDS_REWORK, QUALIFICATION_PENDIN
 | R7 — ONBOARD | R7A GATE-0; R7B R0 owner foundation; R7C service lifecycle; R7D HTTP contracts; R7E upload/validation; R7F preview/apply; R7G receipt/recovery/history; R7Q final qualification |
 | R8 — integrated QA | R8A approved journeys; R8B role browser E2E; R8C cross-domain E2E; R8D concurrency; R8E session/network/crash; R8F performance; R8G accessibility; R8H security; R8I CI optimization; R8J frozen SHA; R8Q final admission |
 
-R1 exit: каждый обязательный BSR сопоставлен со страницами/действиями; существующий API, подтверждённый gap или обоснованное исключение. R2 exit: обязательные API-разрывы закрыты и квалифицированы через текущий FAS. R3 может выполняться параллельно независимому R2. R4/R5/R6 используют квалифицированные контракты. R7 — отдельный gate, не блокирует основной MVP, если расширение не является условием выпуска. R8 — общий контроль без ослабления backend gates.
+R1 exit: каждый из 59 обязательных BSR сопоставлен с действиями на страницах или с owner journey для внутреннего процесса. Каждое обязательное действие имеет проверенный маршрут, обоснованный клиентский контракт либо подтверждённый gap. Неопределённость по обязательному BSR блокирует R1Q. Исключение из отдельного критерия PFCM обосновывается и сохраняет BSR в общем знаменателе. R2 exit: обязательные API-разрывы закрыты и квалифицированы через текущий FAS. R3 может выполняться параллельно независимому R2. R4/R5/R6 используют квалифицированные контракты. R7 — отдельный gate, не блокирует основной MVP, если расширение не является условием выпуска. R8 — общий контроль без ослабления backend gates.
 
 ## 25. Волны первичного углублённого аудита
 
@@ -954,6 +964,17 @@ N/A документировать. Только затем FRONTEND_READY дл�
 
 Production admission отдельно.
 
+### 28.1. Решения для допуска
+
+| Рубеж | Кто принимает | Проверяемый результат |
+|---|---|---|
+| R1Q — архитектура | Владелец продукта, архитектор | Привязка 59 BSR, каталог действий, решения по спорному scope, согласованные UX-профили |
+| R2Q — серверные контракты | Владельцы доменов, ответственный за FAS | HTTP/DTO/OpenAPI/RBAC, owner invariants, принятые доказательства по затронутым операциям |
+| R8Q — пользовательская готовность | Ответственные за frontend и QA, владелец продукта | Браузерные E2E, применимые PFCM, итоговые заключения и приёмка замороженной ревизии |
+| Production | Владелец действующего release gate | Самостоятельный допуск согласно действующей политике выпуска |
+
+Для спорного решения указать BSR/пакет, вопрос, ответственного и итоговую ссылку на решение. До решения спорное действие сохраняет `DECISION_REQUIRED`. Выбор новых продуктовых функций, изменение ролевой политики и численных целей frontend требуют явного решения владельца.
+
 ## 29. Итоговый отчёт модуля
 
 ```text
@@ -1020,6 +1041,7 @@ BUSINESS PROCESSES MAPPED → USER WORKPLACES DESIGNED → PAGE REGISTRY COMPLET
 7. AUDITED только по фактическим принятым доказательствам; по каждому модулю — итоговое заключение.
 8. Координировать FAS и CI Optimization; сформировать Page → Action → API → DTO → RBAC → Service → Evidence Registry.
 9. После анализа и закрытия необходимых разрывов реализовать Foundation и рабочие места по этапам.
+10. Фиксировать каждый проверенный логический инкремент сразу отдельным коммитом в `base_dev`. Перед записью сверять текущий HEAD и версию изменяемого файла, сохранять параллельные правки, применять обновления без force. В сообщении коммита указать пакет и результат. При конфликте повторно сверить правки на свежей версии; незавершённые проверки явно фиксировать в соответствующем инкременте.
 
 RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → USER JOURNEYS QUALIFIED → FRONTEND READY.
 
