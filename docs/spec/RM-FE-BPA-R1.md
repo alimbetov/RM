@@ -1238,6 +1238,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / lifecycle Tasks перед R1Q | `gaz in process` | `37c6dbf934d1fcb81acbb628b1be60f31836f045` | Ревью §34.13: уточнены superseded receipt и no-change. В §34.14 сверены семь команд по Java, OpenAPI и Native route inventory (7/7), `git diff --check` PASS | Продолжить со штатными чтениями и созданием Tasks. Принять runtime parity и пооперационные HTTP/PG/FAS-доказательства |
 
+| GAZ-01 / штатное создание и чтение Tasks перед R1Q | `gaz in process` | `32b308d2d0f1957a1d8a5a32f3b1a5596ffa981b` | В §34.15 сверены пять операций по Java, OpenAPI и Native route inventory (5/5) | Сверить управленческие чтения, календарь, просрочки, timing и CRM-link. Принять HTTP/PG/FAS-доказательства |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1509,3 +1511,17 @@ Recovery требует управленческий контекст с `TASK_R
 Start/block/resume/complete требуют `TASK_EXECUTE` и совпадения пользователя с текущим исполнителем. Reschedule/cancel/archive требуют `TASK_READ`, `TASK_MANAGE` и управленческого scope задачи. Версию брать из доступной карточки или последнего ответа. При неизвестном исходе повторить исходный маршрут с тем же телом и ключом. При stale version или superseded receipt перечитать карточку и историю в допустимом контексте перед новым действием. Для нового запроса с прежним сроком действует `TASK_NO_CHANGE`.
 
 **Ревью и доказательства.** Для исходного SHA успешны [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47516503822) и [TASK R2 Service Qualification](https://github.com/alimbetov/RM/actions/runs/47516503965). Результат [Domain Security/PG](https://github.com/alimbetov/RM/actions/runs/47516503787) и приёмка lifecycle Tasks в [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) остаются открытыми. Сверены семь команд с [Tasks OpenAPI](../api/rm-native-tasks-v1.openapi.json) и Native route inventory. R1Q остаётся открыт до завершения трассировки, runtime parity и архитектурного решения §28.1.
+
+### 34.15. GAZ-01 — штатное создание и чтение Tasks перед R1Q
+
+Срез на `32b308d2d0f1957a1d8a5a32f3b1a5596ffa981b`, сценарии BSR-TASK-01–02. Базовый путь `/api/v1/tenants/{tenantId}/tasks`. Проверены [TaskController](../../src/main/java/kz/rm/tasks/TaskController.java), [TaskService](../../src/main/java/kz/rm/tasks/TaskService.java), [Tasks OpenAPI](../api/rm-native-tasks-v1.openapi.json) и [Native route inventory](../../src/test/resources/contracts/native-v1.routes). Все операции используют Native Session. Для POST действует CSRF §22.5.
+
+| Страница | HTTP, handler и operationId | Контракт, доступ и восстановление |
+|---|---|---|
+| TSK-P03 | POST базового пути → `create`, `taskNativeCreate` | `Create(title,assigneeUserId,dueAt,requestKey)` → `Task`. Сервис проверяет управленческий scope и допустимость назначения активному участнику tenant. При неизвестном исходе повторить исходный запрос с тем же ключом и телом. Для последующих действий использовать `id` и `version` ответа |
+| TSK-P01–02 | GET базового пути → `mine`, `taskNativeMine` | `state?`, `limit` 1–100 (по умолчанию 20), `offset` 0–100000 (по умолчанию 0) → `Task[]`. `TASK_READ`, задачи исполнителя или создателя в tenant. Порядок: срок, затем ID. При смене фильтра сбросить offset |
+| TSK-P04 | GET `/{taskId}` → `get`, `taskNativeGet` | `Task` с текущей версией. `TASK_READ`, исполнитель или создатель. Повторное открытие руководителем вне этого scope требует управленческой карточки |
+| TSK-P09 | GET `/{taskId}/history` → `history`, `taskNativeHistory` | `limit` 1–100 (по умолчанию 20) → `Event[]` по убыванию версии. Доступ проверяется через ту же политику карточки |
+| TSK-P08, TSK-P12 | GET `/manager/queue` → `queue`, `taskNativeQueue` | `limit` 1–100 (по умолчанию 20), `afterId?` → `QueuePage(items,nextAfterId)`. Управленческий scope, только QUEUED. Пагинация по ID отражает актуальное состояние очереди при каждом запросе |
+
+Ревью §34.14 подтвердило источник актуальной версии для повторного открытия карточки исполнителем или создателем. Управленческая карточка подлежит отдельной сверке. Статическая проверка Java/OpenAPI/Native route inventory прошла для 5/5 операций. Пооперационный runtime HTTP/PostgreSQL и приёмка в FAS остаются открыты. R1Q остаётся в работе.
