@@ -1240,6 +1240,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / штатное создание и чтение Tasks перед R1Q | `gaz in process` | `32b308d2d0f1957a1d8a5a32f3b1a5596ffa981b` | В §34.15 сверены пять операций по Java, OpenAPI и Native route inventory (5/5) | Сверить управленческие чтения, календарь, просрочки, timing и CRM-link. Принять HTTP/PG/FAS-доказательства |
 
+| GAZ-01 / управленческие чтения Tasks и Radar перед R1Q | `gaz in process` | `ae6cecf7df6c053fb01720673b3a83597f3a448a` | В §34.16 сверены девять GET по Java, OpenAPI и Native route inventory (9/9). Зафиксированы различные курсоры просрочек и граница доступа к timing и CRM-link | Продолжить пооперационную трассировку CRM, затем сверить оставшиеся обязательные действия и runtime-контракты |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1525,3 +1527,23 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 | TSK-P08, TSK-P12 | GET `/manager/queue` → `queue`, `taskNativeQueue` | `limit` 1–100 (по умолчанию 20), `afterId?` → `QueuePage(items,nextAfterId)`. Управленческий scope, только QUEUED. Пагинация по ID отражает актуальное состояние очереди при каждом запросе |
 
 Ревью §34.14 подтвердило источник актуальной версии для повторного открытия карточки исполнителем или создателем. Управленческая карточка подлежит отдельной сверке. Статическая проверка Java/OpenAPI/Native route inventory прошла для 5/5 операций. Пооперационный runtime HTTP/PostgreSQL и приёмка в FAS остаются открыты. R1Q остаётся в работе.
+
+### 34.16. GAZ-01 — управленческие чтения Tasks и Radar перед R1Q
+
+Срез на `ae6cecf7df6c053fb01720673b3a83597f3a448a`. Маршруты приведены относительно `/api/v1/tenants/{tenantId}/tasks`. Все операции используют Native Session. Источники: [управленческий контроллер](../../src/main/java/kz/rm/tasks/TaskManagementController.java), [личные проекции](../../src/main/java/kz/rm/tasks/TaskReadModelController.java), [Tasks OpenAPI](../api/rm-native-tasks-v1.openapi.json), [Native route inventory](../../src/test/resources/contracts/native-v1.routes).
+
+| Страница | Маршрут, handler, operationId | Контракт и повторное открытие |
+|---|---|---|
+| TSK-P08 | GET `/manager` → `TaskManagementController.list`, `listRadarManagerTasks` | Управленческий список. `assigneeUserId?`, `state?`, `dueFrom?` включительно, `dueBefore?` исключительно, `limit`, `offset` → `Task[]`. Иерархический scope применяется до пагинации. |
+| TSK-P04 | GET `/manager/{taskId}` → `TaskManagementController.get`, `getRadarManagerTask` | Карточка руководителя → `Task`. Текущая видимость определяется по тому же scope, что список. Версию для следующей команды брать из этого ответа. |
+| TSK-P09 | GET `/manager/{taskId}/history` → `TaskManagementController.history`, `getRadarManagerTaskHistory` | История руководителя. `limit` → `Event[]` по убыванию версии. Сервер проверяет текущую видимость задачи при чтении событий. |
+| RAD-P04 | GET `/manager/calendar` → `TaskManagementController.calendar`, `TaskManagementController_calendar_get__api_v1_tenants_tenantId_tasks_manager_calendar` | Календарь команды → `TaskCalendarHttpPage`. Управленческий scope. |
+| RAD-P06 | GET `/manager/overdue` → `TaskManagementController.overdue`, `listManagerOverdueTasks` | Просрочки команды → `OverduePage`. Требуются `dateFrom`, `dateTo`. Поддерживаются `zone`, `limit` и пара `afterDueAt/afterTaskId`. Ответ возвращает одноимённые поля в `nextCursor`. |
+| RAD-P03 | GET `/calendar` → `TaskReadModelController.calendar`, `TaskReadModelController_calendar_get__api_v1_tenants_tenantId_tasks_calendar` | Личный календарь → `TaskCalendarHttpPage`. `TASK_READ`, видимость собственных задач. |
+| RAD-P05 | GET `/overdue` → `TaskReadModelController.overdue`, `TaskReadModelController_overdue_get__api_v1_tenants_tenantId_tasks_overdue` | Мои просрочки → `OverduePage`. Запрос принимает `limit` и пару `afterDueAt/afterTaskId`. Ответ возвращает `nextCursor.lastDueAt/lastTaskId`, которые нужно передать как `afterDueAt/afterTaskId`. |
+| RAD-P07 | GET `/{taskId}/timing` → `TaskReadModelController.timing`, `TaskReadModelController_timing_get__api_v1_tenants_tenantId_tasks_taskId_timing` | Снимок timing → `Result(evaluatedAt,timing)`. Используется личная видимость задачи. В календаре руководителя timing уже включён в строку. |
+| CRM-P11, TSK-P11 | GET `/{taskId}/crm-link` → `TaskReadModelController.link`, `getRadarTaskCrmLink` | Ссылка на CRM → `Link` с `interactionId`. Требуется доступ к личной карточке задачи и `CRM_READ`. |
+
+Оба календаря поддерживают `perspective`, `states`, `timeliness`, `dateBasis`, `dateFrom/dateTo`, `zone`, `undated`, `limit` и `afterDate/afterTaskId`. Для следующей страницы передавать `nextCursor.lastDate/lastTaskId` в параметры `afterDate/afterTaskId` с прежними фильтрами. Для недатированных строк `lastDate` может отсутствовать. При смене периода, фильтров или tenant сбрасывать курсор.
+
+Ревью §34.15 подтвердило управленческий маршрут повторного открытия карточки и истории. Статическая сверка прошла для 9/9 GET, включая имена параметров запроса. В [реестре FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) зарегистрированы исторические доказательства для двух календарей, timing, управленческой карточки и истории на `42e9ffc63255b865632f069893fb719ee7780d46`. Для текущей ревизии остаются открыты проверка применимости доказательств и runtime parity. При последней проверке исходного SHA [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47518322512) ожидал выполнения, [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47518322530) находился в очереди.
