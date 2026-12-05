@@ -1216,16 +1216,18 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 |---|---|---|---|---|
 | GAZ-01 / R1A–R1B | `gaz in process` | `61ddc5da131fa351bee600015877f2873b1d1e20` | Проверены границы MVP, реестры и CI исходной ревизии. Исправлена ссылка на freeze. В §34.3 добавлены 59 предварительных сопоставлений. На исходном SHA 23 workflow успешны, [Exact-SHA Qualification Admission](https://github.com/alimbetov/RM/actions/runs/47491177598) завершился ошибкой | R1C–R1F: проверить навигацию и действия сначала для IAM/Organization, затем привязать handler, DTO, permission, применимость OpenAPI и FAS |
 
+| GAZ-01 / R1C–R1F IAM/Organization | `gaz in process` | `fc0d05b5dfd8ebb84dc6897573365c3efd7be21b` | Ревью привязок и статуса CI, десять групп пользовательских действий сверены с Java и авторскими контрактами, §34.4 | Уточнить индивидуальные grants и read-контракт исходящих приглашений, продолжить CRM/Tasks |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
 
 | BSR | Ожидаемое поведение | Кандидаты рабочих мест §5 | Кандидаты страниц §8 |
 |---|---|---|---|
-| CORE-IAM-01 | Verified account provisions exactly one first organization tenant | WP-01 | IAM-P06 |
+| CORE-IAM-01 | Verified account provisions exactly one first organization tenant | WP-01 | IAM-P01, IAM-P03, IAM-P06 |
 | CORE-IAM-02 | Unverified suspended or foreign principal cannot provision or select tenant | WP-01 | IAM-P03, IAM-P05, IAM-P06 |
 | CORE-IAM-03 | Active tenant staff obtains only explicit functional grants | WP-01 | ORG-P10, ORG-P11, ORG-P12 |
-| CORE-IAM-04 | Active employee/order → revoke and confirm A→B/B→A → committed authorized winner only | WP-01, WP-04 | ORG-P16, SAL-P04 |
+| CORE-IAM-04 | Active employee/order → revoke and confirm A→B/B→A → committed authorized winner only | WP-01, WP-04 | ORG-P07, ORG-P16, SAL-P04 |
 | CORE-IAM-05 | Linked buyer → suspend/delete races link read/checkout → no post-revoke new access, retain permitted immutable evidence | WP-12, WP-04 | IAM-P12, BUY-P03, CRM-P14 |
 | CORE-IAM-06 | Warehouse A grant only → attempt B; revoke × pick/handover both orders → scope enforced | WP-06, WP-08, WP-09 | ORG-P14, PCK-P04, HND-P03 |
 | CORE-ORG-01 | An active warehouse cannot be deactivated after reserved stock commits | WP-01, WP-06 | ORG-P05, INV-P16 |
@@ -1281,3 +1283,24 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | CORE-XD-03 | A/B/AB actor tries foreign customer/offer/order/stock/QR/media using UUIDs and list filters | — | CRM-P04, STO-P06, SAL-P02, INV-P02, BUY-P01, FIL-P02 |
 | CORE-XD-04 | Populated old schema→Liquibase→restart→read and replay historical orders/link/receipt/stock | — | SAL-P02, CRM-P14, INV-P03 |
 | CORE-XD-05 | Frozen candidate SHA → mandatory H2/PG/security/infra jobs and per-ID evidence → no unexpected skip | — | — |
+
+### 34.4. GAZ-01 / R1C–R1F — IAM и Organization
+
+Сверка исходников на `fc0d05b5dfd8ebb84dc6897573365c3efd7be21b`. `M` означает `/api/v1/iam/me`, `T` — `/api/v1/tenants/{tenantId}`. Для Native-команд используется проверенная cookie-сессия и применимый CSRF-контракт §22.5. Колонка OpenAPI содержит идентификаторы из [IAM Lifecycle](../api/rm-native-iam-lifecycle-v1.openapi.json) и [Native Foundation](../api/rm-native-foundation-v1.openapi.json). «Сверка» означает, что operationId не подтверждён в этих документах для выбранного действия.
+
+| Страница / BSR | Действие и контракт | Состояние UI и граница доступа | OpenAPI |
+|---|---|---|---|
+| IAM-P05 / CORE-IAM-02 | `GET M/tenants` → `Tenant[]`. `POST M/tenants/{tenantId}/select` без тела → `Tenant` | `IamAccessController` → `MyAccessService` и `SelfServiceTenantOnboardingService`. Select проверяет, что tenant доступен актёру, и возвращает контекст без записи выбора. После перезагрузки восстановить кандидат и проверить по серверному списку | Сверка |
+| IAM-P06 / CORE-IAM-01, CORE-IAM-02 | `POST M/tenants`, `tenantId,legalName,displayName,countryCode,additional` → `OnboardedTenant` | `IamTenantController` вызывает создание первого или дополнительного предприятия, затем `TenantReadinessService.prepare`. После неопределённого исхода перечитать список предприятий, сохранив исходный tenantId до выяснения результата | Сверка |
+| ORG-P06/P07 / CORE-IAM-03 | `POST T/iam/members/search`, `employeeNumber?,fullName?,status?,role?,page,size` → page of `Employee`; `GET T/iam/members/{userId}/personnel` → `Employee` | `IamEmployeeController` → `TenantEmployeeDirectory`, который выполняет owner-проверку. Ответы `no-store`. Имя и табельный номер из поиска остаются в теле запроса | Сверка |
+| ORG-P12 / CORE-IAM-03, CORE-IAM-06 | `GET T/iam/me/access` → `EffectiveAccess`; `GET T/iam/members/{userId}/effective-access` — административная проекция | Разделить собственный и административный контексты. Сервер проверяет права команды на момент исполнения | Сверка |
+| ORG-P08 / CORE-IAM-03 | `POST T/iam/invitations/versioned` с `userId` → `Invitation` | `IamMemberController` → `TenantMemberEnrollmentService`. ID сотрудника берётся из утверждённого выбора. Наличие этого контракта подтверждает приглашение пользователя с ID | `inviteVersioned` |
+| IAM-P11 / CORE-IAM-03 | `GET M/invitations/versioned` → `Invitation[]`; `POST T/iam/invitations/{invitationId}/accept` с `generation,expectedVersion` → `Member` | Загружать актуальное поколение из входящих приглашений текущего актёра, затем перечитать членство и список предприятий | `listVersionedInvitations`, `acceptVersioned` |
+| ORG-P09 / CORE-IAM-03 | `POST T/iam/invitations/{invitationId}/cancel` с `userId,generation,expectedVersion,membershipVersion` → `Receipt` | Версия приглашения и версия членства передаются раздельно. Для исходящего реестра отдельно установить утверждённый read-контракт и источник обеих версий | `cancelVersioned` |
+| ORG-P16/P17 / CORE-IAM-04, CORE-IAM-06 | `GET T/iam/members/{userId}/offboarding` → `OffboardingSummary`; `POST T/iam/members/{userId}/offboard` с `expectedVersion` → `Receipt` | Preview отдаёт `userId,pending,clear`; ключи `pending` — `CRM,TASKS,QR`. Версию членства получить отдельно. Команда проверяет версию повторно. Восстановление ответственности ведут соответствующие домены | `reviewOffboarding`, `offboardMember` |
+| ORG-P18 / CORE-IAM-04 | `POST T/iam/members/{userId}/rehire` с `expectedVersion,requestId` → `Invitation` | `requestId` — UUID. Сохранить исходный идентификатор логической команды в рамках предусмотренного replay. Перечитать членство и приглашение после ответа | `rehireMember` |
+| ORG-P04/P05 / CORE-ORG-01, CORE-ORG-02 | `GET T/organization/locations` → `LocationPage`, `GET /{locationId}` → `LocationDto`; POST `/{locationId}/deactivate`, `/reactivate`, `/close` с `expectedVersion` → `LocationDto` | `OrganizationLocationController` → `AuthenticatedOrganizationLocations`. После команды перечитать объект и текущий складской контекст. Инвариант резерва и деактивации подтверждать в обоих порядках commit | `searchOrganizationLocations`, `getOrganizationLocation`, `deactivateOrganizationLocation`, `reactivateOrganizationLocation`, `closeOrganizationLocation` |
+
+**Техническое ревью предыдущего пакета.** В §34.3 сценарий `CORE-IAM-01` дополнен входом и подтверждением email, обязательными перед созданием первого предприятия. `CORE-IAM-04` дополнен карточкой сотрудника как источником контекста версии членства. `CORE-IAM-05` остаётся открытым для сверки lifecycle покупателя, связанных данных и checkout. Точное сопоставление IAM grants, warehouse scope и security/transaction outcomes продолжается в своих срезах.
+
+**Доказательства.** В каноническом FAS IAM и Organization остаются `QUALIFICATION_PENDING`. Именованные исторические HTTP/PG доказательства и ограничения описаны в [IAM R01-BC](../reviews/RM-FAS-IAM-R01-BC.md) и [Organization R01-D](../reviews/RM-FAS-ORGANIZATION-R01-D.md). Эта таблица фиксирует сверку исходников и авторских OpenAPI, без продвижения статуса допуска.
