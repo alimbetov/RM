@@ -2962,10 +2962,15 @@ class IamNativeHttpQualificationTest {
                 .content("{\"expectedVersion\":1,\"policyVersion\":\"UAT_1\",\"requestKey\":\"journey_return_stale_reject\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_REVIEW_VERSION_CONFLICT"));
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeStaleReview,"stale return review");
-            String returnProof=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof"),buyer,bc)
-                .content("{\"requestKey\":\"journey_return_proof\"}")).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
             String returnProofPath="/api/v1/buyer/tenants/"+tenant+"/returns/"+returnId+"/reception-proof";
+            String proofBody="{\"requestKey\":\"journey_return_proof\"}";
+            var beforeProof=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(returnProofPath),owner,oc).content(proofBody))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.rawProof").doesNotExist());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeProof,"non-buyer proof issuance denied");
+            String returnProof=mapper.readTree(mvc.perform(write(post(returnProofPath),buyer,bc)
+                .content(proofBody)).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse().getContentAsString()).get("rawProof").asText();
             var beforeLostProof=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(returnProofPath),buyer,bc).content("{\"requestKey\":\"journey_return_proof\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RETURN_PROOF_RECOVERY_REQUIRED"));
@@ -2993,9 +2998,22 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(physicalReturn+"/receive"),owner,oc).content(receiveBody))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
             NativeBusinessInvariantEvidence.unchanged(jdbc,committedReceive,"committed reception replay");
-            mvc.perform(write(post(physicalReturn+"/inspect"),owner,oc)
-                .content("{\"expectedVersion\":4,\"disposition\":\"RESTOCK\",\"evidence\":\"INSPECT_MVP\",\"requestKey\":\"journey_return_inspect\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("INSPECTED"));
+            String inspectPath=physicalReturn+"/inspect";
+            String inspectBody="{\"expectedVersion\":4,\"disposition\":\"RESTOCK\",\"evidence\":\"INSPECT_MVP\",\"requestKey\":\"journey_return_inspect\"}";
+            mvc.perform(write(post(inspectPath),employee,ec).content(inspectBody))
+                .andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedReceive,"return inspection without warehouse grant");
+            var inspected=mapper.readTree(mvc.perform(write(post(inspectPath),owner,oc).content(inspectBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("INSPECTED"))
+                .andExpect(jsonPath("$.version").value(5))
+                .andReturn().getResponse().getContentAsString());
+            assertThat(inspected.path("evidenceId").asText()).isNotBlank();
+            var committedInspection=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(inspectPath),owner,oc).content(inspectBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("INSPECTED"))
+                .andExpect(jsonPath("$.version").value(5))
+                .andExpect(jsonPath("$.evidenceId").value(inspected.path("evidenceId").asText()));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,committedInspection,"committed return inspection replay");
             assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
                 java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("8");
             NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,8,0,0,"return inspected before posting");
@@ -3070,6 +3088,21 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(get(detailPath.replace(returnId,UUID.randomUUID().toString())).secure(true).cookie(reader))
                     .andExpect(status().isForbidden());
             }
+            var beforeDeniedReads=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            String otherTenant=UUID.randomUUID().toString();
+            String otherWarehouse=UUID.randomUUID().toString();
+            for(String path:java.util.List.of(sellerList,sellerReturn,warehouseList,physicalReturn)){
+                mvc.perform(get(path).secure(true).cookie(employee)).andExpect(status().isForbidden());
+                mvc.perform(get(path.replace(tenant.toString(),otherTenant)).secure(true).cookie(owner))
+                    .andExpect(status().isForbidden());
+            }
+            mvc.perform(get(buyerDetail.replace(tenant.toString(),otherTenant)).secure(true).cookie(buyer))
+                .andExpect(status().isForbidden());
+            for(String path:java.util.List.of(warehouseList,physicalReturn)){
+                mvc.perform(get(path.replace(warehouse.toString(),otherWarehouse)).secure(true).cookie(owner))
+                    .andExpect(status().isForbidden());
+            }
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeDeniedReads,"return reads outside role, tenant, or warehouse scope");
             // R1.2: reject remaining capacity, exact replay, then reuse released quantity.
             String rejectedId=mapper.readTree(mvc.perform(write(post(buyerReturns),buyer,bc)
                 .content(createReturn.replace("journey_return_create","journey_return_reject_create")))
