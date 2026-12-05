@@ -7,7 +7,7 @@
     {
       "path": "pom.xml",
       "designBlob": "4c48cd3fd1bf066943b4f2a1112328a2306336a8",
-      "baselineBlob": "84e9c20b49e929ea56058e01ac7007807fed4794",
+      "baselineBlob": "35bf3d1970514949f59b313cb5b82e06900f5aae",
       "status": "DRIFT",
       "previousBaselineBlob": "4c48cd3fd1bf066943b4f2a1112328a2306336a8",
       "preNativeRegistrationBlob": "ed1754418969d04ba92bfd82bdfa0a7c2871c323"
