@@ -816,42 +816,45 @@ API/controller: NOT_AUDITED, SOURCE_REVIEWED, NEEDS_REWORK, QUALIFICATION_PENDIN
 
 ## 22. Page → Action → API Matrix
 
-Пример, не полный реестр (tenant prefix /api/v1/tenants/{tenantId}):
+### 22.1. Стартовый срез Storefront и QR Commerce
 
-| Page | Action | Method | Relative path |
-|---|---|---|---|
-| STO-P01 | STO-A001 | GET | /storefront |
-| STO-P02 | STO-A002 | POST | /storefront |
-| STO-P04 | STO-A003 | GET | /storefront/offers |
-| STO-P05 | STO-A004 | POST | /storefront/offers |
-| STO-P06 | STO-A005 | GET | /storefront/offers/{offerId} |
-| STO-P07 | STO-A006 | PUT | /storefront/offers/{offerId}/price |
-| STO-P08 | STO-A007 | GET | /storefront/offers/{offerId}/price-history |
-| STO-P10 | STO-A008 | POST | /storefront/offers/{offerId}/publish |
-| STO-P11 | STO-A009 | POST | /storefront/offers/{offerId}/qr |
-| STO-P11 | STO-A010 | GET | /storefront/offers/{offerId}/qr/status |
-| STO-P11 | STO-A011 | POST | /storefront/offers/{offerId}/qr/revoke |
-| STO-P11 | STO-A012 | POST | /storefront/offers/{offerId}/qr/reissue |
+Сверено с каноническим FAS Register на ревизии `5028b920582a882ef67a1c2ba5915a6ce705c3b0`. Последняя колонка указывает ключи записей реестра и сокращённый исторический SHA принятия. Полные SHA, применимость и артефакты хранятся в [FAS Register](../reviews/RM-FAS-AUDIT-REGISTER.md). Перед допуском проверить актуальность записи для ревизии-кандидата. Строки со статусом «Требуется сверка» переносят маршрут из исходного ТЗ для проверки по runtime/OpenAPI и FAS.
 
-Для каждого действия установить реальные DTO, permissions, состояния, ошибки, BSR и evidence.
+| Страница | Действие | Результат для пользователя | HTTP | Ссылка на запись FAS |
+|---|---|---|---|---|
+| STO-P01 | STO-A001 | Найти витрины | `GET /api/v1/tenants/{tenantId}/storefront` | FE-STO-001; SELLER_STOREFRONT_REOPEN · `06207971` |
+| STO-P02 | STO-A002 | Создать витрину | `POST /api/v1/tenants/{tenantId}/storefront` | FE-STO-005 (create scope); SELLER_STOREFRONT_REOPEN · `06207971` |
+| STO-P04 | STO-A003 | Найти предложение | `GET /api/v1/tenants/{tenantId}/storefront/offers` | FE-STO-002; SELLER_OFFER_DISCOVERY · `229927bb` |
+| STO-P05 | STO-A004 | Создать предложение | `POST /api/v1/tenants/{tenantId}/storefront/offers` | Требуется сверка |
+| STO-P06 | STO-A005 | Открыть предложение | `GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}` | FE-STO-002/005 (detail); SELLER_OFFER_DISCOVERY · `229927bb` |
+| STO-P07 | STO-A006 | Изменить цену | `PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price` | FE-STO-003 (price CAS); SELLER_OFFER_DISCOVERY · `229927bb` |
+| STO-P08 | STO-A007 | Проверить историю цен | `GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history` | FE-STO-003 (history read) · `896e0193` |
+| STO-P10 | STO-A008 | Опубликовать предложение | `POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish` | Требуется сверка |
+| STO-P11 | STO-A009 | Выпустить QR | `POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr` | FE-STO-004 (issue) · `896e0193` |
+| STO-P11 | STO-A010 | Узнать состояние QR | `GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status` | FE-STO-004 (latest generation read) · `896e0193` |
+| STO-P11 | STO-A011 | Отозвать QR | `POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke` | Требуется сверка |
+| STO-P11 | STO-A012 | Перевыпустить QR | `POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue` | Требуется сверка |
+| STO-P01 | STO-A013 | Повторно открыть витрину | `GET /api/v1/tenants/{tenantId}/storefront/{storefrontId}` | FE-STO-001/005 (detail scope); SELLER_STOREFRONT_REOPEN · `06207971` |
+| STO-P03 | STO-A014 | Опубликовать витрину | `POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish` | FE-STO-003 (publish scope); SELLER_STOREFRONT_REOPEN · `06207971` |
+| STO-P03 | STO-A015 | Приостановить витрину | `POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause` | FE-STO-003 (pause scope); SELLER_STOREFRONT_REOPEN · `229927bb` |
+| STO-P09 | STO-A016 | Открыть коммерческий контекст | `GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context` | FE-STO-005 (context read); SELLER_OFFER_DISCOVERY · `229927bb` |
+| STO-P11 | STO-A017 | Повторно получить QR | `GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr` | FE-STO-004 (reprint) · `896e0193` |
+| BUY-P01 / STO-P12 | STO-A018 | Открыть публичную карточку | `GET /api/v1/public/storefront/offers/{publicRef}` | PUBLIC_OFFER_CARD · `06207971` |
+| BUY-P01 / STO-P12 | STO-A019 | Получить публичное изображение | `GET /api/v1/public/storefront/images/{publicRef}` | PUBLIC_IMAGE_PROJECTION · `06207971` |
 
-```json
-{
-  "schemaVersion": "1.0",
-  "pageId": "STO-P11",
-  "actionId": "STO-A011",
-  "actionName": "Отозвать QR",
-  "scenarioIds": [],
-  "api": {
-    "method": "POST",
-    "path": "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke"
-  },
-  "concurrency": {"expectedGenerationRequired": true, "expectedVersionRequired": true},
-  "idempotency": {"requestKeyRequired": true},
-  "qualification": {"status": "PENDING_RECONCILIATION", "acceptedSha": null, "testMethods": [], "evidence": []}
-}
-```
-Шаблон, не заявление о текущем FAS-статусе. Реальные поля и привязки извлечь из исходников.
+Этот срез заполняет маршруты и ссылки на 15 исторически принятых операций. Идентификаторы FAS в таблице служат указателями на доказательства. BSR ID из нормативного реестра, operationId, DTO, разрешения и предусловия заполняются при пооперационной сверке §7.2.
+
+### 22.2. Критерии пользовательской приёмки среза
+
+| Сценарий | Проверка интерфейса | Ожидаемый результат |
+|---|---|---|
+| SIM-07, продавец | Найти витрину и предложение, открыть карточку прямой ссылкой и после reload | Открывается тот же разрешённый объект с актуальным состоянием. Возврат к списку сохраняет фильтры в пределах tenant |
+| SIM-07, продавец | Открыть состояние QR после выпуска и после повторного входа | Карточка показывает серверное состояние. Повторное получение QR выполняется чтением, а команда выпуска доступна по проверенным предусловиям |
+| SIM-07, покупатель | Открыть публичную ссылку и изображение, затем повторить после отзыва публикации или доступа к изображению | Отображается разрешённая публичная проекция или состояние недоступности. В браузер попадают только публичные поля и разрешённое изображение |
+| SIM-10, изменение цены | Открыть предложение в двух сессиях и отправить устаревшее изменение цены | При предусмотренном контрактом конфликте обновляются цена и контекст. Новая отправка требует явного намерения |
+| SIM-27, переключение предприятия | Открыть объект прежнего предприятия после смены tenant и дождаться ответа фонового запроса | Навигация и данные следуют новому контексту. Ответ прежнего tenant не меняет экран |
+
+Браузерные проверки относятся к R8 и оформляются по §19. Квалификация API в FAS учитывается по §21.
 
 ## 23. Результирующие материалы
 
