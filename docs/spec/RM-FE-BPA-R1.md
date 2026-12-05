@@ -1236,6 +1236,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / назначение и recovery Tasks перед R1Q | `gaz in process` | `c0bd2f7c20bc6a373f2422a28e1b15bcc3754e80` | Ревью §34.12 и сверка пяти операций назначения/recovery в §34.13. H2 исходного SHA прошёл, PostgreSQL остановился при разрешении Maven-плагина | Принять PostgreSQL evidence для затронутых операций и продолжить пооперационную трассировку CRM/Tasks |
 
+| GAZ-01 / lifecycle Tasks перед R1Q | `gaz in process` | `37c6dbf934d1fcb81acbb628b1be60f31836f045` | Ревью §34.13: уточнены superseded receipt и no-change. В §34.14 сверены семь команд по Java, OpenAPI и Native route inventory (7/7), `git diff --check` PASS | Продолжить со штатными чтениями и созданием Tasks. Принять runtime parity и пооперационные HTTP/PG/FAS-доказательства |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1486,6 +1488,24 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 | TSK-P12, ORG-P17 | POST `R/{taskId}/requeue` → `requeue`, `taskNativeRecoveryRequeue`. `Version(expectedVersion,requestKey)` → `Task` | Для OPEN или BLOCKED с недоступным исполнителем. После перехода в QUEUED исполнитель очищается. Версию брать из последнего ответа либо актуального чтения |
 | TSK-P12, ORG-P17 | PUT `R/{taskId}/assignee` → `assign`, `taskNativeRecoveryAssign`. `Assign(assigneeUserId,expectedVersion,requestKey)` → `Task` | Для OPEN/BLOCKED с недоступным исполнителем либо свободной QUEUED. Сервер повторно проверяет права и допустимость нового исполнителя. При доступном текущем исполнителе сервер отклоняет специальную команду с `TASK_ASSIGNEE_AVAILABLE` |
 
-Recovery требует управленческий контекст с `TASK_READ`, `TASK_MANAGE` и `TENANT_RBAC_MANAGE`. Доступ и состояние проверяет сервер для каждой команды. При неопределённом исходе сохранить исходный маршрут, ключ и payload для повтора. При `TASK_STALE_VERSION` перечитать доступную серверную проекцию перед формированием новой команды.
+Recovery требует управленческий контекст с `TASK_READ`, `TASK_MANAGE` и `TENANT_RBAC_MANAGE`. Доступ и состояние проверяет сервер для каждой команды. При неопределённом исходе сохранить исходный маршрут, ключ и payload для повтора. При `TASK_STALE_VERSION` перечитать доступную серверную проекцию перед формированием новой команды. При `TASK_RECEIPT_SUPERSEDED` сверить карточку и историю: после записанного результата задача уже изменилась. Повторное штатное назначение того же исполнителя с новым ключом в OPEN/BLOCKED возвращает `TASK_NO_CHANGE`.
 
 **Ревью §34.12 и CI исходного SHA.** CRM follow-up и reconciliation покрыты сценариями `IamNativeHttpQualificationTest`. В той же тестовой группе есть проверка маршрутов и DTO по runtime MVC, а также сценарий `suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions`. Из 24 push workflow успешны 23, включая [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47512954775) и [TASK R2 Service Qualification](https://github.com/alimbetov/RM/actions/runs/47512954808). В Domain Security [H2 smoke](https://github.com/alimbetov/RM/actions/runs/47512954915/job/145652162107) выполнил группу Native HTTP с результатом 31 passed / 14 skipped. [PostgreSQL integration](https://github.com/alimbetov/RM/actions/runs/47512954915/job/145652162147) завершился до исполнения тестов при разрешении `maven-dependency-plugin:3.9.0`. Пооперационный приём PostgreSQL/FAS остаётся открыт.
+
+### 34.14. GAZ-01 — команды жизненного цикла Tasks перед R1Q
+
+Срез на `37c6dbf934d1fcb81acbb628b1be60f31836f045`, BSR-TASK-01–02. Базовый путь `/api/v1/tenants/{tenantId}/tasks/{taskId}`. Все команды идут через [TaskController](../../src/main/java/kz/rm/tasks/TaskController.java) с Native Session и CSRF. Ответ — `Task`. Тело `Command(expectedVersion,requestKey)`; для изменения срока используется `Reschedule(dueAt,expectedVersion,requestKey)`, где `dueAt` — Instant.
+
+| Страница | HTTP, handler и operationId | Условие и эффект |
+|---|---|---|
+| TSK-P06 | PUT `/due-at` → `reschedule`, `radarTaskDueAt` | OPEN, IN_PROGRESS или BLOCKED. Меняется срок задачи. Срок исходного взаимодействия CRM сохраняется |
+| TSK-P05 | POST `/start` → `start`, `radarTaskStart` | OPEN → IN_PROGRESS |
+| TSK-P05 | POST `/block` → `block`, `radarTaskBlock` | IN_PROGRESS → BLOCKED |
+| TSK-P05 | POST `/resume` → `resume`, `radarTaskResume` | BLOCKED → IN_PROGRESS |
+| TSK-P05 | POST `/complete` → `complete`, `radarTaskComplete` | IN_PROGRESS → COMPLETED |
+| TSK-P10 | POST `/cancel` → `cancel`, `radarTaskCancel` | OPEN, IN_PROGRESS, BLOCKED или QUEUED → CANCELLED |
+| TSK-P10 | POST `/archive` → `archive`, `radarTaskArchive` | COMPLETED → ARCHIVED |
+
+Start/block/resume/complete требуют `TASK_EXECUTE` и совпадения пользователя с текущим исполнителем. Reschedule/cancel/archive требуют `TASK_READ`, `TASK_MANAGE` и управленческого scope задачи. Версию брать из доступной карточки или последнего ответа. При неизвестном исходе повторить исходный маршрут с тем же телом и ключом. При stale version или superseded receipt перечитать карточку и историю в допустимом контексте перед новым действием. Для нового запроса с прежним сроком действует `TASK_NO_CHANGE`.
+
+**Ревью и доказательства.** Для исходного SHA успешны [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47516503822) и [TASK R2 Service Qualification](https://github.com/alimbetov/RM/actions/runs/47516503965). Результат [Domain Security/PG](https://github.com/alimbetov/RM/actions/runs/47516503787) и приёмка lifecycle Tasks в [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) остаются открытыми. Сверены семь команд с [Tasks OpenAPI](../api/rm-native-tasks-v1.openapi.json) и Native route inventory. R1Q остаётся открыт до завершения трассировки, runtime parity и архитектурного решения §28.1.
