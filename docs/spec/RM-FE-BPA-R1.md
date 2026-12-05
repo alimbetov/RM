@@ -1246,6 +1246,8 @@ RM-FE-BPA → API FUNCTIONALLY SUFFICIENT → BACKEND FUNCTIONALLY CLOSED → US
 
 | GAZ-01 / CRM Customer, Contact и Buyer Link перед R1Q | `gaz in process` | `10c83f15e2ac008ba6a60126760bf903b61b38f9` | §34.18: 27/27 Java/Native route inventory/OpenAPI; повторная сверка 15/15 операций §34.17 и уточнение параметров | Сверить runtime-экспорт CRM и применимость FAS. FE-BPA-004 открыт |
 
+| GAZ-01 / CRM Categories и граница runtime перед R1Q | `gaz in process` | `66be8d4fa0c9f7b5ca6569e9dd539b74f25f974c` | §34.19: 5/5 операций категорий сверены с Java и Native route inventory. Для FE-BPA-004 подтверждено 20 маршрутов без авторского контракта | Получить runtime OpenAPI и reconciliation JSON с SHA-маркером, затем согласовать авторские контракты и принять HTTP/PG-доказательства |
+
 ### 34.3. GAZ-01 — исходная привязка BSR к рабочим местам и страницам
 
 Источник знаменателя — [RM-BSR-R1-TRACEABILITY-R1.1](RM-BSR-R1-TRACEABILITY-R1.1.json), записи `REQUIRED_FOR_MVP`. Из 64 записей 59 входят в знаменатель, две имеют `REGRESSION_IF_PRESENT`, три имеют `POST_MVP`. [Сводный индекс](RM-USER-SCENARIO-MASTER-REGISTRY-v1.json) используется для описаний. Сопоставления страниц предварительные. Реальные права, все действия, HTTP и рантайм подлежат сверке. Строки без рабочего места обозначают междоменные проверки по нескольким ролям или техническую квалификацию. `BSR-FIN-01` ведётся через существующие Sales/Returns, в рамках действующего scope.
@@ -1617,3 +1619,21 @@ Start/block/resume/complete требуют `TASK_EXECUTE` и совпадени�
 - **CRM-P12, P14–P15.** Seller открывает текущий Link по ID клиента. Отсутствие связи возвращает 404. Для предложения использовать `Propose(buyerUserId,requestKey)`. Для release и adjudicate брать `linkId` и `rowVersion` из актуального Link. Adjudicate также требует `reason`. Buyer orders требует `expectedBuyerUserId` из текущей связи и принимает `limit` 1–100, по умолчанию 20. Buyer-side действия имеют отдельные контракты.
 
 **Ревью и итоговая проверка.** Для §34.17 повторно сверены 15 Java mappings и записи Native route inventory. Авторский CRM OpenAPI по-прежнему не содержит эти операции. В §34.17 уточнены значения по умолчанию для запросов договоров. Для нового среза статическая сверка Java / Native route inventory / авторского CRM OpenAPI прошла для 27/27 операций. Изменения касаются документации. Runtime HTTP/PG в этом пакете не запускался. На исходном SHA [CRM Populated PostgreSQL Upgrade](https://github.com/alimbetov/RM/actions/runs/47522709061) успешен. [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47522709028) и [Domain Security/PostgreSQL](https://github.com/alimbetov/RM/actions/runs/47522708971) при проверке выполнялись. [FAS](../reviews/RM-FAS-AUDIT-REGISTER.md) сохраняет исторические доказательства FE-CRM-001/002. Применимость к текущему SHA и приёмка операций открыты. Следующий пункт — сверка CRM с runtime-экспортом и фиксация доказательств для FE-BPA-004.
+
+### 34.19. GAZ-01 — категории CRM и граница runtime-проверки
+
+Срез на `66be8d4fa0c9f7b5ca6569e9dd539b74f25f974c`. Для CRM-P06 проверены [контроллер](../../src/main/java/kz/rm/crm/CrmCategoryController.java), [сервис](../../src/main/java/kz/rm/crm/CrmCategoryService.java) и [Native route inventory](../../src/test/resources/contracts/native-v1.routes). Базовый путь `/api/v1/tenants/{tenantId}/crm/categories`. Чтения требуют `CRM_READ`, команды требуют `CRM_WRITE`. Все пять маршрутов используют Native Session. Для команд действует CSRF.
+
+| Метод и путь | Handler | Вход и результат |
+|---|---|---|
+| GET базового пути | `list` | `activeOnly=false, page=0, size=20` → `CrmHttpPage<Category>` |
+| GET `/{id}` | `get` | ID категории → 200 `Category` |
+| POST базового пути | `create` | `Create(code,name)` → 201 `Category` |
+| PUT `/{id}` | `rename` | `Rename(name,expectedVersion)` → 200 `Category` |
+| POST `/{id}/archive` | `archive` | `Version(expectedVersion)` → 200 `Category` |
+
+Для выбора основной категории запрашивать список с `activeOnly=true`. Для изменения самой категории брать `expectedVersion` из `Category.rowVersion`. Назначение категории через операцию Customer из §34.18 использует версию **клиента** и возвращает 204. После `STALE_CATEGORY_VERSION` перечитать категорию. Архивную категорию нельзя переименовать или назначить клиенту. Повтор архивации с актуальной версией возвращает архивную категорию.
+
+**FE-BPA-004.** Сверка маршрутов показала 20/20 записей Native route inventory (5 Categories, 7 Contracts, 8 Interactions). Все 20 отсутствуют в [авторском CRM OpenAPI](../api/rm-native-crm-v1.openapi.json). Три маршрута задач, вложенные во взаимодействие, сверяются по Tasks OpenAPI в §34.12. Ревью [экспортера](../../src/test/java/kz/rm/http/NativeOpenApiQualificationExport.java) показывает, что маршрут без авторской операции экспортируется как `STRUCTURAL_DRAFT`. Статическая сверка 27 операций §34.18 сохраняется. Квалификацию этих операций подтверждают отдельные артефакты выполнения.
+
+**Фактические доказательства.** При проверке [полный PostgreSQL-прогон с экспортом](https://github.com/alimbetov/RM/actions/runs/47523289715) выполнялся. ZIP с `rm-native-v1.openapi.json`, `rm-native-v1-reconciliation.json` и `exact-sha.txt` ещё отсутствовал. [CRM Populated Upgrade](https://github.com/alimbetov/RM/actions/runs/47523289628) и [Exact-SHA Admission](https://github.com/alimbetov/RM/actions/runs/47523289665) также выполнялись. Проверка этого пакета статическая. R1Q и приёмка FAS остаются открытыми.
