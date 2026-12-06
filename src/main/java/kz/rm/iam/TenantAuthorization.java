@@ -345,8 +345,11 @@ public class TenantAuthorization {
         // not build a broad permission-side hash/scan for a single actor.
         // The caller's account/workspace fences and fresh statement snapshot
         // are unchanged. No cached grants or cross-transaction decisions.
+        // Keep an explicit outer SELECT for the existing read-only JDBC
+        // admission/probe contract. The nested CTEs contain only SELECTs.
         String sql=postgres?"""
-                WITH scope AS MATERIALIZED (
+                SELECT admitted.role,admitted.enforced,admitted.granted
+                FROM (WITH scope AS MATERIALIZED (
                     SELECT CAST(? AS VARCHAR) AS permission_code,
                            CAST(? AS UUID) AS user_id,CAST(? AS UUID) AS tenant_id
                 ), actor_roles AS MATERIALIZED (
@@ -376,6 +379,7 @@ public class TenantAuthorization {
                 WHERE w.kind='ORGANIZATION' AND w.status='ACTIVE'
                   AND m.status='ACTIVE'
                   AND EXISTS(SELECT 1 FROM public.iam_user_account u WHERE u.id=m.user_id AND u.principal_kind='HUMAN')
+                ) admitted
                 """:"""
                 SELECT m.role,
                        COALESCE((SELECT cfg.enforced FROM public.iam_tenant_rbac_config cfg
