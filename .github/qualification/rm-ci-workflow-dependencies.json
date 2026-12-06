@@ -468,17 +468,18 @@
     },
     {
       "path": ".github/workflows/rm-radar-r01f2-pg.yml",
-      "reviewedBlob": "eab79580c565f4406f0b267e664cddfd6c640473",
+      "reviewedBlob": "9bdea3a526a5fbabcf788e2293b57c29814ff929",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": false,
       "directReview": [
         "TREE_INVENTORY_ONLY",
         "RADAR_F2H_Q0_ADDITIONAL_TESTS_STATIC_REVIEW",
-        "FINAL_2Q_NAMED_EVIDENCE_CONTRACT_STATIC_REVIEW"
+        "FINAL_2Q_NAMED_EVIDENCE_CONTRACT_STATIC_REVIEW",
+        "RADAR_OPT_R3_Q_PAIRED_BENCHMARK_STATIC_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "d545ae8f90820292b0f10ee1647293acfcb6056c"
+      "previousReviewedBlob": "eab79580c565f4406f0b267e664cddfd6c640473"
     },
     {
       "path": ".github/workflows/rm-seller-edit-r0-postgresql.yml",
