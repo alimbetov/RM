@@ -264,13 +264,13 @@
     {
       "path": "src/main/java/kz/rm/tasks/TaskService.java",
       "designBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
-      "baselineBlob": "9d148eb2a4a4d63d90afbcea49a615821eb6490f",
+      "baselineBlob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
       "preRadarR6Q3BaselineBlob": "cd901c364dde639636b5b575a6f36a0a27ad0920",
       "status": "DRIFT",
       "preRadarF2HQ0BaselineBlob": "7dff7bda8ec58ee5d999cca4ffbd3e794a4b85b7",
       "preXdR10C3QBaselineBlob": "348dab73c1e101157c220604c25b89854e162f8a",
       "preResponsibilityHttpBaselineBlob": "0c0043bb34ab131d6cf9d4406f58e74f5cfe8139",
-      "lastObservedChangeset": "RADAR R6-Q3 command round-trip recovery",
+      "lastObservedChangeset": "RADAR R6 PostgreSQL atomic reschedule receipt",
       "preRadarOptR3BaselineBlob": "9df8580f82a9359c59c687de00f1e001a114a1a9",
       "preHttpFinalRegressionBaselineBlob": "ec53c0ddf093ebbefeca26964be102d7c04b4b92",
       "preFinal2Q1AReadScopeBlob": "08d28b2e7adae55a2333d632bc56745d29ce2e37",
@@ -283,7 +283,8 @@
       "preFinal2RecoverableAssigneeBlob": "bc65747aeade5df89883d1405f14df39c40dc0fd",
       "preFasCiRecoveryBaselineBlob": "0e1fbb55ab24985de44a8cd75890613336c0f885",
       "preFasFinalRqBaselineBlob": "e40a27ac8821ff5e0ae3f90d18897d4ebc1806e9",
-      "preGreenBaselineRq2Blob": "29aad0d174f2133fa30f7fb2177d1e3f0204e041"
+      "preGreenBaselineRq2Blob": "29aad0d174f2133fa30f7fb2177d1e3f0204e041",
+      "preRadarR6RescheduleCteBlob": "9d148eb2a4a4d63d90afbcea49a615821eb6490f"
     },
     {
       "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",

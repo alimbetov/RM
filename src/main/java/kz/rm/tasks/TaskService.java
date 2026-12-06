@@ -319,19 +319,46 @@ public class TaskService {
             SET due_at=?,row_version=row_version+1,updated_at=?
             WHERE tenant_id=? AND id=? AND row_version=?
             """;
-        Task updated=null;
         if(postgres){
-            var rows=jdbc.query(update+" RETURNING tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version",
-                (rs,n)->map(rs),Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion);
+            // Admission, stripe lock, fresh task lock, scope, replay and
+            // expected version checks above are unchanged. PostgreSQL executes
+            // the owner mutation and immutable receipt in one round trip;
+            // the event depends on the successfully updated row (RETURNING).
+            // Projection refresh remains a subsequent statement in the same
+            // transaction so it sees the new task and event together.
+            var rows=jdbc.query("""
+                WITH changed AS (
+                    UPDATE crm.task_item
+                    SET due_at=?,row_version=row_version+1,updated_at=?
+                    WHERE tenant_id=? AND id=? AND row_version=?
+                    RETURNING tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version
+                ), receipt AS (
+                    INSERT INTO crm.task_event
+                     (tenant_id,id,task_id,actor_user_id,action_code,from_state,to_state,
+                      previous_version,new_version,occurred_at,
+                      previous_assignee_user_id,next_assignee_user_id,
+                      request_key,request_sha256,previous_due_at,next_due_at)
+                    SELECT c.tenant_id,CAST(? AS UUID),c.id,CAST(? AS UUID),'DUE_DATE_CHANGED',
+                           c.status,c.status,c.row_version-1,c.row_version,?,
+                           c.assignee_user_id,c.assignee_user_id,?,?,?,c.due_at
+                    FROM changed c
+                    RETURNING tenant_id,task_id,new_version
+                )
+                SELECT c.* FROM changed c JOIN receipt r
+                  ON r.tenant_id=c.tenant_id AND r.task_id=c.id AND r.new_version=c.row_version
+                """,(rs,n)->map(rs),
+                Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion,
+                UUID.randomUUID(),manager,Timestamp.from(clock.instant()),requestKey,fingerprint,
+                before.dueAt()==null?null:Timestamp.from(before.dueAt()));
             if(rows.size()!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
-            updated=rows.getFirst();
-        }else{
-            int n=jdbc.update(update,Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion);
-            if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
+            refreshProjection(tenant,id,expectedVersion+1);
+            return rows.getFirst();
         }
+        int n=jdbc.update(update,Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion);
+        if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
         eventDue(tenant,id,manager,before,expectedVersion,requestKey,
                  fingerprint,newDue);
-        return postgres?updated:load(tenant,id);
+        return load(tenant,id);
     }
 
     private void eventDue(UUID tenant,UUID id,UUID actor,Task previous,long version,
