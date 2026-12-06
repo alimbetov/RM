@@ -390,6 +390,45 @@ final class TaskTimingEngine {
     // Owner-only point computation: no user-visible read or cutoff.
     // Binds event tenant/task, item tenant/task/version.
     static String projectionPoint(){return projectionSource(true);}
+
+    // Qualification-only delta over a previously valid, contiguous projection
+    // and the two adjacent immutable owner events. No history aggregation.
+    // Unknown/invalid evidence or a missing/stale base uses projectionPoint.
+    static String projectionDelta(){
+        return """
+            SELECT t.row_version,
+                   CASE WHEN e.to_state IN ('COMPLETED','ARCHIVED') THEN 'VALID'
+                        ELSE 'NOT_APPLICABLE' END AS structural_code,
+                   CASE WHEN e.action_code='COMPLETED' THEN e.occurred_at
+                        WHEN e.action_code='ARCHIVED' THEN p.completion_candidate_at
+                        ELSE NULL END AS completion_candidate_at,
+                   p.original_evidence,p.original_due_at,
+                   (p.deadline_changed OR e.action_code='DUE_DATE_CHANGED') AS deadline_changed
+            FROM crm.task_item t
+            JOIN crm.task_timing_projection p ON p.tenant_id=t.tenant_id AND p.task_id=t.id
+                AND p.generation=? AND p.policy_version=? AND p.source_version=t.row_version-1
+            JOIN crm.task_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+                AND e.new_version=t.row_version
+            JOIN crm.task_event prior ON prior.tenant_id=t.tenant_id AND prior.task_id=t.id
+                AND prior.new_version=p.source_version
+            WHERE t.tenant_id=? AND t.id=? AND t.row_version=? AND t.row_version>0
+              AND e.previous_version=p.source_version AND e.from_state=prior.to_state
+              AND e.to_state=t.status AND (%s)
+              AND p.original_evidence IN ('KNOWN','KNOWN_NO_DEADLINE')
+              AND p.deadline_changed IS NOT NULL
+              AND ((e.from_state IN ('OPEN','IN_PROGRESS','BLOCKED','QUEUED')
+                    AND p.completion_structural_code='NOT_APPLICABLE')
+                   OR (e.action_code='ARCHIVED' AND p.completion_structural_code='VALID'
+                       AND p.completion_candidate_at>=t.created_at))
+              AND (e.action_code<>'COMPLETED' OR e.occurred_at>=t.created_at)
+              AND ((e.action_code='DUE_DATE_CHANGED' AND e.next_due_at IS NOT NULL
+                    AND e.next_due_at IS NOT DISTINCT FROM t.due_at
+                    AND (p.deadline_changed OR e.previous_due_at IS NOT DISTINCT FROM p.original_due_at))
+                   OR (e.action_code<>'DUE_DATE_CHANGED' AND e.previous_due_at IS NULL AND e.next_due_at IS NULL
+                       AND (p.deadline_changed OR t.due_at IS NOT DISTINCT FROM p.original_due_at)))
+            """.formatted(transition());
+    }
+
     // Qualification-only tenant-wide snapshot, never the online read path.
     static String projectionTenant(){return projectionSource(false);}
     private static String projectionSource(boolean point){

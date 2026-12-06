@@ -15,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 class TaskTimingProjectionWriter {
     private final JdbcTemplate jdbc;
     private final boolean enabled;
+    private final boolean incrementalEnabled;
     private static final long GENERATION=1;
     TaskTimingProjectionWriter(JdbcTemplate jdbc,
-            @Value("${rm.tasks.timing-projection.writer-enabled:false}") boolean enabled){
-        this.jdbc=jdbc;this.enabled=enabled;
+            @Value("${rm.tasks.timing-projection.writer-enabled:false}") boolean enabled,
+            @Value("${rm.tasks.timing-projection.incremental-enabled:false}") boolean incrementalEnabled){
+        this.jdbc=jdbc;this.enabled=enabled;this.incrementalEnabled=incrementalEnabled;
     }
     boolean enabled(){return enabled;}
     private static OffsetDateTime timestamp(Instant instant){
@@ -26,19 +28,34 @@ class TaskTimingProjectionWriter {
     }
     @Transactional(propagation=Propagation.MANDATORY)
     public void refresh(UUID tenant,UUID task,long version){
+        refreshInternal(tenant,task,version,false);
+    }
+
+    /** Owner event has already been inserted in the same transaction.
+     * Returns true only when the bounded incremental candidate was used. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public boolean refreshOwner(UUID tenant,UUID task,long version){
+        return refreshInternal(tenant,task,version,incrementalEnabled);
+    }
+
+    private boolean refreshInternal(UUID tenant,UUID task,long version,boolean incremental){
         if(!enabled)throw new IllegalStateException("TASK_PROJECTION_WRITER_DISABLED");
         if(tenant==null||task==null||version<0)throw new IllegalArgumentException("TASK_PROJECTION_SCOPE_INVALID");
         // Existing task lock is reentrant in the owner transaction; no tenant/global lock.
         Long current=jdbc.query("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE",
             rs->rs.next()?rs.getLong(1):null,tenant,task);
         if(current==null||current!=version)throw new IllegalStateException("TASK_PROJECTION_SOURCE_VERSION");
-        var p=jdbc.query(TaskTimingEngine.projectionPoint(),rs->rs.next()?new TaskTimingProjection(
+        org.springframework.jdbc.core.ResultSetExtractor<TaskTimingProjection> extract=rs->rs.next()?new TaskTimingProjection(
             tenant,task,GENERATION,rs.getLong("row_version"),TaskTimingEngine.POLICY_VERSION,
             TaskTimingProjection.StructuralCompletion.valueOf(rs.getString("structural_code")),
             TaskTimingQueryService.instant(rs,"completion_candidate_at"),
             TaskTimingSnapshot.OriginalEvidence.valueOf(rs.getString("original_evidence")),
-            TaskTimingQueryService.instant(rs,"original_due_at"),rs.getObject("deadline_changed",Boolean.class)):null,
-            tenant,task,tenant,task,version);
+            TaskTimingQueryService.instant(rs,"original_due_at"),rs.getObject("deadline_changed",Boolean.class)):null;
+        TaskTimingProjection p=incremental&&version>0
+            ?jdbc.query(TaskTimingEngine.projectionDelta(),extract,GENERATION,TaskTimingEngine.POLICY_VERSION,tenant,task,version)
+            :null;
+        boolean usedDelta=p!=null;
+        if(p==null)p=jdbc.query(TaskTimingEngine.projectionPoint(),extract,tenant,task,tenant,task,version);
         if(p==null)throw new IllegalStateException("TASK_PROJECTION_SOURCE_MISSING");
         int n=jdbc.update("""
             INSERT INTO crm.task_timing_projection AS p
@@ -52,7 +69,7 @@ class TaskTimingProjectionWriter {
             WHERE p.source_version<EXCLUDED.source_version AND p.policy_version=EXCLUDED.policy_version
             """,tenant,task,GENERATION,version,p.policyVersion(),p.completion().name(),timestamp(p.completionCandidateAt()),
             p.originalEvidence().name(),timestamp(p.originalDueAt()),p.deadlineChanged());
-        if(n==1)return;
+        if(n==1)return usedDelta;
         Boolean same=jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM crm.task_timing_projection
              WHERE tenant_id=? AND task_id=? AND generation=? AND source_version=? AND policy_version=?
@@ -62,5 +79,6 @@ class TaskTimingProjectionWriter {
             """,Boolean.class,tenant,task,GENERATION,version,p.policyVersion(),p.completion().name(),
             timestamp(p.completionCandidateAt()),p.originalEvidence().name(),timestamp(p.originalDueAt()),p.deadlineChanged());
         if(!Boolean.TRUE.equals(same))throw new IllegalStateException("TASK_PROJECTION_CONFLICT");
+        return false;
     }
 }

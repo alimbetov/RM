@@ -67,7 +67,7 @@ public class TaskService {
     void setProjectionWriter(TaskTimingProjectionWriter writer){this.projectionWriter=writer;}
 
     private void refreshProjection(UUID tenant,UUID id,long version){
-        if(projectionWriter!=null&&projectionWriter.enabled())projectionWriter.refresh(tenant,id,version);
+        if(projectionWriter!=null&&projectionWriter.enabled())projectionWriter.refreshOwner(tenant,id,version);
     }
 
     public TaskService(JdbcTemplate jdbc, TenantAuthorization authorization, Clock clock) {

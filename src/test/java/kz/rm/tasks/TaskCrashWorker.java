@@ -30,7 +30,8 @@ public final class TaskCrashWorker {
         Instant due=Instant.parse(args[4]);String key=args[5];
         try(var ctx=new SpringApplicationBuilder(RmApplication.class).profiles("test")
             .web(WebApplicationType.SERVLET).run("--server.port=-1",
-                "--rm.tasks.timing-projection.writer-enabled=true","--rm.intelligence.scheduler.enabled=false");
+                "--rm.tasks.timing-projection.writer-enabled=true","--rm.tasks.timing-projection.incremental-enabled=true",
+                "--rm.intelligence.scheduler.enabled=false");
             var issuer=new JourneySignedActorFixture()){
             try(var connection=ctx.getBean(DataSource.class).getConnection()){
                 assertEquals("PostgreSQL",connection.getMetaData().getDatabaseProductName());

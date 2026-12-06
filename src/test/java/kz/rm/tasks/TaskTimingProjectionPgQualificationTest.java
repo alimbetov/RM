@@ -17,7 +17,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest(properties="rm.tasks.timing-projection.writer-enabled=true")
+@SpringBootTest(properties={"rm.tasks.timing-projection.writer-enabled=true",
+    "rm.tasks.timing-projection.incremental-enabled=true"})
 class TaskTimingProjectionPgQualificationTest {
     @Autowired TaskService tasks;
     @Autowired ReportingHierarchyService hierarchy;
@@ -273,7 +274,63 @@ class TaskTimingProjectionPgQualificationTest {
             assertThatThrownBy(()->writer.refresh(t.id(),x.id(),2)).hasMessage("TASK_PROJECTION_SOURCE_VERSION");
             status.setRollbackOnly();
         });
+        incrementalSelectionAndFallback();
+        concurrentOwnerCommands();
         independentJvmDeadlineRecovery();
+    }
+
+    private void incrementalSelectionAndFallback(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-delta-001");
+        tasks.start(t.staff(),t.id(),x.id(),0);
+        parity(t,x.id());
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status->{
+            // Fixture restores the exact prior structural payload (STARTED
+            // changes only source version). Prove the actual delta branch.
+            jdbc.update("UPDATE crm.task_timing_projection SET source_version=0 WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+            assertThat(writer.refreshOwner(t.id(),x.id(),1)).isTrue();
+            parity(t,x.id());
+            var same=crashLedger(t,x.id());
+            assertThat(writer.refreshOwner(t.id(),x.id(),1)).isFalse();
+            assertThat(crashLedger(t,x.id())).isEqualTo(same);
+        });
+        tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(60),1,"projection-delta-due1");
+        parity(t,x.id());
+        tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(120),2,"projection-delta-due2");
+        parity(t,x.id());
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        tasks.complete(t.staff(),t.id(),x.id(),3);
+        parity(t,x.id()); // owner canonical fallback for missing base
+        tasks.archive(t.manager(),t.id(),x.id(),4);
+        parity(t,x.id());
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+    }
+
+    private void concurrentOwnerCommands() throws Exception {
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-race-001");
+        var ready=new CountDownLatch(2);
+        var go=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            java.util.concurrent.Callable<Boolean> first=()->raceReschedule(t,x.id(),DUE.plusSeconds(60),"projection-race-a",ready,go);
+            java.util.concurrent.Callable<Boolean> second=()->raceReschedule(t,x.id(),DUE.plusSeconds(120),"projection-race-b",ready,go);
+            var a=pool.submit(first);var b=pool.submit(second);
+            try{
+                assertThat(ready.await(10,TimeUnit.SECONDS)).isTrue();
+            }finally{go.countDown();}
+            assertThat(java.util.List.of(a.get(30,TimeUnit.SECONDS),b.get(30,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(projected(t,x.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),x.id())).isEqualTo(2);
+        parity(t,x.id());
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+    }
+    private boolean raceReschedule(Tenant t,UUID task,Instant due,String key,CountDownLatch ready,CountDownLatch go) throws Exception {
+        ready.countDown();
+        if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("R3_RACE_TIMEOUT");
+        try{tasks.reschedule(t.manager(),t.id(),task,due,0,key);return true;}
+        catch(TaskConflictException e){assertThat(e).hasMessage("TASK_STALE_VERSION");return false;}
     }
 
     private record CrashLedger(java.util.List<java.util.Map<String,Object>> task,
