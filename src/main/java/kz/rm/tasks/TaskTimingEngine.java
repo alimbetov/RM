@@ -373,7 +373,21 @@ final class TaskTimingEngine {
                    k.original_due_at,k.original_evidence,k.deadline_changed,k.selected_date
             FROM page_keys k CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             """;
-        return classify(true,dates);
+        // The indexed candidate admits only VALID terminal EARLY_50 rows.
+        // Compute exact numeric facts once, avoiding repeated general classification.
+        return """
+            WITH indexed_facts AS MATERIALIZED (
+                SELECT dt.*, %s AS d, %s AS p, %s AS e, %s AS saved
+                FROM (%s) dt
+            )
+            SELECT f.*, 'EARLY_50' AS timeliness, 'EARLY' AS direction,
+                   saved AS magnitude_micros, CAST(NULL AS VARCHAR) AS severity,
+                   CASE WHEN original_evidence='UNKNOWN' THEN 'UNKNOWN'
+                        WHEN original_evidence='KNOWN_NO_DEADLINE' THEN 'NO_DEADLINE'
+                        WHEN completed_at>original_due_at THEN 'LATE' ELSE 'ON_TIME' END AS original_outcome
+            FROM indexed_facts f
+            """.formatted(signedMicros(true,"evaluated_at","due_at"),signedMicros(true,"created_at","due_at"),
+                signedMicros(true,"created_at","completed_at"),signedMicros(true,"completed_at","due_at"),dates);
     }
 
     private static String originalValidity(){
