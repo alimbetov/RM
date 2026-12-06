@@ -339,8 +339,20 @@ public class TenantAuthorization {
         requireFreshTaskRead(permit.actorId(),permit.tenantId());
     }
 
+    private record TaskGrantAdmission(OrganizationMembershipEntity.Role role,boolean enforced,boolean granted) {}
+
     private void requireFreshTaskRead(UUID actorId,UUID tenantId){
-        record ReadAdmission(OrganizationMembershipEntity.Role role,boolean enforced,boolean granted) {}
+        TaskGrantAdmission admission=queryTaskGrant(actorId,tenantId,DomainPermission.TASK_READ);
+        if(admission==null)
+            throw new SecurityException("Active organization membership required");
+        if(admission.enforced() ? !admission.granted()
+                : !permitted(DomainPermission.TASK_READ,admission.role()))
+            throw new SecurityException("Tenant RBAC permission denied");
+    }
+
+    private TaskGrantAdmission queryTaskGrant(UUID actorId,UUID tenantId,DomainPermission permission){
+        if(permission!=DomainPermission.TASK_READ&&permission!=DomainPermission.TASK_MANAGE)
+            throw new IllegalArgumentException("TASK_GRANT_SCOPE_REQUIRED");
         // Bind the actor and tenant before joining grants. PostgreSQL must
         // not build a broad permission-side hash/scan for a single actor.
         // The caller's account/workspace fences and fresh statement snapshot
@@ -398,15 +410,10 @@ public class TenantAuthorization {
                   AND m.status='ACTIVE'
                   AND EXISTS(SELECT 1 FROM public.iam_user_account u WHERE u.id=m.user_id AND u.principal_kind='HUMAN')
                 """;
-        ReadAdmission admission=jdbc.query(sql,rs->rs.next()?new ReadAdmission(
+        return jdbc.query(sql,rs->rs.next()?new TaskGrantAdmission(
                     OrganizationMembershipEntity.Role.valueOf(rs.getString(1)),
                     rs.getBoolean(2),rs.getBoolean(3)):null,
-                DomainPermission.TASK_READ.name(),actorId,tenantId);
-        if(admission==null)
-            throw new SecurityException("Active organization membership required");
-        if(admission.enforced() ? !admission.granted()
-                : !permitted(DomainPermission.TASK_READ,admission.role()))
-            throw new SecurityException("Tenant RBAC permission denied");
+                permission.name(),actorId,tenantId);
     }
 
     public Decision require(UUID actorId, UUID tenantId, DomainPermission permission) {
@@ -436,6 +443,21 @@ public class TenantAuthorization {
             // capability; functional RBAC cannot grant RBAC_MANAGE to itself.
             if (membership.getRole()!=OrganizationMembershipEntity.Role.OWNER)
                 throw new SecurityException("Only organization owner can manage tenant RBAC");
+        } else if (postgres && permission==DomainPermission.TASK_MANAGE) {
+            // Reuse the bounded actor/tenant role lookup already used for
+            // TASK_READ. Keep JPA actor/workspace/membership checks above
+            // and requireForCommand's separate fresh-member and lock checks.
+            // No cached permissions, no grant from membership alone under RBAC.
+            TaskGrantAdmission admission=queryTaskGrant(actorId,tenantId,permission);
+            if(admission==null)
+                throw new SecurityException("Active organization membership required");
+            if(admission.role()!=membership.getRole())
+                throw new SecurityException("Stale membership decision");
+            if(admission.enforced()){
+                if(!admission.granted())throw new SecurityException("Tenant RBAC permission denied");
+            }else if(!permitted(permission,membership.getRole())){
+                throw new SecurityException("Domain permission denied");
+            }
         } else {
             boolean enforced=Boolean.TRUE.equals(jdbc.query("""
                 SELECT enforced FROM public.iam_tenant_rbac_config WHERE tenant_id=?

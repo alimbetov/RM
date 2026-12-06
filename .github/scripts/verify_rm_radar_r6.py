@@ -109,7 +109,8 @@ assert indexed_degradation <= 10
 iblocks, imblocks, ireads = [], [], []
 ioverlap = 0
 for i, is_mixed in enumerate((False,True,True,False,False,True),1):
-    c,r = intervals(i,"command","indexed-mixed-intervals/")
+    c = intervals(i,"command","indexed-mixed-intervals/")
+    r = intervals(i,"read","indexed-mixed-intervals/")
     assert len(c) == 3000
     block = [b-a for a,b in c]
     assert block == samples(f"indexed-command-block{i}")
