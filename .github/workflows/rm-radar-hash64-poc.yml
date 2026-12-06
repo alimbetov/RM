@@ -37,34 +37,55 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Dependency preflight
+        run: bash .github/scripts/rm-maven-preflight.sh
       - name: Record exact SHA and host
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/radar-hash64
           { echo "sha=$GITHUB_SHA"; uname -a; lscpu; free -m; } > target/radar-hash64/runner.txt
-      - name: Dependency preflight
-        run: bash .github/scripts/rm-maven-preflight.sh
       - name: PostgreSQL layout and static SQL parity
         run: mvn -B -ntp -Dtest=TaskRadarHash64PgQualificationTest -Drm.radar.hash64.poc=true test
       - name: Verify named test and raw evidence
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import csv, xml.etree.ElementTree as E
+          import csv, json, os, math, xml.etree.ElementTree as E
           root=Path('target/radar-hash64')
           cases=list(E.parse('target/surefire-reports/TEST-kz.rm.tasks.TaskRadarHash64PgQualificationTest.xml').getroot().iter('testcase'))
           assert len(cases)==1 and cases[0].attrib['name']=='identicalSourceHash64IndexesProjectionAndKeyset'
           assert not any(cases[0].find(x) is not None for x in ('failure','error','skipped'))
           assert 'LAYOUT_AND_STATIC_PARITY_PASS' in (root/'result.txt').read_text()
+          assert (root/'runner.txt').read_text().splitlines()[0]=='sha='+os.environ['GITHUB_SHA']
           rows=list(csv.DictReader((root/'summary.csv').open()))
-          for label in {r['variant'] for r in rows}:
+          labels={f'{t}-{b}-{n}-{p}' for t in ('hot','background') for b in ('due','completed-early') for n in (20,100) for p in ('first','next')}
+          assert {r['variant'] for r in rows}==labels and len(rows)==64
+          for label in labels:
               group=[r for r in rows if r['variant']==label]
               assert len(group)==4 and {r['arm'] for r in group}=={'heap-current','hash64-current','heap-projection','hash64-projection'}
               for r in group:
                   assert int(r['samples'])==30
-                  assert (root/(label+'-'+r['arm']+'-plan.json')).is_file()
-                  assert len((root/(label+'-'+r['arm']+'-samples.csv')).read_text().splitlines())==31
-          assert len(rows)>=32
+                  plan=json.loads((root/(label+'-'+r['arm']+'-plan.json')).read_text())[0]
+                  assert 'Execution Time' in plan and 'Shared Hit Blocks' in plan['Plan']
+                  samples=sorted(int(v['nanos']) for v in csv.DictReader((root/(label+'-'+r['arm']+'-samples.csv')).open()))
+                  assert len(samples)==30 and min(samples)>0
+                  for p,index in (('p50_ms',14),('p95_ms',28)):
+                      assert math.isclose(float(r[p]),samples[index]/1e6,rel_tol=0,abs_tol=0.000001)
+          def nodes(p):
+              yield p
+              for child in p.get('Plans',[]):
+                  yield from nodes(child)
+          for t in ('task_item','task_event','task_timing_projection'):
+              plan=json.loads((root/(t+'-generic-pruning-plan.json')).read_text())[0]
+              expected=(root/(t+'-expected-child.txt')).read_text().strip().split('.')[-1]
+              executed={p['Relation Name'] for p in nodes(plan['Plan']) if 'Relation Name' in p and p.get('Actual Loops',0)>0}
+              assert executed=={expected}, (t,executed,expected)
+              assert plan.get('Settings',{}).get('plan_cache_mode')=='force_generic_plan'
+          for layout in ('radar_poc_heap','radar_poc_hash64'):
+              plan=json.loads((root/(layout+'-update-rollback-plan.json')).read_text())[0]
+              assert 'WAL Records' in plan['Plan']
+          for name in ('source-constraints.txt','source-triggers.txt','source-indexes.txt','layout.txt'):
+              assert (root/name).stat().st_size>0
           PY
       - uses: actions/upload-artifact@v4
         if: always()

@@ -4,12 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.file.*;
+import java.sql.SQLException;
+import org.springframework.dao.DataAccessException;
 import java.time.*;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
@@ -127,17 +127,57 @@ class TaskRadarHash64PgQualificationTest {
             WHERE n.nspname IN ('radar_poc_heap','radar_poc_hash64') AND c.relkind='r'
             ORDER BY n.nspname,c.relname
             """).toString());
-        // Same task IDs intentionally recur across tenants; duplicates within a tenant must fail.
-        assertThatThrownBy(()->jdbc.update("INSERT INTO "+HASH+".task_item SELECT * FROM "+HASH+".task_item WHERE tenant_id=? LIMIT 1",tenant(0)))
-            .isInstanceOf(DuplicateKeyException.class);
-        assertThatThrownBy(()->jdbc.update("INSERT INTO "+HASH+".task_event (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?)",
-            tenant(0),UUID.randomUUID(),UUID.randomUUID(),MANAGER,"CREATED","OPEN",0L,java.sql.Timestamp.from(BASE)))
-            .isInstanceOf(DataIntegrityViolationException.class);
+        // Same IDs and request keys exist across tenants by design; test
+        // each invariant separately, rather than accepting an unrelated CHECK failure.
+        for(String s:List.of(HEAP,HASH)){
+            String item=s+".task_item",event=s+".task_event",projection=s+".task_timing_projection";
+            reject("23505",()->jdbc.update("INSERT INTO "+item+" SELECT * FROM "+item+" WHERE tenant_id=? LIMIT 1",tenant(0)));
+            reject("23505",()->jdbc.update("UPDATE "+item+" SET created_request_key='poc-create-1' WHERE tenant_id=? AND id=md5('task:2')::uuid",tenant(0)));
+            reject("23505",()->jdbc.update("INSERT INTO "+event+
+                " (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?)",
+                tenant(0),UUID.randomUUID(),taskId(1),MANAGER,"CREATED","OPEN",0L,java.sql.Timestamp.from(BASE)));
+            reject("23505",()->jdbc.update("INSERT INTO "+event+
+                " (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at,request_key) VALUES (?,?,?,?,?,?,?,?,?)",
+                tenant(0),UUID.randomUUID(),taskId(1),MANAGER,"CREATED","OPEN",999L,java.sql.Timestamp.from(BASE),"poc-event-"+taskId(1)+"-0"));
+            // Task 100000 is present in the hot tenant but not the background tenant.
+            reject("23503",()->jdbc.update("INSERT INTO "+event+
+                " (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?)",
+                tenant(1),UUID.randomUUID(),taskId(HOT),MANAGER,"CREATED","OPEN",0L,java.sql.Timestamp.from(BASE)));
+            reject("23503",()->jdbc.update("UPDATE "+projection+
+                " SET source_version=999 WHERE tenant_id=? AND task_id=?",tenant(0),taskId(1)));
+        }
         for(String s:List.of(HEAP,HASH))assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM %s.task_item t LEFT JOIN %s.task_timing_projection p
                 ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.source_version=t.row_version AND p.generation=1
             WHERE p.task_id IS NULL
             """.formatted(s,s),Long.class)).isZero();
+    }
+    private UUID taskId(int n){
+        return jdbc.queryForObject("SELECT md5(?)::uuid",UUID.class,"task:"+n);
+    }
+    private void reject(String state,Runnable dml){
+        assertThatThrownBy(dml::run).isInstanceOfSatisfying(DataAccessException.class,e->{
+            assertThat(e.getMostSpecificCause()).isInstanceOfSatisfying(SQLException.class,
+                sql->assertThat(sql.getSQLState()).isEqualTo(state));
+        });
+    }
+    private void pruningEvidence()throws Exception{
+        for(String table:TABLES){
+            String relation=HASH+"."+table;
+            String child=jdbc.queryForObject("SELECT tableoid::regclass::text FROM "+relation+" WHERE tenant_id=? LIMIT 1",
+                String.class,tenant(0));
+            String plan=new TransactionTemplate(transactions).execute(status->{
+                jdbc.execute("SET LOCAL plan_cache_mode='force_generic_plan'");
+                jdbc.execute("PREPARE radar_hash64_prune(uuid) AS SELECT count(*) FROM "+relation+" WHERE tenant_id=$1");
+                try{
+                    return jdbc.queryForObject("EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) EXECUTE radar_hash64_prune('"+tenant(0)+"')",String.class);
+                }finally{
+                    jdbc.execute("DEALLOCATE radar_hash64_prune");
+                }
+            });
+            Files.writeString(REPORT.resolve(table+"-generic-pruning-plan.json"),plan);
+            Files.writeString(REPORT.resolve(table+"-expected-child.txt"),child+"\n");
+        }
     }
     private AppliedFilter filter(boolean completed){
         return new AppliedFilter(Perspective.MINE_ASSIGNED,
@@ -223,17 +263,17 @@ class TaskRadarHash64PgQualificationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM "+HEAP+".task_item",Long.class))
                 .isEqualTo((long)HOT+BACKGROUND_TENANTS*BACKGROUND_TASKS);
             compareLayouts();
+            pruningEvidence();
             for(int id:List.of(0,1))for(boolean completed:new boolean[]{false,true})for(int limit:List.of(20,100)){
                 UUID t=tenant(id);var f=filter(completed);
                 String label=(id==0?"hot":"background")+"-"+(completed?"completed-early":"due")+"-"+limit;
                 measure(t,f,limit,null,label+"-first");
                 Arm a=ARMS.getFirst();
                 var first=read(a,query(a,t,f,limit,null));
-                if(first.size()>limit){
-                    var last=first.get(limit-1);
-                    var cursor=new Cursor(t,STAFF,f,limit,last.date(),last.id(),false);
-                    measure(t,f,limit,cursor,label+"-next");
-                }
+                assertThat(first).as(label+" must contain a next page in the fixed fixture").hasSize(limit+1);
+                var last=first.get(limit-1);
+                var cursor=new Cursor(t,STAFF,f,limit,last.date(),last.id(),false);
+                measure(t,f,limit,cursor,label+"-next");
             }
             writeProbe(HEAP);writeProbe(HASH);
             Files.writeString(REPORT.resolve("result.txt"),"LAYOUT_AND_STATIC_PARITY_PASS\nPERFORMANCE_OBSERVATION_ONLY\nNO_RUNTIME_ACTIVATION\n");
