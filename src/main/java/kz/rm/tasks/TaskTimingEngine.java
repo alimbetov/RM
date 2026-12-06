@@ -374,22 +374,23 @@ final class TaskTimingEngine {
     // These are the same date facts as projectedRelation, computed from the
     // already selected rows rather than querying the underlying tables again.
     static String indexedPageRelation(){
+        // Only prepareIndexedProjection invokes this relation. Its pre-LIMIT
+        // predicates already prove terminal status, VALID, completion<=cutoff,
+        // positive planned duration, nonnegative elapsed and 2*elapsed<=planned.
+        // Hence EARLY_50 and strictly positive saved time are consequences of
+        // admission, not cached or approximated facts. Keep the same numeric
+        // representation and output/original-outcome grammar as canonical.
         String dates="""
             SELECT k.id,k.status,k.due_at,k.row_version,k.created_at,k.title,k.assignee_user_id,
                    k.created_by,k.tenant_id,c.evaluated_at,
-                   CASE WHEN k.completion_structural_code='VALID' AND k.completion_candidate_at>c.evaluated_at
-                        THEN 'AFTER_CUTOFF' ELSE k.completion_structural_code END AS completion_evidence,
-                   CASE WHEN k.completion_structural_code='VALID' AND k.completion_candidate_at<=c.evaluated_at
-                        THEN k.completion_candidate_at END AS completed_at,
+                   k.completion_structural_code AS completion_evidence,
+                   k.completion_candidate_at AS completed_at,
                    k.original_due_at,k.original_evidence,k.deadline_changed,k.selected_date
             FROM page_keys k CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             """;
-        // At most limit+1 admitted rows. Prevent PostgreSQL from repeatedly
-        // inlining timestamp/numeric expressions and timeliness CASE into
-        // direction, magnitude, severity and the returned columns.
-        return "WITH timing_facts AS MATERIALIZED ("+timingFacts(true,dates)+
-            "), timing_classes AS MATERIALIZED ("+timingClasses("SELECT * FROM timing_facts")+
-            ") "+timingOutput("SELECT * FROM timing_classes");
+        String facts=timingFacts(true,dates);
+        return "WITH timing_facts AS MATERIALIZED ("+facts+
+            ") "+timingOutput("SELECT f.*,'EARLY_50' AS timeliness FROM timing_facts f");
     }
 
     private static String originalValidity(){

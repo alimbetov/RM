@@ -263,9 +263,12 @@ public class TaskCalendarQueryService {
             """.formatted(marks(states.size()),TaskTimingEngine.calendarVisibility(managed))
             +(f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":
                 f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")
-            +" AND t.due_at>t.created_at AND p.completion_candidate_at>=t.created_at AND 2*("
-            +TaskTimingEngine.signedMicros(true,"t.created_at","p.completion_candidate_at")+")<=("
-            +TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at")+")"
+            // PostgreSQL timestamptz subtraction yields exact day/time
+            // intervals without months. With completion>=created and due>created,
+            // elapsed<=remaining is exactly the original 2*elapsed<=planned
+            // microsecond predicate; no NUMERIC conversion on candidate rows.
+            +" AND t.due_at>t.created_at AND p.completion_candidate_at>=t.created_at"
+            +" AND (p.completion_candidate_at-t.created_at)<=(t.due_at-p.completion_candidate_at)"
             +(after==null?"":" AND (p.completion_candidate_at,p.task_id)>(?,?) ")
             +" ORDER BY p.completion_candidate_at,p.task_id LIMIT ?";
         // Membership, live version, tenant, perspective and timing predicates
