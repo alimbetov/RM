@@ -79,7 +79,7 @@ jobs:
         if: always()
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mvn -B -ntp -Dtest=TaskTimingProjectionTest,TaskTimingProjectionPgQualificationTest test
+          mvn -B -ntp -Dtest=TaskTimingProjectionTest,TaskTimingProjectionPgQualificationTest -Drm.radar.r3.benchmark=true test
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as E
@@ -94,6 +94,21 @@ jobs:
           assert len(cases)==3
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error','skipped'))
           print('RADAR_F2H_Q0 technical tests PASS: 8/8')
+          import csv, statistics
+          samples=list(csv.DictReader(Path('target/radar-r3-writer/paired-samples.csv').open()))
+          assert len(samples)==120
+          assert {int(r['history_events']) for r in samples}=={32,256,1024}
+          for history in (32,256,1024):
+              rows=[r for r in samples if int(r['history_events'])==history]
+              assert sorted(int(r['pair']) for r in rows)==list(range(40))
+              assert sum(r['order']=='delta-first' for r in rows)==20
+              assert sum(r['order']=='canonical-first' for r in rows)==20
+              assert all(r['delta_selected']=='true' and r['semantic_equal']=='true' for r in rows)
+              for path in ('canonical','incremental'):
+                  ns=sorted(int(r[path+'_ns']) for r in rows)
+                  assert ns[0]>0
+                  print(f'RADAR_R3_BENCHMARK history={history} path={path} n=40 p50_ms={statistics.median(ns)/1e6:.3f} p95_ms={ns[37]/1e6:.3f}')
+          print('RADAR_R3_BENCHMARK paired branch/parity evidence PASS: 120/120')
           evidence=Path('target/task-crash-evidence')
           for mode,code in (('before',91),('after',92),('retry',0)):
               logs=list(evidence.glob(f'{mode}-*.log'))
@@ -111,6 +126,7 @@ jobs:
           path: |
             target/radar-calendar-performance/
             target/task-crash-evidence/
+            target/radar-r3-writer/
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml

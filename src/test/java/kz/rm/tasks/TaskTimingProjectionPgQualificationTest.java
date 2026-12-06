@@ -276,7 +276,9 @@ class TaskTimingProjectionPgQualificationTest {
         });
         incrementalSelectionAndFallback();
         concurrentOwnerCommands();
+        additionalOwnerParity();
         independentJvmDeadlineRecovery();
+        if(Boolean.getBoolean("rm.radar.r3.benchmark"))longHistoryWriterBenchmark();
     }
 
     private void incrementalSelectionAndFallback(){
@@ -331,6 +333,85 @@ class TaskTimingProjectionPgQualificationTest {
         if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("R3_RACE_TIMEOUT");
         try{tasks.reschedule(t.manager(),t.id(),task,due,0,key);return true;}
         catch(TaskConflictException e){assertThat(e).hasMessage("TASK_STALE_VERSION");return false;}
+    }
+
+    private void additionalOwnerParity(){
+        var t=tenant();
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-queue-create");
+        tasks.requeue(t.manager(),t.id(),x.id(),0,"projection-queue-requeue");
+        parity(t,x.id());
+        tasks.assign(t.manager(),t.id(),x.id(),t.staff().userId(),1,"projection-queue-assign");
+        parity(t,x.id());
+        tasks.cancel(t.manager(),t.id(),x.id(),2,"projection-queue-cancel");
+        parity(t,x.id());
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+    }
+
+    // Isolate actual writer cost from RBAC, fixture creation, reset and commit
+    // latency. Both paths execute the same locking/version/UPSERT protocol.
+    // The STARTED event preserves the exact previous structural payload.
+    // All history is created via real TaskService commands, never bulk SQL.
+    private void longHistoryWriterBenchmark() throws Exception {
+        var lines=new java.util.ArrayList<String>();
+        lines.add("history_events,pair,order,canonical_ns,incremental_ns,delta_selected,semantic_equal");
+        for(int history:new int[]{32,256,1024}){
+            var t=tenant();
+            var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-bench-create");
+            for(int v=1;v<history-1;v++){
+                tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(v*60L),v-1,"projection-bench-due-"+v);
+            }
+            long version=history-1L;
+            tasks.start(t.staff(),t.id(),x.id(),version-1);
+            assertThat(projected(t,x.id())).isEqualTo(version);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+                Long.class,t.id(),x.id())).isEqualTo((long)history);
+            parity(t,x.id());
+            var canonical=new long[40];
+            var incremental=new long[40];
+            // Use separate transactions for each pair, alternate execution
+            // order, discard eight warmups. Reset is outside the timer.
+            for(int pair=-8;pair<40;pair++){
+                boolean deltaFirst=(pair&1)==0;
+                var sample=new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->{
+                    long[] ns=new long[2];
+                    java.util.Map<String,Object> baseline=null,candidate=null;
+                    for(int leg=0;leg<2;leg++){
+                        boolean delta=leg==0?deltaFirst:!deltaFirst;
+                        assertThat(jdbc.update("UPDATE crm.task_timing_projection SET source_version=? WHERE tenant_id=? AND task_id=? AND generation=1",
+                            version-1,t.id(),x.id())).isEqualTo(1);
+                        long start=System.nanoTime();
+                        boolean selected=false;
+                        if(delta)selected=writer.refreshOwner(t.id(),x.id(),version);
+                        else writer.refresh(t.id(),x.id(),version);
+                        long elapsed=System.nanoTime()-start;
+                        assertThat(elapsed).isPositive();
+                        if(delta)assertThat(selected).isTrue();
+                        ns[delta?1:0]=elapsed;
+                        var fields=jdbc.queryForMap("""
+                            SELECT source_version,policy_version,completion_structural_code,completion_candidate_at,
+                                   original_evidence,original_due_at,deadline_changed
+                            FROM crm.task_timing_projection
+                            WHERE tenant_id=? AND task_id=? AND generation=1
+                            """,t.id(),x.id());
+                        if(delta)candidate=fields;else baseline=fields;
+                    }
+                    assertThat(candidate).isEqualTo(baseline);
+                    return ns;
+                });
+                if(pair>=0){
+                    canonical[pair]=sample[0];incremental[pair]=sample[1];
+                    lines.add(history+","+pair+","+(deltaFirst?"delta-first":"canonical-first")+","+sample[0]+","+sample[1]+",true,true");
+                }
+            }
+            parity(t,x.id());
+            assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+            java.util.Arrays.sort(canonical);java.util.Arrays.sort(incremental);
+            System.out.printf(java.util.Locale.ROOT,
+                "RADAR_R3_WRITER history=%d pairs=40 canonical_p50_ms=%.3f canonical_p95_ms=%.3f incremental_p50_ms=%.3f incremental_p95_ms=%.3f%n",
+                history,canonical[19]/1e6,canonical[37]/1e6,incremental[19]/1e6,incremental[37]/1e6);
+        }
+        var dir=java.nio.file.Files.createDirectories(java.nio.file.Path.of("target","radar-r3-writer"));
+        java.nio.file.Files.write(dir.resolve("paired-samples.csv"),lines);
     }
 
     private record CrashLedger(java.util.List<java.util.Map<String,Object>> task,
