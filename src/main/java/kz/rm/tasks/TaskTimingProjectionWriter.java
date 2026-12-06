@@ -38,6 +38,27 @@ class TaskTimingProjectionWriter {
         return refreshInternal(tenant,task,version,incrementalEnabled);
     }
 
+    private boolean applyDelta(UUID tenant,UUID task,long version){
+        int updated=jdbc.update("""
+            WITH delta AS MATERIALIZED (%s)
+            UPDATE crm.task_timing_projection p SET
+                source_version=d.row_version,
+                completion_structural_code=d.structural_code,
+                completion_candidate_at=d.completion_candidate_at,
+                original_evidence=d.original_evidence,
+                original_due_at=d.original_due_at,
+                deadline_changed=d.deadline_changed,
+                refreshed_at=CURRENT_TIMESTAMP
+            FROM delta d
+            WHERE p.tenant_id=? AND p.task_id=? AND p.generation=?
+              AND p.policy_version=? AND p.source_version=d.row_version-1
+            """.formatted(TaskTimingEngine.projectionDelta()),
+            GENERATION,TaskTimingEngine.POLICY_VERSION,tenant,task,version,
+            tenant,task,GENERATION,TaskTimingEngine.POLICY_VERSION);
+        if(updated>1)throw new IllegalStateException("TASK_PROJECTION_DELTA_CARDINALITY");
+        return updated==1;
+    }
+
     private boolean refreshInternal(UUID tenant,UUID task,long version,boolean incremental){
         if(!enabled)throw new IllegalStateException("TASK_PROJECTION_WRITER_DISABLED");
         if(tenant==null||task==null||version<0)throw new IllegalArgumentException("TASK_PROJECTION_SCOPE_INVALID");
@@ -45,17 +66,19 @@ class TaskTimingProjectionWriter {
         Long current=jdbc.query("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE",
             rs->rs.next()?rs.getLong(1):null,tenant,task);
         if(current==null||current!=version)throw new IllegalStateException("TASK_PROJECTION_SOURCE_VERSION");
+        // The task lock above serializes owner/backfill writes. Execute the
+        // bounded delta and its monotonic update in one SQL statement instead
+        // of selecting a Java DTO and issuing a separate INSERT/UPSERT.
+        // Missing, incompatible or non-adjacent predecessors still take the
+        // exact canonical path below; equal-version replay is never mutated.
+        if(incremental&&version>0&&applyDelta(tenant,task,version))return true;
         org.springframework.jdbc.core.ResultSetExtractor<TaskTimingProjection> extract=rs->rs.next()?new TaskTimingProjection(
             tenant,task,GENERATION,rs.getLong("row_version"),TaskTimingEngine.POLICY_VERSION,
             TaskTimingProjection.StructuralCompletion.valueOf(rs.getString("structural_code")),
             TaskTimingQueryService.instant(rs,"completion_candidate_at"),
             TaskTimingSnapshot.OriginalEvidence.valueOf(rs.getString("original_evidence")),
             TaskTimingQueryService.instant(rs,"original_due_at"),rs.getObject("deadline_changed",Boolean.class)):null;
-        TaskTimingProjection p=incremental&&version>0
-            ?jdbc.query(TaskTimingEngine.projectionDelta(),extract,GENERATION,TaskTimingEngine.POLICY_VERSION,tenant,task,version)
-            :null;
-        boolean usedDelta=p!=null;
-        if(p==null)p=jdbc.query(TaskTimingEngine.projectionPoint(),extract,tenant,task,tenant,task,version);
+        TaskTimingProjection p=jdbc.query(TaskTimingEngine.projectionPoint(),extract,tenant,task,tenant,task,version);
         if(p==null)throw new IllegalStateException("TASK_PROJECTION_SOURCE_MISSING");
         int n=jdbc.update("""
             INSERT INTO crm.task_timing_projection AS p
@@ -69,7 +92,7 @@ class TaskTimingProjectionWriter {
             WHERE p.source_version<EXCLUDED.source_version AND p.policy_version=EXCLUDED.policy_version
             """,tenant,task,GENERATION,version,p.policyVersion(),p.completion().name(),timestamp(p.completionCandidateAt()),
             p.originalEvidence().name(),timestamp(p.originalDueAt()),p.deadlineChanged());
-        if(n==1)return usedDelta;
+        if(n==1)return false;
         Boolean same=jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM crm.task_timing_projection
              WHERE tenant_id=? AND task_id=? AND generation=? AND source_version=? AND policy_version=?

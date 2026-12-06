@@ -349,6 +349,7 @@ class TaskCalendarPgPerformanceQualificationTest {
             int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
             overlapping+=overlap;if(order[i]&&overlap==0)allMixedOverlap=false;
             save("100000-command-block"+(i+1),b.commands());
+            if(R6)Files.writeString(REPORT.resolve("diagnostics-block"+(i+1)+".txt"),diagnostics());
             locks.append(i+1).append(',').append(order[i]).append(',').append(b.lockSamples()).append(',').append(b.lockPositive()).append(',').append(b.reads().size()).append('\n');
         }
         save("100000-command-baseline",base);save("100000-command-mixed",mixed);save("100000-mixed-reader",reads);
@@ -405,6 +406,7 @@ class TaskCalendarPgPerformanceQualificationTest {
                 var indexed=TaskCalendarQueryService.prepareIndexedProjection(f,cutoff,t.id(),t.staffId(),limit,cursor,false);
                 var shadow=TaskCalendarQueryService.prepareShadow(f,cutoff,t.id(),t.staffId(),limit,cursor,false);
                 assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+                var canonicalTimes=new ArrayList<Long>();var indexedTimes=new ArrayList<Long>();
                 for(int i=-10;i<40;i++){
                     boolean indexedFirst=i%2==0;
                     long c,n;List<Item> a,b;
@@ -417,11 +419,17 @@ class TaskCalendarPgPerformanceQualificationTest {
                     }
                     assertThat(b).containsExactlyElementsOf(a);
                     assertThat(a.subList(0,Math.min(limit,a.size()))).containsExactlyElementsOf(expected.items());
-                    if(i>=0)samples.append(density).append(',').append(limit).append(',').append(next?"next":"first")
-                        .append(',').append(i).append(',').append(indexedFirst?"indexed-first":"canonical-first")
-                        .append(',').append(c).append(',').append(n).append(",true\n");
+                    if(i>=0){
+                        canonicalTimes.add(c);indexedTimes.add(n);
+                        samples.append(density).append(',').append(limit).append(',').append(next?"next":"first")
+                            .append(',').append(i).append(',').append(indexedFirst?"indexed-first":"canonical-first")
+                            .append(',').append(c).append(',').append(n).append(",true\n");
+                    }
                 }
                 for(var arm:List.of("canonical","indexed")){
+                    var times=arm.equals("canonical")?canonicalTimes:indexedTimes;
+                    System.out.printf(Locale.ROOT,"RADAR_R6_READ %s limit=%d page=%s arm=%s n=%d p50=%.3f p95=%.3f p99=%.3f ms%n",
+                        density,limit,next?"next":"first",arm,times.size(),p(times,.5),p(times,.95),p(times,.99));
                     var q=arm.equals("canonical")?canonical:indexed;
                     String plan=jdbc.query("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+q.sql(),q.bind(),
                         rs->{if(!rs.next())throw new IllegalStateException("no R6 plan");return rs.getString(1);});

@@ -399,7 +399,8 @@ class TaskTimingProjectionPgQualificationTest {
     }
 
     // Isolate actual writer cost from RBAC, fixture creation, reset and commit
-    // latency. Both paths execute the same locking/version/UPSERT protocol.
+    // latency. Both paths retain the task lock and monotonic version guard;
+    // the incremental candidate uses a single bounded SQL UPDATE.
     // The STARTED event preserves the exact previous structural payload.
     // All history is created via real TaskService commands, never bulk SQL.
     private void longHistoryWriterBenchmark() throws Exception {
