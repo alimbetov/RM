@@ -1,0 +1,245 @@
+package kz.rm.tasks;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static kz.rm.tasks.TaskCalendarQueryService.*;
+import static kz.rm.tasks.TaskTimingSnapshot.Timeliness.EARLY_50;
+
+/** Physical-layout experiment only. Never switch the production query or write path. */
+@SpringBootTest
+@EnabledIfSystemProperty(named="rm.radar.hash64.poc", matches="true")
+class TaskRadarHash64PgQualificationTest {
+    private static final String HEAP="radar_poc_heap", HASH="radar_poc_hash64";
+    private static final List<String> TABLES=List.of("task_item","task_event","task_timing_projection");
+    private static final Path REPORT=Path.of("target/radar-hash64");
+    private static final Instant BASE=Instant.parse("2026-11-01T00:00:00Z"), CUT=BASE.plusSeconds(10*86400);
+    private static final UUID STAFF=UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID MANAGER=UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final int HOT=100000, BACKGROUND_TENANTS=64, BACKGROUND_TASKS=1000, SAMPLES=30;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactions;
+
+    private static UUID tenant(int n){return new UUID(0x5241444152000000L,n+1L);}
+    private static String sql(String schema,String query){
+        for(String t:TABLES)query=query.replace("crm."+t,schema+"."+t);
+        return query;
+    }
+    private void layout(String schema,boolean hash){
+        for(String t:TABLES){
+            jdbc.execute("CREATE TABLE "+schema+"."+t+" (LIKE crm."+t+" INCLUDING ALL)"
+                +(hash?" PARTITION BY HASH (tenant_id)":""));
+            if(hash)for(int i=0;i<64;i++)
+                jdbc.execute("CREATE TABLE "+schema+"."+t+"_p"+i+" PARTITION OF "+schema+"."+t
+                    +" FOR VALUES WITH (MODULUS 64, REMAINDER "+i+")");
+        }
+        // LIKE copies indexes and CHECK constraints, not FKs or triggers.
+        // Recreate the internal dependency graph; IAM and external incoming
+        // references/triggers are inventoried separately, not claimed migrated.
+        jdbc.execute("ALTER TABLE "+schema+".task_event ADD FOREIGN KEY(tenant_id,task_id) REFERENCES "+schema+".task_item(tenant_id,id)");
+        jdbc.execute("ALTER TABLE "+schema+".task_timing_projection ADD FOREIGN KEY(tenant_id,task_id) REFERENCES "+schema+".task_item(tenant_id,id)");
+        jdbc.execute("ALTER TABLE "+schema+".task_timing_projection ADD FOREIGN KEY(tenant_id,task_id,source_version) REFERENCES "+schema+".task_event(tenant_id,task_id,new_version)");
+        if(hash)for(String t:TABLES){
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_inherits WHERE inhparent=CAST(? AS regclass)",Integer.class,schema+"."+t)).isEqualTo(64);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM pg_index i
+                WHERE i.indrelid=CAST(? AS regclass) AND
+                (SELECT count(*) FROM pg_inherits h WHERE h.inhparent=i.indexrelid)<>64
+                """,Integer.class,schema+"."+t)).isZero();
+        }
+    }
+    private void seed(UUID tenant,int count){
+        assertThat(jdbc.update("""
+            INSERT INTO radar_poc_heap.task_item
+              (tenant_id,id,assignee_user_id,created_by,status,due_at,created_at,row_version,title,created_request_key)
+            SELECT ?,md5('task:'||g)::uuid,?,?,CASE WHEN g%5=0 THEN 'COMPLETED' ELSE 'OPEN' END,
+                TIMESTAMPTZ '2026-11-03 00:00:00+00'+(g%3600)*INTERVAL '1 second',
+                TIMESTAMPTZ '2026-11-01 00:00:00+00',CASE WHEN g%5=0 THEN 2 ELSE 0 END,'Review order',
+                'poc-create-'||g
+            FROM generate_series(1,?) g
+            """,tenant,STAFF,MANAGER,count)).isEqualTo(count);
+        jdbc.update("""
+            INSERT INTO radar_poc_heap.task_event
+              (tenant_id,id,task_id,actor_user_id,action_code,from_state,to_state,previous_version,new_version,occurred_at,request_key)
+            SELECT t.tenant_id,md5(t.id::text||':event:'||v)::uuid,t.id,?,
+                CASE v WHEN 0 THEN 'CREATED' WHEN 1 THEN 'STARTED' ELSE 'COMPLETED' END,
+                CASE v WHEN 0 THEN NULL WHEN 1 THEN 'OPEN' ELSE 'IN_PROGRESS' END,
+                CASE v WHEN 0 THEN 'OPEN' WHEN 1 THEN 'IN_PROGRESS' ELSE 'COMPLETED' END,
+                CASE WHEN v=0 THEN NULL ELSE v-1 END,v,
+                t.created_at+CASE v WHEN 0 THEN INTERVAL '0 seconds' WHEN 1 THEN INTERVAL '1 hour'
+                    ELSE CASE WHEN mod(abs(CAST(hashtext(t.id::text) AS bigint)),3)=0
+                         THEN INTERVAL '3 days' ELSE INTERVAL '12 hours' END END,
+                'poc-event-'||t.id||'-'||v
+            FROM radar_poc_heap.task_item t CROSS JOIN LATERAL generate_series(0,t.row_version) v
+            WHERE t.tenant_id=?
+            """,MANAGER,tenant);
+        // Existing canonical SQL computes the projection; no invented timing formulas.
+        assertThat(jdbc.update("""
+            INSERT INTO radar_poc_heap.task_timing_projection
+            (tenant_id,task_id,generation,source_version,policy_version,completion_structural_code,
+             completion_candidate_at,original_evidence,original_due_at,deadline_changed)
+            SELECT q.tenant_id,q.id,1,q.row_version,'TASK_TIMELINESS_V1',q.structural_code,
+                   q.completion_candidate_at,q.original_evidence,q.original_due_at,q.deadline_changed
+            FROM (
+            """+sql(HEAP,TaskTimingEngine.projectionTenant())+") q",tenant,tenant)).isEqualTo(count);
+    }
+    private void inventory()throws Exception{
+        Files.writeString(REPORT.resolve("source-constraints.txt"),jdbc.queryForList("""
+            SELECT conrelid::regclass::text AS relation,conname,pg_get_constraintdef(oid) AS definition
+            FROM pg_constraint WHERE conrelid IN ('crm.task_item'::regclass,'crm.task_event'::regclass,'crm.task_timing_projection'::regclass)
+               OR confrelid IN ('crm.task_item'::regclass,'crm.task_event'::regclass,'crm.task_timing_projection'::regclass)
+            ORDER BY relation,conname
+            """).toString());
+        Files.writeString(REPORT.resolve("source-triggers.txt"),jdbc.queryForList("""
+            SELECT tgrelid::regclass::text AS relation,tgname,pg_get_triggerdef(oid) AS definition FROM pg_trigger
+            WHERE NOT tgisinternal AND tgrelid IN ('crm.task_item'::regclass,'crm.task_event'::regclass,'crm.task_timing_projection'::regclass)
+            ORDER BY relation,tgname
+            """).toString());
+        Files.writeString(REPORT.resolve("source-indexes.txt"),jdbc.queryForList("""
+            SELECT tablename,indexname,indexdef FROM pg_indexes
+            WHERE schemaname='crm' AND tablename IN ('task_item','task_event','task_timing_projection')
+            ORDER BY tablename,indexname
+            """).toString());
+    }
+    private void compareLayouts()throws Exception{
+        for(String t:TABLES){
+            jdbc.update("INSERT INTO "+HASH+"."+t+" SELECT * FROM "+HEAP+"."+t);
+            for(String s:List.of(HEAP,HASH))jdbc.execute("ANALYZE "+s+"."+t);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+HASH+"."+t,Long.class))
+                .isEqualTo(jdbc.queryForObject("SELECT count(*) FROM "+HEAP+"."+t,Long.class));
+            assertThat(jdbc.queryForObject("SELECT EXISTS ((SELECT * FROM "+HASH+"."+t+" EXCEPT ALL SELECT * FROM "+HEAP+"."+t+
+                ") UNION ALL (SELECT * FROM "+HEAP+"."+t+" EXCEPT ALL SELECT * FROM "+HASH+"."+t+"))",Boolean.class)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT count(DISTINCT tableoid) FROM "+HASH+"."+t+" WHERE tenant_id=?",Integer.class,tenant(0))).isEqualTo(1);
+        }
+        Files.writeString(REPORT.resolve("layout.txt"),jdbc.queryForList("""
+            SELECT n.nspname,c.relname,pg_total_relation_size(c.oid) AS bytes
+            FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname IN ('radar_poc_heap','radar_poc_hash64') AND c.relkind='r'
+            ORDER BY n.nspname,c.relname
+            """).toString());
+        // Same task IDs intentionally recur across tenants; duplicates within a tenant must fail.
+        assertThatThrownBy(()->jdbc.update("INSERT INTO "+HASH+".task_item SELECT * FROM "+HASH+".task_item WHERE tenant_id=? LIMIT 1",tenant(0)))
+            .isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(()->jdbc.update("INSERT INTO "+HASH+".task_event (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?)",
+            tenant(0),UUID.randomUUID(),UUID.randomUUID(),MANAGER,"CREATED","OPEN",0L,java.sql.Timestamp.from(BASE)))
+            .isInstanceOf(DataIntegrityViolationException.class);
+        for(String s:List.of(HEAP,HASH))assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM %s.task_item t LEFT JOIN %s.task_timing_projection p
+                ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.source_version=t.row_version AND p.generation=1
+            WHERE p.task_id IS NULL
+            """.formatted(s,s),Long.class)).isZero();
+    }
+    private AppliedFilter filter(boolean completed){
+        return new AppliedFilter(Perspective.MINE_ASSIGNED,
+            completed?Set.of(TaskState.COMPLETED,TaskState.ARCHIVED):EnumSet.complementOf(EnumSet.of(TaskState.ARCHIVED)),
+            completed?Set.of(EARLY_50):null,completed?DateBasis.COMPLETED:DateBasis.DUE,
+            LocalDate.of(2026,11,1),LocalDate.of(2026,12,1),"UTC",false,BASE,BASE.plusSeconds(30*86400));
+    }
+    private record Arm(String name,String schema,boolean optimize,boolean projection){}
+    private static final List<Arm> ARMS=List.of(new Arm("heap-current",HEAP,true,false),
+        new Arm("hash64-current",HASH,true,false),new Arm("heap-projection",HEAP,false,true),
+        new Arm("hash64-projection",HASH,false,true));
+    private record Row(UUID id,Instant date,Map<String,Object> values){}
+    private QueryPlan query(Arm a,UUID tenant,AppliedFilter f,int limit,Cursor after){
+        return prepareQuery(true,a.optimize(),a.projection(),f,CUT,tenant,STAFF,limit,after,false);
+    }
+    private List<Row> read(Arm a,QueryPlan q){
+        return jdbc.query(sql(a.schema(),q.sql()),q.bind(),(rs,n)->{
+            Map<String,Object> values=new TreeMap<>();
+            var metadata=rs.getMetaData();
+            for(int i=1;i<=metadata.getColumnCount();i++)values.put(metadata.getColumnLabel(i),rs.getObject(i));
+            return new Row(rs.getObject("id",UUID.class),rs.getTimestamp("selected_date").toInstant(),values);
+        });
+    }
+    private void explain(Arm a,QueryPlan q,String label)throws Exception{
+        String plan=jdbc.query("EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) "+sql(a.schema(),q.sql()),q.bind(),
+            rs->{if(!rs.next())throw new IllegalStateException("no plan");return rs.getString(1);});
+        assertThat(plan).contains("Execution Time","Shared Hit Blocks");
+        Files.writeString(REPORT.resolve(label+"-"+a.name()+"-plan.json"),plan);
+    }
+    private void measure(UUID tenant,AppliedFilter f,int limit,Cursor after,String label)throws Exception{
+        Arm reference=new Arm("reference",HEAP,false,false);
+        List<Row> expected=read(reference,query(reference,tenant,f,limit,after));
+        assertThat(expected).isNotEmpty().allSatisfy(row->assertThat(row.values().get("tenant_id")).isEqualTo(tenant));
+        var shadow=prepareShadow(f,CUT,tenant,STAFF,limit,after,false);
+        for(String s:List.of(HEAP,HASH)){
+            assertThat(jdbc.query(sql(s,shadow.sql()),shadow.bind(),(rs,n)->rs.getBoolean("equal_result"))).containsExactly(true);
+        }
+        List<QueryPlan> plans=ARMS.stream().map(a->query(a,tenant,f,limit,after)).toList();
+        List<List<Long>> samples=new ArrayList<>();
+        for(int i=0;i<ARMS.size();i++)samples.add(new ArrayList<>());
+        // All arms see identical immutable data. Rotate arm order across samples.
+        for(int round=-5;round<SAMPLES;round++)for(int j=0;j<ARMS.size();j++){
+            int i=Math.floorMod(round+j,ARMS.size());
+            long start=System.nanoTime();
+            var observed=read(ARMS.get(i),plans.get(i));
+            long nanos=System.nanoTime()-start;
+            assertThat(observed).containsExactlyElementsOf(expected);
+            if(round>=0)samples.get(i).add(nanos);
+        }
+        for(int i=0;i<ARMS.size();i++){
+            var a=ARMS.get(i);var values=samples.get(i);
+            Files.writeString(REPORT.resolve(label+"-"+a.name()+"-samples.csv"),"nanos\n"+
+                String.join("\n",values.stream().map(String::valueOf).toList())+"\n");
+            var sorted=values.stream().sorted().toList();
+            Files.writeString(REPORT.resolve("summary.csv"),String.format(Locale.ROOT,"%s,%s,%d,%.6f,%.6f%n",
+                label,a.name(),values.size(),sorted.get(14)/1e6,sorted.get(28)/1e6),StandardOpenOption.APPEND);
+            explain(a,plans.get(i),label);
+        }
+    }
+    private void writeProbe(String schema)throws Exception{
+        // EXPLAIN ANALYZE executes UPDATE: rollback is mandatory, no production DML.
+        String plan=new TransactionTemplate(transactions).execute(status->{
+            status.setRollbackOnly();
+            return jdbc.queryForObject("EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) UPDATE "+schema+
+                ".task_item SET row_version=row_version+1 WHERE tenant_id=? AND id=md5('task:1')::uuid",String.class,tenant(0));
+        });
+        assertThat(plan).contains("WAL Records","Execution Time");
+        Files.writeString(REPORT.resolve(schema+"-update-rollback-plan.json"),plan);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM "+schema+".task_item WHERE tenant_id=? AND id=md5('task:1')::uuid",Long.class,tenant(0))).isZero();
+    }
+    @Test void identicalSourceHash64IndexesProjectionAndKeyset()throws Exception{
+        assertThat(jdbc.queryForObject("SHOW server_version_num",Integer.class)).isBetween(170000,179999);
+        Files.createDirectories(REPORT);
+        inventory();
+        Files.writeString(REPORT.resolve("summary.csv"),"variant,arm,samples,p50_ms,p95_ms\n");
+        boolean heap=false,hash=false;
+        try{
+            jdbc.execute("CREATE SCHEMA "+HEAP);heap=true;
+            jdbc.execute("CREATE SCHEMA "+HASH);hash=true;
+            layout(HEAP,false);layout(HASH,true);
+            seed(tenant(0),HOT);
+            for(int i=1;i<=BACKGROUND_TENANTS;i++)seed(tenant(i),BACKGROUND_TASKS);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+HEAP+".task_item",Long.class))
+                .isEqualTo((long)HOT+BACKGROUND_TENANTS*BACKGROUND_TASKS);
+            compareLayouts();
+            for(int id:List.of(0,1))for(boolean completed:new boolean[]{false,true})for(int limit:List.of(20,100)){
+                UUID t=tenant(id);var f=filter(completed);
+                String label=(id==0?"hot":"background")+"-"+(completed?"completed-early":"due")+"-"+limit;
+                measure(t,f,limit,null,label+"-first");
+                Arm a=ARMS.getFirst();
+                var first=read(a,query(a,t,f,limit,null));
+                if(first.size()>limit){
+                    var last=first.get(limit-1);
+                    var cursor=new Cursor(t,STAFF,f,limit,last.date(),last.id(),false);
+                    measure(t,f,limit,cursor,label+"-next");
+                }
+            }
+            writeProbe(HEAP);writeProbe(HASH);
+            Files.writeString(REPORT.resolve("result.txt"),"LAYOUT_AND_STATIC_PARITY_PASS\nPERFORMANCE_OBSERVATION_ONLY\nNO_RUNTIME_ACTIVATION\n");
+        }finally{
+            if(hash)jdbc.execute("DROP SCHEMA "+HASH+" CASCADE");
+            if(heap)jdbc.execute("DROP SCHEMA "+HEAP+" CASCADE");
+        }
+    }
+}
