@@ -297,7 +297,30 @@ class TaskCalendarPgPerformanceQualificationTest {
         assertThat(metrics).allSatisfy(ms->assertThat(ms).as("calendar warm p95 ms").isLessThanOrEqualTo(200.0));
     }
     private record Block(List<Long> commands,List<Long> reads,long lockSamples,long lockPositive,
-                         List<RadarCompetitionIntervals.Span> commandSpans,List<RadarCompetitionIntervals.Span> readSpans){}
+                         List<RadarCompetitionIntervals.Span> commandSpans,List<RadarCompetitionIntervals.Span> readSpans,
+                         String harnessProfile){}
+    private static long threadCpu(){
+        if(!R6)return -1;
+        var m=java.lang.management.ManagementFactory.getThreadMXBean();
+        return m.isCurrentThreadCpuTimeSupported()&&m.isThreadCpuTimeEnabled()?m.getCurrentThreadCpuTime():-1;
+    }
+    private static long elapsedCpu(long start,long end){return start<0||end<start?-1:end-start;}
+    // Capture Linux host counters only at block boundaries, never in timed spans.
+    // Unavailable counters are explicitly marked; host totals are not per-query CPU.
+    private static String hostProfile(){
+        if(!R6)return "";
+        var out=new StringBuilder();
+        for(String path:List.of("/proc/stat","/proc/pressure/cpu","/proc/pressure/io",
+                "/sys/fs/cgroup/cpu.stat","/sys/fs/cgroup/cpu.max")){
+            out.append(path).append('\n');
+            try{
+                String data=Files.readString(Path.of(path));
+                if(path.equals("/proc/stat"))data=data.lines().filter(l->l.startsWith("cpu ")).findFirst().orElse("unavailable");
+                out.append(data.strip()).append('\n');
+            }catch(java.io.IOException|SecurityException ex){out.append("unavailable\n");}
+        }
+        return out.toString();
+    }
     private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed)throws Exception{
         return commands(t,task,version,count,mixed,null);
     }
@@ -313,10 +336,15 @@ class TaskCalendarPgPerformanceQualificationTest {
         AtomicBoolean stop=new AtomicBoolean();CountDownLatch started=new CountDownLatch(1);
         List<Long> times=new ArrayList<>();
         List<RadarCompetitionIntervals.Span> commandSpans=new ArrayList<>(),readSpans=new ArrayList<>();
+        // Each array is owned by one thread until Future.get joins it.
+        // No atomics or SQL in the measured service spans.
+        long[] readerProfile={0,0,-1},writerProfile={0,0,-1};
+        String hostBefore=hostProfile();long blockStart=System.nanoTime();
         try(var pool=Executors.newFixedThreadPool(2)){
             var reader=pool.submit(()->{
                 List<Long> reads=new ArrayList<>();
                 if(!mixed){started.countDown();return reads;}
+                long readerCpuStart=threadCpu();
                 long nextRead=System.nanoTime();
                 while(!stop.get()){
                     if(readPeriodNs>0){
@@ -324,15 +352,19 @@ class TaskCalendarPgPerformanceQualificationTest {
                         if(remaining>0)TimeUnit.NANOSECONDS.sleep(remaining);
                         if(stop.get())break;
                     }
+                    long prepareStart=R6?System.nanoTime():0;
                     var actor=t.staff();var f=filter(true);
                     long start=System.nanoTime();
+                    if(R6)readerProfile[0]+=start-prepareStart;
                     if(readPeriodNs>0)nextRead=start+readPeriodNs;
                     var items=candidate==null?calendar.listMine(actor,t.id(),f,100,null).items():candidate.apply(actor);
                     long end=System.nanoTime();reads.add(end-start);readSpans.add(new RadarCompetitionIntervals.Span(start,end));
                     assertThat(items).hasSize(100);
                     if(expected!=null)assertThat(items).containsExactlyElementsOf(expected);
                     started.countDown();
+                    if(R6)readerProfile[1]+=System.nanoTime()-end;
                 }
+                readerProfile[2]=elapsedCpu(readerCpuStart,threadCpu());
                 return reads;
             });
             var observer=pool.submit(()->{
@@ -345,19 +377,30 @@ class TaskCalendarPgPerformanceQualificationTest {
             });
             try{
                 assertThat(started.await(30,TimeUnit.SECONDS)).isTrue();
+                long writerCpuStart=threadCpu();
                 for(int i=0;i<count;i++){
+                    long prepareStart=R6?System.nanoTime():0;
                     long v=version[0];Instant due=BASE.plusSeconds(40*86400+(v%2==0?10:20));
                     var actor=t.manager();
                     String request="f2-mix-"+UUID.randomUUID();
-                    long start=System.nanoTime();var next=tasks.reschedule(actor,t.id(),task,due,v,request);
+                    long start=System.nanoTime();
+                    if(R6)writerProfile[0]+=start-prepareStart;
+                    var next=tasks.reschedule(actor,t.id(),task,due,v,request);
                     long end=System.nanoTime();times.add(end-start);commandSpans.add(new RadarCompetitionIntervals.Span(start,end));
                     assertThat(next.version()).isEqualTo(v+1);version[0]=next.version();
                     if(firstCommand!=null)firstCommand.countDown();
+                    if(R6)writerProfile[1]+=System.nanoTime()-end;
                 }
+                writerProfile[2]=elapsedCpu(writerCpuStart,threadCpu());
             }finally{stop.set(true);}
             var locks=observer.get(30,TimeUnit.SECONDS);var reads=reader.get(30,TimeUnit.SECONDS);
             assertThat(locks[0]).isPositive();if(mixed)assertThat(reads).isNotEmpty();
-            return new Block(times,reads,locks[0],locks[1],commandSpans,readSpans);
+            long wall=System.nanoTime()-blockStart;
+            String profile=R6?String.format(Locale.ROOT,
+                "wall_ns=%d%ncommands=%d%nreads=%d%nwriter_prepare_ns=%d%nwriter_assert_record_ns=%d%nwriter_thread_cpu_ns=%d%nreader_prepare_ns=%d%nreader_assert_record_ns=%d%nreader_thread_cpu_ns=%d%n",
+                wall,times.size(),reads.size(),writerProfile[0],writerProfile[1],writerProfile[2],readerProfile[0],readerProfile[1],readerProfile[2])
+                +"host_before\n"+hostBefore+"host_after\n"+hostProfile():"";
+            return new Block(times,reads,locks[0],locks[1],commandSpans,readSpans,profile);
         }
     }
     private void mixed(Population population)throws Exception{
@@ -374,7 +417,10 @@ class TaskCalendarPgPerformanceQualificationTest {
             int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
             overlapping+=overlap;if(order[i]&&overlap==0)allMixedOverlap=false;
             save("100000-command-block"+(i+1),b.commands());
-            if(R6)Files.writeString(REPORT.resolve("diagnostics-block"+(i+1)+".txt"),diagnostics());
+            if(R6){
+                Files.writeString(REPORT.resolve("diagnostics-block"+(i+1)+".txt"),diagnostics());
+                Files.writeString(REPORT.resolve("canonical-harness-block"+(i+1)+".txt"),b.harnessProfile());
+            }
             locks.append(i+1).append(',').append(order[i]).append(',').append(b.lockSamples()).append(',').append(b.lockPositive()).append(',').append(b.reads().size()).append('\n');
         }
         save("100000-command-baseline",base);save("100000-command-mixed",mixed);save("100000-mixed-reader",reads);
@@ -591,6 +637,7 @@ class TaskCalendarPgPerformanceQualificationTest {
             RadarCompetitionIntervals.write(intervals,i+1,b.commandSpans(),b.readSpans());
             save("indexed-command-block"+(i+1),b.commands());
             Files.writeString(REPORT.resolve("indexed-diagnostics-block"+(i+1)+".txt"),diagnostics());
+            Files.writeString(REPORT.resolve("indexed-harness-block"+(i+1)+".txt"),b.harnessProfile());
             locks.append(i+1).append(',').append(order[i]).append(',').append(b.lockSamples()).append(',')
                 .append(b.lockPositive()).append(',').append(b.reads().size()).append(',').append(overlap).append('\n');
         }
@@ -663,6 +710,7 @@ class TaskCalendarPgPerformanceQualificationTest {
                 """,String.class);
             Files.writeString(REPORT.resolve("block"+(i+1)+"-statements.json"),profile);
             Files.writeString(REPORT.resolve("block"+(i+1)+"-after.txt"),diagnostics());
+            Files.writeString(REPORT.resolve("controlled-harness-block"+(i+1)+".txt"),b.harnessProfile());
             RadarCompetitionIntervals.write(REPORT,i+1,b.commandSpans(),b.readSpans());
             save("controlled-command-block"+(i+1),b.commands());
             int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
