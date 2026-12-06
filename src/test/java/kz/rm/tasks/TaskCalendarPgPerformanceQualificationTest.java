@@ -370,6 +370,7 @@ class TaskCalendarPgPerformanceQualificationTest {
         if(R6){
             assertThat(projectedVersion(t,task.id())).isEqualTo(v[0]);
             assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+            explainHotDelta(t,task.id(),v[0],"canonical-mixed");
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),task.id())).isEqualTo(v[0]+1);
         // Report independent evidence failures even if the first SLA is missed.
@@ -455,6 +456,14 @@ class TaskCalendarPgPerformanceQualificationTest {
             .map(b->b.getName()+":"+b.getCollectionCount()+":"+b.getCollectionTime()).toList();
         var db=jdbc.queryForMap("SELECT xact_commit,xact_rollback,blks_read,blks_hit,temp_bytes,deadlocks FROM pg_stat_database WHERE datname=current_database()");
         var wal=jdbc.queryForMap("SELECT wal_records,wal_bytes FROM pg_stat_wal");
+        var tables=jdbc.queryForList("""
+            SELECT relname,n_live_tup,n_dead_tup,n_tup_upd,n_tup_hot_upd,
+                   vacuum_count,autovacuum_count,pg_relation_size(relid) AS heap_bytes,
+                   pg_indexes_size(relid) AS index_bytes
+            FROM pg_stat_user_tables
+            WHERE schemaname='crm' AND relname IN ('task_item','task_event','task_timing_projection')
+            ORDER BY relname
+            """);
         String pool="unavailable";
         if(dataSource instanceof RadarSqlProbe.Wrapped wrapped
                 && wrapped.getTargetDataSource() instanceof com.zaxxer.hikari.HikariDataSource hikari){
@@ -462,8 +471,32 @@ class TaskCalendarPgPerformanceQualificationTest {
             if(m!=null)pool="active="+m.getActiveConnections()+",idle="+m.getIdleConnections()
                 +",pending="+m.getThreadsAwaitingConnection()+",total="+m.getTotalConnections();
         }
-        return "process_cpu_ns="+cpu+"\ngc_count_time_ms="+gc+"\npg_database="+db+"\npg_wal="+wal+"\njdbc_pool_snapshot="+pool+"\n";
+        return "process_cpu_ns="+cpu+"\ngc_count_time_ms="+gc+"\npg_database="+db+"\npg_wal="+wal+"\npg_task_tables="+tables+"\njdbc_pool_snapshot="+pool+"\n";
     }
+    // Measure the real SQL on a long reschedule history, after the workload
+    // and outside its timed spans. The latest DUE_DATE_CHANGED preserves the
+    // prior structural fields after the first reschedule. Rewind only the
+    // version within a transaction, run the actual UPDATE, then roll back.
+    private void explainHotDelta(Tenant t,UUID id,long version,String label)throws Exception{
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        String plan=tx.execute(status->{
+            status.setRollbackOnly();
+            assertThat(version).isGreaterThan(1);
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE",
+                Long.class,t.id(),id)).isEqualTo(version);
+            assertThat(jdbc.update("UPDATE crm.task_timing_projection SET source_version=? WHERE tenant_id=? AND task_id=? AND generation=1 AND source_version=?",
+                version-1,t.id(),id,version)).isEqualTo(1);
+            String json=jdbc.queryForObject("EXPLAIN (ANALYZE, BUFFERS, WAL, FORMAT JSON) "+TaskTimingProjectionWriter.deltaUpdateSql(),
+                String.class,1L,TaskTimingEngine.POLICY_VERSION,t.id(),id,version,t.id(),id,1L,TaskTimingEngine.POLICY_VERSION);
+            assertThat(projectedVersion(t,id)).isEqualTo(version);
+            return json;
+        });
+        assertThat(projectedVersion(t,id)).isEqualTo(version);
+        assertThat(plan).contains("current_event","previous_event","Index Cond","Execution Time");
+        Files.writeString(REPORT.resolve(label+"-writer-delta-plan.json"),plan);
+        System.out.println("RADAR_R6_HOT_DELTA "+label+" version="+version+" "+plan.replaceAll("\\s+"," "));
+    }
+
     private void concurrentBackfill(Tenant t)throws Exception{
         var ids=jdbc.queryForList("SELECT id FROM crm.task_item WHERE tenant_id=? ORDER BY id LIMIT 300",UUID.class,t.id());
         assertThat(ids).hasSize(300);
@@ -557,6 +590,7 @@ class TaskCalendarPgPerformanceQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),task.id())).isEqualTo(version[0]+1);
         assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
         assertThat(page(t,filter(true),100,null).items()).containsExactlyElementsOf(reference.items());
+        explainHotDelta(t,task.id(),version[0],"indexed-mixed");
         int actualOverlap=overlapping;boolean everyMixed=each;
         org.junit.jupiter.api.Assertions.assertAll(
             ()->assertThat(everyMixed).isTrue(),

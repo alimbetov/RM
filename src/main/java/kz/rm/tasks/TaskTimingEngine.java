@@ -396,6 +396,21 @@ final class TaskTimingEngine {
     // Unknown/invalid evidence or a missing/stale base uses projectionPoint.
     static String projectionDelta(){
         return """
+            WITH scope AS MATERIALIZED (
+                SELECT CAST(? AS BIGINT) AS generation,CAST(? AS VARCHAR) AS policy_version,
+                       CAST(? AS UUID) AS tenant_id,CAST(? AS UUID) AS task_id,
+                       CAST(? AS BIGINT) AS source_version
+            ), current_event AS MATERIALIZED (
+                SELECT ev.* FROM crm.task_event ev
+                WHERE ev.tenant_id=(SELECT tenant_id FROM scope)
+                  AND ev.task_id=(SELECT task_id FROM scope)
+                  AND ev.new_version=(SELECT source_version FROM scope)
+            ), previous_event AS MATERIALIZED (
+                SELECT ev.* FROM crm.task_event ev
+                WHERE ev.tenant_id=(SELECT tenant_id FROM scope)
+                  AND ev.task_id=(SELECT task_id FROM scope)
+                  AND ev.new_version=(SELECT source_version-1 FROM scope)
+            )
             SELECT t.row_version,
                    CASE WHEN e.to_state IN ('COMPLETED','ARCHIVED') THEN 'VALID'
                         ELSE 'NOT_APPLICABLE' END AS structural_code,
@@ -404,14 +419,15 @@ final class TaskTimingEngine {
                         ELSE NULL END AS completion_candidate_at,
                    p.original_evidence,p.original_due_at,
                    (p.deadline_changed OR e.action_code='DUE_DATE_CHANGED') AS deadline_changed
-            FROM crm.task_item t
+            FROM scope b
+            JOIN crm.task_item t ON t.tenant_id=b.tenant_id AND t.id=b.task_id AND t.row_version=b.source_version
             JOIN crm.task_timing_projection p ON p.tenant_id=t.tenant_id AND p.task_id=t.id
-                AND p.generation=? AND p.policy_version=? AND p.source_version=t.row_version-1
-            JOIN crm.task_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+                AND p.generation=b.generation AND p.policy_version=b.policy_version AND p.source_version=t.row_version-1
+            JOIN current_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
                 AND e.new_version=t.row_version
-            JOIN crm.task_event prior ON prior.tenant_id=t.tenant_id AND prior.task_id=t.id
+            JOIN previous_event prior ON prior.tenant_id=t.tenant_id AND prior.task_id=t.id
                 AND prior.new_version=p.source_version
-            WHERE t.tenant_id=? AND t.id=? AND t.row_version=? AND t.row_version>0
+            WHERE t.row_version>0
               AND e.previous_version=p.source_version AND e.from_state=prior.to_state
               AND e.to_state=t.status AND (%s)
               AND p.original_evidence IN ('KNOWN','KNOWN_NO_DEADLINE')

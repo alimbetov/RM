@@ -38,8 +38,8 @@ class TaskTimingProjectionWriter {
         return refreshInternal(tenant,task,version,incrementalEnabled);
     }
 
-    private boolean applyDelta(UUID tenant,UUID task,long version){
-        int updated=jdbc.update("""
+    static String deltaUpdateSql(){
+        return """
             WITH delta AS MATERIALIZED (%s)
             UPDATE crm.task_timing_projection p SET
                 source_version=d.row_version,
@@ -52,7 +52,11 @@ class TaskTimingProjectionWriter {
             FROM delta d
             WHERE p.tenant_id=? AND p.task_id=? AND p.generation=?
               AND p.policy_version=? AND p.source_version=d.row_version-1
-            """.formatted(TaskTimingEngine.projectionDelta()),
+            """.formatted(TaskTimingEngine.projectionDelta());
+    }
+
+    private boolean applyDelta(UUID tenant,UUID task,long version){
+        int updated=jdbc.update(deltaUpdateSql(),
             GENERATION,TaskTimingEngine.POLICY_VERSION,tenant,task,version,
             tenant,task,GENERATION,TaskTimingEngine.POLICY_VERSION);
         if(updated>1)throw new IllegalStateException("TASK_PROJECTION_DELTA_CARDINALITY");
