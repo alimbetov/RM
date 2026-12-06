@@ -128,6 +128,27 @@ jobs:
           assert not any(cases[0].find(x) is not None for x in ('failure','error','skipped'))
           assert 'RADAR_R5_NATIVE_LIFECYCLE projection-enabled PASS' in p.read_text()
           PY
+      - name: R6 sustained projection-enabled workload and read comparison
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/radar-r6-surefire
+          report=target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
+          original=$(mktemp)
+          had_original=false
+          if test -f "$report"; then
+            mv "$report" "$original"
+            had_original=true
+          fi
+          restore() {
+            if test -f "$report"; then mv "$report" target/radar-r6-surefire/; fi
+            if test "$had_original" = true; then mv "$original" "$report"; else rm -f "$original"; fi
+          }
+          trap restore EXIT
+          mvn -B -ntp -Dtest=TaskCalendarPgPerformanceQualificationTest#f213HundredThousandTasksWithHistoryAndMixedCommands -Drm.radar.f2.performance=true -Drm.radar.r6.performance=true -Drm.tasks.timing-projection.writer-enabled=true -Drm.tasks.timing-projection.incremental-enabled=true test
+          restore
+          trap - EXIT
+          python3 .github/scripts/verify_rm_radar_r6.py
       - name: Independent competition diagnostics (including failed workloads)
         if: always()
         run: |
@@ -141,6 +162,8 @@ jobs:
             target/radar-calendar-performance/
             target/task-crash-evidence/
             target/radar-r3-writer/
+            target/radar-r6-performance/
+            target/radar-r6-surefire/
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml

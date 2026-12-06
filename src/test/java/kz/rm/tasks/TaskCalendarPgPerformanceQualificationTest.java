@@ -21,7 +21,8 @@ import static kz.rm.tasks.TaskTimingSnapshot.Timeliness.*;
 class TaskCalendarPgPerformanceQualificationTest {
     private static final Instant BASE=Instant.parse("2026-11-01T00:00:00Z");
     private static final Instant CUT=BASE.plusSeconds(10*86400);
-    private static final Path REPORT=Path.of("target/radar-calendar-performance");
+    private static final boolean R6=Boolean.getBoolean("rm.radar.r6.performance");
+    private static final Path REPORT=Path.of(R6?"target/radar-r6-performance":"target/radar-calendar-performance");
     private static final int COMMANDS_PER_BLOCK=3000, MIN_OVERLAPPING_READS=100;
     @Autowired TaskTimingCompletionQualificationTest.MutableClock clock;
     @Autowired TaskService tasks;
@@ -34,6 +35,9 @@ class TaskCalendarPgPerformanceQualificationTest {
     @Autowired ReportingHierarchyService hierarchy;
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
+    @Autowired TaskTimingProjectionWriter writer;
+    @Autowired TaskTimingProjectionBackfill backfill;
+    @Autowired TaskTimingProjectionReconciliation reconciliation;
     private SignedJwtTestAuthority authority;
 
     @BeforeEach void startAuthority() throws Exception { authority=SignedJwtTestAuthority.start(); }
@@ -174,14 +178,14 @@ class TaskCalendarPgPerformanceQualificationTest {
                 CASE WHEN v=0 THEN NULL ELSE v-1 END,v,
                 CASE v WHEN 0 THEN r.base WHEN 1 THEN r.base+INTERVAL '1 hour'
                        WHEN 2 THEN r.base+INTERVAL '2 hours'
-                       WHEN 3 THEN r.base+CASE WHEN (r.dense AND r.g%3<>0) OR (NOT r.dense AND r.g%101=1)
+                       WHEN 3 THEN r.base+CASE WHEN (r.dense AND r.g%3<>0) OR (NOT r.dense AND (r.g%101=1 OR (? AND r.g%37=1)))
                                               THEN INTERVAL '12 hours' ELSE INTERVAL '3 days' END
                        ELSE r.base+INTERVAL '4 days' END,
                 CASE WHEN v=2 THEN r.due_at-INTERVAL '1 day' ELSE NULL END,
                 CASE WHEN v=2 THEN r.due_at ELSE NULL END
             FROM rows r CROSS JOIN LATERAL generate_series(0,r.row_version) AS v
-            WHERE r.g%29<>0
-            """,t.id(),java.sql.Timestamp.from(BASE),count,dense);
+            WHERE r.g%29<>0 OR ?
+            """,t.id(),java.sql.Timestamp.from(BASE),count,dense,R6,R6);
     }
     private Population populate(int n)throws Exception{
         var dense=tenant();var sparse=tenant();seed(dense,n/2,true);seed(sparse,n-n/2,false);
@@ -288,6 +292,9 @@ class TaskCalendarPgPerformanceQualificationTest {
     private record Block(List<Long> commands,List<Long> reads,long lockSamples,long lockPositive,
                          List<RadarCompetitionIntervals.Span> commandSpans,List<RadarCompetitionIntervals.Span> readSpans){}
     private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed)throws Exception{
+        return commands(t,task,version,count,mixed,null);
+    }
+    private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand)throws Exception{
         AtomicBoolean stop=new AtomicBoolean();CountDownLatch started=new CountDownLatch(1);
         List<Long> times=new ArrayList<>();
         List<RadarCompetitionIntervals.Span> commandSpans=new ArrayList<>(),readSpans=new ArrayList<>();
@@ -320,6 +327,7 @@ class TaskCalendarPgPerformanceQualificationTest {
                     long start=System.nanoTime();var next=tasks.reschedule(actor,t.id(),task,due,v,request);
                     long end=System.nanoTime();times.add(end-start);commandSpans.add(new RadarCompetitionIntervals.Span(start,end));
                     assertThat(next.version()).isEqualTo(v+1);version[0]=next.version();
+                    if(firstCommand!=null)firstCommand.countDown();
                 }
             }finally{stop.set(true);}
             var locks=observer.get(30,TimeUnit.SECONDS);var reads=reader.get(30,TimeUnit.SECONDS);
@@ -349,6 +357,10 @@ class TaskCalendarPgPerformanceQualificationTest {
             "baselineP95Ms=%.3f%n mixedP95Ms=%.3f%n degradationPercent=%.3f%n",p(base,.95),p(mixed,.95),delta));
         Files.writeString(REPORT.resolve("100000-lock-sampling.csv"),locks);
         assertThat(tasks.getMine(t.manager(),t.id(),task.id()).version()).isEqualTo(v[0]);
+        if(R6){
+            assertThat(projectedVersion(t,task.id())).isEqualTo(v[0]);
+            assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),task.id())).isEqualTo(v[0]+1);
         // Report independent evidence failures even if the first SLA is missed.
         final int measuredOverlap=overlapping;final boolean everyMixedBlock=allMixedOverlap;
@@ -358,10 +370,143 @@ class TaskCalendarPgPerformanceQualificationTest {
             ()->assertThat(p(reads,.95)).as("calendar mixed p95").isLessThanOrEqualTo(200),
             ()->assertThat(delta).as("command degradation p95 percent").isLessThanOrEqualTo(10));
     }
+    // Bulk synthetic setup, not a claim of production backfill throughput.
+    private void seedProjection(Tenant t){
+        int count=jdbc.update("""
+            INSERT INTO crm.task_timing_projection
+             (tenant_id,task_id,generation,source_version,policy_version,completion_structural_code,
+              completion_candidate_at,original_evidence,original_due_at,deadline_changed)
+            SELECT tenant_id,id,1,row_version,'TASK_TIMELINESS_V1',structural_code,
+                   completion_candidate_at,original_evidence,original_due_at,deadline_changed
+            FROM (%s) canonical
+            """.formatted(TaskTimingEngine.projectionTenant()),t.id(),t.id());
+        assertThat(count).isEqualTo(50000);
+        var proof=reconciliation.observe(t.id());
+        assertThat(proof.total()).isEqualTo(50000L);
+        assertThat(proof.completeAtObservation()).isTrue();
+    }
+    private long projectedVersion(Tenant t,UUID id){
+        return jdbc.queryForObject("SELECT source_version FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",
+            Long.class,t.id(),id);
+    }
+    private List<Item> sqlPage(TaskCalendarQueryService.QueryPlan q){
+        return jdbc.query(q.sql(),q.bind(),(rs,n)->new Item(TaskTimingQueryService.map(rs),
+            TaskTitlePolicy.calendarCode(rs.getString("title")),TaskTimingQueryService.instant(rs,"selected_date")));
+    }
+    private void pairedRead(Tenant t,String density,StringBuilder samples)throws Exception{
+        for(int limit:new int[]{20,100}){
+            var first=page(t,filter(true),limit,null);
+            assertThat(first.nextCursor()).isNotNull();
+            for(boolean next:new boolean[]{false,true}){
+                Cursor cursor=next?first.nextCursor():null;
+                var expected=page(t,filter(true),limit,cursor);
+                var f=expected.appliedFilter();var cutoff=expected.evaluatedAt();
+                var canonical=TaskCalendarQueryService.prepareQuery(true,f,cutoff,t.id(),t.staffId(),limit,cursor);
+                var indexed=TaskCalendarQueryService.prepareIndexedProjection(f,cutoff,t.id(),t.staffId(),limit,cursor,false);
+                var shadow=TaskCalendarQueryService.prepareShadow(f,cutoff,t.id(),t.staffId(),limit,cursor,false);
+                assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+                for(int i=-10;i<40;i++){
+                    boolean indexedFirst=i%2==0;
+                    long c,n;List<Item> a,b;
+                    if(indexedFirst){
+                        long start=System.nanoTime();b=sqlPage(indexed);n=System.nanoTime()-start;
+                        start=System.nanoTime();a=sqlPage(canonical);c=System.nanoTime()-start;
+                    }else{
+                        long start=System.nanoTime();a=sqlPage(canonical);c=System.nanoTime()-start;
+                        start=System.nanoTime();b=sqlPage(indexed);n=System.nanoTime()-start;
+                    }
+                    assertThat(b).containsExactlyElementsOf(a);
+                    assertThat(a.subList(0,Math.min(limit,a.size()))).containsExactlyElementsOf(expected.items());
+                    if(i>=0)samples.append(density).append(',').append(limit).append(',').append(next?"next":"first")
+                        .append(',').append(i).append(',').append(indexedFirst?"indexed-first":"canonical-first")
+                        .append(',').append(c).append(',').append(n).append(",true\n");
+                }
+                for(var arm:List.of("canonical","indexed")){
+                    var q=arm.equals("canonical")?canonical:indexed;
+                    String plan=jdbc.query("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+q.sql(),q.bind(),
+                        rs->{if(!rs.next())throw new IllegalStateException("no R6 plan");return rs.getString(1);});
+                    assertThat(plan).contains("Execution Time","Shared Hit Blocks");
+                    Files.writeString(REPORT.resolve(density+"-"+limit+"-"+(next?"next":"first")+"-"+arm+"-plan.json"),plan);
+                }
+            }
+        }
+    }
+    private String diagnostics(){
+        var os=java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+        long cpu=os instanceof com.sun.management.OperatingSystemMXBean m?m.getProcessCpuTime():-1;
+        var gc=java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream()
+            .map(b->b.getName()+":"+b.getCollectionCount()+":"+b.getCollectionTime()).toList();
+        var db=jdbc.queryForMap("SELECT xact_commit,xact_rollback,blks_read,blks_hit,temp_bytes,deadlocks FROM pg_stat_database WHERE datname=current_database()");
+        var wal=jdbc.queryForMap("SELECT wal_records,wal_bytes FROM pg_stat_wal");
+        String pool="unavailable";
+        if(dataSource instanceof RadarSqlProbe.Wrapped wrapped
+                && wrapped.getTargetDataSource() instanceof com.zaxxer.hikari.HikariDataSource hikari){
+            var m=hikari.getHikariPoolMXBean();
+            if(m!=null)pool="active="+m.getActiveConnections()+",idle="+m.getIdleConnections()
+                +",pending="+m.getThreadsAwaitingConnection()+",total="+m.getTotalConnections();
+        }
+        return "process_cpu_ns="+cpu+"\ngc_count_time_ms="+gc+"\npg_database="+db+"\npg_wal="+wal+"\njdbc_pool_snapshot="+pool+"\n";
+    }
+    private void concurrentBackfill(Tenant t)throws Exception{
+        var ids=jdbc.queryForList("SELECT id FROM crm.task_item WHERE tenant_id=? ORDER BY id LIMIT 300",UUID.class,t.id());
+        assertThat(ids).hasSize(300);
+        for(UUID id:ids)assertThat(jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? AND generation=1",t.id(),id)).isEqualTo(1);
+        assertThat(reconciliation.observe(t.id()).missing()).isEqualTo(300L);
+        var task=create(t,BASE.plusSeconds(40*86400));long[] version={task.version()};
+        var firstCommand=new CountDownLatch(1);
+        record Repair(long start,long end,int rows){}
+        try(var pool=Executors.newSingleThreadExecutor()){
+            var repairs=pool.submit(()->{
+                assertThat(firstCommand.await(30,TimeUnit.SECONDS)).isTrue();
+                List<Repair> batches=new ArrayList<>();UUID cursor=null;
+                for(int i=0;i<4;i++){
+                    long start=System.nanoTime();var b=backfill.batch(t.id(),cursor,100);
+                    batches.add(new Repair(start,System.nanoTime(),b.processed()));
+                    assertThat(b.processed()).isEqualTo(100);
+                    cursor=b.nextCursor();
+                }
+                return batches;
+            });
+            var measured=commands(t,task.id(),version,3000,true,firstCommand);
+            var batches=repairs.get(60,TimeUnit.SECONDS);
+            var spans=batches.stream().map(b->new RadarCompetitionIntervals.Span(b.start(),b.end())).toList();
+            int writes=RadarCompetitionIntervals.overlapCount(spans,measured.commandSpans());
+            int reads=RadarCompetitionIntervals.overlapCount(spans,measured.readSpans());
+            save("backfill-mixed-commands",measured.commands());save("backfill-mixed-reads",measured.reads());
+            var csv=new StringBuilder("batch,rows,start_ns,end_ns\n");
+            for(int i=0;i<batches.size();i++){var b=batches.get(i);csv.append(i+1).append(',').append(b.rows()).append(',').append(b.start()).append(',').append(b.end()).append('\n');}
+            Files.writeString(REPORT.resolve("backfill-batches.csv"),csv);
+            Files.writeString(REPORT.resolve("backfill-overlap.txt"),"commandOverlap="+writes+"\nreaderOverlap="+reads+"\n");
+            RadarCompetitionIntervals.write(REPORT,7,measured.commandSpans(),measured.readSpans());
+            assertThat(writes).isPositive();assertThat(reads).isPositive();
+            assertThat(p(measured.reads(),.95)).isLessThanOrEqualTo(200);
+        }
+        assertThat(projectedVersion(t,task.id())).isEqualTo(version[0]);
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        Files.writeString(REPORT.resolve("backfill-coverage.txt"),"missingBefore=300\ncompleteAfter=true\n");
+    }
+    private void r6(Population population)throws Exception{
+        assertThat(writer.enabled()).isTrue();
+        assertThat(Boolean.getBoolean("rm.tasks.timing-projection.incremental-enabled")).isTrue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='crm' AND c.relname IN ('task_item','task_event','task_timing_projection') AND c.relkind='r'
+            """,Long.class)).isEqualTo(3L);
+        seedProjection(population.dense());seedProjection(population.sparse());
+        jdbc.execute("ANALYZE crm.task_timing_projection");
+        Files.writeString(REPORT.resolve("diagnostics-before.txt"),diagnostics());
+        var pairs=new StringBuilder("density,limit,page,pair,order,canonical_ns,indexed_ns,semantic_equal\n");
+        pairedRead(population.dense(),"dense",pairs);pairedRead(population.sparse(),"sparse",pairs);
+        Files.writeString(REPORT.resolve("paired-read.csv"),pairs);
+        try{org.junit.jupiter.api.Assertions.assertAll(()->mixed(population),()->concurrentBackfill(population.dense()));}
+        finally{Files.writeString(REPORT.resolve("diagnostics-after.txt"),diagnostics());}
+    }
+
     @Test void f211OneThousandTasksWithHistory()throws Exception{workload(populate(1000));}
     @Test void f212TenThousandTasksWithHistory()throws Exception{workload(populate(10000));}
     @Test void f213HundredThousandTasksWithHistoryAndMixedCommands()throws Exception{
         var population=populate(100000);
-        org.junit.jupiter.api.Assertions.assertAll(()->workload(population),()->mixed(population));
+        if(R6)r6(population);
+        else org.junit.jupiter.api.Assertions.assertAll(()->workload(population),()->mixed(population));
     }
 }

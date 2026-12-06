@@ -583,7 +583,7 @@ class TaskTimingProjectionPgQualificationTest {
                              java.util.List<java.util.Map<String,Object>> links){}
     private CrmLedger crmLedger(Tenant t,UUID task,UUID source){
         return new CrmLedger(crashLedger(t,task),
-            jdbc.queryForList("SELECT * FROM crm.customer_interaction WHERE tenant_id=? AND id=?",t.id(),source),
+            jdbc.queryForList("SELECT to_jsonb(i)::text AS row_content FROM crm.customer_interaction i WHERE tenant_id=? AND id=?",t.id(),source),
             jdbc.queryForList("SELECT * FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=? ORDER BY new_version",t.id(),source),
             jdbc.queryForList("SELECT * FROM crm.task_crm_followup WHERE tenant_id=? AND task_id=?",t.id(),task));
     }
