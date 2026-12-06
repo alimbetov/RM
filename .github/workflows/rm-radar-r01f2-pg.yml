@@ -154,6 +154,36 @@ jobs:
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_radar_competition_profile.py' -v
           python3 .github/scripts/radar_competition_profile.py target/radar-calendar-performance
+      - name: R6 controlled read-rate and statement diagnostics
+        if: always() && github.ref_name == 'radar-r6-stabilization'
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/radar-r6-controlled
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart "$PG_CONTAINER"
+          ready=false
+          for i in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" psql -U rm -d rm_test -c 'SELECT 1' >/dev/null 2>&1; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c 'SHOW shared_preload_libraries' > target/radar-r6-controlled/profile-config.txt
+          report=target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
+          original=$(mktemp)
+          had_original=false
+          if test -f "$report"; then mv "$report" "$original"; had_original=true; fi
+          restore() {
+            if test -f "$report"; then mv "$report" target/radar-r6-controlled/; fi
+            if test "$had_original" = true; then mv "$original" "$report"; else rm -f "$original"; fi
+          }
+          trap restore EXIT
+          mvn -B -ntp -Dtest=TaskCalendarPgPerformanceQualificationTest#f213HundredThousandTasksWithHistoryAndMixedCommands -Drm.radar.f2.performance=true -Drm.radar.r6.performance=true -Drm.radar.r6.controlled=true -Drm.tasks.timing-projection.writer-enabled=true -Drm.tasks.timing-projection.incremental-enabled=true test
+          restore
+          trap - EXIT
+          python3 .github/scripts/verify_rm_radar_controlled.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -164,6 +194,7 @@ jobs:
             target/radar-r3-writer/
             target/radar-r6-performance/
             target/radar-r6-surefire/
+            target/radar-r6-controlled/
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml

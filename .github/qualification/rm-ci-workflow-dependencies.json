@@ -468,7 +468,7 @@
     },
     {
       "path": ".github/workflows/rm-radar-r01f2-pg.yml",
-      "reviewedBlob": "9b6a72dc78960a72fd85578bc2b810a607397ee9",
+      "reviewedBlob": "fb4f2ba4ab79b4b7373744b6311c4c17b797f34e",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": false,
       "directReview": [
@@ -478,11 +478,12 @@
         "RADAR_OPT_R3_Q_PAIRED_BENCHMARK_STATIC_REVIEW",
         "RADAR_OPT_R5_NATIVE_AND_CRM_CRASH_STATIC_REVIEW",
         "RADAR_OPT_R6_SUSTAINED_WORKLOAD_STATIC_REVIEW",
-        "RADAR_R6_ISOLATED_STABILIZATION_STATIC_REVIEW"
+        "RADAR_R6_ISOLATED_STABILIZATION_STATIC_REVIEW",
+        "RADAR_R6_CONTROLLED_DIAGNOSTIC_STATIC_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "d5108e9e5fc034c9016db08e4971bc414c6a0499"
+      "previousReviewedBlob": "9b6a72dc78960a72fd85578bc2b810a607397ee9"
     },
     {
       "path": ".github/workflows/rm-seller-edit-r0-postgresql.yml",

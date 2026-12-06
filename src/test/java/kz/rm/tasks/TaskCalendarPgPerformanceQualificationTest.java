@@ -22,7 +22,9 @@ class TaskCalendarPgPerformanceQualificationTest {
     private static final Instant BASE=Instant.parse("2026-11-01T00:00:00Z");
     private static final Instant CUT=BASE.plusSeconds(10*86400);
     private static final boolean R6=Boolean.getBoolean("rm.radar.r6.performance");
-    private static final Path REPORT=Path.of(R6?"target/radar-r6-performance":"target/radar-calendar-performance");
+    private static final boolean CONTROLLED=Boolean.getBoolean("rm.radar.r6.controlled");
+    private static final Path REPORT=Path.of(CONTROLLED?"target/radar-r6-controlled":R6?"target/radar-r6-performance":"target/radar-calendar-performance");
+    private static final long CONTROLLED_READ_PERIOD_NS=20_000_000L;
     private static final int COMMANDS_PER_BLOCK=3000, MIN_OVERLAPPING_READS=100;
     @Autowired TaskTimingCompletionQualificationTest.MutableClock clock;
     @Autowired TaskService tasks;
@@ -301,6 +303,10 @@ class TaskCalendarPgPerformanceQualificationTest {
     }
     private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand,
             java.util.function.Function<VerifiedActor,List<Item>> candidate,List<Item> expected)throws Exception{
+        return commands(t,task,version,count,mixed,firstCommand,candidate,expected,0);
+    }
+    private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand,
+            java.util.function.Function<VerifiedActor,List<Item>> candidate,List<Item> expected,long readPeriodNs)throws Exception{
         AtomicBoolean stop=new AtomicBoolean();CountDownLatch started=new CountDownLatch(1);
         List<Long> times=new ArrayList<>();
         List<RadarCompetitionIntervals.Span> commandSpans=new ArrayList<>(),readSpans=new ArrayList<>();
@@ -308,9 +314,16 @@ class TaskCalendarPgPerformanceQualificationTest {
             var reader=pool.submit(()->{
                 List<Long> reads=new ArrayList<>();
                 if(!mixed){started.countDown();return reads;}
+                long nextRead=System.nanoTime();
                 while(!stop.get()){
+                    if(readPeriodNs>0){
+                        long remaining=nextRead-System.nanoTime();
+                        if(remaining>0)TimeUnit.NANOSECONDS.sleep(remaining);
+                        if(stop.get())break;
+                    }
                     var actor=t.staff();var f=filter(true);
                     long start=System.nanoTime();
+                    if(readPeriodNs>0)nextRead=start+readPeriodNs;
                     var items=candidate==null?calendar.listMine(actor,t.id(),f,100,null).items():candidate.apply(actor);
                     long end=System.nanoTime();reads.add(end-start);readSpans.add(new RadarCompetitionIntervals.Span(start,end));
                     assertThat(items).hasSize(100);
@@ -599,6 +612,76 @@ class TaskCalendarPgPerformanceQualificationTest {
             ()->assertThat(degradation).as("indexed mixed command degradation p95 percent").isLessThanOrEqualTo(10));
     }
 
+    // Separate diagnostic run; original uncapped gates are unchanged.
+    private void controlled(Population population)throws Exception{
+        assertThat(R6&&CONTROLLED&&writer.enabled()).isTrue();
+        assertThat(Boolean.getBoolean("rm.tasks.timing-projection.incremental-enabled")).isTrue();
+        seedProjection(population.dense());seedProjection(population.sparse());
+        jdbc.execute("ANALYZE crm.task_timing_projection");
+        var t=population.dense();
+        var task=create(t,BASE.plusSeconds(40*86400));long[] version={task.version()};
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        var reference=page(t,filter(true),100,null);
+        assertThat(reference.items()).hasSize(100);
+        var canonicalPlan=TaskCalendarQueryService.prepareQuery(true,true,false,reference.appliedFilter(),
+            reference.evaluatedAt(),t.id(),t.staffId(),100,null,false);
+        var indexedPlan=TaskCalendarQueryService.prepareIndexedProjection(reference.appliedFilter(),
+            reference.evaluatedAt(),t.id(),t.staffId(),100,null,false);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        java.util.function.Function<TaskCalendarQueryService.QueryPlan,java.util.function.Function<VerifiedActor,List<Item>>> reader=q->actor->tx.execute(status->{
+            UUID user=actor.userId();
+            assertThat(user).isEqualTo(t.staffId());
+            readAuthorization.requireTaskRead(user,t.id());
+            var rows=sqlPage(q);
+            actor.userId();
+            return List.copyOf(rows.subList(0,Math.min(100,rows.size())));
+        });
+        var canonical=reader.apply(canonicalPlan);var indexed=reader.apply(indexedPlan);
+        assertThat(canonical.apply(t.staff())).containsExactlyElementsOf(reference.items());
+        assertThat(indexed.apply(t.staff())).containsExactlyElementsOf(reference.items());
+        commands(t,task.id(),version,20,false);
+        commands(t,task.id(),version,20,true,null,canonical,reference.items(),CONTROLLED_READ_PERIOD_NS);
+        commands(t,task.id(),version,20,true,null,indexed,reference.items(),CONTROLLED_READ_PERIOD_NS);
+        String[] order={"baseline","canonical","indexed","indexed","canonical","baseline"};
+        var summary=new StringBuilder("block,arm,commands,reads,overlap,readStartRate,commandP95Ms,readerP95Ms\n");
+        for(int i=0;i<order.length;i++){
+            String arm=order[i];boolean mixed=!arm.equals("baseline");
+            var read=arm.equals("canonical")?canonical:indexed;
+            Files.writeString(REPORT.resolve("block"+(i+1)+"-before.txt"),diagnostics());
+            jdbc.execute("SELECT pg_stat_statements_reset()");
+            var b=commands(t,task.id(),version,COMMANDS_PER_BLOCK,mixed,null,read,reference.items(),CONTROLLED_READ_PERIOD_NS);
+            String profile=jdbc.queryForObject("""
+                SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY s.total_exec_time DESC),'[]'::jsonb)::text
+                FROM (SELECT queryid,query,calls,rows,total_exec_time,total_plan_time,
+                             shared_blks_hit,shared_blks_read,shared_blks_dirtied,shared_blks_written,
+                             temp_blks_read,temp_blks_written,wal_records,wal_bytes
+                      FROM pg_stat_statements WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+                        AND calls>0) s
+                """,String.class);
+            Files.writeString(REPORT.resolve("block"+(i+1)+"-statements.json"),profile);
+            Files.writeString(REPORT.resolve("block"+(i+1)+"-after.txt"),diagnostics());
+            RadarCompetitionIntervals.write(REPORT,i+1,b.commandSpans(),b.readSpans());
+            save("controlled-command-block"+(i+1),b.commands());
+            int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
+            double rate=0,readP95=0;
+            if(mixed){
+                assertThat(b.readSpans().size()).isGreaterThan(1);
+                long elapsed=b.readSpans().getLast().start()-b.readSpans().getFirst().start();
+                rate=(b.readSpans().size()-1)*1e9/elapsed;
+                readP95=p(b.reads(),.95);
+                save("controlled-read-block"+(i+1),b.reads());
+            }
+            summary.append(String.format(Locale.ROOT,"%d,%s,%d,%d,%d,%.9f,%.9f,%.9f%n",
+                i+1,arm,b.commands().size(),b.reads().size(),overlap,rate,p(b.commands(),.95),readP95));
+            Files.writeString(REPORT.resolve("controlled-blocks.csv"),summary);
+        }
+        assertThat(projectedVersion(t,task.id())).isEqualTo(version[0]);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),task.id())).isEqualTo(version[0]+1);
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        assertThat(page(t,filter(true),100,null).items()).containsExactlyElementsOf(reference.items());
+        Files.writeString(REPORT.resolve("controlled-parity.txt"),"complete=true\npageEqual=true\n");
+    }
+
     private void r6(Population population)throws Exception{
         assertThat(writer.enabled()).isTrue();
         assertThat(Boolean.getBoolean("rm.tasks.timing-projection.incremental-enabled")).isTrue();
@@ -620,7 +703,8 @@ class TaskCalendarPgPerformanceQualificationTest {
     @Test void f212TenThousandTasksWithHistory()throws Exception{workload(populate(10000));}
     @Test void f213HundredThousandTasksWithHistoryAndMixedCommands()throws Exception{
         var population=populate(100000);
-        if(R6)r6(population);
+        if(CONTROLLED)controlled(population);
+        else if(R6)r6(population);
         else org.junit.jupiter.api.Assertions.assertAll(()->workload(population),()->mixed(population));
     }
 }
