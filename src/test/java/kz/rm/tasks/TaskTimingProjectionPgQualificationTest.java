@@ -169,7 +169,67 @@ class TaskTimingProjectionPgQualificationTest {
         assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
         jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
         assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
+        indexedPersonalPages();
     }
+
+    private TaskCalendarQueryService.Filter earlyFilter(TaskCalendarQueryService.Perspective perspective,
+            java.util.Set<TaskState> states){
+        var today=Instant.now().atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        return new TaskCalendarQueryService.Filter(perspective,states,
+            java.util.Set.of(TaskTimingSnapshot.Timeliness.EARLY_50),TaskCalendarQueryService.DateBasis.COMPLETED,
+            today.minusDays(1),today.plusDays(2),"UTC",false);
+    }
+    private void indexedShadow(TaskCalendarQueryService.Page page,UUID tenant,UUID user,
+                               int limit,TaskCalendarQueryService.Cursor after,boolean managed,boolean expected){
+        assertThat(TaskCalendarQueryService.indexedProjectionEligible(page.appliedFilter())).isTrue();
+        var q=TaskCalendarQueryService.prepareShadow(page.appliedFilter(),page.evaluatedAt(),tenant,user,limit,after,managed);
+        assertThat(q.sql()).contains("p.completion_candidate_at","page_keys AS MATERIALIZED","p.source_version");
+        assertThat(jdbc.query(q.sql(),q.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(expected);
+    }
+    private UUID completeEarly(Tenant t,String key,boolean archive){
+        var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),
+            Instant.now().plusSeconds(7*86400),key);
+        tasks.start(t.staff(),t.id(),x.id(),0);
+        tasks.complete(t.staff(),t.id(),x.id(),1);
+        if(archive)tasks.archive(t.manager(),t.id(),x.id(),2);
+        return x.id();
+    }
+    private void indexedPersonalPages(){
+        var t=tenant();
+        UUID first=completeEarly(t,"indexed-first",false),second=completeEarly(t,"indexed-second",true);
+        var other=tenant();
+        completeEarly(other,"indexed-first",false);
+        var states=java.util.Set.of(TaskState.COMPLETED,TaskState.ARCHIVED);
+        var filter=earlyFilter(TaskCalendarQueryService.Perspective.MINE_ASSIGNED,states);
+        var p=calendar.listMine(t.staff(),t.id(),filter,1,null);
+        assertThat(p.items()).hasSize(1);
+        assertThat(p.hasMore()).isTrue();
+        indexedShadow(p,t.id(),t.staff().userId(),1,null,false,true);
+        var next=calendar.listMine(t.staff(),t.id(),filter,1,p.nextCursor());
+        assertThat(next.items()).hasSize(1);
+        assertThat(next.hasMore()).isFalse();
+        indexedShadow(next,t.id(),t.staff().userId(),1,p.nextCursor(),false,true);
+        assertThat(java.util.List.of(p.items().getFirst().timing().taskId(),next.items().getFirst().timing().taskId()))
+            .containsExactlyInAnyOrder(first,second);
+        var archived=earlyFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,java.util.Set.of(TaskState.ARCHIVED));
+        var only=calendar.listMine(t.staff(),t.id(),archived,10,null);
+        assertThat(only.items()).extracting(i->i.timing().taskId()).containsExactly(second);
+        indexedShadow(only,t.id(),t.staff().userId(),10,null,false,true);
+        var created=earlyFilter(TaskCalendarQueryService.Perspective.MINE_CREATED,states);
+        var manager=calendar.listMine(t.manager(),t.id(),created,10,null);
+        assertThat(manager.items()).hasSize(2);
+        indexedShadow(manager,t.id(),t.manager().userId(),10,null,false,true);
+        // Existing event version is valid as a FK but stale for this source.
+        jdbc.update("UPDATE crm.task_timing_projection SET source_version=1 WHERE tenant_id=? AND task_id=?",t.id(),first);
+        indexedShadow(p,t.id(),t.staff().userId(),1,null,false,false);
+        assertThat(calendar.listMine(t.staff(),t.id(),filter,10,null).items()).hasSize(2);
+        // Reference remains available; the shadow comparison is not activation.
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),first);
+        indexedShadow(p,t.id(),t.staff().userId(),1,null,false,false);
+        assertThat(backfill.batch(t.id(),null,10).processed()).isEqualTo(2);
+        indexedShadow(p,t.id(),t.staff().userId(),1,null,false,true);
+    }
+
     private static final Instant DUE=Instant.parse("2027-02-01T08:00:00Z");
     @org.junit.jupiter.api.BeforeEach void pgOnly() throws Exception {
         try(var c=dataSource.getConnection()){
@@ -272,8 +332,16 @@ class TaskTimingProjectionPgQualificationTest {
         assertThat(page.items()).extracting(i->i.timing().taskId()).containsExactly(x.id());
         var shadow=TaskCalendarQueryService.prepareShadow(page.appliedFilter(),page.evaluatedAt(),t.id(),supervisor,1,null,true);
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        var completed=completeEarly(t,"indexed-managed",false);
+        var early=earlyFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,java.util.Set.of(TaskState.COMPLETED));
+        var earlyPage=calendar.listManaged(actor,t.id(),early,10,null);
+        assertThat(earlyPage.items()).extracting(i->i.timing().taskId()).containsExactly(completed);
+        indexedShadow(earlyPage,t.id(),supervisor,10,null,true,true);
         hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),null,2);
         assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
+        var detached=calendar.listManaged(actor,t.id(),early,10,null);
+        assertThat(detached.items()).isEmpty();
+        indexedShadow(detached,t.id(),supervisor,10,null,true,true);
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
         jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
