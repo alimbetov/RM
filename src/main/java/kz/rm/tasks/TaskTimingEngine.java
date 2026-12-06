@@ -359,6 +359,23 @@ final class TaskTimingEngine {
         return classify(true,dates);
     }
 
+    // Only for prepareIndexedProjection's materialized, fully admitted page.
+    // These are the same date facts as projectedRelation, computed from the
+    // already selected rows rather than querying the underlying tables again.
+    static String indexedPageRelation(){
+        String dates="""
+            SELECT k.id,k.status,k.due_at,k.row_version,k.created_at,k.title,k.assignee_user_id,
+                   k.created_by,k.tenant_id,c.evaluated_at,
+                   CASE WHEN k.completion_structural_code='VALID' AND k.completion_candidate_at>c.evaluated_at
+                        THEN 'AFTER_CUTOFF' ELSE k.completion_structural_code END AS completion_evidence,
+                   CASE WHEN k.completion_structural_code='VALID' AND k.completion_candidate_at<=c.evaluated_at
+                        THEN k.completion_candidate_at END AS completed_at,
+                   k.original_due_at,k.original_evidence,k.deadline_changed,k.selected_date
+            FROM page_keys k CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
+            """;
+        return classify(true,dates);
+    }
+
     private static String originalValidity(){
         return """
             CASE WHEN ev.event_count=CAST(t.row_version AS NUMERIC(30,0))+1

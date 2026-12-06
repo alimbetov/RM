@@ -243,7 +243,11 @@ public class TaskCalendarQueryService {
         // live task lookup. Filter membership, date, source version and
         // timing before LIMIT. No cached membership or permission facts.
         String keys="""
-            SELECT p.task_id AS id,p.completion_candidate_at AS selected_date
+            SELECT t.id,t.status,t.due_at,t.row_version,t.created_at,t.title,
+                   t.assignee_user_id,t.created_by,t.tenant_id,
+                   p.completion_structural_code,p.completion_candidate_at,
+                   p.original_due_at,p.original_evidence,p.deadline_changed,
+                   p.completion_candidate_at AS selected_date
             FROM crm.task_timing_projection p
             JOIN LATERAL (
                 SELECT t.* FROM crm.task_item t
@@ -264,15 +268,11 @@ public class TaskCalendarQueryService {
             +TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at")+")"
             +(after==null?"":" AND (p.completion_candidate_at,p.task_id)>(?,?) ")
             +" ORDER BY p.completion_candidate_at,p.task_id LIMIT ?";
-        String relation=TaskTimingEngine.projectedRelation(managed);
-        // Restrict enrichment to the already fully validated page; all CTEs
-        // and the coverage/reference comparison see one statement snapshot.
-        String anchor="WHERE t.tenant_id=? AND ";
-        if(relation.split(java.util.regex.Pattern.quote(anchor),-1).length!=2)
-            throw new IllegalStateException("TASK_INDEXED_PROJECTION_RELATION");
-        relation=relation.replace(anchor,anchor+"t.id IN (SELECT id FROM page_keys) AND ");
-        String statement="WITH page_keys AS MATERIALIZED ("+keys+") SELECT cal.*,k.selected_date FROM ("+
-            relation+") cal JOIN page_keys k ON k.id=cal.id ORDER BY k.selected_date,k.id";
+        // Membership, live version, tenant, perspective and timing predicates
+        // are all applied before LIMIT above. Retain the admitted payload in
+        // the same statement snapshot: no second task or projection lookup.
+        String statement="WITH page_keys AS MATERIALIZED ("+keys+") SELECT cal.* FROM ("+
+            TaskTimingEngine.indexedPageRelation()+") cal ORDER BY selected_date,id";
         return new QueryPlan(statement,(ps,offset)->{
             int i=offset+1;
             ps.setObject(i++,tenant);
@@ -282,8 +282,7 @@ public class TaskCalendarQueryService {
             if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
             if(after!=null){timestamp(ps,i++,after.lastDate());ps.setObject(i++,after.lastTaskId());}
             ps.setInt(i++,limit+1);
-            timestamp(ps,i++,cutoff);ps.setObject(i++,tenant);
-            ps.setObject(i++,user);ps.setObject(i++,user);if(managed)ps.setObject(i,user);
+            timestamp(ps,i,cutoff);
         });
     }
 
