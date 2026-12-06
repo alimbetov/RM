@@ -88,6 +88,11 @@ class TaskTimingProjectionPgQualificationTest {
     @Autowired TenantEmployeeSeparationService separation;
     @Autowired TenantMemberEnrollmentService enrollment;
     @Autowired EmployeeResponsibilityRecoveryService responsibility;
+    @Autowired kz.rm.crm.AuthenticatedCrmCommands customers;
+    @Autowired kz.rm.crm.CrmInteractionService interactions;
+    @Autowired kz.rm.security.kms.TenantKeyService keys;
+    @Autowired TaskCrmFollowupService followups;
+    @Autowired TaskCrmReconciliationService crmReconciliation;
     @Test void qualificationLifecycleAndRecovery() throws Exception {
         var t=tenant();
         var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-fence-001");
@@ -321,7 +326,10 @@ class TaskTimingProjectionPgQualificationTest {
         additionalOwnerParity();
         securityLifecycleProjectionIntegrity();
         independentJvmDeadlineRecovery();
-        if(Boolean.getBoolean("rm.radar.r3.benchmark"))longHistoryWriterBenchmark();
+        if(Boolean.getBoolean("rm.radar.r3.benchmark")){
+            independentJvmCrmCancellationRecovery();
+            longHistoryWriterBenchmark();
+        }
     }
 
     private void incrementalSelectionAndFallback(){
@@ -570,6 +578,52 @@ class TaskTimingProjectionPgQualificationTest {
             jdbc.queryForList("SELECT * FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version",t.id(),task),
             jdbc.queryForList("SELECT * FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=? ORDER BY generation",t.id(),task));
     }
+    private record CrmLedger(CrashLedger task,java.util.List<java.util.Map<String,Object>> source,
+                             java.util.List<java.util.Map<String,Object>> sourceEvents,
+                             java.util.List<java.util.Map<String,Object>> links){}
+    private CrmLedger crmLedger(Tenant t,UUID task,UUID source){
+        return new CrmLedger(crashLedger(t,task),
+            jdbc.queryForList("SELECT * FROM crm.customer_interaction WHERE tenant_id=? AND id=?",t.id(),source),
+            jdbc.queryForList("SELECT * FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=? ORDER BY new_version",t.id(),source),
+            jdbc.queryForList("SELECT * FROM crm.task_crm_followup WHERE tenant_id=? AND task_id=?",t.id(),task));
+    }
+
+    private void independentJvmCrmCancellationRecovery() throws Exception {
+        var t=tenant();
+        UUID role=jdbc.queryForObject("SELECT role_id FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            UUID.class,t.id(),t.manager().userId());
+        roles.grant(t.owner(),t.id(),role,DomainPermission.CRM_WRITE);
+        keys.provision(t.id());
+        var customer=customers.createCompany(t.manager(),t.id(),"Radar CRM qualification",null);
+        var source=interactions.record(t.manager(),t.id(),customer.id(),null,
+            kz.rm.crm.CrmInteractionService.Kind.CALL,t.manager().userId(),
+            Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS),DUE,"r5-crm-source");
+        var task=followups.create(t.manager(),t.id(),source.id(),"Review order",t.staff().userId(),DUE,"r5-crm-followup");
+        var before=crmLedger(t,task.id(),source.id());
+        assertThat(followups.create(t.manager(),t.id(),source.id(),"Review order",t.staff().userId(),DUE,"r5-crm-followup").id()).isEqualTo(task.id());
+        assertThat(crmLedger(t,task.id(),source.id())).isEqualTo(before);
+        assertThatThrownBy(()->crmReconciliation.reconcileCancelled(t.manager(),t.id(),source.id(),task.id(),0,"r5-open-source-denied"))
+            .hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
+        assertThat(crmLedger(t,task.id(),source.id())).isEqualTo(before);
+        String key="r5-crm-crash-"+UUID.randomUUID();
+        TaskCrashWorker.run("crm-before",91,t.id(),task.id(),t.manager().userId(),DUE,key,source.id());
+        assertThat(crmLedger(t,task.id(),source.id())).isEqualTo(before);
+        TaskCrashWorker.run("crm-after",92,t.id(),task.id(),t.manager().userId(),DUE,key,source.id());
+        var committed=crmLedger(t,task.id(),source.id());
+        assertThat(committed.sourceEvents()).hasSize(2);
+        assertThat(committed.links()).isEqualTo(before.links());
+        assertThat(committed.task().events()).hasSize(2);
+        assertThat(projected(t,task.id())).isEqualTo(1);
+        assertThat(interactions.get(t.manager(),t.id(),source.id()).status()).isEqualTo(kz.rm.crm.CrmInteractionService.Status.CANCELLED);
+        assertThat(tasks.getMine(t.manager(),t.id(),task.id()).state()).isEqualTo(TaskState.CANCELLED);
+        assertThat(crmReconciliation.pending(t.manager(),t.id(),source.id(),10)).isEmpty();
+        assertThat(tasks.historyMine(t.manager(),t.id(),task.id(),10).getFirst().reasonCode()).isEqualTo("SOURCE_CANCELLED");
+        parity(t,task.id());
+        TaskCrashWorker.run("crm-retry",0,t.id(),task.id(),t.manager().userId(),DUE,key,source.id());
+        assertThat(crmLedger(t,task.id(),source.id())).isEqualTo(committed);
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+    }
+
     private void independentJvmDeadlineRecovery() throws Exception {
         var t=tenant();
         var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"fas-crash-create-"+UUID.randomUUID());

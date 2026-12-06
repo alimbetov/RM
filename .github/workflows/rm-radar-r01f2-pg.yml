@@ -110,9 +110,23 @@ jobs:
                   print(f'RADAR_R3_BENCHMARK history={history} path={path} n=40 p50_ms={statistics.median(ns)/1e6:.3f} p95_ms={ns[37]/1e6:.3f}')
           print('RADAR_R3_BENCHMARK paired branch/parity evidence PASS: 120/120')
           evidence=Path('target/task-crash-evidence')
-          for mode,code in (('before',91),('after',92),('retry',0)):
+          for mode,code in (('before',91),('after',92),('retry',0),('crm-before',91),('crm-after',92),('crm-retry',0)):
               logs=list(evidence.glob(f'{mode}-*.log'))
               assert logs and any(f'TASK_CRASH_BOUNDARY {mode} {code}' in p.read_text(errors='replace') for p in logs),mode
+          PY
+      - name: Projection-enabled Native Session cross-domain qualification
+        if: always()
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Dtest=IamNativeHttpQualificationTest#suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions -Drm.radar.r5.native=true -Drm.tasks.timing-projection.writer-enabled=true -Drm.tasks.timing-projection.incremental-enabled=true test
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as E
+          p=Path('target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml')
+          cases=list(E.parse(p).getroot().iter('testcase'))
+          assert len(cases)==1 and cases[0].attrib['name']=='suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions'
+          assert not any(cases[0].find(x) is not None for x in ('failure','error','skipped'))
+          assert 'RADAR_R5_NATIVE_LIFECYCLE projection-enabled PASS' in p.read_text()
           PY
       - name: Independent competition diagnostics (including failed workloads)
         if: always()
@@ -131,4 +145,5 @@ jobs:
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionTest.xml
+            target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
           if-no-files-found: error

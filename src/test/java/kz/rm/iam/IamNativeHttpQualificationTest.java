@@ -1345,6 +1345,7 @@ class IamNativeHttpQualificationTest {
         // CRM -> linked task -> execution, using the recovered interaction and current reporting line.
         String followupBody=mapper.writeValueAsString(java.util.Map.of("title","Review order",
             "assigneeUserId",employeeId.toString(),"dueAt",due,"requestKey","journey_crm_followup_001"));
+        if(Boolean.getBoolean("rm.radar.r5.native"))assertRadarProjectionVersions(tenant);
         var beforeFollowup=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
         NativeBusinessInvariantEvidence.failCrmLinkInsert(jdbc,tenant,UUID.fromString(interactionId),
             ()->mvc.perform(write(post(interaction+"/tasks"),owner,ownerCsrf).content(followupBody)).andReturn());
@@ -1595,6 +1596,17 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(tasksRoot+"/"+followupId).secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"));
         NativeBusinessInvariantEvidence.unchanged(jdbc,afterReconcile,"Tasks reconciliation replay and immutable history");
+        if(Boolean.getBoolean("rm.radar.r5.native")){
+            assertRadarProjectionVersions(tenant);
+            assertThat(jdbc.queryForObject("""
+                SELECT completion_structural_code FROM crm.task_timing_projection
+                WHERE tenant_id=? AND task_id=? AND generation=1
+                """,String.class,tenant,UUID.fromString(followupId))).isEqualTo("VALID");
+            assertThat(jdbc.queryForObject("""
+                SELECT completion_structural_code FROM crm.task_timing_projection
+                WHERE tenant_id=? AND task_id=? AND generation=1
+                """,String.class,tenant,UUID.fromString(reconcileId))).isEqualTo("NOT_APPLICABLE");
+        }
         // F2.2A/B: actual employee commands commit before waiting offboard.
         if(NativeBusinessInvariantEvidence.postgres(jdbc)){
             UUID xdRaceTask=UUID.fromString(mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf)
@@ -1640,6 +1652,21 @@ class IamNativeHttpQualificationTest {
                 .content(xdCrmComplete)).andExpect(status().isForbidden());
             NativeBusinessInvariantEvidence.unchanged(jdbc,xdAfterOffboard,"business-first commits survive offboard; stale commands denied");
         }
+        if(Boolean.getBoolean("rm.radar.r5.native")){
+            assertRadarProjectionVersions(tenant);
+            System.out.println("RADAR_R5_NATIVE_LIFECYCLE projection-enabled PASS");
+        }
+    }
+
+    private void assertRadarProjectionVersions(UUID tenant) throws Exception {
+        assertThat(NativeBusinessInvariantEvidence.postgres(jdbc)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_item WHERE tenant_id=?",Long.class,tenant)).isPositive();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.task_item t LEFT JOIN crm.task_timing_projection p
+              ON p.tenant_id=t.tenant_id AND p.task_id=t.id AND p.generation=1
+            WHERE t.tenant_id=? AND (p.task_id IS NULL OR p.source_version<>t.row_version
+                OR p.policy_version<>'TASK_TIMELINESS_V1')
+            """,Long.class,tenant)).isZero();
     }
 
     @Test void readyPickerOffboardingAndRehireUseNativeHttp() throws Exception {

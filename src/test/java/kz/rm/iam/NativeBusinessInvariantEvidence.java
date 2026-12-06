@@ -54,6 +54,7 @@ final class NativeBusinessInvariantEvidence {
         if(!postgres(jdbc))return null; // H2 retains the ordinary HTTP/status assertions.
         Map<String,List<String>> result=new TreeMap<>();
         var tables=new ArrayList<>(commerce?SALES_TABLES:TASK_TABLES);
+        if(!commerce&&Boolean.getBoolean("rm.radar.r5.native"))tables.add("crm.task_timing_projection");
         tables.addAll(IAM_TABLES);
         for(String table:tables){
             // The table identifiers originate only from fixed test inventories.
