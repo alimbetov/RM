@@ -344,6 +344,123 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post("/api/v1/iam/auth/logout"),session,fresh)).andExpect(status().isNoContent());
         mvc.perform(get(currency).secure(true).cookie(session)).andExpect(status().isUnauthorized());
     }
+    // Test-only committed state fixtures: exercise the actual Native admission
+    // without pretending to execute the IAM lifecycle. Restore only this fresh
+    // test buyer so the existing successful journey can proceed.
+    private void assertBuyerPickupStateFences(UUID tenant,UUID order,UUID buyerId,Cookie buyer,Cookie csrf,
+                                              String proofPath,String changePath,long version) throws Exception {
+        assertThat(jdbc.update("UPDATE public.iam_user_account SET status='SUSPENDED' WHERE id=? AND status='ACTIVE'",buyerId)).isEqualTo(1);
+        try{
+            assertBuyerPickupDenied(tenant,order,buyer,csrf,proofPath,changePath,version,"suspended fixture");
+        }finally{
+            assertThat(jdbc.update("UPDATE public.iam_user_account SET status='ACTIVE' WHERE id=? AND status='SUSPENDED'",buyerId)).isEqualTo(1);
+        }
+        UUID identity=jdbc.queryForObject("""
+            SELECT id FROM public.iam_email_identity
+            WHERE current_owner_id=? AND lifecycle_state='CURRENT' AND verified_at IS NOT NULL
+            """,UUID.class,buyerId);
+        assertThat(jdbc.update("""
+            UPDATE public.iam_email_identity
+            SET lifecycle_state='HISTORICAL',current_owner_id=NULL,active_lookup_hmac=NULL
+            WHERE id=? AND current_owner_id=? AND lifecycle_state='CURRENT'
+            """,identity,buyerId)).isEqualTo(1);
+        try{
+            assertBuyerPickupDenied(tenant,order,buyer,csrf,proofPath,changePath,version,"no current verified identity fixture");
+        }finally{
+            assertThat(jdbc.update("""
+                UPDATE public.iam_email_identity
+                SET lifecycle_state='CURRENT',current_owner_id=user_id,active_lookup_hmac=lookup_hmac
+                WHERE id=? AND user_id=? AND lifecycle_state='HISTORICAL' AND verified_at IS NOT NULL
+                """,identity,buyerId)).isEqualTo(1);
+        }
+    }
+
+    private void assertBuyerPickupDenied(UUID tenant,UUID order,Cookie buyer,Cookie csrf,
+                                         String proofPath,String changePath,long version,String phase) throws Exception {
+        var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        // The shared commerce snapshot does not include preparation exceptions;
+        // explicitly protect that owner table as well.
+        var exceptions=jdbc.queryForList("""
+            SELECT *
+            FROM crm.sales_preparation_exception WHERE tenant_id=? ORDER BY id
+            """,tenant);
+        for(String requestKey:java.util.List.of("qr_http_proof_001","hq_lifecycle_new_proof")){
+            mvc.perform(write(post(proofPath),buyer,csrf)
+                .content("{\"requestKey\":\""+requestKey+"\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SESSION"))
+                .andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.rawProof").doesNotExist());
+        }
+        long currentVersion=jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order);
+        for(String requestKey:java.util.List.of("qr_http_buyer_change","hq_lifecycle_new_change")){
+            long submittedVersion=requestKey.equals("qr_http_buyer_change")?version:currentVersion;
+            mvc.perform(write(post(changePath),buyer,csrf)
+                .content("{\"expectedVersion\":"+submittedVersion+",\"requestKey\":\""+requestKey+"\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SESSION"))
+                .andExpect(header().string("Cache-Control","no-store"));
+        }
+        NativeBusinessInvariantEvidence.unchanged(jdbc,before,phase);
+        assertThat(jdbc.queryForList("""
+            SELECT *
+            FROM crm.sales_preparation_exception WHERE tenant_id=? ORDER BY id
+            """,tenant)).as(phase+" / preparation exceptions").isEqualTo(exceptions);
+    }
+
+    // Actual IAM lifecycle on a terminal order. Old sessions must be rejected;
+    // replacement/restored sessions must retain ownership of the same order.
+    private void assertBuyerPickupTerminalLifecycle(UUID tenant,UUID order,UUID buyerId,UUID adminId,
+            Cookie admin,Cookie buyer,Cookie csrf,String ref,long version) throws Exception {
+        String buyerRoot="/api/v1/buyer/orders/by-qr/"+ref;
+        String proofPath=buyerRoot+"/pickup-proof",changePath=buyerRoot+"/request-change";
+        var beforeLifecycle=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        String source="198.51.100.83",newEmail=unusedLifecycleMailbox(-1);
+        mvc.perform(write(post("/api/v1/iam/me/email-change-requests"),buyer,csrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"email\":\""+newEmail+"\"}")).andExpect(status().isOk());
+        Proof change=queuedProof(newEmail,"CHANGE_EMAIL");
+        mvc.perform(write(post("/api/v1/iam/me/email-change-confirmations"),buyer,csrf)
+            .with(r->{r.setRemoteAddr(source);return r;})
+            .content("{\"challengeId\":\""+change.id()+"\",\"proof\":\""+change.token()+"\"}"))
+            .andExpect(status().isNoContent());
+        assertBuyerPickupDenied(tenant,order,buyer,csrf,proofPath,changePath,version,"old session after real email replacement");
+        Cookie replacement=loginForLifecycle(newEmail,"long http password 123",source);
+        assertThat(nativeSessions.withActor(replacement.getValue(),VerifiedActor::userId)).isEqualTo(buyerId);
+        mvc.perform(get(buyerRoot).secure(true).cookie(replacement)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderId").value(order.toString())).andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        // Explicit test-only platform administrator grant; actual owner
+        // lifecycle services perform suspension, restoration and deletion.
+        assertThat(jdbc.update("""
+            INSERT INTO public.iam_global_role_assignment(id,user_id,role,granted_at)
+            VALUES (?,?,'PLATFORM_ADMIN',?)
+            """,UUID.randomUUID(),adminId,java.sql.Timestamp.from(java.time.Instant.now()))).isEqualTo(1);
+        try{
+            var statusService=context.getBean(GlobalAccountStatusService.class);
+            nativeSessions.withActorAndAccounts(admin.getValue(),java.util.Set.of(buyerId),actor->{
+                statusService.suspendAccount(actor,buyerId);return null;
+            });
+            assertThat(jdbc.queryForObject("SELECT status FROM public.iam_user_account WHERE id=?",String.class,buyerId)).isEqualTo("SUSPENDED");
+            assertBuyerPickupDenied(tenant,order,replacement,csrf,proofPath,changePath,version,"real global suspension");
+            nativeSessions.withActorAndAccounts(admin.getValue(),java.util.Set.of(buyerId),actor->{
+                statusService.restoreAccount(actor,buyerId);return null;
+            });
+            assertBuyerPickupDenied(tenant,order,replacement,csrf,proofPath,changePath,version,"revoked session after real restoration");
+            Cookie restored=loginForLifecycle(newEmail,"long http password 123",source);
+            assertThat(nativeSessions.withActor(restored.getValue(),VerifiedActor::userId)).isEqualTo(buyerId);
+            mvc.perform(get(buyerRoot).secure(true).cookie(restored)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(order.toString())).andExpect(jsonPath("$.status").value("CANCELLED"));
+            nativeSessions.withActorAndAccounts(admin.getValue(),java.util.Set.of(buyerId),actor->{
+                context.getBean(GlobalAccountDeletionService.class).deleteAccount(actor,buyerId,"hq_buyer_delete_"+UUID.randomUUID());return null;
+            });
+            assertThat(jdbc.queryForObject("SELECT status FROM public.iam_user_account WHERE id=?",String.class,buyerId)).isEqualTo("DELETED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE current_owner_id=?",Integer.class,buyerId)).isZero();
+            assertBuyerPickupDenied(tenant,order,restored,csrf,proofPath,changePath,version,"real global deletion");
+            assertThat(jdbc.queryForObject("SELECT buyer_user_id FROM crm.sales_order WHERE tenant_id=? AND id=?",UUID.class,tenant,order)).isEqualTo(buyerId);
+        }finally{
+            jdbc.update("DELETE FROM public.iam_global_role_assignment WHERE user_id=? AND role='PLATFORM_ADMIN'",adminId);
+        }
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeLifecycle,"actual buyer lifecycle retains terminal commerce state");
+    }
+
     private Cookie registeredSession() throws Exception {
         return registeredSession("127.0.0.1");
     }
@@ -2627,6 +2744,9 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.code").value("PICKUP_PROOF_RECOVERY_REQUIRED"))
             .andExpect(jsonPath("$.rawProof").doesNotExist());
         NativeBusinessInvariantEvidence.unchanged(jdbc,issuedEvidence,"same key cannot disclose or rotate proof");
+        if(buyerChange)
+            assertBuyerPickupStateFences(tenant,order,buyerId,buyer,bc,proofPath,
+                "/api/v1/buyer/orders/by-qr/"+ref+"/request-change",readyVersion);
         // Controlled fixture aging: use the real HTTP admission after a DB-persisted expiry.
         assertThat(jdbc.update("""
             UPDATE crm.sales_pickup_credential SET issued_at=?,expires_at=?
@@ -2689,6 +2809,7 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(write(post(proofPath),buyer,bc).content("{\"requestKey\":\"qr_http_blocked_proof\"}"))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PREPARATION_EXCEPTION_OPEN"));
                 NativeBusinessInvariantEvidence.unchanged(jdbc,afterChange,"buyer change replay and blocked proof");
+                assertBuyerPickupStateFences(tenant,order,buyerId,buyer,bc,proofPath,changePath,readyVersion);
                 startVersion=readyVersion+1;
                 startPath=reverseRoot+"/buyer-change";
             }
@@ -3413,6 +3534,8 @@ class IamNativeHttpQualificationTest {
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeMissing,"R02 scoped missing and foreign tenant");
 
         }
+        if(buyerChange)
+            assertBuyerPickupTerminalLifecycle(tenant,order,buyerId,ownerId,owner,buyer,bc,ref,readyVersion);
     }
 
     /** Native HTTP and signed OIDC service paths share the same negotiated-price ledger. */
