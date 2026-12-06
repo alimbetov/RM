@@ -317,12 +317,23 @@ final class TaskTimingEngine {
         return classify(pg,dates);
     }
 
-    private static String classify(boolean pg,String dates){
-        String facts="""
+    private static String timingFacts(boolean pg,String dates){
+        return """
             SELECT dt.*, %s AS d, %s AS p, %s AS e, %s AS saved
             FROM (%s) dt
             """.formatted(signedMicros(pg,"evaluated_at","due_at"),signedMicros(pg,"created_at","due_at"),
                 signedMicros(pg,"created_at","completed_at"),signedMicros(pg,"completed_at","due_at"),dates);
+    }
+
+    private static String timingClasses(String facts){
+        return """
+            SELECT f.*,CASE WHEN status IN ('COMPLETED','ARCHIVED') THEN %s
+                            ELSE %s END AS timeliness
+            FROM (%s) f
+            """.formatted(completionClassification(),activeClassification(),facts);
+    }
+
+    private static String timingOutput(String classified){
         return """
             SELECT q.*, %s AS direction,%s AS magnitude_micros,%s AS severity,
                    CASE WHEN original_evidence='UNKNOWN' THEN 'UNKNOWN'
@@ -330,12 +341,12 @@ final class TaskTimingEngine {
                         WHEN status NOT IN ('COMPLETED','ARCHIVED') THEN 'NOT_COMPLETED'
                         WHEN completion_evidence<>'VALID' THEN 'UNKNOWN'
                         WHEN completed_at>original_due_at THEN 'LATE' ELSE 'ON_TIME' END AS original_outcome
-            FROM (
-                SELECT f.*,CASE WHEN status IN ('COMPLETED','ARCHIVED') THEN %s
-                                ELSE %s END AS timeliness
-                FROM (%s) f
-            ) q
-            """.formatted(direction(),magnitude(),severity(),completionClassification(),activeClassification(),facts);
+            FROM (%s) q
+            """.formatted(direction(),magnitude(),severity(),classified);
+    }
+
+    private static String classify(boolean pg,String dates){
+        return timingOutput(timingClasses(timingFacts(pg,dates)));
     }
 
     // Candidate relation. Caller must prove coverage in the same statement.
@@ -373,7 +384,12 @@ final class TaskTimingEngine {
                    k.original_due_at,k.original_evidence,k.deadline_changed,k.selected_date
             FROM page_keys k CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
             """;
-        return classify(true,dates);
+        // At most limit+1 admitted rows. Prevent PostgreSQL from repeatedly
+        // inlining timestamp/numeric expressions and timeliness CASE into
+        // direction, magnitude, severity and the returned columns.
+        return "WITH timing_facts AS MATERIALIZED ("+timingFacts(true,dates)+
+            "), timing_classes AS MATERIALIZED ("+timingClasses("SELECT * FROM timing_facts")+
+            ") "+timingOutput("SELECT * FROM timing_classes");
     }
 
     private static String originalValidity(){

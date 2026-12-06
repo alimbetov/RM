@@ -1,7 +1,7 @@
 name: RM Radar R0.1F2 Calendar PostgreSQL Qualification
 on:
   push:
-    branches: [base_dev]
+    branches: [base_dev, radar-r6-stabilization]
   workflow_dispatch:
 permissions:
   contents: read
