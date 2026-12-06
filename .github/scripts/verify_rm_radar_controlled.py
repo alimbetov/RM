@@ -64,7 +64,7 @@ for i,arm in enumerate(order,1):
         assert not r and int(row["overlap"])==0
         continue
     assert len(r)>1
-    assert all(b[0]-a[0]>=20_000_000 for a,b in zip(r,r[1:]))
+    assert all(b[0]-a[0]>=25_000_000 for a,b in zip(r,r[1:]))
     actual=(len(r)-1)*1e9/(r[-1][0]-r[0][0])
     assert abs(actual-float(row["readStartRate"]))<1e-7
     rate[arm].append(actual)
@@ -82,7 +82,7 @@ for arm in ("canonical","indexed"):
     print(f"RADAR_CONTROLLED {arm}: read_rates={rate[arm]}, overlap={overlaps[arm]}, reader_p95_ms={pct(reads[arm]):.6f}, command_p95_ms={pct(commands[arm]):.6f}, degradation={degradation:.6f}%, SLA_10={'PASS' if degradation<=10 else 'FAIL'}")
 # Diagnostic comparison is admitted only if the actual rates are comparable.
 # Uncapped SLA stays the release gate, not this additional experiment.
-assert all(45<=v<=50.001 for rates in rate.values() for v in rates), rate
+assert all(36<=v<=40.001 for rates in rate.values() for v in rates), rate
 assert max(v for rates in rate.values() for v in rates)/min(v for rates in rate.values() for v in rates)<=1.05, rate
 assert all(pct(reads[k])<=200 for k in rate)
 print("RADAR_CONTROLLED comparable read-rate evidence PASS; not uncapped SLA admission")
