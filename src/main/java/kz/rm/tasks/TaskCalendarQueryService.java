@@ -210,6 +210,21 @@ public class TaskCalendarQueryService {
         });
     }
 
+    // Qualification-only same-statement proof and candidate page parity.
+    // This is not an authorization decision or a production read route.
+    static QueryPlan prepareFencedShadow(AppliedFilter f,Instant cutoff,UUID tenant,UUID user,
+            int limit,Cursor after,boolean managed,long epoch){
+        if(epoch<1)throw new IllegalArgumentException("TASK_PROJECTION_EPOCH_INVALID");
+        var shadow=prepareShadow(f,cutoff,tenant,user,limit,after,managed);
+        String fence=TaskTimingProjectionReconciliation.currentFenceSql();
+        String sql="WITH coverage AS MATERIALIZED ("+fence+"), comparison AS MATERIALIZED ("+
+            shadow.sql()+") SELECT current_coverage AND equal_result AS equal_result FROM coverage CROSS JOIN comparison";
+        return new QueryPlan(sql,(ps,offset)->{
+            TaskTimingProjectionReconciliation.bindCurrentFence(ps,offset,tenant,epoch);
+            shadow.binder().bind(ps,offset+(int)fence.chars().filter(ch->ch=='?').count());
+        });
+    }
+
     // Indexed completion candidate, qualification/shadow only. The authoritative
     // online read still uses the reference path. The same-statement coverage
     // check in prepareShadow is mandatory: a missing/stale row cannot be an

@@ -85,7 +85,7 @@ class TaskTimingProjectionPgQualificationTest {
     @Autowired TaskTimingQueryService timing;
     @Autowired TaskTimingProjectionBackfill backfill;
     @Autowired TaskTimingProjectionReconciliation reconciliation;
-    @Test void qualificationLifecycleAndRecovery(){
+    @Test void qualificationLifecycleAndRecovery() throws Exception {
         var t=tenant();
         var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-fence-001");
         assertThatThrownBy(()->reconciliation.qualify(t.id(),1)).hasMessage("TASK_PROJECTION_QUALIFICATION_FENCE");
@@ -93,15 +93,54 @@ class TaskTimingProjectionPgQualificationTest {
         assertThat(progress.scanComplete()).isTrue();
         var proof=reconciliation.qualify(t.id(),progress.epoch());
         assertThat(proof.completeAtObservation()).isTrue();
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isTrue();
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch()+1)).isFalse();
+        assertThat(reconciliation.currentCoverage(tenant().id(),progress.epoch())).isFalse();
         assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("QUALIFIED");
         assertThatThrownBy(()->jdbc.update("DELETE FROM crm.task_timing_reconciliation WHERE tenant_id=? AND observation_id=?",t.id(),proof.observationId())).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        tasks.start(t.staff(),t.id(),x.id(),0);
+        tasks.complete(t.staff(),t.id(),x.id(),1);
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isTrue();
+        var page=calendar.listMine(t.manager(),t.id(),earlyFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,
+            java.util.Set.of(TaskState.COMPLETED,TaskState.ARCHIVED)),10,null);
+        assertThat(page.items()).hasSize(1);
+        var fenced=TaskCalendarQueryService.prepareFencedShadow(page.appliedFilter(),page.evaluatedAt(),
+            t.id(),t.manager().userId(),10,null,false,progress.epoch());
+        assertThat(jdbc.query(fenced.sql(),fenced.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        // A different connection observes the committed projection, not the
+        // uncommitted stale row. The same transaction must fail its own fence.
+        try(var pool=Executors.newSingleThreadExecutor()){
+            var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+            tx.executeWithoutResult(status->{
+                jdbc.update("UPDATE crm.task_timing_projection SET source_version=1 WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+                assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isFalse();
+                try{
+                    assertThat(pool.submit(()->reconciliation.currentCoverage(t.id(),progress.epoch())).get(10,TimeUnit.SECONDS)).isTrue();
+                }catch(Exception failure){throw new AssertionError("R4 concurrent snapshot failed",failure);}
+                status.setRollbackOnly();
+            });
+            assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isTrue();
+        }
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isFalse();
+        assertThat(jdbc.query(fenced.sql(),fenced.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
+        assertThat(backfill.batch(t.id(),null,10).processed()).isEqualTo(1);
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isTrue();
+        jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=TRUE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isFalse();
+        assertThat(jdbc.query(fenced.sql(),fenced.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
+        jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=FALSE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isTrue();
         reconciliation.revokeQualification(t.id(),progress.epoch());
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isFalse();
         assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("RECONCILING");
         jdbc.update("UPDATE crm.task_timing_projection SET deadline_changed=TRUE WHERE tenant_id=? AND task_id=?",t.id(),x.id());
         assertThat(reconciliation.qualify(t.id(),progress.epoch()).drift()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT lifecycle FROM crm.task_timing_generation WHERE tenant_id=? AND generation=1",String.class,t.id())).isEqualTo("RECONCILING");
         var next=reconciliation.restart(t.id());
         assertThat(next.epoch()).isEqualTo(progress.epoch()+1);
+        assertThat(reconciliation.currentCoverage(t.id(),progress.epoch())).isFalse();
+        assertThat(reconciliation.currentCoverage(t.id(),next.epoch())).isFalse();
         assertThatThrownBy(()->reconciliation.qualify(t.id(),progress.epoch())).hasMessage("TASK_PROJECTION_QUALIFICATION_FENCE");
     }
 
