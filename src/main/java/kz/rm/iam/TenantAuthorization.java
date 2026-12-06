@@ -325,6 +325,21 @@ public class TenantAuthorization {
         } else {
             lockActorAndTenant(actorId,tenantId);
         }
+        requireFreshTaskRead(actorId,tenantId);
+    }
+
+    // A command permit has already acquired the same account and workspace
+    // locks in this transaction. Keep the fresh READ grant check; do not
+    // reacquire shared row locks or reuse a permission from the command.
+    @Transactional(propagation=Propagation.MANDATORY)
+    void requireTaskReadAfterManagement(Decision permit){
+        if(permit==null||permit.permission()!=DomainPermission.TASK_MANAGE
+                ||!permit.validForCurrentTransaction())
+            throw new SecurityException("TASK_MANAGEMENT_ADMISSION_REQUIRED");
+        requireFreshTaskRead(permit.actorId(),permit.tenantId());
+    }
+
+    private void requireFreshTaskRead(UUID actorId,UUID tenantId){
         record ReadAdmission(OrganizationMembershipEntity.Role role,boolean enforced,boolean granted) {}
         ReadAdmission admission=jdbc.query("""
                 SELECT m.role,

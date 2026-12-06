@@ -58,6 +58,7 @@ public class TaskService {
     private final TenantAuthorization authorization;
     private final Clock clock;
     private String assigneeAccountLockSql;
+    private boolean postgres;
     private TaskTimingProjectionWriter projectionWriter;
     private kz.rm.iam.ReportingHierarchyService hierarchy;
     @org.springframework.beans.factory.annotation.Autowired
@@ -80,8 +81,8 @@ public class TaskService {
     void initializeAssigneeLock() {
         String database=jdbc.execute((ConnectionCallback<String>) c->
             c.getMetaData().getDatabaseProductName());
-        String lock=database!=null && database.toLowerCase(java.util.Locale.ROOT)
-            .contains("postgresql")?"FOR SHARE":"FOR UPDATE";
+        postgres=database!=null && database.toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+        String lock=postgres?"FOR SHARE":"FOR UPDATE";
         assigneeAccountLockSql="SELECT status FROM public.iam_user_account WHERE id=? "+lock;
     }
 
@@ -294,7 +295,12 @@ public class TaskService {
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|DUE_DATE_CHANGED|"+newDue+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
-        requireTaskScope(actor,tenant,id,false);
+        // For a locked row the creator/assignee branch is identical to
+        // calendarVisibility(true). Managers of other employees still require
+        // the live reporting-line SQL check; IAM admission remains mandatory.
+        UUID scopedActor=actor.userId();
+        if(!postgres||(!scopedActor.equals(before.createdBy())&&!scopedActor.equals(before.assigneeUserId())))
+            requireTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -308,16 +314,24 @@ public class TaskService {
             if(requestKey!=null)throw new TaskConflictException("TASK_NO_CHANGE");
             return before;
         }
-        int n=jdbc.update("""
+        String update="""
             UPDATE crm.task_item
             SET due_at=?,row_version=row_version+1,updated_at=?
             WHERE tenant_id=? AND id=? AND row_version=?
-            """,Timestamp.from(newDue),Timestamp.from(clock.instant()),
-            tenant,id,expectedVersion);
-        if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
+            """;
+        Task updated=null;
+        if(postgres){
+            var rows=jdbc.query(update+" RETURNING tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version",
+                (rs,n)->map(rs),Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion);
+            if(rows.size()!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
+            updated=rows.getFirst();
+        }else{
+            int n=jdbc.update(update,Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion);
+            if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
+        }
         eventDue(tenant,id,manager,before,expectedVersion,requestKey,
                  fingerprint,newDue);
-        return load(tenant,id);
+        return postgres?updated:load(tenant,id);
     }
 
     private void eventDue(UUID tenant,UUID id,UUID actor,Task previous,long version,
@@ -870,6 +884,17 @@ public class TaskService {
 
     private Task lockTaskCurrent(UUID tenant,UUID id) {
         if(id==null)throw new IllegalArgumentException("TASK_ID_REQUIRED");
+        // PostgreSQL READ COMMITTED returns the current locked row, including
+        // after a wait on a concurrent updater. The lock protects this exact
+        // version until the transaction ends. Keep H2's existing protocol.
+        if(postgres){
+            var rows=jdbc.query("""
+                SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version
+                FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE
+                """,(rs,n)->map(rs),tenant,id);
+            if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+            return rows.getFirst();
+        }
         List<UUID> ids=jdbc.query("""
             SELECT id FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,id);
