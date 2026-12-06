@@ -213,6 +213,10 @@ REQUIRED_CASES = {
         ("MvpServiceCurrencyStartupQualificationTest", "mvpW2StrictServiceModeCannotStartWithPublicCurrencyAdmissionDisabled"),
     },
     "kms-postgres-surefire": {
+        # GAZ-01-HQ: require the actual Native HTTP journeys, not only service aggregates.
+        ("IamNativeHttpQualificationTest", "readyPickerOffboardingAndRehireUseNativeHttp"),
+        ("IamNativeHttpQualificationTest", "reversePickerOffboardingAndRehireUseNativeHttp"),
+        ("IamNativeHttpQualificationTest", "buyerChangeReversePickerOffboardingAndRehireUseNativeHttp"),
         # R1A.1Q employee lifecycle: required executed PostgreSQL XML.
         ("AuthorizedPlacedPreviewQualificationTest", "simulationOffboardingBeforeClaimAndCompletionPg"),
         ("AuthorizedPlacedPreviewQualificationTest", "simulationRecipientGrantRevocationBeforeCompletionPg"),

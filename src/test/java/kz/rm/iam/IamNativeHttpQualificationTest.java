@@ -2580,8 +2580,9 @@ class IamNativeHttpQualificationTest {
         NativeBusinessInvariantEvidence.unchanged(jdbc,readyBeforeConflict,"ready order rejects ordinary confirm/cancel/fulfill");
         assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",
             Long.class,tenant,order)).isEqualTo(readyVersion);
-        String ref=mapper.readTree(mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
+        var currentOrderQr=mapper.readTree(mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String ref=currentOrderQr.get("publicRef").asText();
         String qrRotate="/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr/rotate";
         String staleQrRotation=mapper.writeValueAsString(java.util.Map.of(
             "expectedPublicRef",ref,"expectedVersion",999L));
@@ -2594,11 +2595,27 @@ class IamNativeHttpQualificationTest {
             SELECT count(*) FROM crm.sales_order_qr_reference
             WHERE tenant_id=? AND order_id=? AND public_ref=? AND state='ACTIVE'
             """,Integer.class,tenant,order,ref)).isEqualTo(1);
+        if(reverse){
+            String retiredRef=ref;
+            ref=mapper.readTree(mvc.perform(write(post(qrRotate),buyer,bc)
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedPublicRef",retiredRef,
+                    "expectedVersion",currentOrderQr.get("rowVersion").asLong()))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
+            assertThat(ref).isNotEqualTo(retiredRef);
+            var retiredEvidence=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+retiredRef+"/pickup-proof"),buyer,bc)
+                .content("{\"requestKey\":\"hq_retired_proof\"}")).andExpect(status().isForbidden());
+            mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+retiredRef+"/request-change"),buyer,bc)
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",readyVersion,"requestKey","hq_retired_change"))))
+                .andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,retiredEvidence,"revoked order QR cannot issue proof or request change");
+        }
         if(!reverse)readyVersion=fasPickingRecoveryHttp(tenant,warehouse,order,line,itemId,ownerId,owner,oc,employee,ec,buyer,bc,kato,picking,ref,readyVersion);
         String proofPath="/api/v1/buyer/orders/by-qr/"+ref+"/pickup-proof";
         String issueBody="{\"requestKey\":\"qr_http_proof_001\"}";
         var beforeIssue=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
         mvc.perform(write(post(proofPath),owner,oc).content(issueBody)).andExpect(status().isForbidden());
+        mvc.perform(write(post(proofPath),employee,ec).content(issueBody)).andExpect(status().isForbidden());
         NativeBusinessInvariantEvidence.unchanged(jdbc,beforeIssue,"non-buyer proof issue denied");
         String firstProof=mapper.readTree(mvc.perform(write(post(proofPath),buyer,bc).content(issueBody))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
@@ -2652,13 +2669,23 @@ class IamNativeHttpQualificationTest {
                 String changePath="/api/v1/buyer/orders/by-qr/"+ref+"/request-change";
                 String changeBody="{\"expectedVersion\":"+readyVersion+",\"requestKey\":\"qr_http_buyer_change\"}";
                 var beforeChange=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                mvc.perform(write(post(reverseRoot+"/buyer-change"),owner,oc)
+                    .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",readyVersion,"requestKey","hq_no_incident"))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BUYER_CHANGE_REQUEST_REQUIRED"));
                 mvc.perform(write(post(changePath),owner,oc).content(changeBody)).andExpect(status().isForbidden());
+                mvc.perform(write(post(changePath),employee,ec).content(changeBody)).andExpect(status().isForbidden());
+                mvc.perform(write(post(changePath),buyer,bc)
+                    .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",readyVersion+100,"requestKey","hq_stale_change"))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_VERSION_CONFLICT"));
                 NativeBusinessInvariantEvidence.unchanged(jdbc,beforeChange,"non-buyer change denied");
                 mvc.perform(write(post(changePath),buyer,bc).content(changeBody)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("READY_FOR_PICKUP")).andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
                 var afterChange=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                 mvc.perform(write(post(changePath),buyer,bc).content(changeBody)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.rowVersion").value(readyVersion+1));
+                mvc.perform(write(post(changePath),buyer,bc)
+                    .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",readyVersion+1,"requestKey","qr_http_buyer_change"))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PREPARATION_IDEMPOTENCY_CONFLICT"));
                 mvc.perform(write(post(proofPath),buyer,bc).content("{\"requestKey\":\"qr_http_blocked_proof\"}"))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PREPARATION_EXCEPTION_OPEN"));
                 NativeBusinessInvariantEvidence.unchanged(jdbc,afterChange,"buyer change replay and blocked proof");
@@ -2666,10 +2693,25 @@ class IamNativeHttpQualificationTest {
                 startPath=reverseRoot+"/buyer-change";
             }
             String start="{\"expectedVersion\":"+startVersion+",\"requestKey\":\"qr_http_reverse_start\"}";
+            var beforeStartRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(startPath),buyer,bc).content(start)).andExpect(status().isForbidden());
+            mvc.perform(write(post(startPath.replace(tenant.toString(),UUID.randomUUID().toString())),owner,oc).content(start))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(startPath.replace(warehouse.toString(),UUID.randomUUID().toString())),owner,oc).content(start))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(startPath),owner,oc)
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",startVersion+100,"requestKey","hq_stale_start"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_VERSION_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeStartRecovery,"recovery start denies wrong scope and stale version");
             mvc.perform(write(post(startPath),owner,oc).content(start)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REVERSE_PICK_PENDING")).andExpect(jsonPath("$.rowVersion").value(startVersion+1));
+            var afterStartRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(startPath),owner,oc).content(start)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.rowVersion").value(startVersion+1));
+            mvc.perform(write(post(startPath),owner,oc)
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",startVersion+1,"requestKey","qr_http_reverse_start"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REVERSE_PICK_IDEMPOTENCY_CONFLICT"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,afterStartRecovery,"recovery start exact replay and changed fingerprint");
             mvc.perform(write(post(reverseRoot+"/complete"),owner,oc)
                 .content("{\"expectedVersion\":"+(startVersion+1)+",\"requestKey\":\"qr_http_incomplete\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REVERSE_PICK_INCOMPLETE"));
@@ -2858,23 +2900,59 @@ class IamNativeHttpQualificationTest {
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"handover while reverse picking");
             String reverseLine="{\"itemId\":\""+itemId+"\",\"quantity\":2,\"expectedVersion\":"+(beforeRecovery+1)+
                 ",\"requestKey\":\"qr_http_reverse_line\"}";
-            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),employee,ec).content(reverseLine)).andExpect(status().isForbidden());
+            String reverseLinePath=reverseRoot+"/lines/"+line+"/reverse";
+            mvc.perform(write(post(reverseLinePath),employee,ec).content(reverseLine)).andExpect(status().isForbidden());
+            mvc.perform(write(post(reverseLinePath.replace(tenant.toString(),UUID.randomUUID().toString())),owner,oc).content(reverseLine))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(reverseLinePath.replace(warehouse.toString(),UUID.randomUUID().toString())),owner,oc).content(reverseLine))
+                .andExpect(status().isForbidden());
+            mvc.perform(get(picking).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.work.status").value("REVERSE_PICK_PENDING"))
+                .andExpect(jsonPath("$.work.rowVersion").value(beforeRecovery+1))
+                .andExpect(jsonPath("$.lines[0].orderLineId").value(line.toString()))
+                .andExpect(jsonPath("$.lines[0].reversePicked").value(false));
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"rehired picker reverse denied");
             mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc)
                 .content(reverseLine.replace("\"quantity\":2","\"quantity\":1")))
                 .andExpect(status().isBadRequest());
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHandover,"incorrect physical return quantity denied");
-            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
+            mvc.perform(write(post(reverseLinePath),owner,oc).content(reverseLine))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
-            mvc.perform(write(post(reverseRoot+"/lines/"+line+"/reverse"),owner,oc).content(reverseLine))
+            var afterReverseLine=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(reverseLinePath),owner,oc).content(reverseLine))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(beforeRecovery+2));
+            mvc.perform(write(post(reverseLinePath),owner,oc).content(reverseLine.replace("\"quantity\":2","\"quantity\":1")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REVERSE_PICK_IDEMPOTENCY_CONFLICT"));
+            mvc.perform(get(picking).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.work.status").value("REVERSE_PICK_PENDING"))
+                .andExpect(jsonPath("$.work.rowVersion").value(beforeRecovery+2))
+                .andExpect(jsonPath("$.lines[0].orderLineId").value(line.toString()))
+                .andExpect(jsonPath("$.lines[0].reversePicked").value(true));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,afterReverseLine,"reopened reverse progress and changed fingerprint have no effects");
             assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("10");
             assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("2");
             String finish="{\"expectedVersion\":"+(beforeRecovery+2)+",\"requestKey\":\"qr_http_reverse_finish\"}";
-            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
+            String finishPath=reverseRoot+"/complete";
+            var beforeFinishRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(finishPath),employee,ec).content(finish)).andExpect(status().isForbidden());
+            mvc.perform(write(post(finishPath.replace(tenant.toString(),UUID.randomUUID().toString())),owner,oc).content(finish))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(finishPath.replace(warehouse.toString(),UUID.randomUUID().toString())),owner,oc).content(finish))
+                .andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeFinishRecovery,"recovery complete rejects wrong scope");
+            mvc.perform(write(post(finishPath),owner,oc).content(finish)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
-            mvc.perform(write(post(reverseRoot+"/complete"),owner,oc).content(finish)).andExpect(status().isOk())
+            var afterFinishRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(finishPath),owner,oc).content(finish)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
+            mvc.perform(write(post(finishPath),employee,ec).content(finish)).andExpect(status().isForbidden());
+            mvc.perform(write(post(finishPath),owner,oc)
+                .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",beforeRecovery+3,"requestKey","qr_http_reverse_finish"))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REVERSE_PICK_IDEMPOTENCY_CONFLICT"));
+            mvc.perform(get("/api/v1/buyer/orders/by-qr/"+ref).secure(true).cookie(buyer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.rowVersion").value(beforeRecovery+3));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,afterFinishRecovery,"terminal recovery replay, denied commands and buyer reopen");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_pickup_handover WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isZero();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_reverse_pick_line WHERE tenant_id=? AND order_id=?",Integer.class,tenant,order)).isEqualTo(1);
         }else{
