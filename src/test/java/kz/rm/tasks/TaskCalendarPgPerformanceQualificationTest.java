@@ -38,6 +38,8 @@ class TaskCalendarPgPerformanceQualificationTest {
     @Autowired TaskTimingProjectionWriter writer;
     @Autowired TaskTimingProjectionBackfill backfill;
     @Autowired TaskTimingProjectionReconciliation reconciliation;
+    @Autowired TenantAuthorization readAuthorization;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     private SignedJwtTestAuthority authority;
 
     @BeforeEach void startAuthority() throws Exception { authority=SignedJwtTestAuthority.start(); }
@@ -295,6 +297,10 @@ class TaskCalendarPgPerformanceQualificationTest {
         return commands(t,task,version,count,mixed,null);
     }
     private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand)throws Exception{
+        return commands(t,task,version,count,mixed,firstCommand,null,null);
+    }
+    private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand,
+            java.util.function.Function<VerifiedActor,List<Item>> candidate,List<Item> expected)throws Exception{
         AtomicBoolean stop=new AtomicBoolean();CountDownLatch started=new CountDownLatch(1);
         List<Long> times=new ArrayList<>();
         List<RadarCompetitionIntervals.Span> commandSpans=new ArrayList<>(),readSpans=new ArrayList<>();
@@ -304,9 +310,12 @@ class TaskCalendarPgPerformanceQualificationTest {
                 if(!mixed){started.countDown();return reads;}
                 while(!stop.get()){
                     var actor=t.staff();var f=filter(true);
-                    long start=System.nanoTime();var p=calendar.listMine(actor,t.id(),f,100,null);
+                    long start=System.nanoTime();
+                    var items=candidate==null?calendar.listMine(actor,t.id(),f,100,null).items():candidate.apply(actor);
                     long end=System.nanoTime();reads.add(end-start);readSpans.add(new RadarCompetitionIntervals.Span(start,end));
-                    assertThat(p.items()).hasSize(100);started.countDown();
+                    assertThat(items).hasSize(100);
+                    if(expected!=null)assertThat(items).containsExactlyElementsOf(expected);
+                    started.countDown();
                 }
                 return reads;
             });
@@ -493,6 +502,69 @@ class TaskCalendarPgPerformanceQualificationTest {
         assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
         Files.writeString(REPORT.resolve("backfill-coverage.txt"),"missingBefore=300\ncompleteAfter=true\n");
     }
+    // Separate qualification-only workload, not a production read switch.
+    // The only concurrent mutation is a reschedule of an OPEN task outside
+    // the immutable COMPLETED/ARCHIVED benchmark page. Pre/post reconciliation
+    // and exact page parity verify this controlled fixture, not a general
+    // online coverage proof. Reuse the real live TASK_READ admission in
+    // every transaction. Query normalization/binding setup is outside timing.
+    private void indexedMixed(Population population)throws Exception{
+        var t=population.dense();
+        var task=create(t,BASE.plusSeconds(40*86400));long[] version={task.version()};
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        var reference=page(t,filter(true),100,null);
+        assertThat(reference.items()).hasSize(100);
+        var q=TaskCalendarQueryService.prepareIndexedProjection(reference.appliedFilter(),
+            reference.evaluatedAt(),t.id(),t.staffId(),100,null,false);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        java.util.function.Function<VerifiedActor,List<Item>> candidate=actor->tx.execute(status->{
+            UUID user=actor.userId();
+            assertThat(user).isEqualTo(t.staffId());
+            readAuthorization.requireTaskRead(user,t.id());
+            var rows=sqlPage(q);
+            actor.userId();
+            return List.copyOf(rows.subList(0,Math.min(100,rows.size())));
+        });
+        assertThat(candidate.apply(t.staff())).containsExactlyElementsOf(reference.items());
+        commands(t,task.id(),version,20,false);
+        commands(t,task.id(),version,20,true,null,candidate,reference.items());
+        Path intervals=REPORT.resolve("indexed-mixed-intervals");
+        Files.createDirectories(intervals);
+        var base=new ArrayList<Long>();var mixed=new ArrayList<Long>();var reads=new ArrayList<Long>();
+        boolean[] order={false,true,true,false,false,true};
+        int overlapping=0;boolean each=true;
+        var locks=new StringBuilder("block,mixed,samples,positive,reads,overlapping\n");
+        for(int i=0;i<order.length;i++){
+            var b=commands(t,task.id(),version,COMMANDS_PER_BLOCK,order[i],null,candidate,reference.items());
+            (order[i]?mixed:base).addAll(b.commands());reads.addAll(b.reads());
+            int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
+            overlapping+=overlap;if(order[i]&&overlap==0)each=false;
+            RadarCompetitionIntervals.write(intervals,i+1,b.commandSpans(),b.readSpans());
+            save("indexed-command-block"+(i+1),b.commands());
+            Files.writeString(REPORT.resolve("indexed-diagnostics-block"+(i+1)+".txt"),diagnostics());
+            locks.append(i+1).append(',').append(order[i]).append(',').append(b.lockSamples()).append(',')
+                .append(b.lockPositive()).append(',').append(b.reads().size()).append(',').append(overlap).append('\n');
+        }
+        save("indexed-command-baseline",base);save("indexed-command-mixed",mixed);save("indexed-mixed-reader",reads);
+        double degradation=(p(mixed,.95)/p(base,.95)-1)*100;
+        Files.writeString(REPORT.resolve("indexed-lock-sampling.csv"),locks);
+        Files.writeString(REPORT.resolve("indexed-command-comparison.txt"),String.format(Locale.ROOT,
+            "baselineP95Ms=%.6f%nmixedP95Ms=%.6f%ndegradationPercent=%.6f%nreaderP95Ms=%.6f%noverlappingReads=%d%n",
+            p(base,.95),p(mixed,.95),degradation,p(reads,.95),overlapping));
+        System.out.printf(Locale.ROOT,"RADAR_R6_INDEXED_MIXED degradation=%.6f%% reader_p95_ms=%.6f overlap=%d%n",
+            degradation,p(reads,.95),overlapping);
+        assertThat(projectedVersion(t,task.id())).isEqualTo(version[0]);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),task.id())).isEqualTo(version[0]+1);
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        assertThat(page(t,filter(true),100,null).items()).containsExactlyElementsOf(reference.items());
+        int actualOverlap=overlapping;boolean everyMixed=each;
+        org.junit.jupiter.api.Assertions.assertAll(
+            ()->assertThat(everyMixed).isTrue(),
+            ()->assertThat(actualOverlap).isGreaterThanOrEqualTo(MIN_OVERLAPPING_READS),
+            ()->assertThat(p(reads,.95)).as("indexed mixed reader p95").isLessThanOrEqualTo(200),
+            ()->assertThat(degradation).as("indexed mixed command degradation p95 percent").isLessThanOrEqualTo(10));
+    }
+
     private void r6(Population population)throws Exception{
         assertThat(writer.enabled()).isTrue();
         assertThat(Boolean.getBoolean("rm.tasks.timing-projection.incremental-enabled")).isTrue();
@@ -506,7 +578,7 @@ class TaskCalendarPgPerformanceQualificationTest {
         var pairs=new StringBuilder("density,limit,page,pair,order,canonical_ns,indexed_ns,semantic_equal\n");
         pairedRead(population.dense(),"dense",pairs);pairedRead(population.sparse(),"sparse",pairs);
         Files.writeString(REPORT.resolve("paired-read.csv"),pairs);
-        try{org.junit.jupiter.api.Assertions.assertAll(()->mixed(population),()->concurrentBackfill(population.dense()));}
+        try{org.junit.jupiter.api.Assertions.assertAll(()->mixed(population),()->concurrentBackfill(population.dense()),()->indexedMixed(population));}
         finally{Files.writeString(REPORT.resolve("diagnostics-after.txt"),diagnostics());}
     }
 
