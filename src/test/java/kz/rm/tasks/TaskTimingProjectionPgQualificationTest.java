@@ -326,14 +326,25 @@ class TaskTimingProjectionPgQualificationTest {
         var day=DUE.atZone(java.time.ZoneOffset.UTC).toLocalDate();
         var filter=new TaskCalendarQueryService.Filter(null,null,null,TaskCalendarQueryService.DateBasis.DUE,
             day,day.plusDays(1),"UTC",false);
+        // Complete under the original authorized manager, before moving the
+        // employee. Keep the creator different from the supervisor so that
+        // detach proves loss of hierarchy-derived visibility, not ownership.
+        var completed=completeEarly(t,"indexed-managed",false);
+        var early=earlyFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,java.util.Set.of(TaskState.COMPLETED));
+        var beforeTransfer=calendar.listManaged(actor,t.id(),early,10,null);
+        assertThat(beforeTransfer.items()).isEmpty();
+        indexedShadow(beforeTransfer,t.id(),supervisor,10,null,true,true);
         assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
         hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),supervisor,1);
+        assertThatThrownBy(()->tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),
+            Instant.now().plusSeconds(7*86400),"indexed-former-manager"))
+            .isInstanceOf(SecurityException.class).hasMessage("TASK_REPORTING_SCOPE_DENIED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_item WHERE tenant_id=? AND created_request_key=?",
+            Long.class,t.id(),"indexed-former-manager")).isZero();
         var page=calendar.listManaged(actor,t.id(),filter,1,null);
         assertThat(page.items()).extracting(i->i.timing().taskId()).containsExactly(x.id());
         var shadow=TaskCalendarQueryService.prepareShadow(page.appliedFilter(),page.evaluatedAt(),t.id(),supervisor,1,null,true);
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
-        var completed=completeEarly(t,"indexed-managed",false);
-        var early=earlyFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,java.util.Set.of(TaskState.COMPLETED));
         var earlyPage=calendar.listManaged(actor,t.id(),early,10,null);
         assertThat(earlyPage.items()).extracting(i->i.timing().taskId()).containsExactly(completed);
         indexedShadow(earlyPage,t.id(),supervisor,10,null,true,true);
