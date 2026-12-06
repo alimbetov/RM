@@ -24,8 +24,8 @@ def samples(name):
 def props(name):
     return dict(line.split("=", 1) for line in (root / name).read_text().splitlines())
 
-def intervals(block, kind):
-    data = [r for r in rows(f"100000-block{block}-intervals.csv") if r["kind"] == kind]
+def intervals(block, kind, directory=""):
+    data = [r for r in rows(f"{directory}100000-block{block}-intervals.csv") if r["kind"] == kind]
     assert [int(r["sample"]) for r in data] == list(range(1, len(data) + 1))
     spans = [(int(r["startNanos"]), int(r["endNanos"])) for r in data]
     assert all(b > a for a,b in spans)
@@ -99,6 +99,31 @@ w,reads = overlap(repair,c),overlap(repair,r)
 assert w > 0 and reads > 0
 assert props("backfill-overlap.txt") == {"commandOverlap":str(w),"readerOverlap":str(reads)}
 assert props("backfill-coverage.txt") == {"missingBefore":"300","completeAfter":"true"}
+# Independently verify indexed competition too; it is not enough for
+# the Java assertion alone to pass. Preserve the original canonical gate.
+ib, im, ir = (samples(name) for name in ("indexed-command-baseline","indexed-command-mixed","indexed-mixed-reader"))
+assert len(ib) == len(im) == 9000 and len(ir) >= 100
+assert pct(ir,.95) <= 200
+indexed_degradation = (pct(im,.95)/pct(ib,.95)-1)*100
+assert indexed_degradation <= 10
+iblocks, imblocks, ireads = [], [], []
+ioverlap = 0
+for i, is_mixed in enumerate((False,True,True,False,False,True),1):
+    c,r = intervals(i,"command","indexed-mixed-intervals/")
+    assert len(c) == 3000
+    block = [b-a for a,b in c]
+    assert block == samples(f"indexed-command-block{i}")
+    (imblocks if is_mixed else iblocks).extend(block)
+    if is_mixed:
+        n = overlap(c,r)
+        assert n > 0
+        ioverlap += n
+        ireads.extend(b-a for a,b in r)
+    else:
+        assert not r
+assert iblocks == ib and imblocks == im and ireads == ir
+assert ioverlap >= 100
+print(f"RADAR_R6_INDEXED_MIXED commands=18000 reader_n={len(ir)} degradation={indexed_degradation:.3f}% reader_p95_ms={pct(ir,.95):.3f}")
 for file in ("diagnostics-before.txt","diagnostics-after.txt"):
     assert (root/file).is_file()
 print(f"RADAR_R6_MIXED commands=18000 reader_n={len(reader)} degradation={degradation:.3f}% reader_p95_ms={pct(reader,.95):.3f}")

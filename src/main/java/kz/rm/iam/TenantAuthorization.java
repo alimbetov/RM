@@ -341,7 +341,46 @@ public class TenantAuthorization {
 
     private void requireFreshTaskRead(UUID actorId,UUID tenantId){
         record ReadAdmission(OrganizationMembershipEntity.Role role,boolean enforced,boolean granted) {}
-        ReadAdmission admission=jdbc.query("""
+        // Bind the actor and tenant before joining grants. PostgreSQL must
+        // not build a broad permission-side hash/scan for a single actor.
+        // The caller's account/workspace fences and fresh statement snapshot
+        // are unchanged. No cached grants or cross-transaction decisions.
+        // Keep an explicit outer SELECT for the existing read-only JDBC
+        // admission/probe contract. The nested CTEs contain only SELECTs.
+        String sql=postgres?"""
+                SELECT admitted.role,admitted.enforced,admitted.granted
+                FROM (WITH scope AS MATERIALIZED (
+                    SELECT CAST(? AS VARCHAR) AS permission_code,
+                           CAST(? AS UUID) AS user_id,CAST(? AS UUID) AS tenant_id
+                ), actor_roles AS MATERIALIZED (
+                    SELECT a.tenant_id,a.role_id
+                    FROM public.iam_tenant_user_role a
+                    WHERE a.tenant_id=(SELECT tenant_id FROM scope)
+                      AND a.user_id=(SELECT user_id FROM scope)
+                )
+                SELECT m.role,
+                       COALESCE((SELECT cfg.enforced FROM public.iam_tenant_rbac_config cfg
+                                 WHERE cfg.tenant_id=w.id),FALSE) AS enforced,
+                       EXISTS(SELECT 1 FROM actor_roles a
+                              JOIN LATERAL (
+                                  SELECT r.id FROM public.iam_tenant_role r
+                                  WHERE r.tenant_id=a.tenant_id AND r.id=a.role_id AND r.active=TRUE
+                                  OFFSET 0
+                              ) r ON TRUE
+                              JOIN LATERAL (
+                                  SELECT p.role_id FROM public.iam_tenant_role_permission p
+                                  WHERE p.tenant_id=a.tenant_id AND p.role_id=r.id
+                                    AND p.permission_code=(SELECT permission_code FROM scope)
+                                  OFFSET 0
+                              ) p ON TRUE) AS granted
+                FROM scope b JOIN public.iam_workspace w ON w.id=b.tenant_id
+                JOIN public.iam_org_membership m
+                  ON m.organization_id=w.organization_id AND m.user_id=b.user_id
+                WHERE w.kind='ORGANIZATION' AND w.status='ACTIVE'
+                  AND m.status='ACTIVE'
+                  AND EXISTS(SELECT 1 FROM public.iam_user_account u WHERE u.id=m.user_id AND u.principal_kind='HUMAN')
+                ) admitted
+                """:"""
                 SELECT m.role,
                        COALESCE((SELECT cfg.enforced FROM public.iam_tenant_rbac_config cfg
                                  WHERE cfg.tenant_id=w.id),FALSE) AS enforced,
@@ -358,7 +397,8 @@ public class TenantAuthorization {
                 WHERE w.id=? AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
                   AND m.status='ACTIVE'
                   AND EXISTS(SELECT 1 FROM public.iam_user_account u WHERE u.id=m.user_id AND u.principal_kind='HUMAN')
-                """,rs->rs.next()?new ReadAdmission(
+                """;
+        ReadAdmission admission=jdbc.query(sql,rs->rs.next()?new ReadAdmission(
                     OrganizationMembershipEntity.Role.valueOf(rs.getString(1)),
                     rs.getBoolean(2),rs.getBoolean(3)):null,
                 DomainPermission.TASK_READ.name(),actorId,tenantId);
