@@ -36,13 +36,16 @@ class TaskRadarHash64PgQualificationTest {
         for(String t:TABLES)query=query.replace("crm."+t,schema+"."+t);
         return query;
     }
-    private void layout(String schema,boolean hash){
+    private void layout(String schema,boolean hash){layout(schema,hash?64:0);}
+    private void layout(String schema,int buckets){
+        boolean hash=buckets>0;
+        assertThat(buckets).isIn(0,8,16,32,64);
         for(String t:TABLES){
             jdbc.execute("CREATE TABLE "+schema+"."+t+" (LIKE crm."+t+" INCLUDING ALL)"
                 +(hash?" PARTITION BY HASH (tenant_id)":""));
-            if(hash)for(int i=0;i<64;i++)
+            if(hash)for(int i=0;i<buckets;i++)
                 jdbc.execute("CREATE TABLE "+schema+"."+t+"_p"+i+" PARTITION OF "+schema+"."+t
-                    +" FOR VALUES WITH (MODULUS 64, REMAINDER "+i+")");
+                    +" FOR VALUES WITH (MODULUS "+buckets+", REMAINDER "+i+")");
         }
         // LIKE copies indexes and CHECK constraints, not FKs or triggers.
         // Recreate the internal dependency graph; IAM and external incoming
@@ -51,12 +54,12 @@ class TaskRadarHash64PgQualificationTest {
         jdbc.execute("ALTER TABLE "+schema+".task_timing_projection ADD FOREIGN KEY(tenant_id,task_id) REFERENCES "+schema+".task_item(tenant_id,id)");
         jdbc.execute("ALTER TABLE "+schema+".task_timing_projection ADD FOREIGN KEY(tenant_id,task_id,source_version) REFERENCES "+schema+".task_event(tenant_id,task_id,new_version)");
         if(hash)for(String t:TABLES){
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_inherits WHERE inhparent=CAST(? AS regclass)",Integer.class,schema+"."+t)).isEqualTo(64);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_inherits WHERE inhparent=CAST(? AS regclass)",Integer.class,schema+"."+t)).isEqualTo(buckets);
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM pg_index i
                 WHERE i.indrelid=CAST(? AS regclass) AND
-                (SELECT count(*) FROM pg_inherits h WHERE h.inhparent=i.indexrelid)<>64
-                """,Integer.class,schema+"."+t)).isZero();
+                (SELECT count(*) FROM pg_inherits h WHERE h.inhparent=i.indexrelid)<>?
+                """,Integer.class,schema+"."+t,buckets)).isZero();
         }
     }
     private void seed(UUID tenant,int count){
@@ -332,7 +335,8 @@ class TaskRadarHash64PgQualificationTest {
     private void plannerCell(String matrix,String label,String schema,String kind,QueryPlan q,
                              RadarHash64PlannerProbe.Settings settings,List<Row> expected)throws Exception{
         var probe=new RadarHash64PlannerProbe(jdbc,transactions);
-        String layout=schema.equals(HEAP)?"heap":"hash64";
+        assertThat(schema).isIn(HEAP,"radar_poc_hash8","radar_poc_hash16","radar_poc_hash32",HASH);
+        String layout=schema.substring("radar_poc_".length());
         String stem=matrix+"-"+label+"-"+layout+"-"+kind+"-"+settings.label();
         var o=probe.run(sql(schema,q.sql()),q,settings,rowMapper(),expected,SAMPLES);
         var sorted=o.nanos().stream().sorted().toList();
@@ -401,6 +405,133 @@ class TaskRadarHash64PgQualificationTest {
             });
         }
     }
+    private record CountLayout(String schema,int buckets){
+        String label(){return schema.substring("radar_poc_".length());}
+    }
+    private static final List<CountLayout> COUNT_LAYOUTS=List.of(
+        new CountLayout(HEAP,0),new CountLayout("radar_poc_hash8",8),
+        new CountLayout("radar_poc_hash16",16),new CountLayout("radar_poc_hash32",32),new CountLayout(HASH,64));
+
+    private void copyCountLayout(CountLayout l){
+        String schema=l.schema();
+        for(String t:TABLES){
+            String source=HEAP+"."+t,destination=schema+"."+t;
+            jdbc.update("INSERT INTO "+destination+" SELECT * FROM "+source);
+            jdbc.execute("ANALYZE "+destination);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM "+destination,Long.class))
+                .isEqualTo(jdbc.queryForObject("SELECT count(*) FROM "+source,Long.class));
+            assertThat(jdbc.queryForObject("SELECT EXISTS ((SELECT * FROM "+destination+" EXCEPT ALL SELECT * FROM "+source+
+                ") UNION ALL (SELECT * FROM "+source+" EXCEPT ALL SELECT * FROM "+destination+"))",Boolean.class)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT count(DISTINCT tableoid) FROM "+destination+" WHERE tenant_id=?",Integer.class,tenant(0))).isEqualTo(1);
+        }
+        String item=schema+".task_item",event=schema+".task_event",projection=schema+".task_timing_projection";
+        reject("23505",()->jdbc.update("INSERT INTO "+item+" SELECT * FROM "+item+" WHERE tenant_id=? LIMIT 1",tenant(0)));
+        reject("23505",()->jdbc.update("UPDATE "+item+" SET created_request_key='poc-create-1' WHERE tenant_id=? AND id=md5('task:2')::uuid",tenant(0)));
+        reject("23505",()->jdbc.update("INSERT INTO "+event+
+            " (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?)",
+            tenant(0),UUID.randomUUID(),taskId(1),MANAGER,"CREATED","OPEN",0L,java.sql.Timestamp.from(BASE)));
+        reject("23505",()->jdbc.update("INSERT INTO "+event+
+            " (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at,request_key) VALUES (?,?,?,?,?,?,?,?,?)",
+            tenant(0),UUID.randomUUID(),taskId(1),MANAGER,"CREATED","OPEN",999L,java.sql.Timestamp.from(BASE),"poc-event-"+taskId(1)+"-0"));
+        reject("23503",()->jdbc.update("INSERT INTO "+event+
+            " (tenant_id,id,task_id,actor_user_id,action_code,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?)",
+            tenant(1),UUID.randomUUID(),taskId(HOT),MANAGER,"CREATED","OPEN",0L,java.sql.Timestamp.from(BASE)));
+        reject("23503",()->jdbc.update("UPDATE "+projection+
+            " SET source_version=999 WHERE tenant_id=? AND task_id=?",tenant(0),taskId(1)));
+    }
+    private void countStorage(CountLayout l)throws Exception{
+        for(String t:TABLES){
+            String relation=l.schema()+"."+t;
+            // Include all leaf heaps (including empty partitions), indexes
+            // and TOAST; a partitioned parent has no physical storage.
+            var sizes=jdbc.queryForMap("""
+                WITH leaves AS (
+                  SELECT CAST(? AS regclass) AS oid WHERE ?=0
+                  UNION ALL
+                  SELECT relid FROM pg_partition_tree(CAST(? AS regclass)) WHERE isleaf AND ?>0
+                )
+                SELECT count(*) AS leaves,COALESCE(sum(pg_table_size(oid)),0) AS table_bytes,
+                    COALESCE(sum(pg_indexes_size(oid)),0) AS index_bytes,
+                    COALESCE(sum(pg_total_relation_size(oid)),0) AS total_bytes FROM leaves
+                """,relation,l.buckets(),relation,l.buckets());
+            assertThat(((Number)sizes.get("leaves")).intValue()).isEqualTo(Math.max(1,l.buckets()));
+            Files.writeString(REPORT.resolve("count-storage.csv"),String.format(Locale.ROOT,"%s,%s,%d,%s,%s,%s%n",
+                l.label(),t,Math.max(1,l.buckets()),sizes.get("table_bytes"),sizes.get("index_bytes"),sizes.get("total_bytes")),StandardOpenOption.APPEND);
+            var distribution=jdbc.queryForList("SELECT tableoid::regclass::text AS leaf,count(*) AS rows,count(DISTINCT tenant_id) AS tenants FROM "+
+                relation+" GROUP BY tableoid ORDER BY leaf");
+            long sum=distribution.stream().mapToLong(r->((Number)r.get("rows")).longValue()).sum();
+            assertThat(sum).isEqualTo(jdbc.queryForObject("SELECT count(*) FROM "+HEAP+"."+t,Long.class));
+            Files.writeString(REPORT.resolve("count-"+l.label()+"-"+t+"-distribution.txt"),distribution.toString());
+        }
+    }
+    private void countPruning(CountLayout l)throws Exception{
+        if(l.buckets()==0)return;
+        for(String t:TABLES)for(int id:List.of(0,1)){
+            String relation=l.schema()+"."+t;
+            UUID key=tenant(id);
+            String expected=jdbc.queryForObject("SELECT tableoid::regclass::text FROM "+relation+" WHERE tenant_id=? LIMIT 1",String.class,key);
+            String plan=new TransactionTemplate(transactions).execute(status->{
+                jdbc.execute("SET LOCAL plan_cache_mode='force_generic_plan'");
+                jdbc.execute("SET LOCAL jit=off");
+                jdbc.execute("PREPARE radar_count_prune(uuid) AS SELECT count(*) FROM "+relation+" WHERE tenant_id=$1");
+                try{
+                    return jdbc.queryForObject("EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) EXECUTE radar_count_prune('"+key+"')",String.class);
+                }finally{jdbc.execute("DEALLOCATE radar_count_prune");}
+            });
+            String stem="count-"+l.label()+"-"+t+"-"+(id==0?"hot":"background");
+            Files.writeString(REPORT.resolve(stem+"-generic-pruning-plan.json"),plan);
+            Files.writeString(REPORT.resolve(stem+"-expected-child.txt"),expected+"\n");
+        }
+    }
+    private void countMatrix()throws Exception{
+        List<CountLayout> created=new ArrayList<>();
+        try{
+            for(CountLayout l:COUNT_LAYOUTS)if(l.buckets()>0&&l.buckets()<64){
+                jdbc.execute("CREATE SCHEMA "+l.schema());created.add(l);
+                layout(l.schema(),l.buckets());
+                copyCountLayout(l);
+            }
+            Files.writeString(REPORT.resolve("count-storage.csv"),"layout,relation,leaves,table_bytes,index_bytes,total_bytes\n");
+            for(CountLayout l:COUNT_LAYOUTS){
+                countStorage(l);countPruning(l);
+                // Existing heap/hash64 write probes are already present.
+                if(l.buckets()>0&&l.buckets()<64)writeProbe(l.schema());
+            }
+            Arm reference=new Arm("reference",HEAP,false,false);
+            int variantIndex=0;
+            for(int id:List.of(0,1))for(boolean completed:new boolean[]{false,true})for(int limit:List.of(20,100)){
+                UUID t=tenant(id);var f=filter(completed);
+                String label=(id==0?"hot":"background")+"-"+(completed?"completed-early":"due")+"-"+limit;
+                List<Row> first=read(reference,query(reference,t,f,limit,null));
+                assertThat(first).hasSize(limit+1);
+                Row last=first.get(limit-1);Cursor next=new Cursor(t,STAFF,f,limit,last.date(),last.id(),false);
+                for(boolean following:new boolean[]{false,true}){
+                    Cursor after=following?next:null;
+                    String variant=label+(following?"-next":"-first");
+                    List<Row> expected=following?read(reference,query(reference,t,f,limit,after)):first;
+                    // Rotate layout and query order rather than always giving
+                    // the largest/smallest layout the warmest execution slot.
+                    List<CountLayout> order=new ArrayList<>(COUNT_LAYOUTS);
+                    Collections.rotate(order,variantIndex%order.size());
+                    if(variantIndex%2!=0)Collections.reverse(order);
+                    var kinds=variantIndex%2==0?List.of("current","hybrid"):List.of("hybrid","current");
+                    for(CountLayout l:order)for(String kind:kinds)
+                        plannerCell("partition-count",variant,l.schema(),kind,candidate(kind,t,f,limit,after),COMPARE,expected);
+                    if(id==0&&completed&&((limit==20&&!following)||(limit==100&&following))){
+                        var normal=new RadarHash64PlannerProbe.Settings(true,"auto");
+                        Collections.reverse(order);
+                        for(CountLayout l:order)for(String kind:kinds)
+                            plannerCell("partition-jit",variant,l.schema(),kind,candidate(kind,t,f,limit,after),normal,expected);
+                    }
+                    variantIndex++;
+                }
+            }
+            Files.writeString(REPORT.resolve("count-result.txt"),"FIVE_LAYOUT_STATIC_PARITY_PASS\nNO_RUNTIME_ACTIVATION\n");
+        }finally{
+            Collections.reverse(created);
+            for(CountLayout l:created)jdbc.execute("DROP SCHEMA "+l.schema()+" CASCADE");
+        }
+    }
     private void writeProbe(String schema)throws Exception{
         // EXPLAIN ANALYZE executes UPDATE: rollback is mandatory, no production DML.
         String plan=new TransactionTemplate(transactions).execute(status->{
@@ -443,6 +574,7 @@ class TaskRadarHash64PgQualificationTest {
             malformedTerminalParity();
             Files.writeString(REPORT.resolve("malformed-parity.txt"),"OUT_OF_RANGE_TERMINAL_CONFLICT_PASS_BOTH_LAYOUTS\n");
             plannerMatrix();
+            countMatrix();
             Files.writeString(REPORT.resolve("result.txt"),"LAYOUT_AND_STATIC_PARITY_PASS\nPERFORMANCE_OBSERVATION_ONLY\nNO_RUNTIME_ACTIVATION\n");
         }finally{
             if(hash)jdbc.execute("DROP SCHEMA "+HASH+" CASCADE");

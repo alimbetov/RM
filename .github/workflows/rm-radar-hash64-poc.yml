@@ -95,7 +95,11 @@ jobs:
                      for l in ('heap','hash64') for q in ('current','tenant-lateral','indexed-projection')
                      for j in ('on','off') for m in modes}
           keys=('matrix','variant','layout','query','jit','mode')
-          assert len(planner)==136 and {tuple(r[k] for k in keys) for r in planner}==candidates|factorial
+          layouts=('heap','hash8','hash16','hash32','hash64')
+          count={('partition-count',v,l,q,'off','auto') for v in labels for l in layouts for q in ('current','hybrid')}
+          sensitivity={('partition-jit',v,l,q,'on','auto') for v in ('hot-completed-early-20-first','hot-completed-early-100-next')
+                       for l in layouts for q in ('current','hybrid')}
+          assert len(planner)==316 and {tuple(r[k] for k in keys) for r in planner}==candidates|factorial|count|sensitivity
           for r in planner:
               stem='-'.join((r['matrix'],r['variant'],r['layout'],r['query'],'jit-'+r['jit'],r['mode']))
               values=sorted(int(v['nanos']) for v in csv.DictReader((root/(stem+'-samples.csv')).open()))
@@ -110,6 +114,28 @@ jobs:
               assert 'Execution Time' in plan and 'Planning Time' in plan
               if r['jit']=='off': assert 'JIT' not in plan
               assert (root/(stem+'-settings.txt')).stat().st_size>0
+          assert 'FIVE_LAYOUT_STATIC_PARITY_PASS' in (root/'count-result.txt').read_text()
+          relations=('task_item','task_event','task_timing_projection')
+          storage=list(csv.DictReader((root/'count-storage.csv').open()))
+          assert len(storage)==15 and {(r['layout'],r['relation']) for r in storage}=={(l,t) for l in layouts for t in relations}
+          for r in storage:
+              l,t=r['layout'],r['relation']
+              expected=1 if l=='heap' else int(l[4:])
+              assert int(r['leaves'])==expected
+              assert int(r['table_bytes'])>0 and int(r['index_bytes'])>0
+              assert int(r['total_bytes'])==int(r['table_bytes'])+int(r['index_bytes'])
+              assert (root/f'count-{l}-{t}-distribution.txt').stat().st_size>0
+              if l=='heap': continue
+              for tenant in ('hot','background'):
+                  stem=f'count-{l}-{t}-{tenant}'
+                  plan=json.loads((root/(stem+'-generic-pruning-plan.json')).read_text())[0]
+                  expected=(root/(stem+'-expected-child.txt')).read_text().strip().split('.')[-1]
+                  executed={p['Relation Name'] for p in nodes(plan['Plan']) if 'Relation Name' in p and p.get('Actual Loops',0)>0}
+                  assert executed=={expected},(stem,executed,expected)
+                  assert plan.get('Settings',{}).get('plan_cache_mode')=='force_generic_plan'
+          for l in layouts:
+              plan=json.loads((root/f'radar_poc_{l}-update-rollback-plan.json').read_text())[0]
+              assert 'WAL Records' in plan['Plan']
           PY
       - uses: actions/upload-artifact@v4
         if: always()
