@@ -189,6 +189,14 @@ class TaskRadarHash64PgQualificationTest {
     private static final List<Arm> ARMS=List.of(new Arm("heap-current",HEAP,true,false),
         new Arm("hash64-current",HASH,true,false),new Arm("heap-projection",HEAP,false,true),
         new Arm("hash64-projection",HASH,false,true));
+    // Exactly the shared semantic columns in TaskCalendarQueryService.prepareShadow.
+    // Reference SQL exposes extra intermediate aggregates not part of the page.
+    // Require each named column; never compare an inferred intersection.
+    private static final List<String> PAGE_COLUMNS=List.of(
+        "id","status","due_at","row_version","created_at","title","assignee_user_id","created_by",
+        "tenant_id","evaluated_at","completion_evidence","completed_at","original_due_at",
+        "original_evidence","deadline_changed","d","p","e","saved","timeliness","direction",
+        "magnitude_micros","severity","original_outcome","selected_date");
     private record Row(UUID id,Instant date,Map<String,Object> values){}
     private QueryPlan query(Arm a,UUID tenant,AppliedFilter f,int limit,Cursor after){
         return prepareQuery(true,a.optimize(),a.projection(),f,CUT,tenant,STAFF,limit,after,false);
@@ -196,8 +204,12 @@ class TaskRadarHash64PgQualificationTest {
     private List<Row> read(Arm a,QueryPlan q){
         return jdbc.query(sql(a.schema(),q.sql()),q.bind(),(rs,n)->{
             Map<String,Object> values=new TreeMap<>();
-            var metadata=rs.getMetaData();
-            for(int i=1;i<=metadata.getColumnCount();i++)values.put(metadata.getColumnLabel(i),rs.getObject(i));
+            for(String column:PAGE_COLUMNS){
+                Object value=rs.getObject(column);
+                // PostgreSQL NUMERIC equality is semantic, not scale equality.
+                if(value instanceof java.math.BigDecimal decimal)value=decimal.stripTrailingZeros();
+                values.put(column,value);
+            }
             return new Row(rs.getObject("id",UUID.class),rs.getTimestamp("selected_date").toInstant(),values);
         });
     }
@@ -224,7 +236,7 @@ class TaskRadarHash64PgQualificationTest {
             long start=System.nanoTime();
             var observed=read(ARMS.get(i),plans.get(i));
             long nanos=System.nanoTime()-start;
-            assertThat(observed).containsExactlyElementsOf(expected);
+            assertThat(observed).as(label+" / "+ARMS.get(i).name()+" / round "+round).containsExactlyElementsOf(expected);
             if(round>=0)samples.get(i).add(nanos);
         }
         for(int i=0;i<ARMS.size();i++){
