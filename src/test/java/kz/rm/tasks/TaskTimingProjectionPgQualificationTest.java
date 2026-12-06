@@ -85,6 +85,9 @@ class TaskTimingProjectionPgQualificationTest {
     @Autowired TaskTimingQueryService timing;
     @Autowired TaskTimingProjectionBackfill backfill;
     @Autowired TaskTimingProjectionReconciliation reconciliation;
+    @Autowired TenantEmployeeSeparationService separation;
+    @Autowired TenantMemberEnrollmentService enrollment;
+    @Autowired EmployeeResponsibilityRecoveryService responsibility;
     @Test void qualificationLifecycleAndRecovery() throws Exception {
         var t=tenant();
         var x=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"projection-fence-001");
@@ -316,6 +319,7 @@ class TaskTimingProjectionPgQualificationTest {
         incrementalSelectionAndFallback();
         concurrentOwnerCommands();
         additionalOwnerParity();
+        securityLifecycleProjectionIntegrity();
         independentJvmDeadlineRecovery();
         if(Boolean.getBoolean("rm.radar.r3.benchmark"))longHistoryWriterBenchmark();
     }
@@ -453,6 +457,110 @@ class TaskTimingProjectionPgQualificationTest {
         java.nio.file.Files.write(dir.resolve("paired-samples.csv"),lines);
     }
 
+    // Exercise real IAM owner commands with the incremental writer enabled.
+    // The projection is structural only; never a source of employee authority.
+    private void securityLifecycleProjectionIntegrity(){
+        var t=tenant();
+        var recoveryRole=roles.createRole(t.owner(),t.id(),"R5_OWNER_RECOVERY","Explicit owner recovery");
+        roles.grant(t.owner(),t.id(),recoveryRole.id(),DomainPermission.TASK_MANAGE);
+        roles.grant(t.owner(),t.id(),recoveryRole.id(),DomainPermission.TASK_READ);
+        roles.assignOwnWorkingRole(t.owner(),t.id(),recoveryRole.id());
+        UUID staff=t.staff().userId();
+        UUID staffRole=jdbc.queryForObject("SELECT role_id FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            UUID.class,t.id(),staff);
+        var x=tasks.create(t.manager(),t.id(),"Review order",staff,DUE,"r5-lifecycle-create");
+        var day=DUE.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        var filter=new TaskCalendarQueryService.Filter(null,null,null,TaskCalendarQueryService.DateBasis.DUE,
+            day,day.plusDays(1),"UTC",false);
+        assertThat(calendar.listMine(t.staff(),t.id(),filter,10,null).items())
+            .extracting(i->i.timing().taskId()).containsExactly(x.id());
+        var epoch=reconciliation.advance(t.id(),10).epoch();
+        assertThat(reconciliation.qualify(t.id(),epoch).completeAtObservation()).isTrue();
+        var before=crashLedger(t,x.id());
+        // Functional read permission is live even if structural coverage passes.
+        roles.revoke(t.owner(),t.id(),staffRole,DomainPermission.TASK_READ);
+        assertThatThrownBy(()->calendar.listMine(t.staff(),t.id(),filter,10,null)).isInstanceOf(SecurityException.class);
+        assertThat(reconciliation.currentCoverage(t.id(),epoch)).isTrue();
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        roles.grant(t.owner(),t.id(),staffRole,DomainPermission.TASK_READ);
+        assertThat(calendar.listMine(t.staff(),t.id(),filter,10,null).items()).hasSize(1);
+        assertThatThrownBy(()->tasks.ownerRequeueForRecovery(t.owner(),t.id(),x.id(),0,"r5-active-denied"))
+            .hasMessage("TASK_ASSIGNEE_AVAILABLE");
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        long membershipVersion=jdbc.queryForObject(
+            "SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",
+            Long.class,t.orgId(),staff);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        // IAM separation and owner recovery in one rolled-back transaction.
+        tx.executeWithoutResult(status->{
+            separation.offboard(t.owner(),t.id(),staff,membershipVersion);
+            var queued=tasks.ownerRequeueForRecovery(t.owner(),t.id(),x.id(),0,"r5-recovery-rollback");
+            assertThat(queued.state()).isEqualTo(TaskState.QUEUED);
+            assertThat(projected(t,x.id())).isEqualTo(1);
+            status.setRollbackOnly();
+        });
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_org_membership WHERE organization_id=? AND user_id=?",
+            String.class,t.orgId(),staff)).isEqualTo("ACTIVE");
+        assertThat(calendar.listMine(t.staff(),t.id(),filter,10,null).items()).hasSize(1);
+        long leftVersion=separation.offboard(t.owner(),t.id(),staff,membershipVersion).rowVersion();
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        assertThatThrownBy(()->calendar.listMine(t.staff(),t.id(),filter,10,null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.start(t.staff(),t.id(),x.id(),0)).isInstanceOf(SecurityException.class);
+        UUID key=UUID.randomUUID();
+        assertThatThrownBy(()->enrollment.rehire(t.owner(),t.id(),staff,leftVersion,key))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->
+                assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        assertThat(responsibility.review(t.owner(),t.id(),staff).pending().get(EmployeeResponsibilityProbe.Domain.TASKS)).isEqualTo(1L);
+        tx.executeWithoutResult(status->{
+            tasks.ownerRequeueForRecovery(t.owner(),t.id(),x.id(),0,"r5-recovery-commit");
+            assertThat(projected(t,x.id())).isEqualTo(1);
+            status.setRollbackOnly();
+        });
+        assertThat(crashLedger(t,x.id())).isEqualTo(before);
+        assertThatThrownBy(()->enrollment.rehire(t.owner(),t.id(),staff,leftVersion,key))
+            .isInstanceOfSatisfying(IamLifecycleException.class,e->
+                assertThat(e.code()).isEqualTo(IamLifecycleException.Code.IAM_RESPONSIBILITY_RECOVERY_REQUIRED));
+        var queued=tasks.ownerRequeueForRecovery(t.owner(),t.id(),x.id(),0,"r5-recovery-commit");
+        assertThat(queued.state()).isEqualTo(TaskState.QUEUED);
+        assertThat(queued.assigneeUserId()).isNull();
+        assertThat(projected(t,x.id())).isEqualTo(queued.version());
+        parity(t,x.id());
+        assertThat(responsibility.review(t.owner(),t.id(),staff).clear()).isTrue();
+        assertThat(reconciliation.currentCoverage(t.id(),epoch)).isTrue();
+        var receipt=enrollment.rehire(t.owner(),t.id(),staff,leftVersion,key);
+        assertThat(receipt.generation()).isGreaterThan(1L);
+        assertThat(enrollment.rehire(t.owner(),t.id(),staff,leftVersion,key)).isEqualTo(receipt);
+        assertThat(enrollment.acceptVersioned(t.staff(),t.id(),receipt.invitationId(),receipt.generation(),receipt.rowVersion()).status()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+            Integer.class,t.id(),staff)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_effective_reporting_line WHERE tenant_id=? AND employee_id=?",
+            Integer.class,t.id(),staff)).isZero();
+        var fresh=verified(staff);
+        assertThatThrownBy(()->calendar.listMine(fresh,t.id(),filter,10,null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.start(fresh,t.id(),x.id(),queued.version())).isInstanceOf(SecurityException.class);
+        assertThat(tasks.getMine(t.manager(),t.id(),x.id()).assigneeUserId()).isNull();
+        assertThat(tasks.historyMine(t.manager(),t.id(),x.id(),10)).extracting(TaskService.Event::action)
+            .containsExactly("REQUEUED","CREATED");
+        assertThat(reconciliation.currentCoverage(t.id(),epoch)).isTrue();
+        // Simulate incomplete projection: canonical online path still returns
+        // the admitted creator's row, while the fenced shadow rejects it.
+        var page=calendar.listMine(t.manager(),t.id(),filter,10,null);
+        assertThat(page.items()).extracting(i->i.timing().taskId()).containsExactly(x.id());
+        var fence=TaskCalendarQueryService.prepareFencedShadow(page.appliedFilter(),page.evaluatedAt(),
+            t.id(),t.manager().userId(),10,null,false,epoch);
+        assertThat(jdbc.query(fence.sql(),fence.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
+        jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
+        assertThat(jdbc.query(fence.sql(),fence.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
+        assertThat(calendar.listMine(t.manager(),t.id(),filter,10,null).items())
+            .extracting(i->i.timing().taskId()).containsExactly(x.id());
+        assertThatThrownBy(()->calendar.listMine(fresh,t.id(),filter,10,null)).isInstanceOf(SecurityException.class);
+        assertThat(backfill.batch(t.id(),null,10).processed()).isEqualTo(1);
+        parity(t,x.id());
+        assertThat(reconciliation.currentCoverage(t.id(),epoch)).isTrue();
+    }
+
     private record CrashLedger(java.util.List<java.util.Map<String,Object>> task,
                                java.util.List<java.util.Map<String,Object>> events,
                                java.util.List<java.util.Map<String,Object>> projection){}
@@ -508,6 +616,8 @@ class TaskTimingProjectionPgQualificationTest {
         // detach proves loss of hierarchy-derived visibility, not ownership.
         var completed=completeEarly(t,"indexed-managed",false);
         var early=earlyFilter(TaskCalendarQueryService.Perspective.ALL_VISIBLE,java.util.Set.of(TaskState.COMPLETED));
+        var epoch=reconciliation.advance(t.id(),10).epoch();
+        assertThat(reconciliation.qualify(t.id(),epoch).completeAtObservation()).isTrue();
         var beforeTransfer=calendar.listManaged(actor,t.id(),early,10,null);
         assertThat(beforeTransfer.items()).isEmpty();
         indexedShadow(beforeTransfer,t.id(),supervisor,10,null,true,true);
@@ -525,11 +635,15 @@ class TaskTimingProjectionPgQualificationTest {
         var earlyPage=calendar.listManaged(actor,t.id(),early,10,null);
         assertThat(earlyPage.items()).extracting(i->i.timing().taskId()).containsExactly(completed);
         indexedShadow(earlyPage,t.id(),supervisor,10,null,true,true);
+        var fenced=TaskCalendarQueryService.prepareFencedShadow(earlyPage.appliedFilter(),earlyPage.evaluatedAt(),
+            t.id(),supervisor,10,null,true,epoch);
+        assertThat(jdbc.query(fenced.sql(),fenced.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
         hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),null,2);
         assertThat(calendar.listManaged(actor,t.id(),filter,1,null).items()).isEmpty();
         var detached=calendar.listManaged(actor,t.id(),early,10,null);
         assertThat(detached.items()).isEmpty();
         indexedShadow(detached,t.id(),supervisor,10,null,true,true);
+        assertThat(jdbc.query(fenced.sql(),fenced.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(true);
         jdbc.update("DELETE FROM crm.task_timing_projection WHERE tenant_id=? AND task_id=?",t.id(),x.id());
         assertThat(jdbc.query(shadow.sql(),shadow.bind(),(rs,n)->rs.getBoolean(1))).containsExactly(false);
