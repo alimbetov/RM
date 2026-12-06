@@ -11,6 +11,7 @@ import java.nio.file.*;
 import java.sql.SQLException;
 import org.springframework.dao.DataAccessException;
 import java.time.*;
+import org.springframework.jdbc.core.RowMapper;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static kz.rm.tasks.TaskCalendarQueryService.*;
@@ -201,8 +202,8 @@ class TaskRadarHash64PgQualificationTest {
     private QueryPlan query(Arm a,UUID tenant,AppliedFilter f,int limit,Cursor after){
         return prepareQuery(true,a.optimize(),a.projection(),f,CUT,tenant,STAFF,limit,after,false);
     }
-    private List<Row> read(Arm a,QueryPlan q){
-        return jdbc.query(sql(a.schema(),q.sql()),q.bind(),(rs,n)->{
+    private static RowMapper<Row> rowMapper(){
+        return (rs,n)->{
             Map<String,Object> values=new TreeMap<>();
             for(String column:PAGE_COLUMNS){
                 Object value=rs.getObject(column);
@@ -211,7 +212,10 @@ class TaskRadarHash64PgQualificationTest {
                 values.put(column,value);
             }
             return new Row(rs.getObject("id",UUID.class),rs.getTimestamp("selected_date").toInstant(),values);
-        });
+        };
+    }
+    private List<Row> read(Arm a,QueryPlan q){
+        return jdbc.query(sql(a.schema(),q.sql()),q.bind(),rowMapper());
     }
     private void explain(Arm a,QueryPlan q,String label)throws Exception{
         String plan=jdbc.query("EXPLAIN (ANALYZE, BUFFERS, WAL, SETTINGS, FORMAT JSON) "+sql(a.schema(),q.sql()),q.bind(),
@@ -247,6 +251,154 @@ class TaskRadarHash64PgQualificationTest {
             Files.writeString(REPORT.resolve("summary.csv"),String.format(Locale.ROOT,"%s,%s,%d,%.6f,%.6f%n",
                 label,a.name(),values.size(),sorted.get(14)/1e6,sorted.get(28)/1e6),StandardOpenOption.APPEND);
             explain(a,plans.get(i),label);
+        }
+    }
+    private static final List<RadarHash64PlannerProbe.Settings> SETTINGS=List.of(
+        new RadarHash64PlannerProbe.Settings(true,"auto"),
+        new RadarHash64PlannerProbe.Settings(false,"auto"),
+        new RadarHash64PlannerProbe.Settings(true,"force_custom_plan"),
+        new RadarHash64PlannerProbe.Settings(false,"force_custom_plan"),
+        new RadarHash64PlannerProbe.Settings(true,"force_generic_plan"),
+        new RadarHash64PlannerProbe.Settings(false,"force_generic_plan"));
+    private static final RadarHash64PlannerProbe.Settings COMPARE=new RadarHash64PlannerProbe.Settings(false,"auto");
+    private QueryPlan explicitTenant(UUID tenant,AppliedFilter f,int limit,Cursor after){
+        var original=prepareQuery(true,true,false,f,CUT,tenant,STAFF,limit,after,false);
+        String anchor="WHERE e.tenant_id=ce.tenant_id AND e.task_id=ce.task_id";
+        assertThat(original.sql().split(java.util.regex.Pattern.quote(anchor),-1)).hasSize(2);
+        String changed=original.sql().replace(anchor,"WHERE e.tenant_id=? AND e.tenant_id=ce.tenant_id AND e.task_id=ce.task_id");
+        // LATERAL occurs before the first original placeholder.
+        assertThat(original.sql().indexOf(anchor)).isLessThan(original.sql().indexOf('?'));
+        return new QueryPlan(changed,(ps,offset)->{
+            ps.setObject(offset+1,tenant);original.binder().bind(ps,offset+1);
+        });
+    }
+    private QueryPlan indexedProjection(UUID tenant,AppliedFilter f,int limit,Cursor after){
+        // Intentionally limited to the POC's personal EARLY_50 filter.
+        // No new activation path: current projection coverage is already proven
+        // for this static snapshot and the reference is checked independently.
+        assertThat(f.perspective()).isEqualTo(Perspective.MINE_ASSIGNED);
+        assertThat(f.dateBasis()).isEqualTo(DateBasis.COMPLETED);
+        assertThat(f.timeliness()).containsExactly(EARLY_50);
+        assertThat(f.states()).containsExactlyInAnyOrder(TaskState.COMPLETED,TaskState.ARCHIVED);
+        String keys="""
+            SELECT p.task_id AS id,p.completion_candidate_at AS selected_date
+            FROM crm.task_timing_projection p
+            JOIN LATERAL (
+                SELECT t.* FROM crm.task_item t
+                WHERE t.tenant_id=p.tenant_id AND t.id=p.task_id AND t.row_version=p.source_version
+                OFFSET 0
+            ) t ON TRUE
+            WHERE p.tenant_id=? AND p.generation=1 AND p.policy_version='TASK_TIMELINESS_V1'
+              AND p.completion_structural_code='VALID'
+              AND p.completion_candidate_at>=? AND p.completion_candidate_at<? AND p.completion_candidate_at<=?
+              AND t.status IN ('COMPLETED','ARCHIVED')
+              AND (t.assignee_user_id=? OR t.created_by=?) AND t.assignee_user_id=?
+              AND t.due_at>t.created_at AND p.completion_candidate_at>=t.created_at
+              AND 2*(%s)<=(%s)
+            """.formatted(TaskTimingEngine.signedMicros(true,"t.created_at","p.completion_candidate_at"),
+                          TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at"))
+            +(after==null?"":" AND (p.completion_candidate_at,p.task_id)>(?,?) ")
+            +" ORDER BY p.completion_candidate_at,p.task_id LIMIT ?";
+        String relation=TaskTimingEngine.projectedRelation(false);
+        String anchor="WHERE t.tenant_id=? AND ";
+        assertThat(relation.split(java.util.regex.Pattern.quote(anchor),-1)).hasSize(2);
+        relation=relation.replace(anchor,anchor+"t.id IN (SELECT id FROM page_keys) AND ");
+        String statement="WITH page_keys AS MATERIALIZED ("+keys+") SELECT cal.*,k.selected_date FROM ("+
+            relation+") cal JOIN page_keys k ON k.id=cal.id ORDER BY k.selected_date,k.id";
+        return new QueryPlan(statement,(ps,offset)->{
+            int i=offset+1;
+            ps.setObject(i++,tenant);
+            ps.setObject(i++,f.fromInclusive().atOffset(ZoneOffset.UTC));
+            ps.setObject(i++,f.toExclusive().atOffset(ZoneOffset.UTC));
+            ps.setObject(i++,CUT.atOffset(ZoneOffset.UTC));
+            ps.setObject(i++,STAFF);ps.setObject(i++,STAFF);ps.setObject(i++,STAFF);
+            if(after!=null){ps.setObject(i++,after.lastDate().atOffset(ZoneOffset.UTC));ps.setObject(i++,after.lastTaskId());}
+            ps.setInt(i++,limit+1);
+            ps.setObject(i++,CUT.atOffset(ZoneOffset.UTC));ps.setObject(i++,tenant);
+            ps.setObject(i++,STAFF);ps.setObject(i,STAFF);
+        });
+    }
+    private QueryPlan candidate(String kind,UUID tenant,AppliedFilter f,int limit,Cursor after){
+        return switch(kind){
+            case "current" -> prepareQuery(true,true,false,f,CUT,tenant,STAFF,limit,after,false);
+            case "tenant-lateral" -> explicitTenant(tenant,f,limit,after);
+            case "indexed-projection" -> indexedProjection(tenant,f,limit,after);
+            // DUE stays on current bounded page-key-first SQL.
+            case "hybrid" -> f.dateBasis()==DateBasis.DUE?
+                prepareQuery(true,true,false,f,CUT,tenant,STAFF,limit,after,false):indexedProjection(tenant,f,limit,after);
+            default -> throw new IllegalArgumentException("Unknown test candidate");
+        };
+    }
+    private void plannerCell(String matrix,String label,String schema,String kind,QueryPlan q,
+                             RadarHash64PlannerProbe.Settings settings,List<Row> expected)throws Exception{
+        var probe=new RadarHash64PlannerProbe(jdbc,transactions);
+        String layout=schema.equals(HEAP)?"heap":"hash64";
+        String stem=matrix+"-"+label+"-"+layout+"-"+kind+"-"+settings.label();
+        var o=probe.run(sql(schema,q.sql()),q,settings,rowMapper(),expected,SAMPLES);
+        var sorted=o.nanos().stream().sorted().toList();
+        Files.writeString(REPORT.resolve(stem+"-samples.csv"),"nanos\n"+
+            String.join("\n",o.nanos().stream().map(String::valueOf).toList())+"\n");
+        Files.writeString(REPORT.resolve(stem+"-plan.json"),o.plan());
+        Files.writeString(REPORT.resolve(stem+"-settings.txt"),o.environment());
+        Files.writeString(REPORT.resolve("planner-summary.csv"),String.format(Locale.ROOT,
+            "%s,%s,%s,%s,%s,%s,%d,%.6f,%.6f,%d,%d%n",matrix,label,layout,kind,
+            settings.jit()?"on":"off",settings.mode(),SAMPLES,sorted.get(14)/1e6,sorted.get(28)/1e6,o.custom(),o.generic()),
+            StandardOpenOption.APPEND);
+    }
+    private void plannerMatrix()throws Exception{
+        Files.writeString(REPORT.resolve("planner-summary.csv"),
+            "matrix,variant,layout,query,jit,mode,samples,p50_ms,p95_ms,custom_plans,generic_plans\n");
+        Arm reference=new Arm("reference",HEAP,false,false);
+        for(int id:List.of(0,1))for(boolean completed:new boolean[]{false,true})for(int limit:List.of(20,100)){
+            UUID t=tenant(id);var f=filter(completed);
+            String label=(id==0?"hot":"background")+"-"+(completed?"completed-early":"due")+"-"+limit;
+            List<Row> first=read(reference,query(reference,t,f,limit,null));
+            assertThat(first).hasSize(limit+1);
+            Row last=first.get(limit-1);
+            Cursor next=new Cursor(t,STAFF,f,limit,last.date(),last.id(),false);
+            for(boolean following:new boolean[]{false,true}){
+                Cursor after=following?next:null;
+                String variant=label+(following?"-next":"-first");
+                List<Row> expected=following?read(reference,query(reference,t,f,limit,after)):first;
+                // Same fixed settings for full candidate matrix (64 cells).
+                // Alternate execution order by page to reduce sequential bias.
+                var layouts=following?List.of(HASH,HEAP):List.of(HEAP,HASH);
+                var kinds=following?List.of("hybrid","current"):List.of("current","hybrid");
+                for(String schema:layouts)for(String kind:kinds)
+                    plannerCell("candidate",variant,schema,kind,candidate(kind,t,f,limit,after),COMPARE,expected);
+                // Focused factorial: the two hot pages with the largest prior concern.
+                if(id==0&&completed&&((limit==20&&!following)||(limit==100&&following))){
+                    for(var settings:SETTINGS)for(String schema:layouts)
+                        for(String kind:List.of("current","tenant-lateral","indexed-projection"))
+                            plannerCell("factorial",variant,schema,kind,candidate(kind,t,f,limit,after),settings,expected);
+                }
+            }
+        }
+        Files.writeString(REPORT.resolve("planner-result.txt"),"STATIC_CANDIDATE_PARITY_PASS\nNO_RUNTIME_ACTIVATION\n");
+    }
+    private void malformedTerminalParity(){
+        for(String schema:List.of(HEAP,HASH)){
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                status.setRollbackOnly();
+                UUID t=tenant(1);var f=filter(true);
+                var reference=new Arm("reference",schema,false,false);
+                var first=read(reference,query(reference,t,f,20,null));
+                UUID invalid=first.getFirst().id();
+                // Conflict outside the requested date interval; full canonical
+                // terminal validation must still exclude this task.
+                jdbc.update("INSERT INTO "+schema+".task_event (tenant_id,id,task_id,actor_user_id,action_code,from_state,to_state,new_version,occurred_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                    t,UUID.randomUUID(),invalid,MANAGER,"CANCELLED","COMPLETED","CANCELLED",99L,java.sql.Timestamp.from(BASE.plusSeconds(40*86400)));
+                String canonical=sql(schema,TaskTimingEngine.projectionPoint());
+                assertThat(jdbc.update("UPDATE "+schema+".task_timing_projection p SET completion_structural_code=q.structural_code,completion_candidate_at=q.completion_candidate_at,original_evidence=q.original_evidence,original_due_at=q.original_due_at,deadline_changed=q.deadline_changed FROM ("+
+                    canonical+") q WHERE p.tenant_id=q.tenant_id AND p.task_id=q.id AND p.generation=1",
+                    t,invalid,t,invalid,2L)).isEqualTo(1);
+                var expected=read(reference,query(reference,t,f,20,null));
+                assertThat(expected).hasSize(21).noneMatch(row->row.id().equals(invalid));
+                for(String kind:List.of("tenant-lateral","indexed-projection")){
+                    var q=candidate(kind,t,f,20,null);
+                    assertThat(jdbc.query(sql(schema,q.sql()),q.bind(),rowMapper())).containsExactlyElementsOf(expected);
+                }
+            });
         }
     }
     private void writeProbe(String schema)throws Exception{
@@ -288,6 +440,9 @@ class TaskRadarHash64PgQualificationTest {
                 measure(t,f,limit,cursor,label+"-next");
             }
             writeProbe(HEAP);writeProbe(HASH);
+            malformedTerminalParity();
+            Files.writeString(REPORT.resolve("malformed-parity.txt"),"OUT_OF_RANGE_TERMINAL_CONFLICT_PASS_BOTH_LAYOUTS\n");
+            plannerMatrix();
             Files.writeString(REPORT.resolve("result.txt"),"LAYOUT_AND_STATIC_PARITY_PASS\nPERFORMANCE_OBSERVATION_ONLY\nNO_RUNTIME_ACTIVATION\n");
         }finally{
             if(hash)jdbc.execute("DROP SCHEMA "+HASH+" CASCADE");

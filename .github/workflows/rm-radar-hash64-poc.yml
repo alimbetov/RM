@@ -86,6 +86,30 @@ jobs:
               assert 'WAL Records' in plan['Plan']
           for name in ('source-constraints.txt','source-triggers.txt','source-indexes.txt','layout.txt'):
               assert (root/name).stat().st_size>0
+          assert 'OUT_OF_RANGE_TERMINAL_CONFLICT_PASS_BOTH_LAYOUTS' in (root/'malformed-parity.txt').read_text()
+          assert 'STATIC_CANDIDATE_PARITY_PASS' in (root/'planner-result.txt').read_text()
+          planner=list(csv.DictReader((root/'planner-summary.csv').open()))
+          modes=('auto','force_custom_plan','force_generic_plan')
+          candidates={('candidate',v,l,q,'off','auto') for v in labels for l in ('heap','hash64') for q in ('current','hybrid')}
+          factorial={('factorial',v,l,q,j,m) for v in ('hot-completed-early-20-first','hot-completed-early-100-next')
+                     for l in ('heap','hash64') for q in ('current','tenant-lateral','indexed-projection')
+                     for j in ('on','off') for m in modes}
+          keys=('matrix','variant','layout','query','jit','mode')
+          assert len(planner)==136 and {tuple(r[k] for k in keys) for r in planner}==candidates|factorial
+          for r in planner:
+              stem='-'.join((r['matrix'],r['variant'],r['layout'],r['query'],'jit-'+r['jit'],r['mode']))
+              values=sorted(int(v['nanos']) for v in csv.DictReader((root/(stem+'-samples.csv')).open()))
+              assert len(values)==30 and min(values)>0 and int(r['samples'])==30
+              for p,index in (('p50_ms',14),('p95_ms',28)):
+                  assert math.isclose(float(r[p]),values[index]/1e6,rel_tol=0,abs_tol=0.000001)
+              custom,generic=int(r['custom_plans']),int(r['generic_plans'])
+              assert custom+generic==35
+              if r['mode']=='force_custom_plan': assert generic==0
+              if r['mode']=='force_generic_plan': assert custom==0
+              plan=json.loads((root/(stem+'-plan.json')).read_text())[0]
+              assert 'Execution Time' in plan and 'Planning Time' in plan
+              if r['jit']=='off': assert 'JIT' not in plan
+              assert (root/(stem+'-settings.txt')).stat().st_size>0
           PY
       - uses: actions/upload-artifact@v4
         if: always()
