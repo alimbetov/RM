@@ -135,6 +135,40 @@ class IamNativeHttpQualificationTest {
         return warehouse;
     }
 
+    // Intentional IAM mutations must append precisely one authorized audit row.
+    // Do not exclude the audit table from the read-only or replay oracle.
+    private NativeBusinessInvariantEvidence.Snapshot gazPermissionTransition(
+            GazInventoryTenant t,NativeBusinessInvariantEvidence.Snapshot before,
+            String action,boolean granted)throws Exception{
+        var after=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
+        assertThat(before).isNotNull();
+        assertThat(after).isNotNull();
+        String audit="public.iam_tenant_rbac_event";
+        assertThat(after.fingerprints().keySet()).isEqualTo(before.fingerprints().keySet());
+        for(String table:before.fingerprints().keySet()){
+            if(!audit.equals(table))
+                assertThat(after.fingerprints().get(table)).as(action+" / "+table)
+                    .containsExactlyElementsOf(before.fingerprints().get(table));
+        }
+        var prior=before.fingerprints().get(audit);
+        var current=after.fingerprints().get(audit);
+        assertThat(current).containsAll(prior).hasSize(prior.size()+1);
+        var added=new java.util.ArrayList<>(current);
+        for(String hash:prior)assertThat(added.remove(hash)).isTrue();
+        var matching=jdbc.queryForList("""
+            SELECT md5(to_jsonb(e)::text) FROM public.iam_tenant_rbac_event e
+            WHERE tenant_id=? AND role_id=? AND actor_user_id=? AND action_code=?
+              AND permission_code='INVENTORY_STOCK_READ' AND target_user_id IS NULL
+            """,String.class,t.tenant(),UUID.fromString(t.role()),t.ownerId(),action);
+        assertThat(added).hasSize(1);
+        assertThat(matching).contains(added.get(0));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM public.iam_tenant_role_permission
+            WHERE tenant_id=? AND role_id=? AND permission_code='INVENTORY_STOCK_READ'
+            """,Integer.class,t.tenant(),UUID.fromString(t.role()))).isEqualTo(granted?1:0);
+        return after;
+    }
+
     @Test void gazInventoryPostedTransferReceiptAndRevocationPg()throws Exception{
         w3Postgres17();
         var t=gazInventoryTenant("192.0.2.220");
@@ -192,18 +226,22 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(foreign.owner())).andExpect(status().isForbidden());
         mvc.perform(get(foreign.prefix()+"/inventory/transfers").secure(true).cookie(foreign.owner())).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(0));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,posted,"GAZ discovery and exact transfer replay");
         String permission=t.prefix()+"/iam/roles/"+t.role()+"/permissions/INVENTORY_STOCK_READ";
         mvc.perform(write(delete(permission),t.owner(),t.csrf())).andExpect(status().isNoContent());
+        var revoked=gazPermissionTransition(t,posted,"GRANT_REVOKED",false);
         for(String path:java.util.List.of(receipts,receipts+"/"+receiptId,transfers,transfers+"/"+transferId,root+"/reservations",
                 root+"/reservations/"+UUID.randomUUID()))
             mvc.perform(get(path).secure(true).cookie(t.owner())).andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,revoked,"GAZ denied reads after permission revoke");
         mvc.perform(write(put(permission),t.owner(),t.csrf())).andExpect(status().isNoContent());
+        var restored=gazPermissionTransition(t,revoked,"GRANT_ADDED",true);
         mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner())).andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?",Integer.class,t.tenant(),UUID.fromString(transferId))).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='TRANSFER' AND source_id=?",Integer.class,t.tenant(),UUID.fromString(transferId))).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,t.tenant(),from,item)).isEqualByComparingTo("7");
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,t.tenant(),to,item)).isEqualByComparingTo("3");
-        NativeBusinessInvariantEvidence.unchanged(jdbc,posted,"GAZ discovery and exact transfer replay");
+        NativeBusinessInvariantEvidence.unchanged(jdbc,restored,"GAZ restored permission read-only detail");
         var original=mapper.readTree(mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner()))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         for(String reason:java.util.List.of("TRANSFER_OUT","TRANSFER_IN")){
