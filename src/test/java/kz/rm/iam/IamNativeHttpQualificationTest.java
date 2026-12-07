@@ -169,6 +169,19 @@ class IamNativeHttpQualificationTest {
         return after;
     }
 
+    // Independent inventory evidence includes transfer headers and reservation events,
+    // which are not part of the shared commerce fingerprint inventory.
+    private java.util.Map<String,java.util.List<String>> gazInventoryReadFingerprint(UUID tenant)throws Exception{
+        if(!NativeBusinessInvariantEvidence.postgres(jdbc))return java.util.Map.of();
+        var rows=new java.util.TreeMap<String,java.util.List<String>>();
+        for(String table:java.util.List.of("crm.inv_stock_transfer","crm.inv_stock_balance",
+                "crm.inv_stock_movement","crm.inv_stock_reservation","crm.inv_reservation_event",
+                "crm.int_canonical_fact"))
+            rows.put(table,jdbc.queryForList("SELECT md5(to_jsonb(t)::text) FROM "+table+
+                " t WHERE tenant_id=? ORDER BY 1",String.class,tenant));
+        return rows;
+    }
+
     @Test void gazInventoryPostedTransferReceiptAndRevocationPg()throws Exception{
         w3Postgres17();
         var t=gazInventoryTenant("192.0.2.220");
@@ -198,6 +211,7 @@ class IamNativeHttpQualificationTest {
         String transferId=mapper.readTree(mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(body))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
         var posted=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
+        var postedInventory=gazInventoryReadFingerprint(t.tenant());
         mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(body)).andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(transferId));
         for(UUID location:java.util.List.of(from,to))
@@ -226,6 +240,20 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(foreign.owner())).andExpect(status().isForbidden());
         mvc.perform(get(foreign.prefix()+"/inventory/transfers").secure(true).cookie(foreign.owner())).andExpect(status().isOk())
             .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(receipts).secure(true).cookie(t.owner()).param("locationId",from.toString()).param("itemId",item.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(receiptId));
+        for(String path:java.util.List.of(receipts,transfers)){
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("itemId",UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("page","1").param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("size","101")).andExpect(status().isBadRequest());
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("page","-1")).andExpect(status().isBadRequest());
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("from","2026-01-01T00:00:00Z")
+                .param("before","2026-01-01T00:00:00Z")).andExpect(status().isBadRequest());
+        }
+        assertThat(gazInventoryReadFingerprint(t.tenant())).isEqualTo(postedInventory);
         NativeBusinessInvariantEvidence.unchanged(jdbc,posted,"GAZ discovery and exact transfer replay");
         String permission=t.prefix()+"/iam/roles/"+t.role()+"/permissions/INVENTORY_STOCK_READ";
         mvc.perform(write(delete(permission),t.owner(),t.csrf())).andExpect(status().isNoContent());
@@ -250,14 +278,58 @@ class IamNativeHttpQualificationTest {
             String field=reason.equals("TRANSFER_OUT")?"transferOut":"transferIn";
             assertThat(original.get(field).get("id").asText()).isEqualTo(legId.toString());
         }
+        var originalReceipt=mapper.readTree(mvc.perform(get(receipts+"/"+receiptId).secure(true).cookie(t.owner()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         String laterReceipt=mapper.writeValueAsString(java.util.Map.of("locationId",to,"itemId",item,
             "quantity",2,"requestKey","gaz-later-receive-"+UUID.randomUUID()));
         mvc.perform(write(post(receipts),t.owner(),t.csrf()).content(laterReceipt)).andExpect(status().isOk());
+        String reverseBody=mapper.writeValueAsString(java.util.Map.of("sourceLocationId",to,"targetLocationId",from,
+            "itemId",item,"quantity",1,"requestKey","gaz-reverse-"+UUID.randomUUID()));
+        mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(reverseBody)).andExpect(status().isOk());
         var afterLaterWrite=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
+        var afterLaterInventory=gazInventoryReadFingerprint(t.tenant());
+        // SQL ordering is the independent oracle, including ties in persisted timestamp.
+        for(String path:java.util.List.of(receipts,transfers)){
+            boolean receipt=path.equals(receipts);
+            var ids=jdbc.queryForList(receipt?
+                "SELECT id FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=? AND reason_code='RECEIPT' ORDER BY recorded_at DESC,id DESC":
+                "SELECT id FROM crm.inv_stock_transfer WHERE tenant_id=? AND item_id=? ORDER BY posted_at DESC,id DESC",
+                UUID.class,t.tenant(),item);
+            assertThat(ids).hasSize(2);
+            for(int page=0;page<2;page++)
+                mvc.perform(get(path).secure(true).cookie(t.owner()).param("itemId",item.toString())
+                    .param("size","1").param("page",Integer.toString(page)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.totalPages").value(2))
+                    .andExpect(jsonPath("$.items[0].id").value(ids.get(page).toString()));
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("itemId",item.toString())
+                .param("size","1").param("page","2")).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+            String timeSql=receipt?
+                "SELECT recorded_at FROM crm.inv_stock_movement WHERE tenant_id=? AND id=?":
+                "SELECT posted_at FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?";
+            var boundary=jdbc.queryForObject(timeSql,java.sql.Timestamp.class,t.tenant(),ids.getFirst()).toInstant();
+            var included=jdbc.queryForList(receipt?
+                "SELECT id FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=? AND reason_code='RECEIPT' AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at DESC,id DESC":
+                "SELECT id FROM crm.inv_stock_transfer WHERE tenant_id=? AND item_id=? AND posted_at>=? AND posted_at<? ORDER BY posted_at DESC,id DESC",
+                UUID.class,t.tenant(),item,java.sql.Timestamp.from(boundary),java.sql.Timestamp.from(boundary.plusSeconds(1)));
+            var page=mapper.readTree(mvc.perform(get(path).secure(true).cookie(t.owner()).param("itemId",item.toString())
+                .param("from",boundary.toString()).param("before",boundary.plusSeconds(1).toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(page.path("totalElements").asLong()).isEqualTo(included.size());
+            assertThat(page.path("items").size()).isEqualTo(included.size());
+            for(int index=0;index<included.size();index++)
+                assertThat(page.path("items").get(index).path("id").asText()).isEqualTo(included.get(index).toString());
+            mvc.perform(get(path).secure(true).cookie(t.owner()).param("itemId",item.toString())
+                .param("from",boundary.plusSeconds(1).toString()).param("before",boundary.plusSeconds(2).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        }
         var reopened=mapper.readTree(mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner()))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(reopened).isEqualTo(original);
-        NativeBusinessInvariantEvidence.unchanged(jdbc,afterLaterWrite,"FC04 immutable historical transfer detail");
+        assertThat(mapper.readTree(mvc.perform(get(receipts+"/"+receiptId).secure(true).cookie(t.owner()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())).isEqualTo(originalReceipt);
+        assertThat(gazInventoryReadFingerprint(t.tenant())).isEqualTo(afterLaterInventory);
+        NativeBusinessInvariantEvidence.unchanged(jdbc,afterLaterWrite,"FC03/04 immutable historical receipt and transfer detail");
     }
 
     @Test void notificationTransportFailsClosedWithoutEvtAdmission() throws Exception {
@@ -4045,9 +4117,28 @@ class IamNativeHttpQualificationTest {
                     .param("orderId",standard.toString()).param("state","ACTIVE"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                     .andReturn().getResponse().getContentAsString()).get("items").get(0).get("id").asText();
+                var reservationReadBefore=gazInventoryReadFingerprint(tenant);
                 mvc.perform(get(reservationRoot+"/"+reservationId).secure(true).cookie(owner))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ACTIVE"))
-                    .andExpect(jsonPath("$.orderId").value(standard.toString()));
+                    .andExpect(jsonPath("$.orderId").value(standard.toString()))
+                    .andExpect(jsonPath("$.locationId").value(warehouse.toString()))
+                    .andExpect(jsonPath("$.itemId").value(itemId.toString()))
+                    .andExpect(jsonPath("$.quantity").value(1));
+                mvc.perform(get(commandPath).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.order.id").value(standard.toString()));
+                mvc.perform(get(reservationRoot+"/"+reservationId+"/events").secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.items[0].eventType").value("RESERVED"));
+                mvc.perform(get(reservationRoot).secure(true).cookie(owner).param("orderId",standard.toString())
+                    .param("locationId",warehouse.toString()).param("itemId",itemId.toString()).param("state","ACTIVE"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.items[0].id").value(reservationId));
+                mvc.perform(get(reservationRoot).secure(true).cookie(owner).param("orderId",standard.toString())
+                    .param("locationId",UUID.randomUUID().toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+                mvc.perform(get(reservationRoot+"/"+reservationId+"/events").secure(true).cookie(buyer))
+                    .andExpect(status().isForbidden());
+                assertThat(gazInventoryReadFingerprint(tenant)).isEqualTo(reservationReadBefore);
                 mvc.perform(get(reservationRoot+"/"+UUID.randomUUID()).secure(true).cookie(owner))
                     .andExpect(status().isBadRequest());
                 mvc.perform(get(reservationRoot+"/"+reservationId).secure(true).cookie(buyer)).andExpect(status().isForbidden());
@@ -4059,12 +4150,35 @@ class IamNativeHttpQualificationTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.state").value(cancel?"RELEASED":"FULFILLED"));
                 mvc.perform(get(reservationRoot).secure(true).cookie(owner).param("orderId",standard.toString()).param("state","ACTIVE"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+                var terminalInventory=gazInventoryReadFingerprint(tenant);
+                mvc.perform(get(reservationRoot).secure(true).cookie(owner).param("orderId",standard.toString())
+                    .param("state",cancel?"RELEASED":"FULFILLED"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.items[0].id").value(reservationId));
+                // Compare event ordering with persisted rows instead of assuming timestamps cannot tie.
+                var eventIds=jdbc.queryForList("SELECT id FROM crm.inv_reservation_event WHERE tenant_id=? AND reservation_id=? ORDER BY occurred_at DESC,id DESC",
+                    UUID.class,tenant,UUID.fromString(reservationId));
+                assertThat(eventIds).hasSize(2);
+                for(int page=0;page<2;page++)
+                    mvc.perform(get(reservationRoot+"/"+reservationId+"/events").secure(true).cookie(owner)
+                        .param("page",Integer.toString(page)).param("size","1"))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                        .andExpect(jsonPath("$.items[0].id").value(eventIds.get(page).toString()));
+                mvc.perform(get(reservationRoot+"/"+reservationId+"/events").secure(true).cookie(owner)
+                    .param("page","2").param("size","1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+                assertThat(jdbc.queryForList("SELECT event_type FROM crm.inv_reservation_event WHERE tenant_id=? AND reservation_id=?",
+                    String.class,tenant,UUID.fromString(reservationId))).containsExactlyInAnyOrder("RESERVED",cancel?"RELEASED":"FULFILLED");
+                mvc.perform(get(commandPath).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value(terminalState));
+                assertThat(gazInventoryReadFingerprint(tenant)).isEqualTo(terminalInventory);
                 var committedStandard=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                 mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.affectedLines").value(0));
                 mvc.perform(write(post(commandPath+"/"+(cancel?"fulfill":"cancel")),owner,oc))
                     .andExpect(status().isConflict());
                 NativeBusinessInvariantEvidence.unchanged(jdbc,committedStandard,"R02 terminal replay and opposite denial");
+                assertThat(gazInventoryReadFingerprint(tenant)).isEqualTo(terminalInventory);
                 assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
                     java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(cancel?"9":"8");
                 assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",

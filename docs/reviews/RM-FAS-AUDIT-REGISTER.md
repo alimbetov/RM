@@ -183,3 +183,7 @@ Production HOLD. Register actual exact-SHA results separately; H2 and PG artifac
 | GET /api/v1/tenants/{tenantId}/sales/orders/{orderId} | Same test — target reopen under fresh SALES_ORDER_READ, denial after revoke | QUALIFICATION_PENDING |
 
 Scope: existing SALES ORDER_PLACED Native qualification only. Detail-only additive contract; no new route, production grant, report delivery or preview authority. Existing EVT mandatory method inventory unchanged. Current code candidate is not executed evidence; independent exact-SHA PostgreSQL and full FAS acceptance remain required. No AUDITED promotion; production HOLD.
+
+### GAZ PACK B/C — inventory discovery and reservation journey qualification extension
+
+Existing mandatory native HTTP methods extended, no new route or permission. Receipt/transfer positive list, empty and invalid pages, exact SQL ordering across two pages, half-open timestamp range, history reopen after later receipt and reverse transfer, independent committed fingerprints include transfer headers and reservation events. FC.05 reservation discovery on actual STANDARD confirm, RELEASED and FULFILLED terminal branches: filters, event history, related order reopen, buyer denial, terminal replay and immutable inventory fingerprints. Actual current-SHA PG execution pending; equal timestamp fixture and archived owner lifecycle not yet qualified. Quarantine discovery remains separately open. No AUDITED promotion or production admission.
