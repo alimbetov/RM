@@ -12,6 +12,7 @@ DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId} SE
 GET /api/v1/buyer/crm-links SESSION
 GET /api/v1/buyer/orders SESSION
 GET /api/v1/buyer/orders/by-qr/{publicRef} SESSION
+GET /api/v1/buyer/orders/{publicRef}/packaging SESSION
 GET /api/v1/buyer/price-proposals SESSION
 GET /api/v1/buyer/returns SESSION
 GET /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr SESSION
@@ -137,7 +138,9 @@ GET /api/v1/tenants/{tenantId}/sales/orders SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef} SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders/{orderId} SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events SESSION
+GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging SESSION
 GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr SESSION
+GET /api/v1/tenants/{tenantId}/sales/packaging-catalog SESSION
 GET /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code} SESSION
 GET /api/v1/tenants/{tenantId}/sales/price-proposals SESSION
 GET /api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId} SESSION

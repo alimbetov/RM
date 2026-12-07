@@ -2107,3 +2107,7 @@ Closed warehouses and archived SKU do not hide historical receipt and transfer i
 ### GAZ PACK E.1 — FC.06/07 candidate
 
 Outgoing invitation discovery uses existing owner member search and detail; detail includes current latest invitation ID, generation, invitation rowVersion and expiry alongside member.rowVersion. Effective elapsed PENDING expiry is projected as EXPIRED without mutating persisted history; cancellation remains independently authorized. Existing offboarding responsibility summary remains the source of CRM/TASKS/QR blockers. Picking progress returns the stable SKU of the booked catalog identity under the existing order/warehouse and reservation fences, not a general catalog read grant; no fabricated barcode. OpenAPI Picking updated; IAM member detail is structural-exported, authored semantic contract and execution remain pending. FC.08 requires bounded seller catalog list and buyer-owned service-line discovery, not a client-side retained command result.
+
+### GAZ FC.08 — Packaging discovery candidate
+
+Added three bounded GET collections: tenant packaging catalog (optional active), seller order packaging, and buyer order packaging by current QR. All reuse existing owner permission or live buyer ownership; persisted service line names/prices/revision are independent of catalog changes. Buyer decisionAllowed is advisory and commands reauthorize. Existing service and HTTP journeys extend discovery through acceptance and republish. Route inventory and reviewed Commerce contract updated atomically. Exact-SHA/FAS pending.

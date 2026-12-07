@@ -26,6 +26,13 @@ public class SellerPackagingController {
 
     public record Offer(@NotBlank @Pattern(regexp="[A-Z][A-Z0-9_]{1,39}") String serviceCode,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
 
+    @GetMapping("/{orderId}/packaging")
+    public List<OrderPackagingService.ServiceLineView> list(HttpServletRequest request,@PathVariable UUID tenantId,
+            @PathVariable UUID orderId,@RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->packaging.sellerList(a,tenantId,orderId,page,size));
+    }
+
     @PostMapping("/{orderId}/packaging")
     public OrderPackagingService.Result offer(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID orderId,@Valid @RequestBody Offer body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->packaging.offer(a,tenantId,orderId,body.serviceCode(),body.requestKey()));

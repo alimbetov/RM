@@ -2084,7 +2084,7 @@ class IamNativeHttpQualificationTest {
                 "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
                 "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ","INVENTORY_ADJUST",
                 "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND",
-                "SALES_ORDER_CREATE","CRM_WRITE","CRM_PII_READ",
+                "SALES_ORDER_CREATE","CRM_WRITE","CRM_PII_READ","SALES_PACKAGING_MANAGE",
                 "SALES_RETURN_REVIEW","SALES_RETURN_RECEIVE","SALES_RETURN_INSPECT","SALES_RETURN_POST"))
             mvc.perform(write(put(root+"/roles/"+role+"/permissions/"+permission),owner,oc)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+role+"/own-working-role"),owner,oc)).andExpect(status().isNoContent());
@@ -3140,6 +3140,47 @@ class IamNativeHttpQualificationTest {
             WHERE o.tenant_id=? AND o.id=? AND o.buyer_user_id=?
               AND e.lifecycle_state='CURRENT' AND e.verified_at IS NOT NULL
             """,Integer.class,tenant,order,buyerId)).isEqualTo(1);
+        if(!reverse&&!buyerChange&&!quarantineRestock&&!committedDrift){
+            String catalogPath=prefix+"/sales/packaging-catalog";
+            String sellerPackaging=prefix+"/sales/orders/"+order+"/packaging";
+            String orderRef=jdbc.queryForObject("SELECT public_ref FROM crm.sales_order_qr_reference WHERE tenant_id=? AND order_id=? AND state='ACTIVE'",
+                String.class,tenant,order);
+            String buyerPackaging="/api/v1/buyer/orders/"+orderRef+"/packaging";
+            mvc.perform(get(catalogPath).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(write(put(catalogPath+"/GIFT_WRAP"),owner,oc)
+                .content("{\"name\":\"Gift wrap\",\"price\":500,\"currency\":\"KZT\",\"tax\":0.12,\"policyVersion\":\"UAT_1\",\"expectedVersion\":0}"))
+                .andExpect(status().isOk());
+            mvc.perform(get(catalogPath).secure(true).cookie(owner).param("active","true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].version.serviceCode").value("GIFT_WRAP"));
+            mvc.perform(get(catalogPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            mvc.perform(get(catalogPath).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+            mvc.perform(get(buyerPackaging).secure(true).cookie(buyer)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(write(post(sellerPackaging),owner,oc).content("{\"serviceCode\":\"GIFT_WRAP\",\"requestKey\":\"gaz_packaging_offer\"}"))
+                .andExpect(status().isOk());
+            var discovered=mapper.readTree(mvc.perform(get(buyerPackaging).secure(true).cookie(buyer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].decisionAllowed").value(true))
+                .andExpect(jsonPath("$[0].name").value("Gift wrap")).andReturn().getResponse().getContentAsString()).get(0);
+            String serviceLine=discovered.path("serviceLineId").asText();
+            mvc.perform(get(sellerPackaging).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].serviceLineId").value(serviceLine))
+                .andExpect(jsonPath("$[0].decisionAllowed").value(false));
+            mvc.perform(get(sellerPackaging).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            mvc.perform(get(buyerPackaging).secure(true).cookie(employee)).andExpect(status().isForbidden());
+            mvc.perform(get(buyerPackaging).secure(true).cookie(buyer).param("size","1").param("page","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(write(post(buyerPackaging+"/"+serviceLine+"/decision"),buyer,bc)
+                .content("{\"expectedRevision\":"+discovered.path("revision").asLong()+",\"choice\":\"ACCEPT\",\"requestKey\":\"gaz_packaging_accept\"}"))
+                .andExpect(status().isOk());
+            mvc.perform(write(put(catalogPath+"/GIFT_WRAP"),owner,oc)
+                .content("{\"name\":\"New wrap\",\"price\":900,\"currency\":\"KZT\",\"tax\":0.12,\"policyVersion\":\"UAT_2\",\"expectedVersion\":1}"))
+                .andExpect(status().isOk());
+            var readOnly=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(get(buyerPackaging).secure(true).cookie(buyer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].state").value("ACCEPTED"))
+                .andExpect(jsonPath("$[0].price").value(500)).andExpect(jsonPath("$[0].name").value("Gift wrap"))
+                .andExpect(jsonPath("$[0].decisionAllowed").value(false));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,readOnly,"FC08 historical packaging discovery");
+        }
         mvc.perform(write(post(prefix+"/sales/orders/"+order+"/confirm"),employee,ec)
             .content("{\"warehouseId\":\""+warehouse+"\"}")).andExpect(status().isOk());
         NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,10,2,0,"confirmed reservation");
@@ -4475,7 +4516,7 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(27).isSubsetOf(actual);
+        assertThat(documented).hasSize(30).isSubsetOf(actual);
         var buyerHistory=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get("/api/v1/buyer/orders")).get("get");
         var buyerHistoryHandler=mapping.getHandlerMethods().entrySet().stream()
             .filter(e->e.getKey().getPatternValues().contains("/api/v1/buyer/orders")
@@ -4501,7 +4542,7 @@ class IamNativeHttpQualificationTest {
         // All ten seller order routes have reviewed contracts.
         var reviewedSales=new java.util.TreeSet<String>(documented.stream()
             .filter(route->route.contains("/sales/orders")).toList());
-        assertThat(reviewedSales).hasSize(10);
+        assertThat(reviewedSales).hasSize(11);
         assertThat(reviewedSales).containsExactlyInAnyOrderElementsOf(actual.stream()
             .filter(route->route.contains("/sales/orders")).toList());
         var components=(java.util.Map<?,?>)openapi.get("components");
@@ -6255,7 +6296,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(356);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(359);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");

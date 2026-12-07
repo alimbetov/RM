@@ -102,6 +102,10 @@ class PackagingServiceCatalogQualificationTest {
         var inactive=catalogue.deactivate(f.staff(),f.tenant(),"GIFT_WRAP",1,p.rowVersion());
         assertThat(inactive.active()).isFalse();
         assertThat(inactive.version().price()).isEqualByComparingTo("500");
+        assertThat(catalogue.list(f.staff(),f.tenant(),true,0,20)).isEmpty();
+        assertThat(catalogue.list(f.staff(),f.tenant(),false,0,20)).singleElement()
+            .satisfies(row->assertThat(row.version().number()).isEqualTo(1));
+        assertThat(catalogue.list(f.staff(),f.tenant(),null,1,1)).isEmpty();
         assertThatThrownBy(()->catalogue.deactivate(f.staff(),f.tenant(),
             "GIFT_WRAP",1,inactive.rowVersion()))
             .hasMessage("PACKAGING_ALREADY_INACTIVE");

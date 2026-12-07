@@ -203,3 +203,13 @@ FC.03/04 lifecycle: existing mandatory inventory HTTP fixture drains stock by wr
 | GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking | Tenant-scoped booked item SKU in progress, existing warehouse and reservation fences; buyer and foreign warehouse denied; SQL oracle; reviewed Picking OpenAPI | QUALIFICATION_PENDING |
 
 No new route or permission. Barcode has no authoritative source in existing catalog model and is not fabricated. Historical invitation generations beyond latest and explicit expired-generation runtime coverage remain open. FC.08 confirmed catalog list and buyer service-line discovery missing; separate route/contract package required. No AUDITED promotion or production admission.
+
+### GAZ FC.08 — Packaging discovery candidate
+
+| Operation | Candidate evidence | Disposition |
+|---|---|---|
+| GET /api/v1/tenants/{tenantId}/sales/packaging-catalog | current version list, active filter, permission denial, bounded page | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging | seller tenant/order scope, persisted service snapshots, no buyer decision | QUALIFICATION_PENDING |
+| GET /api/v1/buyer/orders/{publicRef}/packaging | verified current buyer/QR, immutable offered price/name after catalog change, decisionAllowed current state, paging and foreign actor denial | QUALIFICATION_PENDING |
+
+Extend existing service and native HTTP journeys; route/security allowlist 356→359, reviewed Commerce 27→30, seller order 10→11. Existing mutation contracts and lock order unchanged. Actual runtime and evidence pending; no AUDITED or admission promotion.

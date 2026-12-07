@@ -155,6 +155,9 @@ public class RmNativeHttpSecurity {
                     a.requestMatchers(org.springframework.http.HttpMethod.PUT,
                         "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/sales/packaging-catalog",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging",
+                        "/api/v1/buyer/orders/{publicRef}/packaging",
                         "/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
                         "/api/v1/reference/fx/nbrk/{currency}",
                         "/api/v1/reference/fx/nbrk/{currency}/revisions",

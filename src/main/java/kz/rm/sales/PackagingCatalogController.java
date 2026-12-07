@@ -27,6 +27,13 @@ public class PackagingCatalogController {
     public record Publish(@NotBlank @Size(max=160) String name,@NotNull @PositiveOrZero @Digits(integer=15,fraction=4) BigDecimal price,@NotBlank @Pattern(regexp=RmValidationRules.CURRENCY_CODE) String currency,@NotNull @DecimalMin("0") @DecimalMax("1") @Digits(integer=1,fraction=4) BigDecimal tax,@NotBlank @Pattern(regexp="[A-Za-z0-9_.:-]{1,40}") String policyVersion,@NotNull @PositiveOrZero Long expectedVersion) {}
     public record Deactivate(@NotNull @Positive Long expectedVersion,@NotNull @PositiveOrZero Long expectedRevision) {}
 
+    @GetMapping
+    public List<PackagingServiceCatalogService.Head> list(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) Boolean active,@RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->catalog.list(a,tenantId,active,page,size));
+    }
+
     @GetMapping("/{code}")
     public PackagingServiceCatalogService.Head current(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable @Pattern(regexp="[A-Z][A-Z0-9_]{1,39}") String code) {
         return sessions.withActor(NativeSessionCookie.require(request),a->catalog.current(a,tenantId,code));

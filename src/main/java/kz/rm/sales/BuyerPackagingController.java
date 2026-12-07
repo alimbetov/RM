@@ -26,6 +26,14 @@ public class BuyerPackagingController {
 
     public record Decide(@NotNull @PositiveOrZero Long expectedRevision,@NotNull OrderPackagingService.Choice choice,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
 
+    @GetMapping("/{publicRef}/packaging")
+    public List<OrderPackagingService.ServiceLineView> list(HttpServletRequest request,
+            @PathVariable @Pattern(regexp="[A-Za-z0-9_-]{32}") String publicRef,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size){
+        return sessions.withActor(NativeSessionCookie.require(request),a->packaging.buyerList(a,publicRef,page,size));
+    }
+
     @PostMapping("/{publicRef}/packaging/{serviceLineId}/decision")
     public OrderPackagingService.Result decide(HttpServletRequest request,@PathVariable @Pattern(regexp="[A-Za-z0-9_-]{32}") String publicRef,@PathVariable UUID serviceLineId,@Valid @RequestBody Decide body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->packaging.decide(a,publicRef,serviceLineId,body.expectedRevision(),body.choice(),body.requestKey()));

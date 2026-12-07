@@ -116,11 +116,20 @@ class OrderPackagingQualificationTest {
  }
  @Test void acceptedSnapshotSurvivesCatalogPriceChangeAndNeverDebitsStock(){
   var f=setup();var offered=offer(f,key());
+  assertThat(service.buyerList(f.buyer(),f.ref(),0,1)).singleElement()
+    .satisfies(row->{assertThat(row.serviceLineId()).isEqualTo(offered.serviceLineId());assertThat(row.decisionAllowed()).isTrue();});
+  assertThat(service.sellerList(f.seller(),f.tenant(),f.order(),0,1)).singleElement()
+    .satisfies(row->assertThat(row.decisionAllowed()).isFalse());
   var accepted=decide(f,offered.serviceLineId(),0,OrderPackagingService.Choice.ACCEPT,key());
   assertThat(accepted.state()).isEqualTo("ACCEPTED");
   assertThat(accepted.price()).isEqualByComparingTo("500");
   catalog.publish(f.seller(),f.tenant(),"GIFT_WRAP","Gift wrap",new BigDecimal("900"),
     "KZT",new BigDecimal("0.1400"),"UAT_2",1);
+  assertThat(service.buyerList(f.buyer(),f.ref(),0,1)).singleElement().satisfies(row->{
+    assertThat(row.state()).isEqualTo("ACCEPTED");assertThat(row.price()).isEqualByComparingTo("500");
+    assertThat(row.decisionAllowed()).isFalse();assertThat(row.catalogVersion()).isEqualTo(1);
+  });
+  assertThat(service.buyerList(f.buyer(),f.ref(),1,1)).isEmpty();
   assertThat(jdbc.queryForObject("""
     SELECT price_snapshot FROM crm.sales_order_service_line
     WHERE tenant_id=? AND id=?
@@ -155,6 +164,8 @@ class OrderPackagingQualificationTest {
  }
  @Test void foreignSellerAndBuyerCannotMutateDifferentTenant(){
   var a=setup();var b=setup();var offered=offer(a,key());
+  assertThatThrownBy(()->service.buyerList(b.buyer(),a.ref(),0,20)).isInstanceOf(SecurityException.class);
+  assertThatThrownBy(()->service.sellerList(b.seller(),a.tenant(),a.order(),0,20)).isInstanceOf(SecurityException.class);
   assertThatThrownBy(()->service.offer(b.seller(),a.tenant(),a.order(),"GIFT_WRAP",key()))
     .isInstanceOf(SecurityException.class);
   assertThatThrownBy(()->decide(b,offered.serviceLineId(),0,

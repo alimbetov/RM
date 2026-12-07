@@ -29,6 +29,9 @@ public class OrderPackagingService {
                          String state,long revision,String serviceCode,
                          int catalogVersion,BigDecimal price,String currency,
                          BigDecimal taxRate,String policyVersion) {}
+    public record ServiceLineView(UUID serviceLineId,String serviceCode,int catalogVersion,
+            String name,BigDecimal price,String currency,BigDecimal taxRate,String policyVersion,
+            String state,long revision,boolean decisionAllowed,Instant createdAt) {}
     private record Order(UUID tenant,UUID id,UUID buyer,String state,String currency) {}
     private record Head(int version,boolean active) {}
     private record Line(UUID id,UUID order,UUID buyer,String code,int version,
@@ -99,22 +102,8 @@ public class OrderPackagingService {
         if(buyer==null||orderPublicRef==null||serviceLineId==null
            ||expectedRevision<0||choice==null||!validKey(requestKey))
             throw new IllegalArgumentException("PACKAGING_INPUT_INVALID");
-        var owned=orders.readOwn(buyer,orderPublicRef);
+        Order order=ownedOrder(buyer,orderPublicRef);
         UUID actor=buyer.userId();
-        // readOwn already locked and verified the original order and active QR.
-        // Resolve the exact tenant through that SAME globally unique active QR,
-        // not an unqualified order-id scan across seller workspaces.
-        Order order=jdbc.query("""
-            SELECT o.tenant_id,o.id,o.buyer_user_id,o.status,o.currency
-            FROM crm.sales_order o
-            JOIN crm.sales_order_qr_reference qr
-              ON qr.tenant_id=o.tenant_id AND qr.order_id=o.id
-            WHERE qr.public_ref=? AND qr.state='ACTIVE'
-              AND o.id=? AND o.buyer_user_id=?
-            """,rs->{
-                if(!rs.next())throw new SecurityException("PACKAGING_ORDER_NOT_ACCESSIBLE");
-                return mapOrder(rs);
-            },orderPublicRef,owned.orderId(),actor);
         // The QR ownership service already locks exactly this SALES order row.
         String action=choice.name();
         String hash=sha(actor,action,serviceLineId,null,expectedRevision);
@@ -145,6 +134,56 @@ public class OrderPackagingService {
         writeReceipt(order.tenant(),requestKey,actor,action,hash,serviceLineId,
                      state,expectedRevision+1,now);
         return result(order.tenant(),line,state,expectedRevision+1);
+    }
+
+    private Order ownedOrder(VerifiedActor buyer,String orderPublicRef){
+        var owned=orders.readOwn(buyer,orderPublicRef);
+        UUID actor=buyer.userId();
+        // readOwn already locked and verified the original order and active QR.
+        // Resolve the exact tenant through that SAME globally unique active QR,
+        // not an unqualified order-id scan across seller workspaces.
+        return jdbc.query("""
+            SELECT o.tenant_id,o.id,o.buyer_user_id,o.status,o.currency
+            FROM crm.sales_order o
+            JOIN crm.sales_order_qr_reference qr
+              ON qr.tenant_id=o.tenant_id AND qr.order_id=o.id
+            WHERE qr.public_ref=? AND qr.state='ACTIVE'
+              AND o.id=? AND o.buyer_user_id=?
+            """,rs->{
+                if(!rs.next())throw new SecurityException("PACKAGING_ORDER_NOT_ACCESSIBLE");
+                return mapOrder(rs);
+            },orderPublicRef,owned.orderId(),actor);
+    }
+
+    @Transactional
+    public java.util.List<ServiceLineView> sellerList(VerifiedActor seller,UUID tenant,UUID orderId,int page,int size){
+        if(seller==null||tenant==null||orderId==null)throw new SecurityException("PACKAGING_NOT_ACCESSIBLE");
+        auth.requireForCommand(seller.userId(),tenant,DomainPermission.SALES_PACKAGING_MANAGE);
+        return lines(lockOrder(tenant,orderId),null,page,size);
+    }
+
+    @Transactional
+    public java.util.List<ServiceLineView> buyerList(VerifiedActor buyer,String publicRef,int page,int size){
+        Order order=ownedOrder(buyer,publicRef);
+        return lines(order,buyer.userId(),page,size);
+    }
+
+    private java.util.List<ServiceLineView> lines(Order order,UUID buyer,int page,int size){
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("Invalid page");
+        var args=new java.util.ArrayList<Object>();args.add(order.tenant());args.add(order.id());
+        String filter="";
+        if(buyer!=null){filter=" AND buyer_user_id=?";args.add(buyer);}
+        args.add(size);args.add((long)page*size);
+        boolean mutable="PLACED".equals(order.state())||"CONFIRMED".equals(order.state());
+        return java.util.List.copyOf(jdbc.query("""
+            SELECT id,service_code,catalog_version,name_snapshot,price_snapshot,currency_snapshot,
+                   tax_rate_snapshot,policy_snapshot,status,row_version,created_at
+            FROM crm.sales_order_service_line WHERE tenant_id=? AND order_id=?
+            """+filter+" ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",(rs,n)->new ServiceLineView(
+                rs.getObject(1,UUID.class),rs.getString(2),rs.getInt(3),rs.getString(4),
+                rs.getBigDecimal(5),rs.getString(6),rs.getBigDecimal(7),rs.getString(8),
+                rs.getString(9),rs.getLong(10),buyer!=null&&mutable&&"OFFERED".equals(rs.getString(9)),
+                rs.getTimestamp(11).toInstant()),args.toArray()));
     }
 
     private Result replay(UUID tenant,Order order,Receipt saved,UUID actor,
