@@ -3745,6 +3745,69 @@ class IamNativeHttpQualificationTest {
                     WHERE m.tenant_id=? AND m.order_id=? AND m.seller_user_id=? AND m.customer_id=? AND m.contact_id=?
                         AND o.buyer_user_id IS NULL
                     """,Integer.class,tenant,standard,ownerId,manualCustomer,contactId)).isEqualTo(1);
+                if(cancel){
+                    // A separately admitted session for the same human recovers
+                    // the committed receipt without relying on old browser state.
+                    String ownerEmail=jdbc.query("""
+                        SELECT email_envelope FROM public.iam_email_identity
+                        WHERE user_id=? AND lifecycle_state='CURRENT' AND verified_at IS NOT NULL
+                        """,rs->{if(!rs.next())throw new AssertionError("missing owner email");
+                            return crypto.decrypt(rs.getBytes(1));},ownerId);
+                    Cookie recovered=loginForLifecycle(ownerEmail,"long http password 123","198.51.100.93");
+                    var recoveredCsrf=csrfCookie();
+                    var beforeRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    mvc.perform(write(post(standardRoot),recovered,recoveredCsrf).content(manualBody))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(standard.toString()));
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,beforeRecovery,"FC01 new session receipt recovery");
+
+                    String grant=root+"/roles/"+role+"/permissions/SALES_ORDER_CREATE";
+                    mvc.perform(write(delete(grant),owner,oc)).andExpect(status().isNoContent());
+                    var revoked=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    try{
+                        mvc.perform(write(post(standardRoot),recovered,recoveredCsrf).content(manualBody))
+                            .andExpect(status().isForbidden());
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,revoked,"FC01 revoked seller cannot replay");
+                    }finally{
+                        mvc.perform(write(put(grant),owner,oc)).andExpect(status().isNoContent());
+                    }
+
+                    // Rehired employee has no inherited operational grants.
+                    // Explicitly admit a separate seller, then prove that a
+                    // valid grant does not give access to another actor's receipt.
+                    String otherRole=mapper.readTree(mvc.perform(write(post(root+"/roles"),owner,oc)
+                        .content("{\"code\":\"FC01_OTHER_SELLER\",\"displayName\":\"Other seller\"}"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+                    String otherRolePath=root+"/roles/"+otherRole;
+                    for(String permission:java.util.List.of("SALES_ORDER_CREATE","CRM_PII_READ"))
+                        mvc.perform(write(put(otherRolePath+"/permissions/"+permission),owner,oc))
+                            .andExpect(status().isNoContent());
+                    mvc.perform(write(put(otherRolePath+"/members/"+employeeId),owner,oc))
+                        .andExpect(status().isNoContent());
+                    try{
+                        var twoActors=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                        var ready=new java.util.concurrent.CountDownLatch(2);
+                        var go=new java.util.concurrent.CountDownLatch(1);
+                        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+                            var valid=pool.submit(()->{
+                                ready.countDown();w3Await(go);
+                                return mvc.perform(write(post(standardRoot),recovered,recoveredCsrf).content(manualBody))
+                                    .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(standard.toString())).andReturn();
+                            });
+                            var foreign=pool.submit(()->{
+                                ready.countDown();w3Await(go);
+                                return mvc.perform(write(post(standardRoot),employee,ec).content(manualBody))
+                                    .andExpect(status().isBadRequest()).andReturn();
+                            });
+                            try{w3Await(ready);}finally{go.countDown();}
+                            valid.get(60,java.util.concurrent.TimeUnit.SECONDS);
+                            foreign.get(60,java.util.concurrent.TimeUnit.SECONDS);
+                        }
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,twoActors,"FC01 simultaneous distinct actor receipt scope");
+                    }finally{
+                        mvc.perform(write(delete(otherRolePath+"/members/"+employeeId),owner,oc))
+                            .andExpect(status().isNoContent());
+                    }
+                }
                 var placed=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                 String changed=manualBody.replace("\"quantity\":1","\"quantity\":2");
                 assertThat(changed).isNotEqualTo(manualBody);

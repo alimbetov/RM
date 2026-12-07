@@ -153,3 +153,6 @@ At `f09fdd0ac41aa72979277fd3dc7b29e4df7d6ed2` [job 146514709853](https://github.
 | POST /api/v1/tenants/{tenantId}/sales/orders | FC.01 candidate based on `48c8d93f87dc727deb7297932fde7d4b9c5f3364`; CrmR1aQualificationTest.manualOrderContactRequiresExplicitCreateAndPiiGrantsAndExactCustomer; IamNativeHttpQualificationTest R02-Q6 journey, concurrent replay/price drift/scoped PG failure and independent committed-state SQL | NEEDS_REWORK / QUALIFICATION_PENDING — feature candidate not executed; multi-actor/revocation/restart/OIDC evidence open |
 
 No new AUDITED row, no change in approved BSR denominator, no reuse of prior-SHA evidence as current admission. Production HOLD. See [GAZ execution record](../spec/RM-FE-BPA-R1.md) §§34.49–34.55.
+
+
+FC.01 candidate follow-on (§34.56): second native session receipt recovery, explicit grant revocation and simultaneous different-actor replay isolation added to R02-Q6. Execution and independent-process restart qualification pending. FC.02 W3 metadata observed on d22be9061b47db98a452513eb84551159cfc6c60, run 47846492463 job 146723532762, artifact [16071867497](https://github.com/alimbetov/RM/actions/runs/47846492463/artifacts/16071867497), SHA-256 1d114d76a2fdf86c679e87600f015c6f7910f9ed80de2d01a3b10e8c5aab3ee3; artifact contents and per-operation completeness not yet accepted. No status promotion.
