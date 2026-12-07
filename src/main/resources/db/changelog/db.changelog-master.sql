@@ -10056,3 +10056,20 @@ CREATE INDEX idx_proposal_seller_discovery ON crm.sales_price_proposal(tenant_id
 CREATE INDEX idx_proposal_buyer_discovery ON crm.sales_price_proposal(buyer_user_id,updated_at DESC,id DESC,tenant_id DESC);
 --rollback DROP INDEX crm.idx_proposal_buyer_discovery;
 --rollback DROP INDEX crm.idx_proposal_seller_discovery;
+
+--changeset rm:0303-seller-manual-order-origin
+CREATE TABLE crm.sales_manual_order_origin (
+  tenant_id UUID NOT NULL,
+  order_id UUID NOT NULL,
+  seller_user_id UUID NOT NULL,
+  customer_id UUID NOT NULL,
+  contact_id UUID NOT NULL,
+  contact_version BIGINT NOT NULL CHECK (contact_version >= 0),
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  CONSTRAINT pk_sales_manual_order_origin PRIMARY KEY (tenant_id,order_id),
+  CONSTRAINT fk_manual_origin_order FOREIGN KEY (tenant_id,order_id) REFERENCES crm.sales_order(tenant_id,id),
+  CONSTRAINT fk_manual_origin_customer FOREIGN KEY (tenant_id,customer_id) REFERENCES crm.customer(tenant_id,id),
+  CONSTRAINT fk_manual_origin_contact FOREIGN KEY (tenant_id,contact_id) REFERENCES crm.contact(tenant_id,id),
+  CONSTRAINT fk_manual_origin_seller FOREIGN KEY (seller_user_id) REFERENCES public.iam_user_account(id)
+);
+--rollback DROP TABLE crm.sales_manual_order_origin;

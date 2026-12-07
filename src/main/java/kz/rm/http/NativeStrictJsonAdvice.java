@@ -93,9 +93,13 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
                         && elementType==kz.rm.fx.auto.FxAutoGovernanceController.Target.class;
                 boolean analyticalDates=type==kz.rm.intelligence.IntelligenceController.PatternInput.class
                         && entry.getKey().equals("anchors") && elementType==java.time.LocalDate.class;
-                valid=(uuidList||fxTargets||analyticalDates)&&value.isArray()&&value.size()<=(analyticalDates?12:100);
+                boolean manualLines=type==kz.rm.sales.SalesOrderController.ManualOrderRequest.class
+                        && entry.getKey().equals("lines")
+                        && elementType==kz.rm.sales.SalesOrderController.ManualLine.class;
+                valid=(uuidList||fxTargets||analyticalDates||manualLines)&&value.isArray()&&value.size()<=(analyticalDates?12:100);
                 if(valid)for(JsonNode element:value) {
                     if(fxTargets){validateRecord(element,kz.rm.fx.auto.FxAutoGovernanceController.Target.class);continue;}
+                    if(manualLines){validateRecord(element,kz.rm.sales.SalesOrderController.ManualLine.class);continue;}
                     if(!(analyticalDates?canonicalDate(element):canonicalUuid(element))){valid=false;break;}
                 }
             }

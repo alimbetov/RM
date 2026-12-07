@@ -68,6 +68,43 @@ class CrmR1aQualificationTest {
         return new Tenant(workspace.getId(),user.getId());
     }
 
+    @Test void manualOrderContactRequiresExplicitCreateAndPiiGrantsAndExactCustomer(){
+        var t=newTenant();var foreign=newTenant();
+        var actor=verified(t.actorId());var other=verified(foreign.actorId());
+        var customer=secureCommands.createCompany(actor,t.tenantId(),"Manual order customer",null);
+        var unrelated=secureCommands.createCompany(actor,t.tenantId(),"Other customer",null);
+        var contact=secureCommands.addContact(actor,t.tenantId(),customer.id(),"Order contact","order@example.kz",null);
+        var noEmail=secureCommands.addContact(actor,t.tenantId(),customer.id(),"No email",null,"+77000000001");
+        var external=secureCommands.createCompany(other,foreign.tenantId(),"Foreign customer",null);
+        var externalContact=secureCommands.addContact(other,foreign.tenantId(),external.id(),"Foreign contact","foreign@example.kz",null);
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),contact.id()))
+            .isInstanceOf(SecurityException.class);
+        var role=roles.createRole(actor,t.tenantId(),"MANUAL_ORDER","Manual order");
+        roles.grant(actor,t.tenantId(),role.id(),DomainPermission.SALES_ORDER_CREATE);
+        roles.grant(actor,t.tenantId(),role.id(),DomainPermission.CRM_WRITE);
+        roles.assignOwnWorkingRole(actor,t.tenantId(),role.id());
+        roles.enable(actor,t.tenantId());
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),contact.id()))
+            .isInstanceOf(SecurityException.class);
+        roles.grant(actor,t.tenantId(),role.id(),DomainPermission.CRM_PII_READ);
+        assertThat(secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),contact.id()).email()).isEqualTo("order@example.kz");
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),unrelated.id(),contact.id()))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),externalContact.id()))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,foreign.tenantId(),external.id(),externalContact.id()))
+            .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),noEmail.id()))
+            .isInstanceOf(IllegalArgumentException.class);
+        secureCommands.archiveContact(actor,t.tenantId(),contact.id(),contact.rowVersion());
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),contact.id()))
+            .isInstanceOf(IllegalArgumentException.class);
+        roles.revoke(actor,t.tenantId(),role.id(),DomainPermission.SALES_ORDER_CREATE);
+        assertThatThrownBy(()->secureQueries.manualOrderContact(actor,t.tenantId(),customer.id(),noEmail.id()))
+            .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",Integer.class,t.tenantId())).isZero();
+    }
+
     @Test void tenantIsoR1CustomersContactsJPAFiltersCountsAndAllPagesRemainScoped() {
         var a=newTenant();
         var b=newTenant();

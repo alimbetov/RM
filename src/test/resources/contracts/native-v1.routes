@@ -261,6 +261,7 @@ POST /api/v1/tenants/{tenantId}/organization/locations SESSION
 POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close SESSION
 POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate SESSION
 POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate SESSION
+POST /api/v1/tenants/{tenantId}/sales/orders SESSION
 POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel SESSION
 POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm SESSION
 POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill SESSION

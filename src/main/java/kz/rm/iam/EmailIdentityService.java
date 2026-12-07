@@ -454,6 +454,31 @@ public class EmailIdentityService {
      */
     @Transactional
     public Identity findOrProvision(String normalizedEmail) {
+        return findOrProvisionInternal(normalizedEmail,false,null);
+    }
+
+    /** Internal lock hint only. Acquire the email stripe BEFORE either account.
+     * Caller must lock seller and returned account in UUID order, then use
+     * findOrProvisionForManualOrder in the same transaction.
+     */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID lockManualCheckoutAccountHint(String email) {
+        String normalized=crypto.normalize(email);
+        byte[] lookup=crypto.lookup(normalized);
+        lockEmailStripe(lookup);
+        UUID active=jdbc.query("SELECT user_id FROM public.iam_email_identity WHERE active_lookup_hmac=?",
+            rs->rs.next()?rs.getObject(1,UUID.class):null,lookup);
+        if(active!=null)return active;
+        return jdbc.query("SELECT id FROM public.iam_user_account WHERE email_normalized=? AND status<>'DELETED'",
+            rs->rs.next()?rs.getObject(1,UUID.class):null,normalized);
+    }
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Identity findOrProvisionForManualOrder(String email,UUID expectedAccount) {
+        return findOrProvisionInternal(email,true,expectedAccount);
+    }
+
+    private Identity findOrProvisionInternal(String normalizedEmail,boolean manual,UUID expectedAccount) {
         String normalized=crypto.normalize(normalizedEmail);
         byte[] lookup=crypto.lookup(normalized);
         lockEmailStripe(lookup);
@@ -466,6 +491,8 @@ public class EmailIdentityService {
             // Checkout cannot prove a CHANGE_EMAIL candidate via CHECKOUT token.
             if ("CHANGE_EMAIL".equals(found.getFirst().pendingReason()))
                 throw new SecurityException("Email temporarily unavailable");
+            if(manual&&!java.util.Objects.equals(expectedAccount,found.getFirst().userId()))
+                throw new SecurityException("Checkout contact identity changed");
             assertNotDisabled(found.getFirst().userId());
             if(nativePending(found.getFirst().userId()))
                 throw new SecurityException("Email temporarily unavailable");
@@ -476,6 +503,8 @@ public class EmailIdentityService {
             SELECT id FROM public.iam_user_account WHERE email_normalized=?
               AND status <> 'DELETED'
             """,(rs,n)->rs.getObject(1,UUID.class),normalized);
+        if(manual&&!java.util.Objects.equals(expectedAccount,legacy.isEmpty()?null:legacy.getFirst()))
+            throw new SecurityException("Checkout contact identity changed");
         UUID userId=legacy.isEmpty()?UUID.randomUUID():legacy.getFirst();
         assertNotDisabledIfPresent(legacy);
         UUID identityId=UUID.randomUUID();

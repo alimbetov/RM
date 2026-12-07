@@ -23,13 +23,30 @@ public class SalesOrderController {
     private final NativeSessionService sessions;
     private final AuthenticatedSalesCommands commands;
     private final AuthenticatedSalesQueries queries;
-    public SalesOrderController(NativeSessionService sessions,AuthenticatedSalesCommands commands,AuthenticatedSalesQueries queries) {
+    private final kz.rm.autoorder.NativeManualOrderCheckout manualOrders;
+    public SalesOrderController(NativeSessionService sessions,AuthenticatedSalesCommands commands,AuthenticatedSalesQueries queries,
+            kz.rm.autoorder.NativeManualOrderCheckout manualOrders) {
         this.sessions=sessions;
         this.commands=commands;
         this.queries=queries;
+        this.manualOrders=manualOrders;
     }
 
     public record Confirm(@NotNull UUID warehouseId) {}
+    public record ManualLine(@NotNull UUID offerId,@NotNull @Min(1) @Max(1000) Integer quantity,
+                             @NotNull @PositiveOrZero Long expectedOfferVersion) {}
+    public record ManualOrderRequest(@NotNull UUID customerId,@NotNull UUID contactId,
+            @NotNull @PositiveOrZero Long expectedContactVersion,
+            @NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey,
+            @NotEmpty @Size(max=100) List<@NotNull @Valid ManualLine> lines) {}
+
+    @PostMapping
+    public kz.rm.autoorder.AutoOrderService.CheckoutResult create(HttpServletRequest request,@PathVariable UUID tenantId,
+            @Valid @RequestBody ManualOrderRequest body){
+        return manualOrders.create(NativeSessionCookie.require(request),tenantId,body.customerId(),body.contactId(),
+            body.expectedContactVersion(),body.requestKey(),body.lines().stream().map(line->
+                new kz.rm.autoorder.NativeManualOrderCheckout.Line(line.offerId(),line.quantity(),line.expectedOfferVersion())).toList());
+    }
 
     @GetMapping
     public BusinessHttpPage<SalesOrderDto> search(HttpServletRequest request,@PathVariable UUID tenantId,@RequestParam(required=false) @Pattern(regexp="PLACED|CONFIRMED|PREPARING|READY_FOR_PICKUP|REVERSE_PICK_PENDING|OUT_FOR_DELIVERY|COMPLETED|CANCELLED|REJECTED") String status,@RequestParam(required=false) Instant from,@RequestParam(required=false) Instant before,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
