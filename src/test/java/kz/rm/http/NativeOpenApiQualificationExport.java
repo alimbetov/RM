@@ -302,6 +302,14 @@ public final class NativeOpenApiQualificationExport {
                 var headers=map(unavailable.computeIfAbsent("headers",h->obj()));
                 headers.put("Retry-After",obj("schema",obj("type","string","const","60")));
             }
+            // Analytical requests reject invalid DTOs and owner query parameters.
+            // Keep explicit 400 separate from the generic unreviewed default.
+            if(List.of("POST /api/v1/tenants/{tenantId}/intelligence/metrics/query",
+                    "POST /api/v1/tenants/{tenantId}/intelligence/metrics/window",
+                    "POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard").contains(key)){
+                responses.putIfAbsent("400",obj("description","Invalid analytical request, scope or period",
+                    "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
+            }
             // Explicit IAM admission outcomes, independent of structural DTO inference.
             if(key.contains("/iam/")){
                 if(op.containsKey("requestBody"))iamProblem(responses,"400","Invalid request or proof");

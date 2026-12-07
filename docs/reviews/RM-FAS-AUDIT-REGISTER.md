@@ -255,3 +255,7 @@ Second existing R02-Q6 manual order on PostgreSQL now created in a separate JVM 
 ### GAZ PACK-F.9.6–9.7 — precommit process boundary / durable admission candidate
 
 Test-only JDBC probe arms only in isolated PRECOMMIT_HALT worker, after context startup; intercepts successful QR INSERT, requires active non-autocommit transaction and checks manual origin, receipt, QR and email outbox on same physical connection before hard exit 80. Parent compares committed owner fingerprints and absent email identity, then existing same-key concurrent HTTP retry. Independent REPLAY_DENIED after SALES_ORDER_CREATE revoke must throw SecurityException with no owner changes; restore grant. Postcommit exit 81 and fresh replay retained. No trigger, runtime code, routes, flags or gate changes. Source only; CI/actual operation acceptance pending.
+
+### GAZ FINAL-RQ.2 — analytical OpenAPI regression recovery
+
+Confirmed historical failure at bb3359841f1f3bdb719fb2c4286a21ba50a12085, W3 run 47885409176 job 146861070640, FAS Storefront exact-SHA PostgreSQL evidence step: exportCompleteNativeOpenApiStructuralContract line 6506 NPE on missing explicit error response; preceding 80 tests passed, subsequent 24 had one error. Exporter provided common 401/403 but no explicit 400 for the three analytical metric routes. Add explicit 400 application/problem+json and preserve the strict assertion with path/status diagnostics. No production or route changes; source repair only. Current-SHA execution and actual FAS remain pending.

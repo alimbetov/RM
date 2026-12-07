@@ -6598,8 +6598,11 @@ class IamNativeHttpQualificationTest {
             var op=paths.get(path).get("post");
             assertThat(op.get("x-rm-admission").asText()).isEqualTo("SESSION");
             assertThat(reconciliation.get("operations").has("POST "+path)).isTrue();
-            for(String status:java.util.List.of("400","401","403"))
-                assertThat(op.get("responses").get(status).get("content").has("application/problem+json")).isTrue();
+            for(String status:java.util.List.of("400","401","403")){
+                assertThat(op.path("responses").has(status)).as(path+" explicit response "+status).isTrue();
+                assertThat(op.path("responses").path(status).path("content").has("application/problem+json"))
+                    .as(path+" problem media "+status).isTrue();
+            }
         }
         var conclusionResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
