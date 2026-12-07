@@ -15,28 +15,56 @@ import java.util.UUID;
  * after the real checkout composition commits. */
 public final class GazManualOrderProcessWorker {
     private GazManualOrderProcessWorker(){}
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
+    static class CrashProbeConfig {
+        @org.springframework.context.annotation.Bean
+        static org.springframework.beans.factory.config.BeanPostProcessor gazCrashDataSource(){
+            return new org.springframework.beans.factory.config.BeanPostProcessor(){
+                @Override public Object postProcessAfterInitialization(Object bean,String name){
+                    if("dataSource".equals(name)&&bean instanceof javax.sql.DataSource ds)
+                        return new kz.rm.tasks.RadarSqlProbe.Wrapped(ds);
+                    return bean;
+                }
+            };
+        }
+    }
     public static void main(String[] args)throws Exception{
-        if(args.length!=3||!java.util.Set.of("CREATE_HALT","REPLAY").contains(args[0]))
+        if(args.length!=3||!java.util.Set.of("PRECOMMIT_HALT","CREATE_HALT","REPLAY","REPLAY_DENIED").contains(args[0]))
             throw new IllegalArgumentException("Invalid GAZ process mode");
         String mode=args[0];
         UUID tenant=UUID.fromString(args[1]);
         UUID expected="-".equals(args[2])?null:UUID.fromString(args[2]);
-        if(("REPLAY".equals(mode))!=(expected!=null))throw new IllegalArgumentException("Invalid GAZ process expectation");
+        if((mode.startsWith("REPLAY"))!=(expected!=null))throw new IllegalArgumentException("Invalid GAZ process expectation");
         String token,body;
         try(var input=new BufferedReader(new InputStreamReader(System.in,StandardCharsets.UTF_8))){
             token=input.readLine();body=input.readLine();
         }
         if(token==null||body==null||!token.matches("[A-Za-z0-9_-]{43}")||body.length()>65536)
             throw new IllegalArgumentException("Invalid GAZ process input");
-        try(var app=new SpringApplicationBuilder(RmApplication.class)
+        var builder=new SpringApplicationBuilder(RmApplication.class);
+        if("PRECOMMIT_HALT".equals(mode))builder.sources(CrashProbeConfig.class);
+        try(var app=builder
             .web(WebApplicationType.SERVLET).profiles("test")
             .run("--server.port=-1","--rm.security.native.qualification-enabled=true",
                 "--rm.security.native.origin=https://rm.example.test")){
             var jdbc=app.getBean(JdbcTemplate.class);
             var request=new tools.jackson.databind.ObjectMapper().readValue(body,SalesOrderController.ManualOrderRequest.class);
-            var result=app.getBean(NativeManualOrderCheckout.class).create(token,tenant,request.customerId(),
-                request.contactId(),request.expectedContactVersion(),request.requestKey(),request.lines().stream()
-                    .map(line->new NativeManualOrderCheckout.Line(line.offerId(),line.quantity(),line.expectedOfferVersion())).toList());
+            var checkout=app.getBean(NativeManualOrderCheckout.class);
+            var lines=request.lines().stream()
+                .map(line->new NativeManualOrderCheckout.Line(line.offerId(),line.quantity(),line.expectedOfferVersion())).toList();
+            if("PRECOMMIT_HALT".equals(mode)){
+                try(var probe=kz.rm.tasks.RadarSqlProbe.crashAfterManualQrInsert(tenant,request.contactId())){
+                    checkout.create(token,tenant,request.customerId(),request.contactId(),request.expectedContactVersion(),request.requestKey(),lines);
+                }
+                throw new AssertionError("GAZ precommit boundary not reached");
+            }
+            if("REPLAY_DENIED".equals(mode)){
+                try{
+                    checkout.create(token,tenant,request.customerId(),request.contactId(),request.expectedContactVersion(),request.requestKey(),lines);
+                }catch(SecurityException denied){return;}
+                throw new AssertionError("GAZ revoked process replay was admitted");
+            }
+            var result=checkout.create(token,tenant,request.customerId(),request.contactId(),request.expectedContactVersion(),request.requestKey(),lines);
             UUID order=result.order().orderId();
             if(!"PLACED".equals(result.order().status())||order==null||(expected!=null&&!expected.equals(order)))
                 throw new AssertionError("GAZ process receipt mismatch");

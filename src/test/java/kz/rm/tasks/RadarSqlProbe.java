@@ -10,6 +10,37 @@ import java.util.regex.Pattern;
 /** Test-only JDBC boundary. Capture executions (not prepare calls), never bind values. */
 public final class RadarSqlProbe {
     private static final ThreadLocal<Trace> ACTIVE=new ThreadLocal<>();
+    private record CheckoutCrash(UUID tenant,UUID contact){}
+    private static final ThreadLocal<CheckoutCrash> CHECKOUT_CRASH=new ThreadLocal<>();
+    /** Armed only inside the independent test worker, after application startup. */
+    public static AutoCloseable crashAfterManualQrInsert(UUID tenant,UUID contact){
+        if(CHECKOUT_CRASH.get()!=null)throw new IllegalStateException("Nested checkout crash probe");
+        CHECKOUT_CRASH.set(new CheckoutCrash(Objects.requireNonNull(tenant),Objects.requireNonNull(contact)));
+        return CHECKOUT_CRASH::remove;
+    }
+    private static void afterExecution(Statement statement,String sql)throws SQLException{
+        var crash=CHECKOUT_CRASH.get();
+        if(crash==null||!normalize(sql==null?"":sql).matches("(?s)^insert\\s+into\\s+crm\\s*\\.\\s*sales_order_qr_reference\\b.*"))return;
+        var connection=statement.getConnection();
+        if(connection.getAutoCommit()||!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+            throw new AssertionError("GAZ crash requires an active write transaction");
+        // Use the exact executing physical connection: prove owner predecessors
+        // and the new QR are visible inside the uncommitted transaction.
+        try(var check=connection.prepareStatement("""
+            SELECT count(*) FROM crm.sales_manual_order_origin m
+            JOIN crm.sales_checkout_receipt r ON r.tenant_id=m.tenant_id AND r.order_id=m.order_id
+            JOIN crm.sales_order_qr_reference q ON q.tenant_id=m.tenant_id AND q.order_id=m.order_id
+            JOIN crm.sales_order o ON o.tenant_id=m.tenant_id AND o.id=m.order_id
+            JOIN public.iam_email_delivery_outbox d ON d.email_identity_id=o.pending_email_identity_id
+            WHERE m.tenant_id=? AND m.contact_id=?
+            """)){
+            check.setObject(1,crash.tenant());check.setObject(2,crash.contact());
+            try(var rs=check.executeQuery()){
+                if(!rs.next()||rs.getInt(1)!=1)throw new AssertionError("GAZ uncommitted predecessors missing");
+            }
+        }
+        Runtime.getRuntime().halt(80);
+    }
     private static final Pattern BUSINESS=Pattern.compile("\\bcrm\\s*\\.");
     private static final Pattern TASK=Pattern.compile("\\bcrm\\s*\\.\\s*task_item\\b");
     record Entry(boolean select,boolean business,boolean task,boolean batch,boolean injected) {}
@@ -92,6 +123,9 @@ public final class RadarSqlProbe {
                     boolean batch=name.equals("executeBatch")||name.equals("executeLargeBatch");
                     String sql=args!=null&&args.length>0&&args[0] instanceof String x?x:preparedSql;
                     executed(sql,batch);
+                    Object result=call(real,m,args);
+                    if(!batch)afterExecution(real,sql);
+                    return result;
                 }
                 // Record batch enqueue as a non-read operation in a read scope,
                 // even before the eventual execution. Unknown SQL fails closed.

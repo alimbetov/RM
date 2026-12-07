@@ -4116,6 +4116,10 @@ class IamNativeHttpQualificationTest {
                         NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 final QR insert rollback");
                         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",
                             Integer.class,lookup)).isZero();
+                        assertThat(gazManualProcess("PRECOMMIT_HALT",tenant,owner,manualBody,null)).isEqualTo(80);
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 independent JVM precommit rollback");
+                        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",
+                            Integer.class,lookup)).isZero();
                     }
                     // Two independent HTTP transactions compete for the same receipt.
                     var start=new java.util.concurrent.CountDownLatch(1);
@@ -4145,6 +4149,15 @@ class IamNativeHttpQualificationTest {
                     var afterHalt=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                     assertThat(gazManualProcess("REPLAY",tenant,owner,manualBody,standard)).isZero();
                     NativeBusinessInvariantEvidence.unchanged(jdbc,afterHalt,"FC01 independent JVM receipt replay");
+                    String durableGrant=root+"/roles/"+role+"/permissions/SALES_ORDER_CREATE";
+                    mvc.perform(write(delete(durableGrant),owner,oc)).andExpect(status().isNoContent());
+                    try{
+                        var deniedReplay=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                        assertThat(gazManualProcess("REPLAY_DENIED",tenant,owner,manualBody,standard)).isZero();
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,deniedReplay,"FC01 independent JVM revoked receipt");
+                    }finally{
+                        mvc.perform(write(put(durableGrant),owner,oc)).andExpect(status().isNoContent());
+                    }
                 }else{
                     standard=UUID.fromString(mapper.readTree(mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("PLACED"))
