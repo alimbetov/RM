@@ -11791,6 +11791,224 @@
           "inventory"
         ]
       }
+    },
+    "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration": {
+      "get": {
+        "operationId": "getFxSellerConfiguration",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxSellerConfiguration"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Offer not found in admitted tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current verified STOREFRONT_OFFER_MANAGE for the tenant and offer. Current persisted policy and guardrail in one SQL snapshot. Missing revision is zero and corresponding record null. Read does not authorize publication, rate admission or approval."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations": {
+      "get": {
+        "operationId": "listFxSellerCalculations",
+        "tags": [
+          "fx"
+        ],
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "calculationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FxSellerHistory"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Security or business admission denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Offer not found in admitted tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other errors; inspect the typed code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Current verified STOREFRONT_OFFER_MANAGE for the tenant and offer. Live bounded history ordered by calculatedAt DESC, calculationId DESC; optional exact calculationId filter, unknown scoped ID returns empty list. Persisted calculation and nullable terminal decision; no assertion of current approvability, no request key or actor identity. Offset pages may shift on concurrent inserts; use exact ID for recovery."
+      }
     }
   },
   "components": {
@@ -14749,6 +14967,126 @@
           },
           "rawPayloadSha256": {
             "type": "string"
+          }
+        }
+      },
+      "FxSellerConfiguration": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "guardrailRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FxSellerPolicyReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guardrail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FxSellerGuardrailReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FxSellerHistory": {
+        "type": "object",
+        "properties": {
+          "calculationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currentKzt": {
+            "type": "number"
+          },
+          "suggestedKzt": {
+            "type": "number"
+          },
+          "guardrailId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "guardrailRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rateDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nominal": {
+            "type": "number"
+          },
+          "rateKzt": {
+            "type": "number"
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FxSellerDecisionReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       }

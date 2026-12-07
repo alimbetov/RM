@@ -30,6 +30,17 @@ public class FxSellerPricingController {
     public record Calculate(@NotNull UUID policyId,@NotNull UUID rateId) {}
     public record Decide(@NotNull Boolean approve,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
 
+    @GetMapping("/offers/{offerId}/configuration")
+    public SkuFxSellerApprovalService.Configuration configuration(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->pricing.configuration(a,tenantId,offerId));
+    }
+
+    @GetMapping("/offers/{offerId}/calculations")
+    public List<SkuFxSellerApprovalService.History> history(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,
+            @RequestParam(required=false) UUID calculationId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->pricing.history(a,tenantId,offerId,calculationId,page,size));
+    }
+
     @PutMapping("/offers/{offerId}/policy")
     public SkuFxSellerApprovalService.Policy policy(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID offerId,@Valid @RequestBody Policy body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->pricing.configure(a,tenantId,offerId,body.anchorCurrency(),body.anchor(),body.buffer(),body.markup(),body.roundingStep(),body.expectedPolicyRevision()));

@@ -2444,6 +2444,13 @@ class IamNativeHttpQualificationTest {
             assertThat(acceptedOrder).hasSize(1);
             assertThat(acceptedLines).hasSize(1);
             UUID acceptedOffer=UUID.fromString(offer.get("id").asText());
+            String configPath=prefix+"/fx/offers/"+acceptedOffer+"/configuration";
+            String historyPath=prefix+"/fx/offers/"+acceptedOffer+"/calculations";
+            mvc.perform(get(configPath).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.offerId").value(acceptedOffer.toString()))
+                .andExpect(jsonPath("$.policyRevision").value(0)).andExpect(jsonPath("$.guardrailRevision").value(0))
+                .andExpect(jsonPath("$.policy").doesNotExist()).andExpect(jsonPath("$.guardrail").doesNotExist());
+            mvc.perform(get(historyPath).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
             String guardrail=prefix+"/fx/offers/"+acceptedOffer+"/guardrails";
             String limits="{\"maxIncrease\":20,\"maxDecrease\":20,\"minPrice\":1,\"maxPrice\":1000,\"rateCalendarDays\":3,\"ttlSeconds\":60,\"expectedRevision\":0}";
             mvc.perform(write(put(guardrail),buyer,bc).content(limits)).andExpect(status().isForbidden());
@@ -2667,6 +2674,56 @@ class IamNativeHttpQualificationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore+2);
             assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo(finalCalculation.get("suggestedKzt").asText());
             assertThat(jdbc.queryForObject("SELECT price_revision_id FROM crm.sku_fx_seller_decision WHERE tenant_id=? AND calculation_id=?",UUID.class,tenant,UUID.fromString(finalId))).isEqualTo(UUID.fromString(decisionReceipt.get("priceRevisionId").asText()));
+            // FE-FX-003/004: reopen without repeating a write or recalculating.
+            var beforeFxRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            var fxEvidence=new java.util.LinkedHashMap<String,java.util.List<String>>();
+            for(String table:java.util.List.of("sku_fx_policy_version","sku_fx_guardrail_version","sku_fx_calculation","sku_fx_seller_decision"))
+                fxEvidence.put(table,jdbc.queryForList("SELECT md5(to_jsonb(t)::text) FROM crm."+table+" t WHERE tenant_id=? AND offer_id=? ORDER BY id",String.class,tenant,acceptedOffer));
+            mvc.perform(get(configPath).secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.policyRevision").value(2))
+                .andExpect(jsonPath("$.guardrailRevision").value(2))
+                .andExpect(jsonPath("$.policy.id").value(revisedAnchor.get("id").asText()))
+                .andExpect(jsonPath("$.guardrail.id").value(guardrailId.toString()));
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("calculationId",oldCalculation.get("id").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].rateId").value(oldRate.get("snapshotId").asText()))
+                .andExpect(jsonPath("$[0].decision.id").value(rejectedReceipt.get("id").asText()))
+                .andExpect(jsonPath("$[0].decision.action").value("REJECTED"))
+                .andExpect(jsonPath("$[0].decision.priceRevisionId").doesNotExist());
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("calculationId",currentId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].decision").doesNotExist());
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("calculationId",finalId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].decision.id").value(decisionReceipt.get("id").asText()))
+                .andExpect(jsonPath("$[0].decision.action").value("APPROVED"))
+                .andExpect(jsonPath("$[0].decision.priceRevisionId").value(decisionReceipt.get("priceRevisionId").asText()))
+                .andExpect(jsonPath("$[0].calculatedAt").exists()).andExpect(jsonPath("$[0].decidedAt").exists())
+                .andExpect(jsonPath("$[0].requestKey").doesNotExist());
+            var expectedFxIds=jdbc.queryForList("SELECT id FROM crm.sku_fx_calculation WHERE tenant_id=? AND offer_id=? ORDER BY calculated_at DESC,id DESC",UUID.class,tenant,acceptedOffer);
+            assertThat(expectedFxIds).hasSize(3);
+            for(int page=0;page<3;page++)
+                mvc.perform(get(historyPath).secure(true).cookie(owner).param("page",Integer.toString(page)).param("size","1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].calculationId").value(expectedFxIds.get(page).toString()));
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("page","3").param("size","1"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("calculationId",UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+            for(String path:java.util.List.of(configPath,historyPath)){
+                mvc.perform(get(path).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+                mvc.perform(get(path.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+                    .andExpect(status().isForbidden());
+                mvc.perform(get(path.replace(acceptedOffer.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+                    .andExpect(status().isNotFound());
+            }
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("page","-1")).andExpect(status().isBadRequest());
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("page","10001")).andExpect(status().isBadRequest());
+            mvc.perform(get(historyPath).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+            for(var entry:fxEvidence.entrySet())
+                assertThat(jdbc.queryForList("SELECT md5(to_jsonb(t)::text) FROM crm."+entry.getKey()+" t WHERE tenant_id=? AND offer_id=? ORDER BY id",String.class,tenant,acceptedOffer))
+                    .isEqualTo(entry.getValue());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeFxRecovery,"FX recovery is read-only for commercial state");
             // F4: stale acknowledgement cannot create a second order after a
             // real seller FX decision; exact accepted checkout replay survives.
             mvc.perform(get(publicPath).secure(true).param("locale","ru"))
@@ -3865,7 +3922,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(100).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(102).containsExactlyElementsOf(handlers.keySet());
         var galleryPaths=paths.entrySet().stream().filter(e->e.getKey().toString().contains("/gallery")).toList();
         assertThat(galleryPaths).hasSize(4);
         for(var entry:galleryPaths)for(var method:((java.util.Map<?,?>)entry.getValue()).entrySet()){
@@ -3880,6 +3937,10 @@ class IamNativeHttpQualificationTest {
                 assertThat(((java.util.Map<?,?>)response.get("content")).containsKey("application/problem+json")).isTrue();
             }
         }
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxSellerConfiguration"),
+            schemas,kz.rm.fx.SkuFxSellerApprovalService.Configuration.class);
+        assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxSellerHistory"),
+            schemas,kz.rm.fx.SkuFxSellerApprovalService.History.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/GalleryImage"),
             schemas,kz.rm.files.CatalogPublicProductMedia.GalleryImage.class);
         assertNativeFoundationRecord(java.util.Map.of("$ref","#/components/schemas/FxAutoGovernanceLimits"),
@@ -5519,7 +5580,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(341);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(343);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");

@@ -42,6 +42,14 @@ public class SkuFxSellerApprovalService {
                        BigDecimal minPriceKzt,BigDecimal maxPriceKzt,
                        int maxRateCalendarDays,int calculationTtlSeconds) {}
     public record Decision(UUID id,UUID calculationId,String action,UUID priceRevisionId) {}
+    // Recovery views expose persisted facts, never a live approval guarantee.
+    public record Configuration(UUID offerId,long offerVersion,long policyRevision,long guardrailRevision,
+                                Policy policy,Guardrail guardrail) {}
+    public record History(UUID calculationId,UUID policyId,long policyRevision,UUID rateId,
+                          long offerVersion,BigDecimal currentKzt,BigDecimal suggestedKzt,
+                          UUID guardrailId,long guardrailRevision,LocalDate rateDate,int sourceRevision,
+                          BigDecimal nominal,BigDecimal rateKzt,Instant calculatedAt,
+                          Decision decision,Instant decidedAt) {}
 
     private final JdbcTemplate jdbc;
     private final StorefrontOfferService offers;
@@ -305,6 +313,75 @@ public class SkuFxSellerApprovalService {
             """,tenant,id,calculationId,calculation.offer(),actor.userId(),
                 requestKey,action,priceRevision,Timestamp.from(clock.instant()),calendarSourceId);
         return new Decision(id,calculationId,action,priceRevision);
+    }
+
+    /**
+     * Reopen the current configuration, including historical/archived offers
+     * when the existing management scope permits. No currency or publication
+     * admission is granted by this read. Both revisions share one SQL snapshot.
+     */
+    @Transactional
+    public Configuration configuration(VerifiedActor actor,UUID tenant,UUID offerId) {
+        requireActor(actor,tenant,offerId);
+        offers.get(actor,tenant,offerId);
+        Configuration result=jdbc.query("""
+            SELECT o.row_version,p.id,p.revision,p.anchor_currency,p.anchor_amount,
+                   p.buffer_pct,p.markup_pct,p.rounding_step_kzt,
+                   g.id,g.revision,g.max_increase_pct,g.max_decrease_pct,g.min_price_kzt,
+                   g.max_price_kzt,g.max_rate_calendar_days,g.calculation_ttl_seconds
+            FROM crm.store_offer o
+            LEFT JOIN crm.sku_fx_policy_version p ON p.tenant_id=o.tenant_id AND p.offer_id=o.id
+                AND p.id=(SELECT pv.id FROM crm.sku_fx_policy_version pv
+                    WHERE pv.tenant_id=o.tenant_id AND pv.offer_id=o.id ORDER BY pv.revision DESC LIMIT 1)
+            LEFT JOIN crm.sku_fx_guardrail_version g ON g.tenant_id=o.tenant_id AND g.offer_id=o.id
+                AND g.id=(SELECT gv.id FROM crm.sku_fx_guardrail_version gv
+                    WHERE gv.tenant_id=o.tenant_id AND gv.offer_id=o.id ORDER BY gv.revision DESC LIMIT 1)
+            WHERE o.tenant_id=? AND o.id=?
+            """,rs->{
+                if(!rs.next())return null;
+                UUID policyId=rs.getObject(2,UUID.class),guardrailId=rs.getObject(9,UUID.class);
+                Policy policy=policyId==null?null:new Policy(policyId,tenant,offerId,rs.getLong(3),
+                    rs.getString(4).trim(),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8));
+                Guardrail guard=guardrailId==null?null:new Guardrail(guardrailId,tenant,offerId,rs.getLong(10),
+                    rs.getBigDecimal(11),rs.getBigDecimal(12),rs.getBigDecimal(13),rs.getBigDecimal(14),
+                    rs.getInt(15),rs.getInt(16));
+                return new Configuration(offerId,rs.getLong(1),policy==null?0:policy.revision(),
+                    guard==null?0:guard.revision(),policy,guard);
+            },tenant,offerId);
+        if(result==null)throw new SecurityException("CUR_R2A_OFFER_NOT_ACCESSIBLE");
+        return result;
+    }
+
+    /** Live bounded history; exact-ID filter also works after source supersession. */
+    @Transactional
+    public List<History> history(VerifiedActor actor,UUID tenant,UUID offerId,UUID calculationId,int page,int size) {
+        requireActor(actor,tenant,offerId);
+        if(page<0||page>10000||size<1||size>100)
+            throw new IllegalArgumentException("CUR_R2A_HISTORY_PAGE_INVALID");
+        offers.get(actor,tenant,offerId);
+        String sql="""
+            SELECT c.id,c.policy_id,c.policy_revision,c.rate_snapshot_id,c.offer_row_version,
+                   c.current_price_kzt,c.candidate_price_kzt,c.guardrail_id,c.guardrail_revision,
+                   c.valid_date,c.source_revision,c.nominal,c.rate_kzt,c.calculated_at,
+                   d.id,d.action,d.price_revision_id,d.decided_at
+            FROM crm.sku_fx_calculation c
+            LEFT JOIN crm.sku_fx_seller_decision d
+              ON d.tenant_id=c.tenant_id AND d.offer_id=c.offer_id AND d.calculation_id=c.id
+            WHERE c.tenant_id=? AND c.offer_id=?
+            """;
+        var args=new java.util.ArrayList<Object>(List.of(tenant,offerId));
+        if(calculationId!=null){sql+=" AND c.id=? ";args.add(calculationId);}
+        sql+=" ORDER BY c.calculated_at DESC,c.id DESC LIMIT ? OFFSET ?";
+        args.add(size);args.add((long)page*size);
+        return jdbc.query(sql,(rs,n)->{
+            UUID id=rs.getObject(1,UUID.class),decisionId=rs.getObject(15,UUID.class);
+            Decision decision=decisionId==null?null:new Decision(decisionId,id,rs.getString(16),rs.getObject(17,UUID.class));
+            Timestamp decided=rs.getTimestamp(18);
+            return new History(id,rs.getObject(2,UUID.class),rs.getLong(3),rs.getObject(4,UUID.class),
+                rs.getLong(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getObject(8,UUID.class),
+                rs.getLong(9),rs.getDate(10).toLocalDate(),rs.getInt(11),rs.getBigDecimal(12),
+                rs.getBigDecimal(13),rs.getTimestamp(14).toInstant(),decision,decided==null?null:decided.toInstant());
+        },args.toArray());
     }
 
     private void lockStorefront(UUID tenant) {

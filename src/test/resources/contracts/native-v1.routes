@@ -69,6 +69,8 @@ GET /api/v1/tenants/{tenantId}/files/media/{fileId}/references SESSION
 GET /api/v1/tenants/{tenantId}/files/upload-intents/{fileId} SESSION
 GET /api/v1/tenants/{tenantId}/fx/auto/activations SESSION
 GET /api/v1/tenants/{tenantId}/fx/auto/policy-revisions SESSION
+GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations SESSION
+GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration SESSION
 GET /api/v1/tenants/{tenantId}/iam/audit-events SESSION
 GET /api/v1/tenants/{tenantId}/iam/management-audit SESSION
 GET /api/v1/tenants/{tenantId}/iam/me/access SESSION
