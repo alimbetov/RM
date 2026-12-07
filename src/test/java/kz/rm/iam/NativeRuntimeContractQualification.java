@@ -185,6 +185,18 @@ final class NativeRuntimeContractQualification {
             "RECEIPT","RECEIPT","RECEIPT",id,"ORDER",id,id,time),
             "id","tenantId","locationId","itemId","delta","beforeQuantity","afterQuantity","movementKind","reasonCode",
             "businessReasonCode","actorUserId","sourceType","sourceId","reservationId","recordedAt");
+        var transferHeader=new kz.rm.inventory.dto.StockTransferDto(id,id,id,id,id,BigDecimal.ONE,id,time);
+        var transferOut=new kz.rm.inventory.dto.InventoryMovementDto(id,id,id,id,BigDecimal.ONE.negate(),
+            BigDecimal.ONE,BigDecimal.ZERO,"TRANSFER","TRANSFER_OUT",null,id,"TRANSFER",id,null,time);
+        var transferIn=new kz.rm.inventory.dto.InventoryMovementDto(id,id,id,id,BigDecimal.ONE,
+            BigDecimal.ZERO,BigDecimal.ONE,"TRANSFER","TRANSFER_IN",null,id,"TRANSFER",id,null,time);
+        var transferDetail=kz.rm.inventory.dto.StockTransferDetailDto.of(transferHeader,transferOut,transferIn);
+        fields(mapper,transferDetail,"id","tenantId","sourceLocationId","targetLocationId","itemId",
+            "quantity","postedBy","postedAt","status","transferOut","transferIn");
+        var transferJson=mapper.readTree(mapper.writeValueAsString(transferDetail));
+        assertThat(transferJson.path("status").asText()).isEqualTo("POSTED");
+        assertThat(transferJson.path("transferOut").path("reasonCode").asText()).isEqualTo("TRANSFER_OUT");
+        assertThat(transferJson.path("transferIn").path("reasonCode").asText()).isEqualTo("TRANSFER_IN");
         fields(mapper,new kz.rm.organization.dto.LocationDto(id,id,OrganizationLocationEntity.Type.WAREHOUSE,
             "Synthetic","750000000","Address",OrganizationLocationEntity.Status.ACTIVE,time,time,3),
             "id","workspaceId","type","name","katoCode","addressLine","status","createdAt","updatedAt","rowVersion");

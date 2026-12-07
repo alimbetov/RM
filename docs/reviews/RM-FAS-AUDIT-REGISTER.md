@@ -156,3 +156,18 @@ No new AUDITED row, no change in approved BSR denominator, no reuse of prior-SHA
 
 
 FC.01 candidate follow-on (§34.56): second native session receipt recovery, explicit grant revocation and simultaneous different-actor replay isolation added to R02-Q6. Execution and independent-process restart qualification pending. FC.02 W3 metadata observed on d22be9061b47db98a452513eb84551159cfc6c60, run 47846492463 job 146723532762, artifact [16071867497](https://github.com/alimbetov/RM/actions/runs/47846492463/artifacts/16071867497), SHA-256 1d114d76a2fdf86c679e87600f015c6f7910f9ed80de2d01a3b10e8c5aab3ee3; artifact contents and per-operation completeness not yet accepted. No status promotion.
+
+### GAZ PACK Q.2–3 — integrated inventory operation evidence checkpoint
+
+Base_dev integration: PR #40 merge a2cf3ea1 and PACK merge a14fc710 preserve source history; FC.04 detail repair 41497bea. Integration was explicitly authorized before PostgreSQL acceptance. All rows below remain QUALIFICATION_PENDING; source tests are not executed evidence. No new AUDITED promotion or change in approved denominator.
+
+| Operation | Source / planned oracle | Residual evidence |
+|---|---|---|
+| GET /api/v1/tenants/{tenantId}/inventory/receipts | IamNativeHttpQualificationTest.gazInventoryPostedTransferReceiptAndRevocationPg; receipt discovery in HTTP journey | Actual PG, multiple pages and archived history |
+| GET /api/v1/tenants/{tenantId}/inventory/receipts/{receiptId} | Same test; historical delta, wrong IDs, foreign tenant, revoke | Actual PG, original before/after after subsequent writes |
+| GET /api/v1/tenants/{tenantId}/inventory/transfers | Same test; both warehouse filters, exact replay, tenant scope | Actual PG, multiple pages/time filters |
+| GET /api/v1/tenants/{tenantId}/inventory/transfers/{transferId} | Same test; both immutable legs, SQL IDs, subsequent writes, revoke; InventoryTransferJournalQualificationTest corruption oracle; NativeRuntimeContractQualification wire fields | Actual PG and runtime/OpenAPI; pure corruption oracle is not physical DB corruption injection |
+| GET /api/v1/tenants/{tenantId}/inventory/reservations | Existing bounded list and revoke assertions | Positive persisted-state and multi-page qualification |
+| GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId} | Existing detail and revoke assertions | Positive state and related-order journey evidence |
+
+Production HOLD. Register actual exact-SHA results separately; H2 and PG artifacts from prior SHAs cannot qualify the integrated HEAD.

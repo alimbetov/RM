@@ -213,10 +213,20 @@ class InventoryHistoryQueryService {
                   rs.getObject(11,UUID.class),rs.getString(12),
                   rs.getObject(13,UUID.class),rs.getObject(14,UUID.class),
                   rs.getTimestamp(15).toInstant()),tenant,id);
-        if(legs.size()!=2)throw new IllegalStateException("Invalid transfer journal evidence");
+        return qualifyTransferJournal(header,legs);
+    }
+
+    // Pure validation is shared by the real SQL read path and the corruption oracle.
+    static StockTransferDetailDto qualifyTransferJournal(kz.rm.inventory.dto.StockTransferDto header,
+            List<InventoryMovementDto> legs) {
+        if(header==null || legs==null || legs.size()!=2 || legs.stream().anyMatch(java.util.Objects::isNull)
+                || legs.get(0).id()==null || legs.get(0).id().equals(legs.get(1).id()) || legs.get(1).id()==null)
+            throw new IllegalStateException("Invalid transfer journal evidence");
         var out=legs.stream().filter(l->"TRANSFER_OUT".equals(l.reasonCode())).findFirst().orElse(null);
         var in=legs.stream().filter(l->"TRANSFER_IN".equals(l.reasonCode())).findFirst().orElse(null);
-        if(header.quantity()==null || header.quantity().signum()<=0
+        if(header.id()==null || header.tenantId()==null || header.itemId()==null
+                || header.sourceLocationId()==null || header.targetLocationId()==null
+                || header.quantity()==null || header.quantity().signum()<=0
                 || header.sourceLocationId().equals(header.targetLocationId())
                 || !validTransferLeg(header,out,header.sourceLocationId(),header.quantity().negate())
                 || !validTransferLeg(header,in,header.targetLocationId(),header.quantity()))
@@ -230,6 +240,7 @@ class InventoryHistoryQueryService {
                 && header.id().equals(leg.sourceId()) && "TRANSFER".equals(leg.sourceType())
                 && header.itemId().equals(leg.itemId()) && location.equals(leg.locationId())
                 && java.util.Objects.equals(header.postedBy(),leg.actorUserId())
+                && leg.reservationId()==null
                 && leg.delta()!=null && leg.delta().compareTo(expectedDelta)==0
                 && leg.beforeQuantity()!=null && leg.afterQuantity()!=null
                 && leg.beforeQuantity().signum()>=0 && leg.afterQuantity().signum()>=0
