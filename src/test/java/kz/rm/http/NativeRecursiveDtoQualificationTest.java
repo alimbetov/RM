@@ -84,6 +84,26 @@ class NativeRecursiveDtoQualificationTest {
         throw new AssertionError("Unqualified input wire type "+c.getName());
     }
 
+    @Test void manualOrderLinesAreStrictlyValidatedWithoutGenericListAdmission(){
+        var type=kz.rm.sales.SalesOrderController.ManualOrderRequest.class;
+        String line="{\"offerId\":\"12345678-1234-4321-8123-123456789abc\",\"quantity\":1,\"expectedOfferVersion\":0}";
+        java.util.function.Function<String,String> body=lines->"{\"lines\":"+lines+"}";
+        assertThatCode(()->NativeStrictJsonAdvice.validateRecord(parser.readTree(body.apply("["+line+"]")),type))
+            .doesNotThrowAnyException();
+        for(String invalid:List.of("{}", "[null]", "[1]", "[\""+UUID.randomUUID()+"\"]",
+                "["+line.replace("\"quantity\":1","\"quantity\":\"1\"")+"]",
+                "["+line.replace("\"quantity\":1","\"quantity\":1.5")+"]",
+                "["+line.replace("\"expectedOfferVersion\":0","\"expectedOfferVersion\":\"0\"")+"]",
+                "["+line.replace("\"quantity\":1","\"quantity\":2147483648")+"]",
+                "["+line.replace("\"expectedOfferVersion\":0","\"expectedOfferVersion\":9223372036854775808")+"]",
+                "["+line.replace("12345678-1234-4321-8123-123456789abc","1-1-1-1-1")+"]",
+                "["+line.replace("\"quantity\":1","\"quantity\":1,\"unitPrice\":100")+"]",
+                "["+String.join(",",java.util.Collections.nCopies(101,line))+"]")){
+            assertThatThrownBy(()->NativeStrictJsonAdvice.validateRecord(parser.readTree(body.apply(invalid)),type))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test void nestedAnalyticalDtoRejectsNonCanonicalAndUnknownValues(){
         String scope="{\"metric\":\"BOOKED_ORDERS\",\"calendarVersion\":1,\"period\":\"D\",\"anchor\":\"2026-01-01\",\"warehouses\":[]}";
         var type=kz.rm.intelligence.IntelligenceController.PatternInput.class;
