@@ -66,3 +66,28 @@ F5.1–F5.4 owner source reconciliation: SalesInventoryRbacQualificationTest his
 ## F5-Q actual integrated checkpoint
 
 At `d8cfac83bc8cdf4a37ea104f3ed1b8a7978ed395`: [47423029673 / 145356244688](https://github.com/alimbetov/RM/actions/runs/47423029673/job/145356244688) attempt 1: full PG 1653 PASS, 37 skipped, no errors; native Returns required 6/6 including ready and quarantine RESTOCK; actual owner stock/finance invariants in those methods passed. [artifact 15891157264](https://github.com/alimbetov/RM/actions/runs/47423029673/artifacts/15891157264) SHA-256 `abaf1f1af67ffe12c056b625e74a8e1690fdb34f18669d6ca1613d2c7298e881`. Domain Security original PG succeeded with required 19 named integrated lifecycle cases (8 EVT, 1 workforce, 3 checkout races, 7 Native). W3 [47423029831 / 145356245193](https://github.com/alimbetov/RM/actions/runs/47423029831/job/145356245193) attempt 1 includes ready/reverse, R02, signed OIDC (local test JWKS only), gallery and contract cases. [artifact 15888613139](https://github.com/alimbetov/RM/actions/runs/47423029831/artifacts/15888613139) SHA-256 `4fdfefbfa124690a0a5feede87db2236e4a694c02112e52f91ad31cab9be953e`. Independent owner proofs not equivalent to full process-restart across all stages; current contract mapping and remaining owner admissions open. No blanket cross-domain AUDITED or production admission.
+
+## GAZ PACK E.5 / PACK-F.1–F.3 — source reconciliation
+
+Baseline `64fba9d848105fc857e354d6e82a8bb339d55bf8`. Scope: frozen GAZ FC.01–10, no release denominator change. F.1 route discovery, F.2 existing native source scenarios, F.3 remaining actual-operation evidence. All rows are SOURCE_REVIEWED / QUALIFICATION_PENDING for this candidate; no executed evidence inferred.
+
+| FC | Reopen / continuation surface (tenant prefix omitted except buyer) | Existing native test source / remaining evidence |
+|---|---|---|
+| 01 | POST /sales/orders; GET order/detail/events; confirm/cancel/fulfill | R02-Q6 in readyPickerOffboardingAndRehireUseNativeHttp family; replay, grant revoke, distinct actor, rollback; independent restart and actual PG evidence open |
+| 02 | GET /sales/price-proposals and /api/v1/buyer/price-proposals; scoped detail/respond | assertPairedQuoteAdmission; effective expiry, actor/tenant isolation, actual reopen and exact-SHA evidence remain to reconcile |
+| 03 | GET /inventory/receipts and /{receiptId}; POST receipt | gazInventoryPostedTransferReceiptAndRevocationPg; historical list/detail and archive; forced equal timestamp and execution open |
+| 04 | GET /inventory/transfers and /{transferId}; POST transfer | same inventory journey; two immutable legs, historical reopen, reversal; actual PG evidence open |
+| 05 | GET /inventory/reservations, detail/events; warehouse returns filter/detail/quarantine resolve | native R02-Q6 reservation branch and returnQuarantineRestockUsesNativeHttp; RELEASED/FULFILLED, RESTOCK/DISPOSE; actual PG evidence open |
+| 06 | GET /iam/members/search, detail/offboarding; versioned invitation commands | enterpriseVersionedInvitationAndDomainAdmission and responsibility journeys; expired/history generation coverage remains open |
+| 07 | warehouse picking queue/detail, line confirm, exception/recovery | ready/reverse/buyer-change native journeys; no authoritative barcode; SKU-based continuation only |
+| 08 | seller packaging-catalog and order packaging; /api/v1/buyer/orders/{publicRef}/packaging and decision | native QR commercial journey; catalog changes and booked snapshots; actual PG evidence open |
+| 09 | POST /intelligence/metrics/query, window, dashboard | reportDispatchRecoveryAndNativeBinaryPg empty fixture + gazPopulatedAnalytics actual manual-order source oracle; execution, mixed grants and L3 parity evidence open |
+| 10 | GET /tasks/overdue, manager/overdue, task detail/history; GET /radar/reports and report detail/content | suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions and reportDispatchRecoveryAndNativeBinaryPg; remaining owner signals admission and exact-SHA evidence open |
+
+### Radar non-task discovery (FC.10-R3)
+
+Frozen native inventory has only one explicit /radar/ route: GET /radar/reports. Task-owned overdue/calendar routes are under /tasks. ReportReadySignalProvider.Target is tenantId+instanceId; native report access already provides authorized reopen. InventorySignalService is package-private and conditional on rm.inventory.i01-qualification.enabled=true, with manual configure/evaluate and no public Radar adapter; I02–I04 are design scope, not admitted routes. Do not label low stock, long reservation, stocktake discrepancy or slow-stock signals as available Radar operations. Inventory owner detail routes are not evidence of a signal feed. NativeNotificationController is a separate fail-closed EVT inbox; NotificationDetailDto.TargetType.SALES_ORDER uses SalesNotificationTargetReadPort and canonical ORDER_PLACED verification with current EVT_INBOX_READ + SALES_ORDER_READ. It is not a generic Radar feed or authority grant. No new route/permission/flag, no invented target types or automatic commands. FC.10-R3 source discovery complete for the inspected inventory; runtime implementation of inventory Radar is separately gated and remains OPEN.
+
+### F.3 evidence boundary
+
+No local build, no executed tests, no current-SHA artifact acceptance. Prior candidate had CI Impact Shadow success, other runs nonterminal at inspection. Register actual HTTP method/scenario, PG test XML and run/job/artifact/attempt/SHA before any status promotion; retain failed/skipped cases and historical evidence distinction. Do not infer cross-domain FAS closure from route presence or service-only tests. Production HOLD.

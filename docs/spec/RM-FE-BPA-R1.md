@@ -2119,3 +2119,7 @@ Historical metric window exposes existing snapshot reader for one scope and 1..1
 ### GAZ E.4 — Manager Analytics dashboard / report target candidate
 
 POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard accepts scopes (1..3 distinct metrics with identical calendar/grain/anchor/region/group/sku/warehouse scope) and anchors (1..12 distinct dates and resolved periods). Returns ordered series with metric and window points; no partial success if any scope fails authorization. Existing RR reader preserves null, quality, proof and revision. Radar report target uses existing tenant-scoped detail/content API and current permission checks. Runtime/FAS qualification remains pending; no generic non-task resolver added.
+
+### GAZ E.5 — populated analytics and cross-domain discovery
+
+Existing native R02-Q6 actual manual order now supplies PostgreSQL dashboard/window candidate with independent owner-table count and amount, same-snapshot metadata and future nulls; buyer denial, revoked SALES_ORDER_READ and authorized/foreign warehouse query. No runtime contract change. Radar source inventory distinguishes admitted report/task targets, separate EVT SALES_ORDER inbox target, and internal conditional I01 evaluator without Radar transport. Remaining inventory signal transport requires explicit scope/admission. PACK-F source matrix in ../reviews/RM-FAS-CROSS-DOMAIN-R1.md; no operation accepted at current SHA.

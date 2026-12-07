@@ -4221,6 +4221,8 @@ class IamNativeHttpQualificationTest {
                     Integer.class,tenant,standard)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=? AND subject_id=? AND source_kind='ORDER_PLACED'",
                     Integer.class,tenant,standard)).isEqualTo(1);
+                if(cancel && NativeBusinessInvariantEvidence.postgres(jdbc))
+                    gazPopulatedAnalytics(tenant,standard,warehouse,itemId,owner,oc,buyer,bc,role);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_qr_reference WHERE tenant_id=? AND order_id=?",
                     Integer.class,tenant,standard)).isEqualTo(1);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?",
@@ -4721,6 +4723,83 @@ class IamNativeHttpQualificationTest {
             assertThat(items.get("type")).isEqualTo("array");
             assertNativeFoundationRecord((java.util.Map<?,?>)items.get("items"),schemas,generic.getActualTypeArguments()[0]);
         }
+    }
+
+    /** Same committed manual checkout fixture; compare to owner tables, not analytical views. */
+    private void gazPopulatedAnalytics(UUID tenant,UUID order,UUID warehouse,UUID item,
+            Cookie owner,Cookie oc,Cookie buyer,Cookie bc,String role)throws Exception{
+        var sessions=context.getBean(NativeSessionService.class);
+        long calendar=sessions.withActor(owner.getValue(),actor->context.getBean(kz.rm.intelligence.CalendarPolicyService.class)
+            .append(actor,tenant,"Etc/UTC",0).version());
+        var day=jdbc.queryForObject("""
+            SELECT occurred_at FROM crm.sales_order_status_event
+            WHERE tenant_id=? AND order_id=? AND event_type='PLACED'
+            """,(rs,n)->rs.getTimestamp(1).toInstant().atOffset(java.time.ZoneOffset.UTC).toLocalDate(),tenant,order);
+        var lo=day.atStartOfDay().atOffset(java.time.ZoneOffset.UTC);
+        var hi=day.plusDays(1).atStartOfDay().atOffset(java.time.ZoneOffset.UTC);
+        var expectedOrders=jdbc.queryForObject("""
+            SELECT count(*)::numeric FROM crm.sales_order_status_event e
+            WHERE e.tenant_id=? AND e.event_type='PLACED' AND e.occurred_at>=? AND e.occurred_at<?
+              AND EXISTS(SELECT 1 FROM crm.sales_order_line l WHERE l.tenant_id=e.tenant_id AND l.order_id=e.order_id)
+              AND 1=(SELECT count(*) FROM crm.sales_order_status_event x
+                WHERE x.tenant_id=e.tenant_id AND x.order_id=e.order_id AND x.event_type='PLACED')
+            """,java.math.BigDecimal.class,tenant,lo,hi);
+        var expectedAmount=jdbc.queryForObject("""
+            SELECT sum(l.quantity*l.unit_price_snapshot) FROM crm.sales_order_line l
+            WHERE l.tenant_id=? AND trim(l.currency)='KZT'
+              AND EXISTS(SELECT 1 FROM crm.sales_order_status_event e WHERE e.tenant_id=l.tenant_id
+                AND e.order_id=l.order_id AND e.event_type='PLACED' AND e.occurred_at>=? AND e.occurred_at<?)
+              AND 1=(SELECT count(*) FROM crm.sales_order_status_event x
+                WHERE x.tenant_id=l.tenant_id AND x.order_id=l.order_id AND x.event_type='PLACED')
+            """,java.math.BigDecimal.class,tenant,lo,hi);
+        assertThat(expectedOrders).isPositive();assertThat(expectedAmount).isPositive();
+        String root="/api/v1/tenants/"+tenant;
+        String metrics=root+"/intelligence/metrics";
+        String scope="{\"metric\":\"BOOKED_ORDERS\",\"calendarVersion\":"+calendar+
+            ",\"period\":\"D\",\"anchor\":\""+day+"\",\"warehouses\":[]}";
+        String amount=scope.replace("BOOKED_ORDERS","BOOKED_AMOUNT").replace("\"warehouses\":[]","\"warehouses\":[],\"currency\":\"KZT\"");
+        String anchors="[\""+day+"\",\""+day.plusDays(2)+"\"]";
+        String window="{\"scope\":"+scope+",\"anchors\":"+anchors+"}";
+        String dashboard="{\"scopes\":["+scope+","+amount+"],\"anchors\":"+anchors+"}";
+        String stock=scope.replace("BOOKED_ORDERS","STOCK_IN").replace("\"warehouses\":[]",
+            "\"sku\":\""+item+"\",\"warehouses\":[\""+warehouse+"\"]");
+        String unassigned=stock.replace("\"warehouses\":[\""+warehouse+"\"]",
+            "\"warehouses\":[\""+warehouse+"\",\""+UUID.randomUUID()+"\"]");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        var history=mapper.readTree(mvc.perform(write(post(metrics+"/window"),owner,oc).content(window))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var board=mapper.readTree(mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var a=board.path("series").get(0).path("window").path("points");
+        var b=board.path("series").get(1).path("window").path("points");
+        assertThat(a.get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedOrders);
+        assertThat(b.get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedAmount);
+        assertThat(history.path("points").get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedOrders);
+        for(var points:java.util.List.of(a,b)){
+            assertThat(points.get(0).path("result").path("quality").asText()).isEqualTo("PARTIAL");
+            assertThat(points.get(1).path("result").path("value").isNull()).isTrue();
+            assertThat(points.get(1).path("result").path("quality").asText()).isEqualTo("MISSING");
+            for(int i=0;i<2;i++){
+                assertThat(points.get(i).path("result").path("sourceRevision")).isEqualTo(a.get(0).path("result").path("sourceRevision"));
+                assertThat(points.get(i).path("result").path("observedAt")).isEqualTo(a.get(0).path("result").path("observedAt"));
+            }
+        }
+        mvc.perform(write(post(metrics+"/dashboard"),buyer,bc).content(dashboard)).andExpect(status().isForbidden());
+        mvc.perform(write(post(metrics+"/query"),owner,oc).content(stock)).andExpect(status().isOk());
+        mvc.perform(write(post(metrics+"/query"),owner,oc).content(unassigned)).andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC09 populated reads and denied scope");
+        String grant=root+"/iam/roles/"+role+"/permissions/SALES_ORDER_READ";
+        mvc.perform(write(delete(grant),owner,oc)).andExpect(status().isNoContent());
+        try{
+            var revoked=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(metrics+"/window"),owner,oc).content(window)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,revoked,"FC09 revoked analytics");
+        }finally{
+            mvc.perform(write(put(grant),owner,oc)).andExpect(status().isNoContent());
+        }
+        mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isOk());
     }
 
     @Test void reportDispatchRecoveryAndNativeBinaryPg() throws Exception {

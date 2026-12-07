@@ -229,3 +229,13 @@ FC10: existing personal/manager overdue signal taskId and sourceVersion now driv
 | GET /api/v1/tenants/{tenantId}/radar/reports → report detail/content | actual published target tenant and instance used for reopen and exact bytes; existing revocation/foreign denials | QUALIFICATION_PENDING |
 
 Native routes 360→361. No new permission, report publication, or generic target resolver. Nonempty observations, dedicated grant revocation/mixed warehouse scenarios, remaining non-task target discovery and PACK-F integrated cross-domain actual operation acceptance remain open. No AUDITED promotion. Exact-SHA runtime evidence required.
+
+### GAZ PACK E.5 — populated analytics / cross-domain source reconciliation
+
+| Operation | Added source evidence | Status |
+| --- | --- | --- |
+| POST /api/v1/tenants/{tenantId}/intelligence/metrics/window | actual committed manual order, independent owner-table order count, current permission revoke | QUALIFICATION_PENDING |
+| POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard | BOOKED_ORDERS + BOOKED_AMOUNT compared to owner SQL; shared sourceRevision and observedAt, PARTIAL current and MISSING future, same-session revoke/restore and buyer denial | QUALIFICATION_PENDING |
+| POST /api/v1/tenants/{tenantId}/intelligence/metrics/query | explicit authorized warehouse STOCK_IN and mixed warehouse rejection | QUALIFICATION_PENDING |
+
+No business mutations from analytics reads; sequential committed owner-table fingerprint check. New source scenario attached to existing native commercial journey, PostgreSQL only. No new named test, route, permission or gate. Not yet executed; L3 parity, dedicated mixed metric-grant revocation and independent process evidence remain open. FC.10-R3 source discovery and PACK-F.1–F.3 mapping in RM-FAS-CROSS-DOMAIN-R1.md; no AUDITED promotion or production admission.
