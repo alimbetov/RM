@@ -1050,8 +1050,8 @@ class AuthorizedPlacedPreviewQualificationTest {
         UUID recipient=nativeSessions.withActor(token,VerifiedActor::userId);
         UUID other=nativeSessions.withActor(otherToken,VerifiedActor::userId);
         Fixture f=setup(recipient);
-        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
-        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,other,OrganizationMembershipEntity.Role.MEMBER));
+        UUID organizationId=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),organizationId,other,OrganizationMembershipEntity.Role.MEMBER));
         roles.assign(f.owner(),f.tenant(),other,f.recipientRole());
         Source source=placed(f);
         var draft=eventPolicies.create(f.operator(),f.tenant(),
