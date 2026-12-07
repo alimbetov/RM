@@ -1,5 +1,16 @@
 # RM repository instructions
 
+## Mandatory API change checklist — all development, GAZ and FAS
+
+Whenever an HTTP API is added, changed or removed, review and reconcile its security configuration in the same change package, before committing. This applies to GET/read-only APIs as well as mutations.
+
+- Inspect the actual controller method/path and the applicable Spring Security filter chain. For Native APIs, review and update `src/main/java/kz/rm/iam/RmNativeHttpSecurity.java` explicit method/path allowlist as required. Remove stale registrations for removed routes. Preserve deny-by-default, authentication, Origin/CSRF controls and current domain RBAC/tenant/object authorization; do not introduce permissive wildcards or bypasses.
+- Reconcile controller mappings, explicit security admission, frozen route inventory (`src/test/resources/contracts/native-v1.routes` for Native APIs), reviewed OpenAPI, DTOs and affected route/admission counters. Verify exact method/path/admission parity, uniqueness and absence of unintended routes before push.
+- Verify an authorized positive request and applicable negative cases (anonymous/invalid session, wrong Origin, missing CSRF for unsafe methods, denied permission, foreign tenant/object and revoked grants). Reuse existing qualification tests where possible. Require actual applicable CI evidence before claiming AUDITED or release readiness.
+- Record the security review and affected evidence in the package report. If a security configuration change is unnecessary, record the reason; a new controller alone is not a complete API implementation.
+
+Regression lesson: FX recovery GETs at 407d1757 were omitted from the explicit Native allowlist and failed with 403 and route parity violations. Repair 23024762 registered the two authenticated GETs without weakening security. Prevent recurrence through the checklist above.
+
 ## FAS audit tasks only
 
 For `FAS! ALL`, `FAS! <module>`, and any FAS audit/remediation task, first read:
