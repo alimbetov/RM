@@ -193,6 +193,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/buyer/price-proposals",
                         "/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/sales/orders",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",

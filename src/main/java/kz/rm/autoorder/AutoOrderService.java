@@ -91,7 +91,7 @@ public class AutoOrderService {
 
     @Transactional
     public CheckoutResult checkout(String slug,String email,String idempotencyKey,List<Line> lines) {
-        return checkoutInternal(slug,email,idempotencyKey,lines,null,null);
+        return checkoutInternal(slug,email,idempotencyKey,lines,null,null,null);
     }
 
     /**
@@ -111,7 +111,7 @@ public class AutoOrderService {
         validateQrAcknowledgement(line,acknowledged);
         if(!"KZT".equals(acknowledged.currency()))
             throw new CommercialConflictException(CommercialConflictException.Code.PUBLIC_MARKET_CURRENCY_NOT_ALLOWED);
-        return checkoutInternal(slug,null,idempotencyKey,List.of(line),acknowledged,buyer);
+        return checkoutInternal(slug,null,idempotencyKey,List.of(line),acknowledged,buyer,null);
     }
 
     private static void validateQrAcknowledgement(Line line,QrPriceAcknowledgement acknowledged) {
@@ -130,9 +130,33 @@ public class AutoOrderService {
             throw new IllegalArgumentException("QR_CHECKOUT_INVALID_ACKNOWLEDGEMENT");
     }
 
+    private record ManualOrder(VerifiedActor seller,UUID tenant,UUID customer,UUID contact,long contactVersion,
+            UUID accountHint,Map<UUID,Long> versions,kz.rm.crm.AuthenticatedCrmQueries crm) {}
+
+    /** Package-private: only the ordered native checkout composition may call this. */
+    CheckoutResult checkoutManual(VerifiedActor seller,UUID tenant,UUID customer,UUID contact,long contactVersion,
+            String normalizedEmail,UUID accountHint,String requestKey,List<NativeManualOrderCheckout.Line> requested,
+            kz.rm.crm.AuthenticatedCrmQueries crm) {
+        if(seller==null||!seller.isNativeSession()||tenant==null||customer==null||contact==null||contactVersion<0
+                ||requested==null||requested.isEmpty()||requested.size()>100)
+            throw new IllegalArgumentException("Invalid manual checkout");
+        var versions=new TreeMap<UUID,Long>();
+        var lines=new ArrayList<Line>();
+        for(var line:requested){
+            if(line==null||line.offerId()==null||line.expectedOfferVersion()<0
+                    ||versions.putIfAbsent(line.offerId(),line.expectedOfferVersion())!=null)
+                throw new IllegalArgumentException("Invalid or duplicate manual offer");
+            lines.add(new Line(line.offerId(),line.quantity()));
+        }
+        String slug=jdbc.query("SELECT slug FROM crm.store_front WHERE tenant_id=?",
+            rs->rs.next()?rs.getString(1):null,tenant);
+        return checkoutInternal(slug,normalizedEmail,requestKey,lines,null,null,
+            new ManualOrder(seller,tenant,customer,contact,contactVersion,accountHint,versions,crm));
+    }
+
     private CheckoutResult checkoutInternal(String slug,String email,
             String idempotencyKey,List<Line> lines,
-            QrPriceAcknowledgement acknowledged,VerifiedActor buyer) {
+            QrPriceAcknowledgement acknowledged,VerifiedActor buyer,ManualOrder manual) {
         UUID principalId=buyer==null?null:buyer.userId();
         String normalized=buyer==null?emailIdentities.normalize(email):null;
         if(slug==null||slug.isBlank()||idempotencyKey==null
@@ -155,6 +179,7 @@ public class AutoOrderService {
             SELECT tenant_id FROM crm.store_front WHERE slug=?
             """,rs->{if(!rs.next())throw new IllegalArgumentException("Store not accepting orders");
                 return rs.getObject(1,UUID.class);},slug);
+        if(manual!=null&&!manual.tenant().equals(tenant))throw new SecurityException("Store tenant mismatch");
         // Legacy email-first checkout's fingerprint is unchanged. QR mode gets
         // an operation-aware suffix, so the shared seller checkout receipt cannot
         // be replayed across QR/non-QR modes with a misleading result.
@@ -166,10 +191,12 @@ public class AutoOrderService {
                 "RM/QR-VERIFIED-LIST/V1|"+tenant+"|"+principalId;
         byte[] requestHash=digest(buyerFingerprint+"|"+basket.entrySet().stream()
                 .map(e->e.getKey()+":"+e.getValue()).collect(Collectors.joining(","))
-                +qrIntent);
+                +qrIntent+(manual==null?"":"|RM/SELLER-MANUAL/V1|"+manual.seller().userId()
+                    +"|"+tenant+"|"+manual.customer()+"|"+manual.contact()+"|"+manual.contactVersion()
+                    +"|"+manual.versions().entrySet().stream().map(e->e.getKey()+":"+e.getValue()).collect(Collectors.joining(","))));
         // An existing legacy receipt is immutable; retain its historical replay
         // contract without re-provisioning an address that may now be retired.
-        if(buyer==null){
+        if(buyer==null&&manual==null){
             var committed=checkoutReceipts(tenant,idempotencyKey,requestHash,null);
             if(!committed.isEmpty())return new CheckoutResult(committed.getFirst());
         }
@@ -178,8 +205,16 @@ public class AutoOrderService {
         // Legacy provisioning is in this SAME transaction: invalid price/store,
         // receipt conflict or a failed commit rolls it back with the order.
         BuyerProof buyerProof=buyer==null?null:lockVerifiedBuyer(buyer);
-        UUID legacyIdentity=buyer==null?emailIdentities.findOrProvision(normalized).identityId():null;
+        UUID legacyIdentity=buyer==null?(manual==null?emailIdentities.findOrProvision(normalized):
+            emailIdentities.findOrProvisionForManualOrder(normalized,manual.accountHint())).identityId():null;
         lockStripe("crm.sales_checkout_lock", tenant + ":" + idempotencyKey);
+        if(manual!=null){
+            lockActiveCheckoutWorkspace(tenant);
+            var contact=manual.crm().manualOrderContact(manual.seller(),tenant,manual.customer(),manual.contact());
+            if(contact.rowVersion()!=manual.contactVersion()||!normalized.equals(emailIdentities.normalize(contact.email())))
+                throw new IllegalArgumentException("Manual order contact changed");
+            manual.seller().userId();
+        }
         List<OrderReceipt> existing=checkoutReceipts(tenant,idempotencyKey,requestHash,buyerProof);
         if(!existing.isEmpty()) {
             if(buyer!=null)buyer.userId();
@@ -189,12 +224,7 @@ public class AutoOrderService {
         // Lock order: IAM identity/account -> checkout stripe -> workspace -> storefront -> offer -> catalogue.
         // Exact idempotent replay above remains available for previously accepted orders.
         // Unlike seller commands, buyers never need membership of the seller tenant.
-        String workspaceStatus=jdbc.query("""
-            SELECT status FROM public.iam_workspace
-            WHERE id=? AND kind='ORGANIZATION' FOR UPDATE
-            """,rs->rs.next()?rs.getString(1):null,tenant);
-        if(!"ACTIVE".equals(workspaceStatus))
-            throw new IllegalArgumentException("Store not accepting orders");
+        if(manual==null)lockActiveCheckoutWorkspace(tenant);
         lockCurrencyMarket(tenant);
         String storefrontState=jdbc.query("""
             SELECT state FROM crm.store_front WHERE tenant_id=? AND slug=? FOR UPDATE
@@ -207,7 +237,7 @@ public class AutoOrderService {
         List<Offer> offers=new ArrayList<>();
         for(var entry:basket.entrySet()) {
             Offer offer=jdbc.query("""
-                SELECT o.title,o.unit_price,o.currency,o.catalog_item_id
+                SELECT o.title,o.unit_price,o.currency,o.catalog_item_id,o.row_version
                 FROM crm.store_offer o
                 JOIN crm.cat_item c ON c.tenant_id=o.tenant_id AND c.id=o.catalog_item_id
                 WHERE o.tenant_id=? AND o.id=? AND o.state='PUBLISHED'
@@ -215,6 +245,8 @@ public class AutoOrderService {
                 FOR UPDATE
                 """,rs->{if(!rs.next())throw new IllegalArgumentException(
                         "Offer unavailable or SKU not a published PRODUCT");
+                    if(manual!=null&&rs.getLong(5)!=manual.versions().get(entry.getKey()))
+                        throw new CommercialConflictException(CommercialConflictException.Code.PRICE_RECONFIRM_REQUIRED);
                     return new Offer(entry.getKey(),rs.getString(1),rs.getBigDecimal(2),
                             rs.getString(3),rs.getObject(4,UUID.class),entry.getValue());
                 },tenant,entry.getKey());
@@ -252,6 +284,7 @@ public class AutoOrderService {
         BigDecimal total=offers.stream().map(o->o.unitPrice().multiply(BigDecimal.valueOf(o.quantity())))
                 .reduce(BigDecimal.ZERO,BigDecimal::add);
         if(buyer!=null)buyer.userId();
+        if(manual!=null)manual.seller().userId();
         // IAM alone owns global email deduplication and pending account provisioning.
         UUID identityId=buyerProof==null?legacyIdentity:buyerProof.emailIdentityId();
         UUID buyerId=buyerProof==null?null:buyerProof.userId();
@@ -262,6 +295,10 @@ public class AutoOrderService {
             VALUES (?,?,?,?,'PLACED',?,?,?,?)
             """,tenant,orderId,identityId,buyerId,total,currency,now,
             acknowledged==null?"STANDARD":"PICKUP_PROOF_REQUIRED");
+        if(manual!=null)jdbc.update("""
+            INSERT INTO crm.sales_manual_order_origin(tenant_id,order_id,seller_user_id,customer_id,contact_id,contact_version,created_at)
+            VALUES (?,?,?,?,?,?,?)
+            """,tenant,orderId,manual.seller().userId(),manual.customer(),manual.contact(),manual.contactVersion(),now);
         for(Offer o:offers) {
             jdbc.update("""
                 INSERT INTO crm.sales_order_line
@@ -292,6 +329,14 @@ public class AutoOrderService {
     }
 
 
+
+    private void lockActiveCheckoutWorkspace(UUID tenant){
+        String state=jdbc.query("""
+            SELECT status FROM public.iam_workspace
+            WHERE id=? AND kind='ORGANIZATION' FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenant);
+        if(!"ACTIVE".equals(state))throw new IllegalArgumentException("Store not accepting orders");
+    }
 
     private List<OrderReceipt> checkoutReceipts(UUID tenant,String idempotencyKey,byte[] requestHash,BuyerProof buyerProof) {
         return jdbc.query("""

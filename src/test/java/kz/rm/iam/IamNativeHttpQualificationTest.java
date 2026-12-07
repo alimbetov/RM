@@ -1798,6 +1798,7 @@ class IamNativeHttpQualificationTest {
                 "CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","INVENTORY_RECEIVE",
                 "SALES_ORDER_READ","SALES_ORDER_CONFIRM","INVENTORY_RESERVE","INVENTORY_STOCK_READ","INVENTORY_ADJUST",
                 "SALES_ORDER_CANCEL","INVENTORY_RELEASE","SALES_ORDER_FULFILL","INVENTORY_FULFILL","SALES_PROPOSAL_RESPOND",
+                "SALES_ORDER_CREATE","CRM_WRITE","CRM_PII_READ",
                 "SALES_RETURN_REVIEW","SALES_RETURN_RECEIVE","SALES_RETURN_INSPECT","SALES_RETURN_POST"))
             mvc.perform(write(put(root+"/roles/"+role+"/permissions/"+permission),owner,oc)).andExpect(status().isNoContent());
         mvc.perform(write(put(root+"/roles/"+role+"/own-working-role"),owner,oc)).andExpect(status().isNoContent());
@@ -3677,16 +3678,35 @@ class IamNativeHttpQualificationTest {
             }
 
             assertPairedQuoteAdmission(tenant,card.get("publicRef").asText(),owner,oc,buyer,bc,buyerId);
-            // R02-Q6: only the fixture checkout uses an internal service. All
-            // seller commands below traverse the real Native HTTP boundary.
-            var standardCheckout=context.getBean(kz.rm.autoorder.AutoOrderService.class);
+            // R02-Q6: real seller manual checkout, then the existing order lifecycle.
             String standardRoot=prefix+"/sales/orders";
             String confirmBody=mapper.writeValueAsString(java.util.Map.of("warehouseId",warehouse));
+            UUID manualCustomer=UUID.fromString(mapper.readTree(mvc.perform(write(post(prefix+"/crm/customers/companies"),owner,oc)
+                .content("{\"name\":\"Manual order customer\"}")).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText());
             for(boolean cancel:java.util.List.of(true,false)){
-                UUID standard=standardCheckout.checkout(store.get("slug").asText(),
-                    "r02-"+UUID.randomUUID()+"@example.kz","r02_"+UUID.randomUUID(),
-                    java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(
-                        UUID.fromString(offer.get("id").asText()),1))).order().orderId();
+                var contact=mapper.readTree(mvc.perform(write(post(prefix+"/crm/contacts"),owner,oc)
+                    .content(mapper.writeValueAsString(java.util.Map.of("customerId",manualCustomer,"name","Contact",
+                        "email","r02-"+UUID.randomUUID()+"@example.kz")))).andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString());
+                UUID contactId=UUID.fromString(contact.get("id").asText());
+                UUID offerId=UUID.fromString(offer.get("id").asText());
+                long version=jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",Long.class,tenant,offerId);
+                String manualBody=mapper.writeValueAsString(java.util.Map.of("customerId",manualCustomer,"contactId",contactId,
+                    "expectedContactVersion",contact.get("rowVersion").asLong(),"requestKey","r02_"+UUID.randomUUID(),
+                    "lines",java.util.List.of(java.util.Map.of("offerId",offerId,"quantity",1,"expectedOfferVersion",version))));
+                mvc.perform(write(post(standardRoot),buyer,bc).content(manualBody)).andExpect(status().isForbidden());
+                UUID standard=UUID.fromString(mapper.readTree(mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("PLACED"))
+                    .andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+                mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(standard.toString()));
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_manual_order_origin m JOIN crm.sales_order o
+                    ON o.tenant_id=m.tenant_id AND o.id=m.order_id
+                    WHERE m.tenant_id=? AND m.order_id=? AND m.seller_user_id=? AND m.customer_id=? AND m.contact_id=?
+                        AND o.buyer_user_id IS NULL
+                    """,Integer.class,tenant,standard,ownerId,manualCustomer,contactId)).isEqualTo(1);
                 String commandPath=standardRoot+"/"+standard;
                 assertThat(jdbc.queryForObject("SELECT fulfillment_mode FROM crm.sales_order WHERE tenant_id=? AND id=?",
                     String.class,tenant,standard)).isEqualTo("STANDARD");
@@ -3932,7 +3952,7 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(26).isSubsetOf(actual);
+        assertThat(documented).hasSize(27).isSubsetOf(actual);
         var buyerHistory=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get("/api/v1/buyer/orders")).get("get");
         var buyerHistoryHandler=mapping.getHandlerMethods().entrySet().stream()
             .filter(e->e.getKey().getPatternValues().contains("/api/v1/buyer/orders")
@@ -3955,17 +3975,18 @@ class IamNativeHttpQualificationTest {
                 (java.util.Map<?,?>)((java.util.Map<?,?>)openapi.get("components")).get("schemas"),
                 handler.getMethod().getGenericReturnType());
         }
-        // All nine existing seller order routes have reviewed contracts.
+        // All ten seller order routes have reviewed contracts.
         var reviewedSales=new java.util.TreeSet<String>(documented.stream()
             .filter(route->route.contains("/sales/orders")).toList());
-        assertThat(reviewedSales).hasSize(9);
+        assertThat(reviewedSales).hasSize(10);
         assertThat(reviewedSales).containsExactlyInAnyOrderElementsOf(actual.stream()
             .filter(route->route.contains("/sales/orders")).toList());
         var components=(java.util.Map<?,?>)openapi.get("components");
         var schemas=(java.util.Map<?,?>)components.get("schemas");
         for(Class<?> dto:java.util.List.of(kz.rm.autoorder.BuyerCheckoutController.Checkout.class,
             kz.rm.autoorder.BuyerCheckoutController.Proposal.class,kz.rm.autoorder.BuyerCheckoutController.Respond.class,
-            kz.rm.autoorder.BuyerCheckoutController.Quote.class,kz.rm.sales.SellerPriceProposalController.Respond.class)){
+            kz.rm.autoorder.BuyerCheckoutController.Quote.class,kz.rm.sales.SellerPriceProposalController.Respond.class,
+            kz.rm.sales.SalesOrderController.ManualOrderRequest.class,kz.rm.sales.SalesOrderController.ManualLine.class)){
             var schema=(java.util.Map<?,?>)schemas.get(dto.getSimpleName());
             var properties=(java.util.Map<?,?>)schema.get("properties");
             assertThat(properties.keySet().stream().map(Object::toString).sorted().toList()).containsExactlyElementsOf(
@@ -5711,7 +5732,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(345);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(346);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");
