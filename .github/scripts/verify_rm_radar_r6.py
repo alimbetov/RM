@@ -6,6 +6,8 @@ from pathlib import Path
 import xml.etree.ElementTree as E
 
 root = Path("target/radar-r6-performance")
+# Owner-approved 2026-12-07: indexed R6 only; independently verify raw samples.
+R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT = 15.0
 
 def rows(name):
     with (root / name).open(newline="") as f:
@@ -105,7 +107,7 @@ ib, im, ir = (samples(name) for name in ("indexed-command-baseline","indexed-com
 assert len(ib) == len(im) == 9000 and len(ir) >= 100
 assert pct(ir,.95) <= 200
 indexed_degradation = (pct(im,.95)/pct(ib,.95)-1)*100
-assert indexed_degradation <= 10
+assert indexed_degradation <= R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT
 iblocks, imblocks, ireads = [], [], []
 ioverlap = 0
 for i, is_mixed in enumerate((False,True,True,False,False,True),1):

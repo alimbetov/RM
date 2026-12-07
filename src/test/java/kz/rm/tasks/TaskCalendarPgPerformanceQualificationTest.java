@@ -25,6 +25,8 @@ class TaskCalendarPgPerformanceQualificationTest {
     private static final boolean DEBUG=R6&&Boolean.getBoolean("rm.radar.r6.debug");
     private static final Path REPORT=Path.of(R6?"target/radar-r6-performance":"target/radar-calendar-performance");
     private static final int COMMANDS_PER_BLOCK=3000, MIN_OVERLAPPING_READS=100;
+    // Owner-approved 2026-12-07: indexed R6 only; canonical gate remains 10%.
+    private static final double R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT=15.0;
     @Autowired TaskTimingCompletionQualificationTest.MutableClock clock;
     @Autowired TaskService tasks;
     @Autowired TaskCalendarQueryService calendar;
@@ -669,7 +671,7 @@ class TaskCalendarPgPerformanceQualificationTest {
             ()->assertThat(everyMixed).isTrue(),
             ()->assertThat(actualOverlap).isGreaterThanOrEqualTo(MIN_OVERLAPPING_READS),
             ()->assertThat(p(reads,.95)).as("indexed mixed reader p95").isLessThanOrEqualTo(200),
-            ()->assertThat(degradation).as("indexed mixed command degradation p95 percent").isLessThanOrEqualTo(10));
+            ()->assertThat(degradation).as("indexed mixed command degradation p95 percent").isLessThanOrEqualTo(R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT));
     }
 
     private void r6(Population population)throws Exception{
