@@ -166,6 +166,7 @@ jobs:
               'simulationRetryBudgetAndUnknownOutcomeAreTerminalPg',
               'simulationCrashOnFinalClaimTerminatesWithoutFifthAttemptPg',
               'canonicalCandidateAndReceiptRollbackTogetherPg',
+              'nativeInboxJoinsAdmissionAndAcknowledgesOncePg',
               'transactionalInappIsIdempotentAndRecipientOnlyPg',
               'inboxConcurrentMarkReadPreservesFirstAcknowledgementPg',
               'inboxOffboardBeforeMarkReadDeniesWithoutMutationPg',
