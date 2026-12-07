@@ -180,6 +180,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/sales/orders",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
+                        "/api/v1/tenants/{tenantId}/sales/price-proposals",
                         "/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}",
                         "/api/v1/tenants/{tenantId}/inventory/positions",
                         "/api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",
@@ -189,6 +190,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}",
                         "/api/v1/tenants/{tenantId}/inventory/settings",
                         "/api/v1/buyer/orders",
+                        "/api/v1/buyer/price-proposals",
                         "/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",

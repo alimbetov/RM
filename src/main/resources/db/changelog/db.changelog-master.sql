@@ -10050,3 +10050,9 @@ BEGIN
 END $$;
 DROP INDEX crm.idx_task_event_order;
 --rollback CREATE INDEX idx_task_event_order ON crm.task_event(tenant_id,task_id,new_version);
+
+--changeset rm:0302-sales-proposal-discovery
+CREATE INDEX idx_proposal_seller_discovery ON crm.sales_price_proposal(tenant_id,updated_at DESC,id DESC);
+CREATE INDEX idx_proposal_buyer_discovery ON crm.sales_price_proposal(buyer_user_id,updated_at DESC,id DESC,tenant_id DESC);
+--rollback DROP INDEX crm.idx_proposal_buyer_discovery;
+--rollback DROP INDEX crm.idx_proposal_seller_discovery;

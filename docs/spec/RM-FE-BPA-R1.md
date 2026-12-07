@@ -2018,3 +2018,8 @@ FC.02 minimal candidate design (not implemented): bounded seller collection GET 
 FC.01 next source review: locate all legacy/internal and Native/OIDC checkout adapters, permission and selected customer contract, distinguish contact email from buyer identity, validate existing idempotent immutable snapshots, PLACED without reserve then existing confirm. No second order engine, no implicit buyer impersonation, no new commercial semantics without decision.
 
 GAZ-01 remains gaz in process. FC.02 discovery is a functional gap, not merely OpenAPI or qualification; FC.01 remains partial/unresolved. No code, routes, tests, gates or accepted FAS evidence changed. Next: current CI/FX disposition, complete FC.01 adapter inventory and FC.02 bounded implementation.
+
+
+### 34.49. RM-GAZ-FC.02-R.1–4 — negotiation collection implementation
+
+Baseline `368372f7b5fdef9e0c88f1c8322aca0928ac2cab`: observed 24/24 push workflows successful, not an operation-level FAS acceptance. Implemented native qualification-only seller and buyer collection GETs with existing tenant permission and verified buyer admission, stable bounded live page, effective expiry, quote identity, no event-history N+1, supporting indexes, route allowlist and authored OpenAPI. Added owner SQL fixture coverage for scope, paging, reopening and acceptance. No mutation or production admission change. Status: IMPLEMENTED_QUALIFICATION_PENDING; HTTP, PostgreSQL, negative and exact-SHA evidence still required (FC.02-R.5); no FAS closure claimed. FC.01 adapter review remains open.

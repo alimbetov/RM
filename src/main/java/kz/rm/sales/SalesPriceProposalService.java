@@ -47,6 +47,7 @@ public class SalesPriceProposalService {
     public record Event(long revision,String eventType,String actorRole,
                         BigDecimal unitPrice,Instant occurredAt) {}
     public record Detail(Result current,List<Event> history) {}
+    public record Summary(UUID offerId,Instant updatedAt,Result current) {}
 
     private record OfferLookup(UUID tenant,UUID offer) {}
     private record Offer(String state,UUID item,BigDecimal price,String currency) {}
@@ -257,6 +258,51 @@ public class SalesPriceProposalService {
             throw new SecurityException("Seller required");
         authorization.require(seller.userId(),tenant,DomainPermission.SALES_PROPOSAL_RESPOND);
         return project(readProposal(tenant,proposalId));
+    }
+
+    @Transactional
+    public org.springframework.data.domain.Page<Summary> buyerHistory(VerifiedActor buyer,int page,int size) {
+        UUID actor=buyerId(buyer);
+        return discovery(false,actor,page,size);
+    }
+
+    @Transactional(readOnly=true)
+    public org.springframework.data.domain.Page<Summary> sellerHistory(VerifiedActor seller,UUID tenant,int page,int size) {
+        if(seller==null||tenant==null)throw new SecurityException("Seller required");
+        authorization.require(seller.userId(),tenant,DomainPermission.SALES_PROPOSAL_RESPOND);
+        return discovery(true,tenant,page,size);
+    }
+
+    private org.springframework.data.domain.Page<Summary> discovery(boolean seller,UUID scope,int page,int size) {
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("PROPOSAL_INVALID_PAGE");
+        var pageable=org.springframework.data.domain.PageRequest.of(page,size);
+        // Both SQL fragments are constants; scope always comes from verified admission.
+        String filter=seller?"p.tenant_id=?":"p.buyer_user_id=?";
+        Long total=jdbc.queryForObject("SELECT count(*) FROM crm.sales_price_proposal p WHERE "+filter,
+                Long.class,scope);
+        Instant now=Instant.now();
+        List<Summary> rows=jdbc.query("""
+                SELECT p.id,p.tenant_id,p.offer_id,p.buyer_user_id,p.quantity,
+                       p.current_unit_price,p.currency,p.state,p.revision,
+                       p.round_count,p.next_actor,p.expires_at,p.updated_at,q.id
+                FROM crm.sales_price_proposal p
+                LEFT JOIN crm.sales_accepted_quote q
+                  ON q.tenant_id=p.tenant_id AND q.proposal_id=p.id
+                WHERE
+                """+filter+"""
+                 ORDER BY p.updated_at DESC,p.id DESC,p.tenant_id DESC
+                 LIMIT ? OFFSET ?
+                """,(rs,n)->{
+                    Proposal p=mapProposal(rs);
+                    String state=p.state(),next=p.next();
+                    if(state.startsWith("AWAITING_")&&!now.isBefore(p.expiresAt())){
+                        state="EXPIRED";next="NONE";
+                    }
+                    Result result=new Result(p.tenant(),p.id(),rs.getObject(14,UUID.class),
+                            state,p.revision(),p.rounds(),p.price(),p.qty(),p.currency(),next,p.expiresAt());
+                    return new Summary(p.offer(),rs.getTimestamp(13).toInstant(),result);
+                },scope,size,pageable.getOffset());
+        return new org.springframework.data.domain.PageImpl<>(rows,pageable,total==null?0L:total);
     }
 
     /** Internal expiry worker command: no public API and no buyer-controlled
