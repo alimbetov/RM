@@ -156,6 +156,8 @@ public class RmNativeHttpSecurity {
                         "/api/v1/reference/fx/nbrk/{currency}/revisions",
                         "/api/v1/tenants/{tenantId}/fx/auto/policy-revisions",
                         "/api/v1/tenants/{tenantId}/fx/auto/activations",
+                        "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration",
+                        "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
