@@ -128,8 +128,29 @@ jobs:
           assert not any(cases[0].find(x) is not None for x in ('failure','error','skipped'))
           assert 'RADAR_R5_NATIVE_LIFECYCLE projection-enabled PASS' in p.read_text()
           PY
+      - name: Configure R6 database diagnostics
+        if: always()
+        id: radar_debug
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/radar-r6-performance
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart "$PG_CONTAINER"
+          ready=false
+          for i in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" psql -U rm -d rm_test -c 'SELECT 1 FROM pg_stat_database' >/dev/null 2>&1; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+          docker exec "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -c 'SHOW shared_preload_libraries' > target/radar-r6-performance/debug-profile-config.txt
       - name: R6 sustained projection-enabled workload and read comparison
         if: always()
+        env:
+          RADAR_DEBUG: ${{ steps.radar_debug.outcome == 'success' && 'true' || 'false' }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/radar-r6-surefire
@@ -145,7 +166,7 @@ jobs:
             if test "$had_original" = true; then mv "$original" "$report"; else rm -f "$original"; fi
           }
           trap restore EXIT
-          mvn -B -ntp -Dtest=TaskCalendarPgPerformanceQualificationTest#f213HundredThousandTasksWithHistoryAndMixedCommands -Drm.radar.f2.performance=true -Drm.radar.r6.performance=true -Drm.tasks.timing-projection.writer-enabled=true -Drm.tasks.timing-projection.incremental-enabled=true test
+          mvn -B -ntp -Dtest=TaskCalendarPgPerformanceQualificationTest#f213HundredThousandTasksWithHistoryAndMixedCommands -Drm.radar.f2.performance=true -Drm.radar.r6.performance=true -Drm.radar.r6.debug="$RADAR_DEBUG" -Drm.tasks.timing-projection.writer-enabled=true -Drm.tasks.timing-projection.incremental-enabled=true test
           restore
           trap - EXIT
           python3 .github/scripts/verify_rm_radar_r6.py

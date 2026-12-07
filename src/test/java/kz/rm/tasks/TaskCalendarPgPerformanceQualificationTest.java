@@ -22,6 +22,7 @@ class TaskCalendarPgPerformanceQualificationTest {
     private static final Instant BASE=Instant.parse("2026-11-01T00:00:00Z");
     private static final Instant CUT=BASE.plusSeconds(10*86400);
     private static final boolean R6=Boolean.getBoolean("rm.radar.r6.performance");
+    private static final boolean DEBUG=R6&&Boolean.getBoolean("rm.radar.r6.debug");
     private static final Path REPORT=Path.of(R6?"target/radar-r6-performance":"target/radar-calendar-performance");
     private static final int COMMANDS_PER_BLOCK=3000, MIN_OVERLAPPING_READS=100;
     @Autowired TaskTimingCompletionQualificationTest.MutableClock clock;
@@ -292,7 +293,44 @@ class TaskCalendarPgPerformanceQualificationTest {
         assertThat(metrics).allSatisfy(ms->assertThat(ms).as("calendar warm p95 ms").isLessThanOrEqualTo(200.0));
     }
     private record Block(List<Long> commands,List<Long> reads,long lockSamples,long lockPositive,
-                         List<RadarCompetitionIntervals.Span> commandSpans,List<RadarCompetitionIntervals.Span> readSpans){}
+                         List<RadarCompetitionIntervals.Span> commandSpans,List<RadarCompetitionIntervals.Span> readSpans,
+                         long writerCpuNs,long readerCpuNs,Map<String,Long> waitSamples){}
+    private static long threadCpu(){
+        if(!DEBUG)return -1;
+        var bean=java.lang.management.ManagementFactory.getThreadMXBean();
+        return bean.isCurrentThreadCpuTimeSupported()&&bean.isThreadCpuTimeEnabled()?bean.getCurrentThreadCpuTime():-1;
+    }
+    private static long elapsedCpu(long start){
+        long end=threadCpu();
+        return start<0||end<0?-1:end-start;
+    }
+    private void beginDebugBlock(String name)throws Exception{
+        if(!DEBUG)return;
+        Files.writeString(REPORT.resolve(name+"-before.txt"),debugDb());
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+    }
+    private String debugDb(){
+        return "slru="+jdbc.queryForList("SELECT name,blks_zeroed,blks_hit,blks_read,blks_written,flushes FROM pg_stat_slru ORDER BY name")
+            +"\nio="+jdbc.queryForList("SELECT backend_type,object,context,reads,writes,extends,hits,evictions,fsyncs FROM pg_stat_io ORDER BY backend_type,object,context")+"\n";
+    }
+    private void endDebugBlock(String name,Block b)throws Exception{
+        if(!DEBUG)return;
+        Files.writeString(REPORT.resolve(name+"-after.txt"),debugDb());
+        Files.writeString(REPORT.resolve(name+"-thread-waits.txt"),
+            "commands="+b.commands().size()+"\nreads="+b.reads().size()+"\nwriterCpuNs="+b.writerCpuNs()
+            +"\nreaderCpuNs="+b.readerCpuNs()+"\nwaitSamples="+new TreeMap<>(b.waitSamples())+"\n");
+        // Only normalized query IDs/text from the disposable synthetic database;
+        // no bound values, request bodies or production data.
+        String stats=jdbc.queryForObject("""
+            SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY s.total_exec_time DESC),'[]'::jsonb)::text
+            FROM (SELECT queryid,query,calls,rows,total_exec_time,total_plan_time,
+                         shared_blks_hit,shared_blks_read,shared_blks_dirtied,shared_blks_written,
+                         temp_blks_read,temp_blks_written,wal_records,wal_bytes
+                  FROM pg_stat_statements
+                  WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) AND calls>0) s
+            """,String.class);
+        Files.writeString(REPORT.resolve(name+"-statements.json"),stats);
+    }
     private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed)throws Exception{
         return commands(t,task,version,count,mixed,null);
     }
@@ -304,10 +342,13 @@ class TaskCalendarPgPerformanceQualificationTest {
         AtomicBoolean stop=new AtomicBoolean();CountDownLatch started=new CountDownLatch(1);
         List<Long> times=new ArrayList<>();
         List<RadarCompetitionIntervals.Span> commandSpans=new ArrayList<>(),readSpans=new ArrayList<>();
+        long[] readerCpu={-1};
+        Map<String,Long> waitSamples=new HashMap<>();
         try(var pool=Executors.newFixedThreadPool(2)){
             var reader=pool.submit(()->{
                 List<Long> reads=new ArrayList<>();
                 if(!mixed){started.countDown();return reads;}
+                long cpuStart=threadCpu();
                 while(!stop.get()){
                     var actor=t.staff();var f=filter(true);
                     long start=System.nanoTime();
@@ -317,18 +358,43 @@ class TaskCalendarPgPerformanceQualificationTest {
                     if(expected!=null)assertThat(items).containsExactlyElementsOf(expected);
                     started.countDown();
                 }
+                readerCpu[0]=elapsedCpu(cpuStart);
                 return reads;
             });
             var observer=pool.submit(()->{
                 long samples=0,positive=0;
                 while(!stop.get()){
-                    long waits=jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock'",Long.class);
+                    long waits;
+                    if(DEBUG){
+                        // Keep the original sampler interval and exactly one
+                        // observer SQL call. The snapshot distinguishes active
+                        // no-wait, IO, LWLock, Lock and client/idle states.
+                        var snapshot=jdbc.query("""
+                            SELECT COALESCE(state,'unknown') AS state,
+                                   COALESCE(wait_event_type,'none') AS kind,
+                                   COALESCE(wait_event,'none') AS event,
+                                   count(*) AS n
+                            FROM pg_stat_activity
+                            WHERE datname=current_database() AND pid<>pg_backend_pid()
+                            GROUP BY 1,2,3
+                            """,(rs,n)->new Object[]{rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4)});
+                        waits=0;
+                        for(var row:snapshot){
+                            long n=(Long)row[3];
+                            waitSamples.merge(row[0]+"/"+row[1]+"/"+row[2],n,Long::sum);
+                            if("Lock".equals(row[1]))waits+=n;
+                        }
+                    }else{
+                        waits=jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock'",Long.class);
+                    }
                     samples++;if(waits>0)positive++;Thread.sleep(25);
                 }
                 return new long[]{samples,positive};
             });
+            long writerCpuStart=-1,writerCpu=-1;
             try{
                 assertThat(started.await(30,TimeUnit.SECONDS)).isTrue();
+                writerCpuStart=threadCpu();
                 for(int i=0;i<count;i++){
                     long v=version[0];Instant due=BASE.plusSeconds(40*86400+(v%2==0?10:20));
                     var actor=t.manager();
@@ -338,10 +404,11 @@ class TaskCalendarPgPerformanceQualificationTest {
                     assertThat(next.version()).isEqualTo(v+1);version[0]=next.version();
                     if(firstCommand!=null)firstCommand.countDown();
                 }
-            }finally{stop.set(true);}
+            }finally{writerCpu=elapsedCpu(writerCpuStart);stop.set(true);}
             var locks=observer.get(30,TimeUnit.SECONDS);var reads=reader.get(30,TimeUnit.SECONDS);
             assertThat(locks[0]).isPositive();if(mixed)assertThat(reads).isNotEmpty();
-            return new Block(times,reads,locks[0],locks[1],commandSpans,readSpans);
+            return new Block(times,reads,locks[0],locks[1],commandSpans,readSpans,
+                writerCpu,readerCpu[0],Map.copyOf(waitSamples));
         }
     }
     private void mixed(Population population)throws Exception{
@@ -353,7 +420,10 @@ class TaskCalendarPgPerformanceQualificationTest {
         boolean[] order={false,true,true,false,false,true};
         StringBuilder locks=new StringBuilder("block,mixed,samples,positive,reads\n");
         for(int i=0;i<order.length;i++){
+            String debugName="debug-canonical-block"+(i+1);
+            beginDebugBlock(debugName);
             var b=commands(t,task.id(),v,COMMANDS_PER_BLOCK,order[i]);(order[i]?mixed:base).addAll(b.commands());reads.addAll(b.reads());
+            endDebugBlock(debugName,b);
             RadarCompetitionIntervals.write(REPORT,i+1,b.commandSpans(),b.readSpans());
             int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
             overlapping+=overlap;if(order[i]&&overlap==0)allMixedOverlap=false;
@@ -568,8 +638,11 @@ class TaskCalendarPgPerformanceQualificationTest {
         int overlapping=0;boolean each=true;
         var locks=new StringBuilder("block,mixed,samples,positive,reads,overlapping\n");
         for(int i=0;i<order.length;i++){
+            String debugName="debug-indexed-block"+(i+1);
+            beginDebugBlock(debugName);
             var b=commands(t,task.id(),version,COMMANDS_PER_BLOCK,order[i],null,candidate,reference.items());
             (order[i]?mixed:base).addAll(b.commands());reads.addAll(b.reads());
+            endDebugBlock(debugName,b);
             int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
             overlapping+=overlap;if(order[i]&&overlap==0)each=false;
             RadarCompetitionIntervals.write(intervals,i+1,b.commandSpans(),b.readSpans());
