@@ -47,9 +47,48 @@ public class InventoryStockController {
         return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.searchMovements(a,tenantId,new InventoryMovementSearch(locationId,itemId,reasonCode,from,before),page,size)));
     }
 
+    @GetMapping("/reservations")
+    public BusinessHttpPage<AuthenticatedInventoryQueries.ReservationView> reservations(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) UUID locationId,@RequestParam(required=false) UUID itemId,
+            @RequestParam(required=false) UUID orderId,@RequestParam(required=false) InventoryReservationService.State state,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.reservations(a,tenantId,locationId,itemId,orderId,state,page,size)));
+    }
+
+    @GetMapping("/reservations/{reservationId}")
+    public AuthenticatedInventoryQueries.ReservationView reservation(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID reservationId) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.reservation(a,tenantId,reservationId));
+    }
+
     @GetMapping("/reservations/{reservationId}/events")
     public BusinessHttpPage<InventoryReservationEventDto> reservationEvents(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID reservationId,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
         return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.reservationHistory(a,tenantId,reservationId,page,size)));
+    }
+
+    @GetMapping("/receipts")
+    public BusinessHttpPage<InventoryMovementDto> receipts(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) UUID locationId,@RequestParam(required=false) UUID itemId,
+            @RequestParam(required=false) Instant from,@RequestParam(required=false) Instant before,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.receipts(a,tenantId,locationId,itemId,from,before,page,size)));
+    }
+
+    @GetMapping("/receipts/{receiptId}")
+    public InventoryMovementDto receiptDetail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID receiptId) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.receipt(a,tenantId,receiptId));
+    }
+
+    @GetMapping("/transfers")
+    public BusinessHttpPage<StockTransferDto> transfers(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(required=false) UUID locationId,@RequestParam(required=false) UUID itemId,
+            @RequestParam(required=false) Instant from,@RequestParam(required=false) Instant before,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.transfers(a,tenantId,locationId,itemId,from,before,page,size)));
+    }
+
+    @GetMapping("/transfers/{transferId}")
+    public StockTransferDto transferDetail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID transferId) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.transfer(a,tenantId,transferId));
     }
 
     @PostMapping("/receipts")

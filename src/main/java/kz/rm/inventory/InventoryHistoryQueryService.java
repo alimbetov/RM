@@ -146,6 +146,104 @@ class InventoryHistoryQueryService {
         return new PageImpl<>(rows,PageRequest.of(page,size),total==null?0:total);
     }
 
+    @Transactional
+    InventoryMovementDto receipt(UUID actor,UUID tenant,UUID id) {
+        admit(actor,tenant);
+        return jdbc.query("""
+            SELECT id,tenant_id,location_id,item_id,delta_quantity,balance_before,
+                   balance_after,movement_kind,reason_code,business_reason_code,
+                   actor_user_id,source_type,source_id,reservation_id,recorded_at
+            FROM crm.inv_stock_movement WHERE tenant_id=? AND id=? AND reason_code='RECEIPT'
+            """,rs->{
+                if(!rs.next())throw new IllegalArgumentException("Receipt not found in tenant");
+                return new InventoryMovementDto(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),rs.getBigDecimal(5),
+                    rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getString(8),rs.getString(9),rs.getString(10),
+                    rs.getObject(11,UUID.class),rs.getString(12),rs.getObject(13,UUID.class),
+                    rs.getObject(14,UUID.class),rs.getTimestamp(15).toInstant());
+            },tenant,id);
+    }
+
+    @Transactional
+    Page<kz.rm.inventory.dto.StockTransferDto> transfers(UUID actor,UUID tenant,UUID location,UUID item,
+            Instant from,Instant before,int page,int size) {
+        admit(actor,tenant);
+        page(page,size);
+        if(from!=null&&before!=null&&!from.isBefore(before))
+            throw new IllegalArgumentException("Transfer interval must be half-open and increasing");
+        StringBuilder predicate=new StringBuilder(" WHERE tenant_id=?");
+        List<Object> args=new ArrayList<>();args.add(tenant);
+        if(location!=null){predicate.append(" AND (source_location_id=? OR target_location_id=?)");args.add(location);args.add(location);}
+        if(item!=null){predicate.append(" AND item_id=?");args.add(item);}
+        if(from!=null){predicate.append(" AND posted_at>=?");args.add(Timestamp.from(from));}
+        if(before!=null){predicate.append(" AND posted_at<?");args.add(Timestamp.from(before));}
+        long total=jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_transfer"+predicate,Long.class,args.toArray());
+        args.add(size);args.add((long)page*size);
+        var rows=jdbc.query("""
+            SELECT id,tenant_id,source_location_id,target_location_id,item_id,quantity,posted_by,posted_at
+            FROM crm.inv_stock_transfer
+            """+predicate+" ORDER BY posted_at DESC,id DESC LIMIT ? OFFSET ?",
+            (rs,n)->mapTransfer(rs),args.toArray());
+        return new PageImpl<>(rows,PageRequest.of(page,size),total);
+    }
+
+    @Transactional
+    kz.rm.inventory.dto.StockTransferDto transfer(UUID actor,UUID tenant,UUID id) {
+        admit(actor,tenant);
+        return jdbc.query("""
+            SELECT id,tenant_id,source_location_id,target_location_id,item_id,quantity,posted_by,posted_at
+            FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?
+            """,rs->{
+                if(!rs.next())throw new IllegalArgumentException("Transfer not found in tenant");
+                return mapTransfer(rs);
+            },tenant,id);
+    }
+
+    private static kz.rm.inventory.dto.StockTransferDto mapTransfer(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new kz.rm.inventory.dto.StockTransferDto(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+            rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),
+            rs.getBigDecimal(6),rs.getObject(7,UUID.class),rs.getTimestamp(8).toInstant());
+    }
+
+    @Transactional
+    Page<AuthenticatedInventoryQueries.ReservationView> reservations(UUID actor,UUID tenant,UUID location,UUID item,
+            UUID order,InventoryReservationService.State state,int page,int size) {
+        admit(actor,tenant);
+        page(page,size);
+        StringBuilder predicate=new StringBuilder(" WHERE tenant_id=?");
+        List<Object> args=new ArrayList<>();args.add(tenant);
+        if(location!=null){predicate.append(" AND location_id=?");args.add(location);}
+        if(item!=null){predicate.append(" AND item_id=?");args.add(item);}
+        if(order!=null){predicate.append(" AND order_id=?");args.add(order);}
+        if(state!=null){predicate.append(" AND state=?");args.add(state.name());}
+        long total=jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation"+predicate,Long.class,args.toArray());
+        args.add(size);args.add((long)page*size);
+        var rows=jdbc.query(RESERVATION_COLUMNS+predicate+" ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?",
+            (rs,n)->mapReservation(rs),args.toArray());
+        return new PageImpl<>(rows,PageRequest.of(page,size),total);
+    }
+
+    @Transactional
+    AuthenticatedInventoryQueries.ReservationView reservation(UUID actor,UUID tenant,UUID id) {
+        admit(actor,tenant);
+        return jdbc.query(RESERVATION_COLUMNS+" WHERE tenant_id=? AND id=?",rs->{
+            if(!rs.next())throw new IllegalArgumentException("Reservation not found in tenant");
+            return mapReservation(rs);
+        },tenant,id);
+    }
+
+    private static final String RESERVATION_COLUMNS="""
+        SELECT id,tenant_id,order_id,order_line_id,location_id,item_id,quantity,state,created_at,updated_at
+        FROM crm.inv_stock_reservation
+        """;
+
+    private static AuthenticatedInventoryQueries.ReservationView mapReservation(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new AuthenticatedInventoryQueries.ReservationView(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+            rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),
+            rs.getBigDecimal(7),InventoryReservationService.State.valueOf(rs.getString(8)),
+            rs.getTimestamp(9).toInstant(),rs.getTimestamp(10).toInstant());
+    }
+
     private static void page(int page,int size) {
         if(page<0 || size<1 || size>100)
             throw new IllegalArgumentException("Page must be >=0 and size 1..100");

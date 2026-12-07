@@ -18,6 +18,15 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties={
+    "rm.security.native.qualification-enabled=true",
+    "rm.security.native.origin=https://rm.example.test",
+    "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+    "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+    "RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+    "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+    "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
     "rm.evt.inapp-qualification.enabled=true",
     "rm.evt.worker-discovery.enabled=true",
     "rm.evt.worker-discovery.jwks-uri=https://evt-qualification.invalid/jwks",
@@ -47,14 +56,17 @@ class AuthorizedPlacedPreviewQualificationTest {
         memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(), org, id, role));
         return id;
     }
-    private Fixture setup() throws Exception {
+    private Fixture setup() throws Exception {return setup(null);}
+    private Fixture setup(UUID nativeRecipient) throws Exception {
         UUID org = organizations.saveAndFlush(new OrganizationEntity(UUID.randomUUID(),
                 "EVT test LLP", "EVT test", "KZ")).getId();
         UUID tenant = workspaces.saveAndFlush(WorkspaceEntity.organization(UUID.randomUUID(), org)).getId();
         jdbc.update("UPDATE public.iam_workspace SET status='ACTIVE' WHERE id=?", tenant);
         UUID ownerId = user(org, OrganizationMembershipEntity.Role.OWNER);
         UUID operatorId = user(org, OrganizationMembershipEntity.Role.MEMBER);
-        UUID recipient = user(org, OrganizationMembershipEntity.Role.MEMBER);
+        UUID recipient = nativeRecipient==null?user(org, OrganizationMembershipEntity.Role.MEMBER):nativeRecipient;
+        if(nativeRecipient!=null)
+            memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,recipient,OrganizationMembershipEntity.Role.MEMBER));
         try (var issuer = new JourneySignedActorFixture()) {
             var owner = issuer.resolve(jdbc, users, ownerId);
             var operator = issuer.resolve(jdbc, users, operatorId);
@@ -994,6 +1006,100 @@ class AuthorizedPlacedPreviewQualificationTest {
         dispatcher.open(tenant);
         assertTrue(dispatcher.step(tenant).isEmpty());
         assertEquals(0L,notifications(x)); // replay never creates an inbox effect
+    }
+
+    @Autowired org.springframework.web.context.WebApplicationContext nativeWeb;
+    @Autowired NativeSessionService nativeSessions;
+    @Autowired EmailIdentityCrypto nativeCrypto;
+
+    private jakarta.servlet.http.Cookie nativeCsrf(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/iam/auth/csrf").secure(true))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andReturn().getResponse().getCookie("__Host-rm-csrf");
+    }
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder nativeWrite(
+            org.springframework.test.web.servlet.MockMvc mvc,String path) throws Exception {
+        var csrf=nativeCsrf(mvc);
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+            .header("Origin","https://rm.example.test").cookie(csrf).header("X-RM-CSRF",csrf.getValue())
+            .contentType("application/json");
+    }
+    private String nativeRecipient(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String email="evt-native-"+UUID.randomUUID()+"@example.kz",password="Native EVT test password 123";
+        mvc.perform(nativeWrite(mvc,"/api/v1/iam/auth/registrations")
+            .content(mapper.writeValueAsString(java.util.Map.of("email",email))))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isAccepted());
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("Missing registration proof");
+                return java.util.Map.of("challengeId",rs.getObject(1,UUID.class),"proof",nativeCrypto.decrypt(rs.getBytes(2)),"password",password);
+            },nativeCrypto.lookup(email));
+        mvc.perform(nativeWrite(mvc,"/api/v1/iam/auth/registrations/verify").content(mapper.writeValueAsString(proof)))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent());
+        return nativeSessions.login(email,password).token();
+    }
+
+    @Test void nativeInboxJoinsAdmissionAndAcknowledgesOncePg() throws Exception {
+        pgOnly();
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(nativeWeb)
+            .addFilters(nativeWeb.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+        String token=nativeRecipient(mvc),otherToken=nativeRecipient(mvc);
+        UUID recipient=nativeSessions.withActor(token,VerifiedActor::userId);
+        UUID other=nativeSessions.withActor(otherToken,VerifiedActor::userId);
+        Fixture f=setup(recipient);
+        UUID org=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,other,OrganizationMembershipEntity.Role.MEMBER));
+        roles.assign(f.owner(),f.tenant(),other,f.recipientRole());
+        Source source=placed(f);
+        var draft=eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"Order {{order.id}}",Set.of(recipient)));
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_INAPP_QUALIFY);
+        roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.EVT_INBOX_READ);
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materializer.materialize(f.operator(),f.tenant(),draft.ruleId(),1,source.event(),recipient).orElseThrow();
+        String root="/api/v1/tenants/"+f.tenant()+"/notifications";
+        var cookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,token);
+        var otherCookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,otherToken);
+        var get=org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie).param("unreadOnly","true"))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(1))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].id").value(id.toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(1));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.event").value(source.event().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(otherCookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(otherCookie))
+            .andExpect(get.isForbidden());
+        mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(otherCookie)).andExpect(get.isForbidden());
+        assertNull(inboxReadAt(f.tenant(),id));
+        assertThrows(IllegalStateException.class,()->nativeSessions.withActor(token,a->{
+            inbox.nativeMarkRead(a,f.tenant(),id);
+            throw new IllegalStateException("FORCED_NATIVE_ROLLBACK");
+        }));
+        assertNull(inboxReadAt(f.tenant(),id),"ACK must not commit independently of Native session");
+        mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isOk());
+        var first=inboxReadAt(f.tenant(),id);assertNotNull(first);
+        mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isOk());
+        assertEquals(first,inboxReadAt(f.tenant(),id));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(0));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie).param("unreadOnly","true"))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
+        for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
+            roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isForbidden());
+            assertEquals(first,inboxReadAt(f.tenant(),id));
+            roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/tenants/"+UUID.randomUUID()+"/notifications").secure(true).cookie(cookie))
+            .andExpect(get.isForbidden());
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,f.tenant()));
     }
 
     @Test void transactionalInappIsIdempotentAndRecipientOnlyPg() throws Exception {
