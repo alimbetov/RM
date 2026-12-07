@@ -2023,3 +2023,8 @@ GAZ-01 remains gaz in process. FC.02 discovery is a functional gap, not merely O
 ### 34.49. RM-GAZ-FC.02-R.1–4 — negotiation collection implementation
 
 Baseline `368372f7b5fdef9e0c88f1c8322aca0928ac2cab`: observed 24/24 push workflows successful, not an operation-level FAS acceptance. Implemented native qualification-only seller and buyer collection GETs with existing tenant permission and verified buyer admission, stable bounded live page, effective expiry, quote identity, no event-history N+1, supporting indexes, route allowlist and authored OpenAPI. Added owner SQL fixture coverage for scope, paging, reopening and acceptance. No mutation or production admission change. Status: IMPLEMENTED_QUALIFICATION_PENDING; HTTP, PostgreSQL, negative and exact-SHA evidence still required (FC.02-R.5); no FAS closure claimed. FC.01 adapter review remains open.
+
+
+### 34.50. GAZ regression recovery — CRM isolation and mandatory DDL evidence
+
+Observed on `5a700435dd6cf9995f13c3dbd38ff119671cd77a`, run 47835040168 job 146683589298: Maven 136 tests, zero failures/errors, three intentional opt-in rehearsal skips; strict CRM evidence gate correctly rejected the run. The three methods are R36, R37 and R37Q (committed destructive swap). Explicitly select ordinary regression methods separately in CRM-R2.2 and CRM-R2.1B; add mandatory R2.2 matrix with fresh PostgreSQL service per rehearsal, explicit required flag, exact SHA and exactly one passing XML test per job. No skipped-case waiver, no deletion of tests, no production schema change. Qualification pending; do not infer FC.02 or FAS acceptance. R2.2 push also triggered by interaction-test and R2.1B workflow changes.

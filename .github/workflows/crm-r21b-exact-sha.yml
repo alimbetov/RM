@@ -65,7 +65,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mvn -B -ntp -Dtest=CrmR1aQualificationTest,CrmInteractionQualificationTest test
+          # The CRM-R2.2 workflow runs the three DDL rehearsals in fresh databases.
+          mvn -B -ntp '-Dtest=CrmR1aQualificationTest,CrmInteractionQualificationTest,!CrmInteractionQualificationTest#perfR36PopulatedInteractionEventHash16Rehearsal+perfR37SecurityConcurrentWriterAndDisconnectQualification+perfR37qCommittedCrmSwapAndConcurrentBusinessCommands' test
           mkdir -p crm-r21b-evidence/full
           cp target/surefire-reports/TEST-*.xml crm-r21b-evidence/full/
       - name: Re-run six PostgreSQL race tests three times
