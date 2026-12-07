@@ -135,3 +135,7 @@ Read latest register and HEAD before writing. Update only your module's rows; ne
 
 ### Radar R6 scope decision — 2026-12-07
 Owner-approved ordinary push vs manual indexed saturation separation; historical exact SHA 8cf2af6b57ed9f90356adf1a4420412a1be02d93 [failed full stress job](https://github.com/alimbetov/RM/actions/runs/47753506718/job/146411530955): indexed unlimited writer +37.167233708064586% vs 15%. Ordinary push excludes only indexed unlimited stress; canonical, paired parity, backfill, original functional/concurrency, integrated projection and native session gates remain mandatory. Manual full stress remains NOT_QUALIFIED and required before indexed runtime activation. Push GREEN is not full R6 or release admission. Existing audited operations unchanged; Radar remains PARTIAL / QUALIFICATION_PENDING. See [Radar review](RM-FAS-RADAR-R1.md).
+
+
+### Radar BISECT diagnostic scope follow-on — 2026-12-07
+At `f09fdd0ac41aa72979277fd3dc7b29e4df7d6ed2` [job 146514709853](https://github.com/alimbetov/RM/actions/runs/47785526020/job/146514709853), all mandatory operational Radar steps passed; BISECT failed minimum overlap 9/20. Separate this investigative step into manual dispatch as a follow-on engineering decision to the owner-approved indexed saturation separation. Push explicitly records BISECT NOT_EXECUTED. All mandatory functional and operational gates and manual diagnostic assertions retained. No new AUDITED or production admission. See [Radar review](RM-FAS-RADAR-R1.md).
