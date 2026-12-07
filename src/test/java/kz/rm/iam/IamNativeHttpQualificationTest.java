@@ -3752,6 +3752,28 @@ class IamNativeHttpQualificationTest {
         var submitted=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/price-proposals"),buyer,bc).content(proposalBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AWAITING_SELLER")).andReturn().getResponse().getContentAsString());
         String sellerRoot="/api/v1/tenants/"+tenant+"/sales/price-proposals/";
+        String sellerDiscovery=sellerRoot.substring(0,sellerRoot.length()-1);
+        String buyerDiscovery="/api/v1/buyer/price-proposals";
+        String discoveredId=submitted.get("proposalId").asText();
+        UUID discoveredUuid=UUID.fromString(discoveredId);
+        var beforeDiscovery=jdbc.queryForList("SELECT * FROM crm.sales_price_proposal WHERE tenant_id=? AND id=?",tenant,discoveredUuid);
+        var beforeEvents=jdbc.queryForList("SELECT * FROM crm.sales_price_proposal_event WHERE tenant_id=? AND proposal_id=? ORDER BY revision",tenant,discoveredUuid);
+        mvc.perform(get(sellerDiscovery).secure(true).cookie(owner).param("page","0").param("size","100"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(0))
+            .andExpect(jsonPath("$.size").value(100))
+            .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.hasItem(discoveredId)));
+        mvc.perform(get(buyerDiscovery).secure(true).cookie(buyer).param("size","100"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.hasItem(discoveredId)));
+        mvc.perform(get(sellerDiscovery).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(buyerDiscovery).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(sellerDiscovery).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(sellerDiscovery).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
+        mvc.perform(get(buyerDiscovery).secure(true).cookie(buyer).param("size","0")).andExpect(status().isBadRequest());
+        mvc.perform(get(sellerRoot+discoveredId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.current.state").value("AWAITING_SELLER"));
+        assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal WHERE tenant_id=? AND id=?",tenant,discoveredUuid)).isEqualTo(beforeDiscovery);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal_event WHERE tenant_id=? AND proposal_id=? ORDER BY revision",tenant,discoveredUuid)).isEqualTo(beforeEvents);
         String accept="{\"expectedRevision\":"+submitted.get("revision").asLong()+",\"action\":\"ACCEPT\",\"requestKey\":\"paired_native_accept\"}";
         var agreed=mapper.readTree(mvc.perform(write(post(sellerRoot+submitted.get("proposalId").asText()+"/respond"),owner,oc).content(accept))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AGREED")).andReturn().getResponse().getContentAsString());
@@ -3787,6 +3809,13 @@ class IamNativeHttpQualificationTest {
             VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,oidc,"paired-"+UUID.randomUUID()+"@example.kz");
             var proposal=proposals.submit(oidc,publicRef,1,price,"KZT","paired_oidc_proposal");
             assertThat(proposal.state()).isEqualTo("AWAITING_SELLER");
+            mvc.perform(get(buyerDiscovery).secure(true).cookie(buyer).param("size","100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(proposal.proposalId().toString()))))
+                .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.hasItem(discoveredId)));
+            mvc.perform(get(sellerDiscovery).secure(true).cookie(owner).param("size","100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.hasItem(proposal.proposalId().toString())));
             var quote=nativeSessions.withActor(owner.getValue(),actor->proposals.sellerRespond(actor,tenant,proposal.proposalId(),
                 proposal.revision(),kz.rm.sales.SalesPriceProposalService.Action.ACCEPT,null,"paired_oidc_accept"));
             assertThat(quote.state()).isEqualTo("AGREED");
@@ -3903,7 +3932,7 @@ class IamNativeHttpQualificationTest {
         var documented=new java.util.TreeSet<String>();
         for(var path:paths.entrySet())for(var method:((java.util.Map<?,?>)path.getValue()).entrySet())
             documented.add(method.getKey().toString().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
-        assertThat(documented).hasSize(24).isSubsetOf(actual);
+        assertThat(documented).hasSize(26).isSubsetOf(actual);
         var buyerHistory=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get("/api/v1/buyer/orders")).get("get");
         var buyerHistoryHandler=mapping.getHandlerMethods().entrySet().stream()
             .filter(e->e.getKey().getPatternValues().contains("/api/v1/buyer/orders")
@@ -3913,6 +3942,19 @@ class IamNativeHttpQualificationTest {
         assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)buyerHistoryResponses.get("200")),
             (java.util.Map<?,?>)((java.util.Map<?,?>)openapi.get("components")).get("schemas"),
             buyerHistoryHandler.getMethod().getGenericReturnType());
+        // Both collection contracts must be present and match actual generic page DTOs.
+        for(String discoveryPath:java.util.List.of("/api/v1/buyer/price-proposals",
+                "/api/v1/tenants/{tenantId}/sales/price-proposals")){
+            var operation=(java.util.Map<?,?>)((java.util.Map<?,?>)paths.get(discoveryPath)).get("get");
+            var handler=mapping.getHandlerMethods().entrySet().stream()
+                .filter(e->e.getKey().getPatternValues().contains(discoveryPath)
+                    &&e.getKey().getMethodsCondition().getMethods().contains(org.springframework.web.bind.annotation.RequestMethod.GET))
+                .map(java.util.Map.Entry::getValue).findFirst().orElseThrow();
+            var responses=(java.util.Map<?,?>)operation.get("responses");
+            assertNativeFoundationRecord(nativeFoundationJsonSchema((java.util.Map<?,?>)responses.get("200")),
+                (java.util.Map<?,?>)((java.util.Map<?,?>)openapi.get("components")).get("schemas"),
+                handler.getMethod().getGenericReturnType());
+        }
         // All nine existing seller order routes have reviewed contracts.
         var reviewedSales=new java.util.TreeSet<String>(documented.stream()
             .filter(route->route.contains("/sales/orders")).toList());
@@ -5669,7 +5711,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(343);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(345);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");

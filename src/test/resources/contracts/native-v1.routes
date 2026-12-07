@@ -12,9 +12,9 @@ DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId} SE
 GET /api/v1/buyer/crm-links SESSION
 GET /api/v1/buyer/orders SESSION
 GET /api/v1/buyer/orders/by-qr/{publicRef} SESSION
+GET /api/v1/buyer/price-proposals SESSION
 GET /api/v1/buyer/returns SESSION
 GET /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr SESSION
-GET /api/v1/buyer/price-proposals SESSION
 GET /api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId} SESSION
 GET /api/v1/buyer/tenants/{tenantId}/returns/{returnId} SESSION
 GET /api/v1/iam/auth/csrf CSRF_ONLY
