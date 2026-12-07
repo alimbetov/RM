@@ -239,3 +239,7 @@ Native routes 360→361. No new permission, report publication, or generic targe
 | POST /api/v1/tenants/{tenantId}/intelligence/metrics/query | explicit authorized warehouse STOCK_IN and mixed warehouse rejection | QUALIFICATION_PENDING |
 
 No business mutations from analytics reads; sequential committed owner-table fingerprint check. New source scenario attached to existing native commercial journey, PostgreSQL only. No new named test, route, permission or gate. Not yet executed; L3 parity, dedicated mixed metric-grant revocation and independent process evidence remain open. FC.10-R3 source discovery and PACK-F.1–F.3 mapping in RM-FAS-CROSS-DOMAIN-R1.md; no AUDITED promotion or production admission.
+
+### GAZ PACK-F.4–F.7 — hardening source checkpoint
+
+Ordinary dashboard reader L3/L0 candidate added to SalesReportMaterializationEvidence.mixedAccountingRoute: expected 225/1 then 250/2 after late committed source, current proof and stale fallback, two metrics/two months and shared snapshot. Native commercial journey adds BOOKED history stability across cancel/fulfill and terminal replay, independently checks transfer and reservation-event owner rows; structural OpenAPI now compares dashboard and window result shape plus strict bounded scopes and errors. Source only, all operations QUALIFICATION_PENDING. See RM-FAS-CROSS-DOMAIN-R1.md for parent CI observation and evidence gaps. No new route, test case name or admission change.

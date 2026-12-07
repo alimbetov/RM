@@ -336,6 +336,7 @@ public final class SalesReportMaterializationEvidence {
             assertThat(window.getLast().value()).isNotNull();
         }
         assertBatchParity(actor,tenant,calendar,last,accounting.currency());
+        gazOrdinaryWindowParity(actor,tenant,queries,from,last,report,gen,active.activeProof(),true);
         System.out.println("RM_R02_REAL_MIXED_ROUTE_ORACLE_PASS l0=2 l3=2 amount=225 orders=1");
         new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->
             historicalOrder(tenant,template,from,accounting.currency(),"25"));
@@ -351,10 +352,49 @@ public final class SalesReportMaterializationEvidence {
             assertThat(point.quality()).isEqualTo(DataQuality.PARTIAL);
         }
         assertBatchParity(actor,tenant,calendar,last,accounting.currency());
+        gazOrdinaryWindowParity(actor,tenant,queries,from,last,late,gen,active.activeProof(),false);
         assertThat(late.sha256()).isNotEqualTo(report.sha256());
         assertStatisticalView(late,tenant,"250");
         System.out.println("RM_R02_LATE_FACT_STALE_ROUTE_ORACLE_PASS amount=250 orders=2");
     }
+    /** Ordinary dashboard reader (not report-only batch) against the qualified
+     * closed-month report and independent populated fixture expectations. */
+    private void gazOrdinaryWindowParity(VerifiedActor actor,UUID tenant,
+            java.util.List<AuthorizedAnalyticalReadService.Query> queries,LocalDate from,LocalDate last,
+            ReportSourceManifest manifest,UUID generation,UUID proof,boolean current){
+        var windows=reader.readMetricWindows(actor,tenant,queries,java.util.List.of(from,last));
+        assertThat(windows).hasSize(2);
+        var observed=windows.getFirst().getFirst().observedAt();
+        var revision=windows.getFirst().getFirst().sourceRevision();
+        for(int i=0;i<queries.size();i++){
+            var points=windows.get(i);
+            assertThat(points).hasSize(2);
+            for(int j=0;j<2;j++){
+                var point=points.get(j);
+                var expected=manifest.windows().stream().filter(w->w.getFirst().metric()==point.metric())
+                    .findFirst().orElseThrow().get(22+j);
+                assertThat(point).usingRecursiveComparison().ignoringFields("observedAt").isEqualTo(expected);
+                assertThat(point.observedAt()).isEqualTo(observed);
+                assertThat(point.sourceRevision()).isEqualTo(revision);
+            }
+            var first=points.getFirst();
+            boolean money=first.metric()==AuthorizedAnalyticalReadService.Metric.BOOKED_AMOUNT;
+            assertThat(first.value()).isEqualByComparingTo(current?(money?"225":"1"):(money?"250":"2"));
+            assertThat(first.quality()).isEqualTo(DataQuality.PARTIAL);
+            assertThat(first.route()).isEqualTo(current?AuthorizedAnalyticalReadService.Route.L3:AuthorizedAnalyticalReadService.Route.L0);
+            if(current){
+                assertThat(first.generation()).isEqualTo(generation);
+                assertThat(first.proof()).isEqualTo(proof);
+            }else{
+                assertThat(first.generation()).isNull();
+                assertThat(first.proof()).isNull();
+                assertThat(first.reason()).isEqualTo("PROOF_STALE");
+            }
+            assertThat(points.getLast().route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L0);
+        }
+        System.out.printf("RM_GAZ_ORDINARY_WINDOW_PARITY_PASS current=%s revision=%d%n",current,revision);
+    }
+
     private void assertStatisticalView(ReportSourceManifest manifest,UUID tenant,String previousAmount){
         var metric=AuthorizedAnalyticalReadService.Metric.BOOKED_AMOUNT;
         var all=ReportStatisticalView.select(manifest,metric,ReportStatisticalView.Range.M24);

@@ -4280,6 +4280,8 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(get(reservationRoot+"/"+UUID.randomUUID()).secure(true).cookie(owner))
                     .andExpect(status().isBadRequest());
                 mvc.perform(get(reservationRoot+"/"+reservationId).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+                var bookedBeforeTerminal=NativeBusinessInvariantEvidence.postgres(jdbc)
+                    ? gazBookedLifecycleValues(tenant,standard,owner,oc):null;
                 String terminal=cancel?"cancel":"fulfill", terminalState=cancel?"CANCELLED":"COMPLETED";
                 mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(terminalState))
@@ -4316,6 +4318,11 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(write(post(commandPath+"/"+(cancel?"fulfill":"cancel")),owner,oc))
                     .andExpect(status().isConflict());
                 NativeBusinessInvariantEvidence.unchanged(jdbc,committedStandard,"R02 terminal replay and opposite denial");
+                if(bookedBeforeTerminal!=null){
+                    var analyticsRead=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    assertThat(gazBookedLifecycleValues(tenant,standard,owner,oc)).containsExactlyElementsOf(bookedBeforeTerminal);
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,analyticsRead,"FC01/05/09 terminal BOOKED history read");
+                }
                 assertThat(gazInventoryReadFingerprint(tenant)).isEqualTo(terminalInventory);
                 assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
                     java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo(cancel?"9":"8");
@@ -4723,6 +4730,31 @@ class IamNativeHttpQualificationTest {
             assertThat(items.get("type")).isEqualTo("array");
             assertNativeFoundationRecord((java.util.Map<?,?>)items.get("items"),schemas,generic.getActualTypeArguments()[0]);
         }
+    }
+
+    /** BOOKED facts are historical placement, not mutable order state. */
+    private java.util.List<java.math.BigDecimal> gazBookedLifecycleValues(UUID tenant,UUID order,Cookie owner,Cookie csrf)throws Exception{
+        long calendar=jdbc.queryForObject("SELECT max(version) FROM crm.int_calendar_policy WHERE tenant_id=?",Long.class,tenant);
+        var day=jdbc.queryForObject("""
+            SELECT occurred_at FROM crm.sales_order_status_event
+            WHERE tenant_id=? AND order_id=? AND event_type='PLACED'
+            """,(rs,n)->rs.getTimestamp(1).toInstant().atOffset(java.time.ZoneOffset.UTC).toLocalDate(),tenant,order);
+        String scope="{\"metric\":\"BOOKED_ORDERS\",\"calendarVersion\":"+calendar+
+            ",\"period\":\"D\",\"anchor\":\""+day+"\",\"warehouses\":[]}";
+        String amount=scope.replace("BOOKED_ORDERS","BOOKED_AMOUNT").replace("\"warehouses\":[]","\"warehouses\":[],\"currency\":\"KZT\"");
+        String body="{\"scopes\":["+scope+","+amount+"],\"anchors\":[\""+day+"\"]}";
+        var board=new tools.jackson.databind.ObjectMapper().readTree(mvc.perform(write(post(
+            "/api/v1/tenants/"+tenant+"/intelligence/metrics/dashboard"),owner,csrf).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.series.length()").value(2))
+            .andReturn().getResponse().getContentAsString());
+        var values=new java.util.ArrayList<java.math.BigDecimal>();
+        for(var series:board.path("series")){
+            var value=series.path("window").path("points").get(0).path("result").path("value");
+            assertThat(value.isNumber()).isTrue();
+            values.add(value.decimalValue().stripTrailingZeros());
+        }
+        assertThat(values).hasSize(2).allSatisfy(v->assertThat(v).isPositive());
+        return java.util.List.copyOf(values);
     }
 
     /** Same committed manual checkout fixture; compare to owner tables, not analytical views. */
@@ -6456,6 +6488,23 @@ class IamNativeHttpQualificationTest {
         var dashboardInput=dashboardOperation.get("requestBody").get("content").get("application/json").get("schema");
         assertThat(dashboardInput.get("properties").get("scopes").get("maxItems").asInt()).isEqualTo(3);
         assertThat(dashboardInput.get("properties").get("anchors").get("maxItems").asInt()).isEqualTo(12);
+        var scopes=dashboardInput.get("properties").get("scopes");
+        assertThat(scopes.get("minItems").asInt()).isEqualTo(1);
+        assertThat(scopes.get("x-rm-null-elements").asText()).isEqualTo("REJECT");
+        assertThat(scopes.get("items").get("additionalProperties").asBoolean()).isFalse();
+        assertThat(dashboardInput.get("additionalProperties").asBoolean()).isFalse();
+        var dashboardResult=dashboardOperation.get("responses").get("200").get("content").get("application/json").get("schema")
+            .get("properties").get("series").get("items").get("properties").get("window").get("properties")
+            .get("points").get("items").get("properties").get("result").get("properties");
+        assertThat(dashboardResult).isEqualTo(windowResult);
+        for(String suffix:java.util.List.of("query","window","dashboard")){
+            String path="/api/v1/tenants/{tenantId}/intelligence/metrics/"+suffix;
+            var op=paths.get(path).get("post");
+            assertThat(op.get("x-rm-admission").asText()).isEqualTo("SESSION");
+            assertThat(reconciliation.get("operations").has("POST "+path)).isTrue();
+            for(String status:java.util.List.of("400","401","403"))
+                assertThat(op.get("responses").get(status).get("content").has("application/problem+json")).isTrue();
+        }
         var conclusionResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
         assertThat(conclusionResponse.get("properties").get("decisionEligibility").get("const").asText()).isEqualTo("BLOCKED");

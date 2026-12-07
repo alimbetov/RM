@@ -28,7 +28,8 @@ final class NativeBusinessInvariantEvidence {
         "crm.inv_stocktake","crm.inv_stocktake_line",
         "crm.sales_preparation_receipt","crm.sales_pickup_credential","crm.sales_pickup_handover",
         "crm.sales_pickup_handover_line","crm.inv_stock_balance","crm.inv_stock_movement",
-        "crm.inv_stock_reservation","crm.sales_return_request","crm.sales_return_line",
+        "crm.inv_stock_reservation","crm.inv_reservation_event","crm.inv_stock_transfer",
+        "crm.sales_return_request","crm.sales_return_line",
         "crm.sales_return_event","crm.sales_return_reception_proof","crm.sales_return_proof_key","crm.sales_return_reception",
         "crm.sales_return_inspection","crm.sales_return_posting","crm.sales_return_quarantine_resolution",
         "crm.inv_return_quarantine_balance","crm.inv_return_quarantine_movement","crm.int_canonical_fact");
