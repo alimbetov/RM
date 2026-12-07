@@ -2115,3 +2115,7 @@ Added three bounded GET collections: tenant packaging catalog (optional active),
 ### GAZ E.3 — FC.09/10 candidate
 
 Historical metric window exposes existing snapshot reader for one scope and 1..12 distinct anchors, preserving null and source evidence, rejecting duplicate resolved periods. Personal and manager Radar targets reuse authorized task detail/history. Positive window, mixed-metric dashboard, report/non-task navigation and current-SHA acceptance remain open.
+
+### GAZ E.4 — Manager Analytics dashboard / report target candidate
+
+POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard accepts scopes (1..3 distinct metrics with identical calendar/grain/anchor/region/group/sku/warehouse scope) and anchors (1..12 distinct dates and resolved periods). Returns ordered series with metric and window points; no partial success if any scope fails authorization. Existing RR reader preserves null, quality, proof and revision. Radar report target uses existing tenant-scoped detail/content API and current permission checks. Runtime/FAS qualification remains pending; no generic non-task resolver added.

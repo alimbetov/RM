@@ -92,14 +92,19 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
                         && entry.getKey().equals("targets")
                         && elementType==kz.rm.fx.auto.FxAutoGovernanceController.Target.class;
                 boolean analyticalDates=(type==kz.rm.intelligence.IntelligenceController.PatternInput.class
-                        ||type==kz.rm.intelligence.IntelligenceController.WindowInput.class)
+                        ||type==kz.rm.intelligence.IntelligenceController.WindowInput.class
+                        ||type==kz.rm.intelligence.IntelligenceController.DashboardInput.class)
                         && entry.getKey().equals("anchors") && elementType==java.time.LocalDate.class;
+                boolean analyticalScopes=type==kz.rm.intelligence.IntelligenceController.DashboardInput.class
+                        && entry.getKey().equals("scopes")
+                        && elementType==kz.rm.intelligence.IntelligenceController.MetricInput.class;
                 boolean manualLines=type==kz.rm.sales.SalesOrderController.ManualOrderRequest.class
                         && entry.getKey().equals("lines")
                         && elementType==kz.rm.sales.SalesOrderController.ManualLine.class;
-                valid=(uuidList||fxTargets||analyticalDates||manualLines)&&value.isArray()&&value.size()<=(analyticalDates?12:100);
+                valid=(uuidList||fxTargets||analyticalDates||analyticalScopes||manualLines)&&value.isArray()&&value.size()<=(analyticalScopes?3:analyticalDates?12:100);
                 if(valid)for(JsonNode element:value) {
                     if(fxTargets){validateRecord(element,kz.rm.fx.auto.FxAutoGovernanceController.Target.class);continue;}
+                    if(analyticalScopes){validateRecord(element,kz.rm.intelligence.IntelligenceController.MetricInput.class);continue;}
                     if(manualLines){validateRecord(element,kz.rm.sales.SalesOrderController.ManualLine.class);continue;}
                     if(!(analyticalDates?canonicalDate(element):canonicalUuid(element))){valid=false;break;}
                 }

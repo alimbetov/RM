@@ -4727,7 +4727,7 @@ class IamNativeHttpQualificationTest {
         w3Postgres17();
         var owner = registeredSession("127.0.0.61");
         var recipient = registeredSession("127.0.0.62");
-        kz.rm.intelligence.ReportDispatchEvidence.verify(context, mvc, owner, recipient);
+        kz.rm.intelligence.ReportDispatchEvidence.verify(context, mvc, owner, recipient, csrfCookie(), ORIGIN);
     }
 
     private record W3RaceTenant(UUID id,Cookie session,Cookie csrf,String root){}
@@ -6321,7 +6321,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(360);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(361);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");
@@ -6373,6 +6373,10 @@ class IamNativeHttpQualificationTest {
             .get("properties").get("points").get("items").get("properties").get("result").get("properties");
         assertThat(windowResult.get("value").get("anyOf").get(1).get("type").asText()).isEqualTo("null");
         assertThat(windowResult.has("sourceRevision")).isTrue();
+        var dashboardOperation=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/dashboard").get("post");
+        var dashboardInput=dashboardOperation.get("requestBody").get("content").get("application/json").get("schema");
+        assertThat(dashboardInput.get("properties").get("scopes").get("maxItems").asInt()).isEqualTo(3);
+        assertThat(dashboardInput.get("properties").get("anchors").get("maxItems").asInt()).isEqualTo(12);
         var conclusionResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
         assertThat(conclusionResponse.get("properties").get("decisionEligibility").get("const").asText()).isEqualTo("BLOCKED");

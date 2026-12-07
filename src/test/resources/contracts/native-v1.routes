@@ -256,6 +256,7 @@ POST /api/v1/tenants/{tenantId}/iam/roles SESSION
 POST /api/v1/tenants/{tenantId}/iam/suspend SESSION
 POST /api/v1/tenants/{tenantId}/intelligence/conclusions/factors SESSION
 POST /api/v1/tenants/{tenantId}/intelligence/conclusions/pattern SESSION
+POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard SESSION
 POST /api/v1/tenants/{tenantId}/intelligence/metrics/query SESSION
 POST /api/v1/tenants/{tenantId}/intelligence/metrics/window SESSION
 POST /api/v1/tenants/{tenantId}/inventory/corrections SESSION

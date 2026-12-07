@@ -219,3 +219,13 @@ Extend existing service and native HTTP journeys; route/security allowlist 356�
 POST /api/v1/tenants/{tenantId}/intelligence/metrics/window: same metric scope, 1..12 anchors, existing authorized read-only RR snapshot, unchanged value/quality/period/proof/source revision, strict dates and duplicate period rejection. Structural OpenAPI and negative HTTP scenarios extended. Positive PostgreSQL and multi-metric dashboard remain pending.
 
 FC10: existing personal/manager overdue signal taskId and sourceVersion now drive actual detail/history reopen; fresh scope and revoke denials; existing reschedule/completion scenarios retained. No generic resolver or mutation authority. Non-task and report target qualification remains open. Native routes 359→360. Per-operation FAS QUALIFICATION_PENDING; no AUDITED promotion.
+
+### GAZ PACK E.4 — analytical dashboard and report target candidate
+
+| Operation | Evidence | Status |
+| --- | --- | --- |
+| POST /api/v1/tenants/{tenantId}/intelligence/metrics/window | real PG tenant/calendar, two missing observations; strict dates and foreign denial | QUALIFICATION_PENDING |
+| POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard | 1..3 distinct metrics, common grain/scope, 1..12 anchors; same RR snapshot, all metric admissions; strict nested records; positive empty-tenant and duplicate/mixed-grain/foreign denial scenarios | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/radar/reports → report detail/content | actual published target tenant and instance used for reopen and exact bytes; existing revocation/foreign denials | QUALIFICATION_PENDING |
+
+Native routes 360→361. No new permission, report publication, or generic target resolver. Nonempty observations, dedicated grant revocation/mixed warehouse scenarios, remaining non-task target discovery and PACK-F integrated cross-domain actual operation acceptance remain open. No AUDITED promotion. Exact-SHA runtime evidence required.

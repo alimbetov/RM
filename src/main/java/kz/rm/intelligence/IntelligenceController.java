@@ -45,6 +45,34 @@ public class IntelligenceController {
         public MetricWindow {points=List.copyOf(points);}
     }
 
+    public record DashboardInput(@NotNull @Size(min=1,max=3) List<@NotNull @Valid MetricInput> scopes,
+        @NotNull @Size(min=1,max=12) List<@NotNull LocalDate> anchors) {}
+    public record DashboardSeries(AuthorizedAnalyticalReadService.Metric metric,MetricWindow window) {}
+    public record Dashboard(List<DashboardSeries> series) {
+        public Dashboard {series=List.copyOf(series);}
+    }
+
+    @PostMapping("/metrics/dashboard")
+    public Dashboard dashboard(HttpServletRequest request,@PathVariable UUID tenantId,
+            @Valid @RequestBody DashboardInput input){
+        return sessions.withActorReadCommitted(NativeSessionCookie.require(request),actor->{
+            var queries=input.scopes().stream().map(MetricInput::query).toList();
+            var dates=List.copyOf(input.anchors());
+            var windows=reader.readMetricWindows(actor,tenantId,queries,dates);
+            if(windows.size()!=queries.size())throw new IllegalStateException("ANALYTICAL_WINDOW_INCOMPLETE");
+            return new Dashboard(java.util.stream.IntStream.range(0,queries.size())
+                .mapToObj(i->new DashboardSeries(queries.get(i).metric(),toWindow(dates,windows.get(i)))).toList());
+        });
+    }
+
+    private static MetricWindow toWindow(List<LocalDate> dates,List<AuthorizedAnalyticalReadService.Result> results){
+        if(results.size()!=dates.size())throw new IllegalStateException("ANALYTICAL_WINDOW_INCOMPLETE");
+        if(results.stream().map(AuthorizedAnalyticalReadService.Result::period).distinct().count()!=results.size())
+            throw new IllegalArgumentException("ANALYTICAL_DUPLICATE_PERIOD");
+        return new MetricWindow(java.util.stream.IntStream.range(0,dates.size())
+            .mapToObj(i->new WindowPoint(dates.get(i),results.get(i))).toList());
+    }
+
     public record PatternInput(@NotNull @Valid MetricInput scope,
         @NotNull @Size(min=2,max=12) List<@NotNull LocalDate> anchors,
         @NotNull @Positive Integer policyVersion,
@@ -74,11 +102,7 @@ public class IntelligenceController {
             if(dates.isEmpty()||dates.size()>12||new java.util.HashSet<>(dates).size()!=dates.size())
                 throw new IllegalArgumentException("ANALYTICAL_WINDOW_SIZE");
             var results=reader.readWindow(actor,tenantId,input.scope().query(),dates);
-            if(results.size()!=dates.size())throw new IllegalStateException("ANALYTICAL_WINDOW_INCOMPLETE");
-            if(results.stream().map(AuthorizedAnalyticalReadService.Result::period).distinct().count()!=results.size())
-                throw new IllegalArgumentException("ANALYTICAL_DUPLICATE_PERIOD");
-            return new MetricWindow(java.util.stream.IntStream.range(0,dates.size())
-                .mapToObj(i->new WindowPoint(dates.get(i),results.get(i))).toList());
+            return toWindow(dates,results);
         });
     }
 
