@@ -2072,3 +2072,13 @@ FC.02 baseline d22be906 H2 job 146723532560 BUILD SUCCESS; class summaries QrNeg
 ### 34.58. FC.01 PR #40 — strict recursive wire recovery
 
 Actual H2 smoke job 146750650389 on c77218cc: NativeRecursiveDtoQualificationTest rejected ManualOrderRequest.lines (Invalid request field type); real unauthorized manual order HTTP returned 400 instead of 403 before domain admission. NativeStrictJsonAdvice now explicitly admits only ManualOrderRequest.lines with exact ManualLine element type, existing maximum 100 and recursive record validation. Unknown nested fields, invalid UUID, scalar/null elements, string/fractional/overflow integer coercion, >100 lines remain rejected. No generic record-list admission, no relaxation of RBAC or HTTP expected 403, no assertion removal. New exact head PR regression required; FAS open.
+
+
+### 34.59. RM-GAZ-PACK-MERGE — post-FC.01 reconciliation candidate
+
+Base d22be9061 fully GREEN (26/26; Exact-SHA run 47846491967, manifest artifact 16074394246). PR #40 head c77218cc resolves duplicate local test identifiers, module-h2 and populated PostgreSQL PII green; domain H2 and integration still running at preparation. This detached descendant of the PR preserves all FC.01 changes, adds PACK-02/03 inventory discovery and PACK-05 Native Inbox plus positive and negative HTTP/PG test sources. Unchanged baseline business blobs reused; common security/route inventory, test source and counts reconciled by exact anchors. 356 native routes, 349 SESSION, 195 unsafe, 1256 negative checks, Foundation 108, Commerce 27, notifications 4. No additional schema migration beyond FC.01. Quarantine uses existing warehouse-scoped returns. Earlier manual-order proposal superseded by actual PR #40 implementation; do not treat first-order consent policy as approved by implementation. No branch movement, no merge during PR qualification, no execution/FAS acceptance for this candidate. Before integration verify PR head, exact merge tree, actual tests, privacy and currency admission; rebase on actual base_dev as required.
+
+
+### 34.60. RM-GAZ-FC.01-RQ.2 — strict DTO fix reconciliation
+
+This detached candidate is based on PR #40 head 8300d027, preserving the exact strict ManualLine wire admission and regression tests. Thirteen implementation/test/contract blobs transferred unchanged from a927d089 after confirming no concurrent edits to those paths. Shared documentation merged without replacing PR history. 356 Native routes, 349 SESSION, 195 unsafe, 1256 negative checks. CI on 8300d027: module H2 success; domain H2/PostgreSQL still running at observation. No branch movement, no runtime evidence on this candidate, no FAS acceptance.

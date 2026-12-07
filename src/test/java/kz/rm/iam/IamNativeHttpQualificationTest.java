@@ -101,6 +101,110 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/iam/me/tenants").secure(true).cookie(cookie)).andExpect(status().isUnauthorized());
     }
+    private record GazInventoryTenant(UUID tenant,Cookie owner,Cookie csrf,String prefix,String role,UUID ownerId){}
+    private GazInventoryTenant gazInventoryTenant(String address)throws Exception{
+        Cookie owner=registeredSession(address),csrf=csrfCookie();
+        UUID tenant=UUID.randomUUID();
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var created=mapper.readTree(mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,csrf)
+            .content(mapper.writeValueAsString(java.util.Map.of("tenantId",tenant,"legalName","GAZ Inventory LLP",
+                "displayName","GAZ Inventory","countryCode","KZ","additional",false))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        UUID ownerId=UUID.fromString(created.get("ownerUserId").asText());
+        String prefix="/api/v1/tenants/"+tenant;
+        String role=mapper.readTree(mvc.perform(write(post(prefix+"/iam/roles"),owner,csrf)
+            .content("{\"code\":\"GAZ_INVENTORY\",\"displayName\":\"GAZ Inventory\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        for(String permission:java.util.List.of("ORGANIZATION_LOCATION_READ","ORGANIZATION_LOCATION_WRITE",
+                "CATALOG_READ","CATALOG_WRITE","CATALOG_PRICE_MANAGE","CATALOG_PUBLISH",
+                "INVENTORY_RECEIVE","INVENTORY_STOCK_READ","INVENTORY_ADJUST"))
+            mvc.perform(write(put(prefix+"/iam/roles/"+role+"/permissions/"+permission),owner,csrf)).andExpect(status().isNoContent());
+        mvc.perform(write(put(prefix+"/iam/roles/"+role+"/own-working-role"),owner,csrf)).andExpect(status().isNoContent());
+        mvc.perform(write(post(prefix+"/organization/currency-policy/initialize"),owner,csrf)).andExpect(status().isOk());
+        mvc.perform(write(post(prefix+"/iam/readiness/prepare"),owner,csrf)).andExpect(status().isOk());
+        return new GazInventoryTenant(tenant,owner,csrf,prefix,role,ownerId);
+    }
+    private UUID gazWarehouse(GazInventoryTenant t,String name)throws Exception{
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String kato=jdbc.queryForObject("SELECT code FROM public.ref_kato_territory WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1",String.class);
+        UUID warehouse=UUID.fromString(mapper.readTree(mvc.perform(write(post(t.prefix()+"/organization/locations"),t.owner(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("type","WAREHOUSE","name",name,"katoCode",kato,"addressLine","GAZ stock address"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        mvc.perform(write(put(t.prefix()+"/iam/warehouses/"+warehouse+"/staff/"+t.ownerId()),t.owner(),t.csrf()))
+            .andExpect(status().isNoContent());
+        return warehouse;
+    }
+
+    @Test void gazInventoryPostedTransferReceiptAndRevocationPg()throws Exception{
+        w3Postgres17();
+        var t=gazInventoryTenant("192.0.2.220");
+        var foreign=gazInventoryTenant("192.0.2.221");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        UUID from=gazWarehouse(t,"GAZ source"),to=gazWarehouse(t,"GAZ destination");
+        UUID item=UUID.fromString(mapper.readTree(mvc.perform(write(post(t.prefix()+"/catalog/items"),t.owner(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("sku","GAZ-"+UUID.randomUUID(),"kind","PRODUCT","locale","ru","sourceName","GAZ item"))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText());
+        String itemPath=t.prefix()+"/catalog/items/"+item;
+        mvc.perform(write(put(itemPath+"/model"),t.owner(),t.csrf()).content("{\"modelCode\":\"GAZ-MODEL\",\"expectedVersion\":0}"))
+            .andExpect(status().isOk());
+        mvc.perform(write(put(itemPath+"/translation"),t.owner(),t.csrf())
+            .content("{\"locale\":\"ru\",\"name\":\"GAZ item\",\"expectedVersion\":1}")).andExpect(status().isOk());
+        var priced=mapper.readTree(mvc.perform(write(post(itemPath+"/prices"),t.owner(),t.csrf())
+            .content(mapper.writeValueAsString(java.util.Map.of("amount",100,"currency","KZT",
+                "validFrom",java.time.Instant.now().minusSeconds(100).toString(),"expectedVersion",2))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(write(post(itemPath+"/publish"),t.owner(),t.csrf()).content("{\"expectedVersion\":"+priced.get("rowVersion").asLong()+"}"))
+            .andExpect(status().isOk());
+        String root=t.prefix()+"/inventory", receipts=root+"/receipts",transfers=root+"/transfers";
+        String receiptBody=mapper.writeValueAsString(java.util.Map.of("locationId",from,"itemId",item,"quantity",10,"requestKey","gaz-receive-"+UUID.randomUUID()));
+        String receiptId=mapper.readTree(mvc.perform(write(post(receipts),t.owner(),t.csrf()).content(receiptBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        String body=mapper.writeValueAsString(java.util.Map.of("sourceLocationId",from,"targetLocationId",to,"itemId",item,
+            "quantity",3,"requestKey","gaz-move-"+UUID.randomUUID()));
+        String transferId=mapper.readTree(mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(body))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        var posted=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
+        mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(transferId));
+        for(UUID location:java.util.List.of(from,to))
+            mvc.perform(get(transfers).secure(true).cookie(t.owner()).param("locationId",location.toString()).param("itemId",item.toString()).param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].id").value(transferId));
+        mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.sourceLocationId").value(from.toString())).andExpect(jsonPath("$.targetLocationId").value(to.toString()))
+            .andExpect(jsonPath("$.quantity").value(3));
+        mvc.perform(get(receipts+"/"+receiptId).secure(true).cookie(t.owner())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.delta").value(10));
+        mvc.perform(get(receipts+"/"+transferId).secure(true).cookie(t.owner())).andExpect(status().isBadRequest());
+        mvc.perform(get(transfers+"/"+receiptId).secure(true).cookie(t.owner())).andExpect(status().isBadRequest());
+        mvc.perform(get(foreign.prefix()+"/inventory/transfers/"+transferId).secure(true).cookie(foreign.owner())).andExpect(status().isBadRequest());
+        mvc.perform(get(foreign.prefix()+"/inventory/receipts/"+receiptId).secure(true).cookie(foreign.owner())).andExpect(status().isBadRequest());
+        mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(foreign.owner())).andExpect(status().isForbidden());
+        mvc.perform(get(foreign.prefix()+"/inventory/transfers").secure(true).cookie(foreign.owner())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(0));
+        String permission=t.prefix()+"/iam/roles/"+t.role()+"/permissions/INVENTORY_STOCK_READ";
+        mvc.perform(write(delete(permission),t.owner(),t.csrf())).andExpect(status().isNoContent());
+        for(String path:java.util.List.of(receipts,receipts+"/"+receiptId,transfers,transfers+"/"+transferId,root+"/reservations",
+                root+"/reservations/"+UUID.randomUUID()))
+            mvc.perform(get(path).secure(true).cookie(t.owner())).andExpect(status().isForbidden());
+        mvc.perform(write(put(permission),t.owner(),t.csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner())).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?",Integer.class,t.tenant(),UUID.fromString(transferId))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='TRANSFER' AND source_id=?",Integer.class,t.tenant(),UUID.fromString(transferId))).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,t.tenant(),from,item)).isEqualByComparingTo("7");
+        assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,t.tenant(),to,item)).isEqualByComparingTo("3");
+        NativeBusinessInvariantEvidence.unchanged(jdbc,posted,"GAZ discovery and exact transfer replay");
+    }
+
+    @Test void notificationTransportFailsClosedWithoutEvtAdmission() throws Exception {
+        Cookie actor=registeredSession("192.0.2.219"), csrf=csrfCookie();
+        String root="/api/v1/tenants/"+UUID.randomUUID()+"/notifications";
+        mvc.perform(get(root).secure(true).cookie(actor)).andExpect(status().isForbidden());
+        mvc.perform(get(root+"/unread-count").secure(true).cookie(actor)).andExpect(status().isForbidden());
+        String detail=root+"/"+UUID.randomUUID();
+        mvc.perform(get(detail).secure(true).cookie(actor)).andExpect(status().isForbidden());
+        mvc.perform(write(post(detail+"/read"),actor,csrf)).andExpect(status().isForbidden());
+    }
+
     @Test void organizationRoutesRejectAnonymousBearerAndMissingCsrf() throws Exception {
         String root="/api/v1/tenants/"+UUID.randomUUID()+"/organization/locations";
         mvc.perform(get(root).secure(true)).andExpect(status().isUnauthorized());
@@ -2346,8 +2450,24 @@ class IamNativeHttpQualificationTest {
         }
         String receiptBody=mapper.writeValueAsString(java.util.Map.of("locationId",warehouse.toString(),
             "itemId",itemId.toString(),"quantity",10,"requestKey","qr_stock_"+UUID.randomUUID()));
+        String receiptDiscoveryId=mapper.readTree(mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(get(prefix+"/inventory/receipts").secure(true).cookie(owner).param("itemId",itemId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(receiptDiscoveryId));
+        mvc.perform(get(prefix+"/inventory/receipts/"+receiptDiscoveryId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.reasonCode").value("RECEIPT"));
+        mvc.perform(get(prefix+"/inventory/receipts/"+UUID.randomUUID()).secure(true).cookie(owner))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(prefix+"/inventory/transfers").secure(true).cookie(owner).param("itemId",itemId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray());
+        mvc.perform(get(prefix+"/inventory/transfers/"+UUID.randomUUID()).secure(true).cookie(owner))
+            .andExpect(status().isBadRequest());
         mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
-        mvc.perform(write(post(prefix+"/inventory/receipts"),owner,oc).content(receiptBody)).andExpect(status().isOk());
+        for(String discovery:java.util.List.of("/inventory/receipts","/inventory/receipts/"+receiptDiscoveryId,
+                "/inventory/transfers","/inventory/transfers/"+UUID.randomUUID(),
+                "/inventory/reservations","/inventory/reservations/"+UUID.randomUUID())){
+            mvc.perform(get(prefix+discovery).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        }
         if(!reverse){
             String stocktakes=prefix+"/inventory/stocktakes";
             mvc.perform(get(stocktakes).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
@@ -3545,6 +3665,13 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(qw+"/post"),owner,oc)
                 .content("{\"expectedVersion\":5,\"requestKey\":\"journey_quarantine_post\"}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("QUARANTINED"));
+            String quarantineQueue=qw.substring(0,qw.lastIndexOf('/'));
+            mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state","QUARANTINED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].returnId").value(quarantineId.toString()));
+            mvc.perform(get(qw).secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.state").value("QUARANTINED"))
+                .andExpect(jsonPath("$.summary.rowVersion").value(6));
+            mvc.perform(get(qw).secure(true).cookie(buyer)).andExpect(status().isForbidden());
             NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,9,0,1,"quarantine posted");
             NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"quarantine posted");
             String resolveBody="{\"expectedVersion\":6,\"action\":\"DISPOSE\",\"evidence\":\"DISPOSE_MVP\",\"requestKey\":\"journey_quarantine_resolve\"}";
@@ -3848,10 +3975,25 @@ class IamNativeHttpQualificationTest {
                 NativeBusinessInvariantEvidence.unchanged(jdbc,confirmedStandard,"R02 confirm replay");
                 assertThat(jdbc.queryForObject("SELECT reserved FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
                     java.math.BigDecimal.class,tenant,warehouse,itemId)).isEqualByComparingTo("1");
+                String reservationRoot=prefix+"/inventory/reservations";
+                String reservationId=mapper.readTree(mvc.perform(get(reservationRoot).secure(true).cookie(owner)
+                    .param("orderId",standard.toString()).param("state","ACTIVE"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                    .andReturn().getResponse().getContentAsString()).get("items").get(0).get("id").asText();
+                mvc.perform(get(reservationRoot+"/"+reservationId).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("ACTIVE"))
+                    .andExpect(jsonPath("$.orderId").value(standard.toString()));
+                mvc.perform(get(reservationRoot+"/"+UUID.randomUUID()).secure(true).cookie(owner))
+                    .andExpect(status().isBadRequest());
+                mvc.perform(get(reservationRoot+"/"+reservationId).secure(true).cookie(buyer)).andExpect(status().isForbidden());
                 String terminal=cancel?"cancel":"fulfill", terminalState=cancel?"CANCELLED":"COMPLETED";
                 mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(terminalState))
                     .andExpect(jsonPath("$.affectedLines").value(1));
+                mvc.perform(get(reservationRoot+"/"+reservationId).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.state").value(cancel?"RELEASED":"FULFILLED"));
+                mvc.perform(get(reservationRoot).secure(true).cookie(owner).param("orderId",standard.toString()).param("state","ACTIVE"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
                 var committedStandard=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                 mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.affectedLines").value(0));
@@ -4197,7 +4339,7 @@ class IamNativeHttpQualificationTest {
             }
             assertThat(documentedParams).as(key+" parameters").containsExactlyElementsOf(handlerParams);
         }
-        assertThat(documented).hasSize(102).containsExactlyElementsOf(handlers.keySet());
+        assertThat(documented).hasSize(108).containsExactlyElementsOf(handlers.keySet());
         var galleryPaths=paths.entrySet().stream().filter(e->e.getKey().toString().contains("/gallery")).toList();
         assertThat(galleryPaths).hasSize(4);
         for(var entry:galleryPaths)for(var method:((java.util.Map<?,?>)entry.getValue()).entrySet()){
@@ -5855,7 +5997,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(346);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(356);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");
