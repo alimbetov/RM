@@ -2050,6 +2050,11 @@
           },
           "reversePicked": {
             "type": "boolean"
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Tenant-scoped stable catalog SKU of the booked item; no CATALOG_READ or independent catalog browsing grant."
           }
         },
         "required": [
@@ -2057,7 +2062,8 @@
           "itemId",
           "quantity",
           "picked",
-          "reversePicked"
+          "reversePicked",
+          "sku"
         ]
       },
       "PickingIncident": {

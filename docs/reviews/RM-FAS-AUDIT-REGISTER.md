@@ -191,3 +191,15 @@ Existing mandatory native HTTP methods extended, no new route or permission. Rec
 ### GAZ PACK D / FC.05 quarantine discovery candidate
 
 FC.03/04 lifecycle: existing mandatory inventory HTTP fixture drains stock by write-off, checks archive blocker before drain, archives SKU and transitions both empty warehouses to CLOSED through owner HTTP, then reopens exact historical receipt/transfer and lists with independent fingerprints. FC.05/FE-BPA-014: existing warehouse returns GET gains optional returned-line booked SKU and order filters under unchanged SALES_ORDER_READ + INVENTORY_STOCK_READ + assigned warehouse. The actual quarantine journey now verifies positive and empty combined filters, bounded page, denied buyer/foreign warehouse, post-resolution queue removal and historical detail/replay for RESTOCK and DISPOSE. No new route or mutation permission. Equal timestamp forced fixture and exact-SHA execution remain pending; no AUDITED promotion. Production HOLD.
+
+### GAZ PACK E.1 — FC.06 / FC.07 owner read candidates
+
+| Operation | Candidate evidence | Disposition |
+|---|---|---|
+| GET /api/v1/tenants/{tenantId}/iam/members/search | Existing INVITED + userId filter; enterpriseVersionedInvitationAndDomainAdmission journey | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/iam/members/{userId} | Add latestInvitation alongside membership rowVersion; owner reads current invitation, generation and CAS values; denied employee; cancel and reopen terminal state | QUALIFICATION_PENDING |
+| POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel | Same journey builds cancellation from discovered data, stale replay rejected | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding | Existing CRM/TASKS/QR responsibility review and offboard/rehire journeys retained | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking | Tenant-scoped booked item SKU in progress, existing warehouse and reservation fences; buyer and foreign warehouse denied; SQL oracle; reviewed Picking OpenAPI | QUALIFICATION_PENDING |
+
+No new route or permission. Barcode has no authoritative source in existing catalog model and is not fabricated. Historical invitation generations beyond latest and explicit expired-generation runtime coverage remain open. FC.08 confirmed catalog list and buyer service-line discovery missing; separate route/contract package required. No AUDITED promotion or production admission.

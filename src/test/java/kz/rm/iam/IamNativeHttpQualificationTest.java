@@ -3159,7 +3159,15 @@ class IamNativeHttpQualificationTest {
         mvc.perform(get(pickingQueue).secure(true).cookie(buyer)).andExpect(status().isForbidden());
         mvc.perform(get(pickingQueue.replace(warehouse.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(get(pickingQueue.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner)).andExpect(status().isForbidden());
-        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeQueue,"Picking queue page, filters and denials");
+        String bookedSku=jdbc.queryForObject("SELECT sku FROM crm.cat_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,itemId);
+        mvc.perform(get(picking).secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.lines[0].itemId").value(itemId.toString()))
+            .andExpect(jsonPath("$.lines[0].sku").value(bookedSku));
+        mvc.perform(get(picking).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        mvc.perform(get(picking.replace(warehouse.toString(),UUID.randomUUID().toString())).secure(true).cookie(owner))
+            .andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeQueue,"Picking queue page, filters and SKU scope denials");
 
         long version=jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,tenant,order);
         mvc.perform(write(put(picking+"/assignee"),owner,oc)
@@ -6418,10 +6426,24 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,oc)).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("IAM_MEMBERSHIP_STATUS_CONFLICT"));
         mvc.perform(write(post(accept),cancelled,cc).content(decision)).andExpect(status().isForbidden());
-        String cancel=root+"/invitations/"+withdrawn.get("invitationId").asText()+"/cancel";
-        String cancelBody="{\"userId\":\""+cancelledId+"\",\"generation\":"+withdrawn.get("generation").asLong()+",\"expectedVersion\":"+withdrawn.get("rowVersion").asLong()+",\"membershipVersion\":0}";
+        // Fresh owner UI discovers the current invitation from the member list/detail,
+        // without retaining either create response or assuming a membership version.
+        mvc.perform(get(root+"/members/search").secure(true).cookie(owner).param("status","INVITED").param("userId",cancelledId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].userId").value(cancelledId));
+        var outgoing=mapper.readTree(mvc.perform(get(root+"/members/"+cancelledId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.latestInvitation.status").value("PENDING"))
+            .andExpect(jsonPath("$.latestInvitation.invitationId").value(withdrawn.get("invitationId").asText()))
+            .andReturn().getResponse().getContentAsString());
+        mvc.perform(get(root+"/members/"+cancelledId).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        var latest=outgoing.path("latestInvitation");
+        String cancel=root+"/invitations/"+latest.path("invitationId").asText()+"/cancel";
+        String cancelBody="{\"userId\":\""+cancelledId+"\",\"generation\":"+latest.path("generation").asLong()+",\"expectedVersion\":"+latest.path("rowVersion").asLong()+",\"membershipVersion\":"+outgoing.path("member").path("rowVersion").asLong()+"}";
         mvc.perform(write(post(cancel),owner,oc).content(cancelBody)).andExpect(status().isOk());
         mvc.perform(write(post(cancel),owner,oc).content(cancelBody)).andExpect(status().isConflict());
+        mvc.perform(get(root+"/members/"+cancelledId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.latestInvitation.status").value("CANCELLED"))
+            .andExpect(jsonPath("$.latestInvitation.rowVersion").value(latest.path("rowVersion").asLong()+1));
         mvc.perform(get(me+"/invitations/versioned").secure(true).cookie(cancelled)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(write(post(root+"/invitations/"+withdrawn.get("invitationId").asText()+"/accept"),cancelled,cc)
             .content("{\"generation\":1,\"expectedVersion\":0}")).andExpect(status().isConflict());
