@@ -2769,6 +2769,18 @@ class IamNativeHttpQualificationTest {
             mvc.perform(get(historyPath).secure(true).cookie(employee).param("calculationId",finalId))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
             NativeBusinessInvariantEvidence.unchanged(jdbc,revokedFxReadSnapshot,"revoked FX reads have no effect");
+
+            // Seller command admission uses the same current grant as recovery reads.
+            mvc.perform(write(put(anchorPath),employee,ec).content(anchorBody))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(write(put(guardrail),employee,ec).content(limits))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(write(post(calculations),employee,ec).content(currentCalculationBody))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(write(post(finalDecision),employee,ec).content(approveCalculation))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,revokedFxReadSnapshot,"revoked FX commands have no effect");
+
             mvc.perform(write(put(fxManageGrant),owner,oc)).andExpect(status().isNoContent());
             var restoredFxReadSnapshot=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(get(configPath).secure(true).cookie(employee))
@@ -2776,6 +2788,28 @@ class IamNativeHttpQualificationTest {
             mvc.perform(get(historyPath).secure(true).cookie(employee).param("calculationId",finalId))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].decision.id").value(decisionReceipt.get("id").asText()));
             NativeBusinessInvariantEvidence.unchanged(jdbc,restoredFxReadSnapshot,"restored FX reads have no effect");
+
+            // After regrant the same session reaches domain CAS/receipt guards.
+            // Deliberately stale inputs cannot create a new commercial revision.
+            mvc.perform(write(put(anchorPath),employee,ec).content(anchorBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_POLICY_STALE"));
+            mvc.perform(write(put(guardrail),employee,ec).content(limits))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2B_GUARDRAIL_STALE"));
+            mvc.perform(write(post(calculations),employee,ec).content(currentCalculationBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_POLICY_STALE"));
+            mvc.perform(write(post(finalDecision),employee,ec).content(approveCalculation))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_DECISION_CONFLICT"));
+            // The independently admitted second tenant cannot mutate first-tenant evidence.
+            mvc.perform(write(put(foreignFxRoot+"/policy"),owner,oc).content(anchorBody))
+                .andExpect(status().isNotFound());
+            mvc.perform(write(put(foreignFxRoot+"/guardrails"),owner,oc).content(limits))
+                .andExpect(status().isNotFound());
+            mvc.perform(write(post(otherTenantRoot+"/fx/calculations"),owner,oc).content(finalCalculationBody))
+                .andExpect(status().isForbidden());
+            mvc.perform(write(post(otherTenantRoot+"/fx/calculations/"+finalId+"/decision"),owner,oc).content(approveCalculation))
+                .andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,restoredFxReadSnapshot,"FX command admission failures have no effect");
+
             for(var entry:fxEvidence.entrySet())
                 assertThat(jdbc.queryForList("SELECT md5(to_jsonb(t)::text) FROM crm."+entry.getKey()+" t WHERE tenant_id=? AND offer_id=? ORDER BY id",String.class,tenant,acceptedOffer))
                     .isEqualTo(entry.getValue());
