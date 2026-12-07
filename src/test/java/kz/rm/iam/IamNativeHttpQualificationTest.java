@@ -3692,17 +3692,17 @@ class IamNativeHttpQualificationTest {
                     .andReturn().getResponse().getContentAsString());
                 UUID contactId=UUID.fromString(contact.get("id").asText());
                 UUID offerId=UUID.fromString(offer.get("id").asText());
-                long version=jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",Long.class,tenant,offerId);
+                long manualOfferVersion=jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",Long.class,tenant,offerId);
                 String manualBody=mapper.writeValueAsString(java.util.Map.of("customerId",manualCustomer,"contactId",contactId,
                     "expectedContactVersion",contact.get("rowVersion").asLong(),"requestKey","r02_"+UUID.randomUUID(),
-                    "lines",java.util.List.of(java.util.Map.of("offerId",offerId,"quantity",1,"expectedOfferVersion",version))));
+                    "lines",java.util.List.of(java.util.Map.of("offerId",offerId,"quantity",1,"expectedOfferVersion",manualOfferVersion))));
                 mvc.perform(write(post(standardRoot),buyer,bc).content(manualBody)).andExpect(status().isForbidden());
                 UUID standard;
                 if(cancel){
                     var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                     byte[] lookup=context.getBean(EmailIdentityCrypto.class).lookup(manualEmail);
-                    String stale=manualBody.replace("\"expectedOfferVersion\":"+version,
-                        "\"expectedOfferVersion\":"+(version+1));
+                    String stale=manualBody.replace("\"expectedOfferVersion\":"+manualOfferVersion,
+                        "\"expectedOfferVersion\":"+(manualOfferVersion+1));
                     assertThat(stale).isNotEqualTo(manualBody);
                     mvc.perform(write(post(standardRoot),owner,oc).content(stale))
                         .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_RECONFIRM_REQUIRED"));
@@ -3755,10 +3755,10 @@ class IamNativeHttpQualificationTest {
                             return crypto.decrypt(rs.getBytes(1));},ownerId);
                     Cookie recovered=loginForLifecycle(ownerEmail,"long http password 123","198.51.100.93");
                     var recoveredCsrf=csrfCookie();
-                    var beforeRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    var beforeManualReceiptRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                     mvc.perform(write(post(standardRoot),recovered,recoveredCsrf).content(manualBody))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(standard.toString()));
-                    NativeBusinessInvariantEvidence.unchanged(jdbc,beforeRecovery,"FC01 new session receipt recovery");
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,beforeManualReceiptRecovery,"FC01 new session receipt recovery");
 
                     String grant=root+"/roles/"+role+"/permissions/SALES_ORDER_CREATE";
                     mvc.perform(write(delete(grant),owner,oc)).andExpect(status().isNoContent());
