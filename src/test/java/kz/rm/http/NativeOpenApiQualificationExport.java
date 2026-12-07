@@ -227,6 +227,24 @@ public final class NativeOpenApiQualificationExport {
                 require(manual!=null,"Missing reviewed Order QR contract "+key);
                 verifyCrmContract(key,manual,inferred);
             }
+            if("NativeNotificationController".equals(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Notification contract "+key);
+                verifyCrmContract(key,manual,inferred);
+                var success=map(map(manual.get("responses")).get("200"));
+                var result=crmJsonSchema(success);
+                if(key.equals("GET /api/v1/tenants/{tenantId}/notifications"))
+                    result=map(map(map(result.get("properties")).get("items")).get("items"));
+                if(key.equals("GET /api/v1/tenants/{tenantId}/notifications")
+                    ||key.equals("GET /api/v1/tenants/{tenantId}/notifications/{notificationId}")){
+                    var readAt=map(map(result.get("properties")).get("readAt"));
+                    require(readAt.get("anyOf") instanceof List<?> alternatives
+                        && alternatives.stream().map(NativeOpenApiQualificationExport::map)
+                            .anyMatch(a->"null".equals(a.get("type"))),
+                        "Notification readAt must admit unread null "+key);
+                }
+                require("no-store".equals(map(map(map(success.get("headers")).get("Cache-Control")).get("schema")).get("const")),
+                    "Notification response must be no-store "+key);
+            }
             if("InventoryStockController".equals(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed Inventory stock contract "+key);
                 verifyCrmContract(key,manual,inferred);

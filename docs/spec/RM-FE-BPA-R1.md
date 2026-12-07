@@ -2082,3 +2082,8 @@ Base d22be9061 fully GREEN (26/26; Exact-SHA run 47846491967, manifest artifact 
 ### 34.60. RM-GAZ-FC.01-RQ.2 — strict DTO fix reconciliation
 
 This detached candidate is based on PR #40 head 8300d027, preserving the exact strict ManualLine wire admission and regression tests. Thirteen implementation/test/contract blobs transferred unchanged from a927d089 after confirming no concurrent edits to those paths. Shared documentation merged without replacing PR history. 356 Native routes, 349 SESSION, 195 unsafe, 1256 negative checks. CI on 8300d027: module H2 success; domain H2/PostgreSQL still running at observation. No branch movement, no runtime evidence on this candidate, no FAS acceptance.
+
+
+### 34.61. PACK-MERGE-FINAL — Notification contract parity hardening
+
+Apply existing reviewed controller binding, success DTO and Problem media reconciliation to all four NativeNotificationController handlers. Require explicit nullable readAt on list/detail and no-store on success, and add missing default typed error in reviewed document. No shared verifier relaxation. Actual PR #40 head 8300d027 now module H2, domain H2 and populated PostgreSQL PII PASS; full PostgreSQL integration running at observation. This candidate remains detached and uncompiled. No FAS acceptance.
