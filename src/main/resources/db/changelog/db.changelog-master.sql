@@ -10015,3 +10015,38 @@ CREATE TRIGGER trg_return_proof_key_no_truncate BEFORE TRUNCATE ON crm.sales_ret
 REVOKE ALL ON crm.sales_return_proof_key FROM PUBLIC;
 --rollback DROP TRIGGER trg_return_proof_key_no_truncate ON crm.sales_return_proof_key;
 --rollback DROP TRIGGER trg_return_proof_key_immutable ON crm.sales_return_proof_key;
+
+
+--changeset rm:0301-task-event-redundant-order-index dbms:postgresql splitStatements:false
+-- The unique version constraint already provides the same ordered B-tree.
+-- Preserve the constraint, FK target, immutable event history and all other indexes.
+-- Fail closed on unexpected schema drift instead of dropping a different index.
+DO $$
+BEGIN
+ IF NOT EXISTS (
+  SELECT 1
+  FROM pg_constraint c
+  JOIN pg_index u ON u.indexrelid=c.conindid
+  JOIN pg_index d ON d.indexrelid=to_regclass('crm.idx_task_event_order')
+  JOIN pg_class ui ON ui.oid=u.indexrelid
+  JOIN pg_class di ON di.oid=d.indexrelid
+  JOIN pg_am am ON am.oid=ui.relam
+  WHERE c.conrelid='crm.task_event'::regclass AND c.conname='uq_task_event_version'
+    AND c.contype='u' AND c.convalidated AND NOT c.condeferrable
+    AND u.indrelid=c.conrelid AND d.indrelid=c.conrelid
+    AND u.indisunique AND u.indimmediate AND NOT d.indisunique
+    AND u.indisvalid AND u.indisready AND u.indislive
+    AND d.indisvalid AND d.indisready AND d.indislive
+    AND ui.relam=di.relam AND am.amname='btree'
+    AND u.indnkeyatts=3 AND u.indnatts=3 AND d.indnkeyatts=3 AND d.indnatts=3
+    AND u.indkey=d.indkey AND u.indclass=d.indclass
+    AND u.indcollation=d.indcollation AND u.indoption=d.indoption
+    AND u.indpred IS NULL AND d.indpred IS NULL
+    AND u.indexprs IS NULL AND d.indexprs IS NULL
+    AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid=d.indexrelid)
+ ) THEN
+  RAISE EXCEPTION 'TASK_EVENT_ORDER_INDEX_EQUIVALENCE_REQUIRED';
+ END IF;
+END $$;
+DROP INDEX crm.idx_task_event_order;
+--rollback CREATE INDEX idx_task_event_order ON crm.task_event(tenant_id,task_id,new_version);

@@ -208,6 +208,20 @@ class TaskCalendarPgConcurrencyQualificationTest {
         assertThat(only(t,DateBasis.DUE,false)).isEqualTo(after);
     }
     @Test void f201CompletionBothOrdersAndRollback()throws Exception{
+        // The remaining unique B-tree must be ready and valid, including its
+        // role as the projection source-version FK target. No duplicate index.
+        assertThat(jdbc.queryForObject("SELECT to_regclass('crm.idx_task_event_order') IS NULL",Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid='crm.task_event'::regclass AND c.conname='uq_task_event_version'
+              AND c.contype='u' AND c.convalidated AND i.indisunique AND i.indisvalid AND i.indisready
+            """,Long.class)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint c JOIN pg_constraint u ON u.conindid=c.conindid
+            WHERE c.conrelid='crm.task_timing_projection'::regclass AND c.contype='f'
+              AND u.conrelid='crm.task_event'::regclass AND u.conname='uq_task_event_version'
+              AND c.convalidated
+            """,Long.class)).isEqualTo(1L);
         completion(true,false);clock.at(BASE);completion(false,false);clock.at(BASE);completion(false,true);
     }
     private void archive(boolean readerFirst)throws Exception{
