@@ -2111,3 +2111,7 @@ Outgoing invitation discovery uses existing owner member search and detail; deta
 ### GAZ FC.08 — Packaging discovery candidate
 
 Added three bounded GET collections: tenant packaging catalog (optional active), seller order packaging, and buyer order packaging by current QR. All reuse existing owner permission or live buyer ownership; persisted service line names/prices/revision are independent of catalog changes. Buyer decisionAllowed is advisory and commands reauthorize. Existing service and HTTP journeys extend discovery through acceptance and republish. Route inventory and reviewed Commerce contract updated atomically. Exact-SHA/FAS pending.
+
+### GAZ E.3 — FC.09/10 candidate
+
+Historical metric window exposes existing snapshot reader for one scope and 1..12 distinct anchors, preserving null and source evidence, rejecting duplicate resolved periods. Personal and manager Radar targets reuse authorized task detail/history. Positive window, mixed-metric dashboard, report/non-task navigation and current-SHA acceptance remain open.

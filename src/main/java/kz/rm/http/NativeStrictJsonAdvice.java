@@ -91,7 +91,8 @@ public class NativeStrictJsonAdvice extends RequestBodyAdviceAdapter {
                 boolean fxTargets=type==kz.rm.fx.auto.FxAutoGovernanceController.Draft.class
                         && entry.getKey().equals("targets")
                         && elementType==kz.rm.fx.auto.FxAutoGovernanceController.Target.class;
-                boolean analyticalDates=type==kz.rm.intelligence.IntelligenceController.PatternInput.class
+                boolean analyticalDates=(type==kz.rm.intelligence.IntelligenceController.PatternInput.class
+                        ||type==kz.rm.intelligence.IntelligenceController.WindowInput.class)
                         && entry.getKey().equals("anchors") && elementType==java.time.LocalDate.class;
                 boolean manualLines=type==kz.rm.sales.SalesOrderController.ManualOrderRequest.class
                         && entry.getKey().equals("lines")

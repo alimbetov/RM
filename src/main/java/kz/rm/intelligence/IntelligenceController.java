@@ -38,6 +38,13 @@ public class IntelligenceController {
         }
     }
 
+    public record WindowInput(@NotNull @Valid MetricInput scope,
+        @NotNull @Size(min=1,max=12) List<@NotNull LocalDate> anchors) {}
+    public record WindowPoint(LocalDate anchor,AuthorizedAnalyticalReadService.Result result) {}
+    public record MetricWindow(List<WindowPoint> points) {
+        public MetricWindow {points=List.copyOf(points);}
+    }
+
     public record PatternInput(@NotNull @Valid MetricInput scope,
         @NotNull @Size(min=2,max=12) List<@NotNull LocalDate> anchors,
         @NotNull @Positive Integer policyVersion,
@@ -57,6 +64,22 @@ public class IntelligenceController {
             @PathVariable UUID tenantId,@Valid @RequestBody MetricInput input){
         return sessions.withActorReadCommitted(NativeSessionCookie.require(request),
             actor->reader.read(actor,tenantId,input.query()));
+    }
+
+    @PostMapping("/metrics/window")
+    public MetricWindow window(HttpServletRequest request,@PathVariable UUID tenantId,
+            @Valid @RequestBody WindowInput input){
+        return sessions.withActorReadCommitted(NativeSessionCookie.require(request),actor->{
+            var dates=List.copyOf(input.anchors());
+            if(dates.isEmpty()||dates.size()>12||new java.util.HashSet<>(dates).size()!=dates.size())
+                throw new IllegalArgumentException("ANALYTICAL_WINDOW_SIZE");
+            var results=reader.readWindow(actor,tenantId,input.scope().query(),dates);
+            if(results.size()!=dates.size())throw new IllegalStateException("ANALYTICAL_WINDOW_INCOMPLETE");
+            if(results.stream().map(AuthorizedAnalyticalReadService.Result::period).distinct().count()!=results.size())
+                throw new IllegalArgumentException("ANALYTICAL_DUPLICATE_PERIOD");
+            return new MetricWindow(java.util.stream.IntStream.range(0,dates.size())
+                .mapToObj(i->new WindowPoint(dates.get(i),results.get(i))).toList());
+        });
     }
 
     @PostMapping("/conclusions/pattern")

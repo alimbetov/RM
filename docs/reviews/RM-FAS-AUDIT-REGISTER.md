@@ -213,3 +213,9 @@ No new route or permission. Barcode has no authoritative source in existing cata
 | GET /api/v1/buyer/orders/{publicRef}/packaging | verified current buyer/QR, immutable offered price/name after catalog change, decisionAllowed current state, paging and foreign actor denial | QUALIFICATION_PENDING |
 
 Extend existing service and native HTTP journeys; route/security allowlist 356→359, reviewed Commerce 27→30, seller order 10→11. Existing mutation contracts and lock order unchanged. Actual runtime and evidence pending; no AUDITED or admission promotion.
+
+### GAZ PACK E.3 — FC.09/10 candidate
+
+POST /api/v1/tenants/{tenantId}/intelligence/metrics/window: same metric scope, 1..12 anchors, existing authorized read-only RR snapshot, unchanged value/quality/period/proof/source revision, strict dates and duplicate period rejection. Structural OpenAPI and negative HTTP scenarios extended. Positive PostgreSQL and multi-metric dashboard remain pending.
+
+FC10: existing personal/manager overdue signal taskId and sourceVersion now drive actual detail/history reopen; fresh scope and revoke denials; existing reschedule/completion scenarios retained. No generic resolver or mutation authority. Non-task and report target qualification remains open. Native routes 359→360. Per-operation FAS QUALIFICATION_PENDING; no AUDITED promotion.

@@ -62,6 +62,7 @@ public class RmNativeHttpSecurity {
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
                         "/api/v1/tenants/{tenantId}/notifications/{notificationId}/read",
                         "/api/v1/tenants/{tenantId}/intelligence/metrics/query",
+                        "/api/v1/tenants/{tenantId}/intelligence/metrics/window",
                         "/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern",
                         "/api/v1/tenants/{tenantId}/intelligence/conclusions/factors").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,

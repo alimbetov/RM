@@ -1146,6 +1146,20 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.nextCursor.actorId").doesNotExist())
             .andExpect(jsonPath("$.nextCursor.tenantId").doesNotExist())
             .andReturn().getResponse().getContentAsString());
+        var signal=signals.path("items").get(0);
+        String radarTarget=taskPath+"/"+signal.path("taskId").asText();
+        var beforeTarget=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(get(radarTarget).secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(signal.path("taskId").asText()))
+            .andExpect(jsonPath("$.version").value(signal.path("sourceVersion").asLong()));
+        mvc.perform(get(radarTarget+"/history").secure(true).cookie(employee)).andExpect(status().isOk());
+        mvc.perform(get(taskPath+"/manager/"+signal.path("taskId").asText()).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(signal.path("sourceVersion").asLong()));
+        mvc.perform(get(taskPath+"/manager/"+signal.path("taskId").asText()).secure(true).cookie(employee))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(radarTarget.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(employee))
+            .andExpect(status().isForbidden());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTarget,"FC10 Radar task target reopen");
         mvc.perform(get(mine).secure(true).cookie(employee).param("limit","1")
             .param("afterDueAt",signals.get("nextCursor").get("lastDueAt").asText())
             .param("afterTaskId",signals.get("nextCursor").get("lastTaskId").asText()))
@@ -1258,6 +1272,8 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         String staffRead=root+"/roles/"+staffRole+"/permissions/TASK_READ";
         mvc.perform(write(delete(staffRead),owner,ownerCsrf)).andExpect(status().isNoContent());
+        mvc.perform(get(radarTarget).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(get(radarTarget+"/history").secure(true).cookie(employee)).andExpect(status().isForbidden());
         for(String path:java.util.List.of(mine,taskPath+"/calendar",taskPath+"/"+firstTaskId+"/timing"))
             mvc.perform(get(path).secure(true).cookie(employee))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -5896,6 +5912,15 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
         mvc.perform(write(post(root+"/metrics/query"),actor,csrf).content(scope))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        String window="{\"scope\":%s,\"anchors\":%s}";
+        for(String invalid:java.util.List.of("[]","[null]","[20260101]","[\"2026-02-30\"]",
+                "[\"2026-01-01\",\"2026-01-01\"]",
+                "["+"\"2026-01-01\",".repeat(12)+"\"2026-01-02\"]"))
+            mvc.perform(write(post(root+"/metrics/window"),actor,csrf).content(window.formatted(scope,invalid)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(write(post(root+"/metrics/window"),actor,csrf)
+            .content(window.formatted(scope,"[\"2026-01-01\",\"2026-01-02\"]")))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     @Test void everyNativeRouteRejectsInvalidAdmissionWithStableProblems() throws Exception {
@@ -6296,7 +6321,7 @@ class IamNativeHttpQualificationTest {
             assertThat(paths.get(path).get("post").get("responses").get("409").get("content").has("application/problem+json")).isTrue();
         assertThat(paths.get("/api/v1/iam/me/profile").get("get").get("responses").get("404").get("content").has("application/problem+json")).isTrue();
         var reconciliation=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(output.resolve("rm-native-v1-reconciliation.json")));
-        assertThat(reconciliation.get("routes").asInt()).isEqualTo(359);
+        assertThat(reconciliation.get("routes").asInt()).isEqualTo(360);
         for(String reportPath:java.util.List.of("/reports","/reports/{instanceId}","/reports/{instanceId}/content","/radar/reports")){
             var operation=paths.get("/api/v1/tenants/{tenantId}"+reportPath).get("get");
             assertThat(operation.get("x-rm-admission").asText()).isEqualTo("SESSION");
@@ -6340,6 +6365,14 @@ class IamNativeHttpQualificationTest {
         var metricResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/query")
             .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
         assertThat(metricResponse.get("properties").get("value").get("anyOf").get(1).get("type").asText()).isEqualTo("null");
+        var windowOperation=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/window").get("post");
+        var windowInput=windowOperation.get("requestBody").get("content").get("application/json").get("schema");
+        assertThat(windowInput.get("properties").get("anchors").get("maxItems").asInt()).isEqualTo(12);
+        assertThat(windowInput.get("properties").get("anchors").get("items").get("format").asText()).isEqualTo("date");
+        var windowResult=windowOperation.get("responses").get("200").get("content").get("application/json").get("schema")
+            .get("properties").get("points").get("items").get("properties").get("result").get("properties");
+        assertThat(windowResult.get("value").get("anyOf").get(1).get("type").asText()).isEqualTo("null");
+        assertThat(windowResult.has("sourceRevision")).isTrue();
         var conclusionResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern")
             .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
         assertThat(conclusionResponse.get("properties").get("decisionEligibility").get("const").asText()).isEqualTo("BLOCKED");

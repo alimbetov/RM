@@ -10,6 +10,8 @@ class NativeAnalyticalJsonQualificationTest {
     private void dates(String json){
         NativeStrictJsonAdvice.validateRecord(parser.readTree("{\"anchors\":"+json+"}"),
             IntelligenceController.PatternInput.class);
+        NativeStrictJsonAdvice.validateRecord(parser.readTree("{\"anchors\":"+json+"}"),
+            IntelligenceController.WindowInput.class);
     }
     @Test void analyticalDateListHasExplicitStrictWireContract(){
         assertThatCode(()->dates("[\"2026-01-01\",\"2026-01-02\"]")).doesNotThrowAnyException();
