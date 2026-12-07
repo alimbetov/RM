@@ -121,6 +121,17 @@ class TaskTimingCompletionQualificationTest {
         return x.id();
     }
     @Test void e01ExactHalfAndAdjacentMicroseconds()throws Exception{
+        // The cached immutable bounds retain the exact inclusive UTC range.
+        Instant min=Instant.parse("0001-01-01T00:00:00Z");
+        Instant max=Instant.parse("9999-12-31T23:59:59.999999Z");
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->TaskTimingQueryService.requireSupported(min));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->TaskTimingQueryService.requireSupported(max));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->TaskTimingQueryService.requireSupported(min.plusNanos(1)));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->TaskTimingQueryService.requireSupported(max.minusNanos(1)));
+        assertThatThrownBy(()->TaskTimingQueryService.requireSupported(min.minusNanos(1)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("TASK_RADAR_TIMESTAMP_RANGE_INVALID");
+        assertThatThrownBy(()->TaskTimingQueryService.requireSupported(max.plusNanos(1)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("TASK_RADAR_TIMESTAMP_RANGE_INVALID");
         var t=tenant();var due=BASE.plusSeconds(100);
         UUID a=completed(t,due,BASE.plusSeconds(50).minusNanos(1000));
         UUID b=completed(t,due,BASE.plusSeconds(50));
