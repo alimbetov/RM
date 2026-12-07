@@ -170,6 +170,28 @@ jobs:
           restore
           trap - EXIT
           python3 .github/scripts/verify_rm_radar_r6.py
+      - name: R6 controlled resource attribution (diagnostic only)
+        if: always() && steps.radar_debug.outcome == 'success'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/radar-bisect-surefire
+          report=target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
+          original=$(mktemp)
+          had_original=false
+          if test -f "$report"; then
+            mv "$report" "$original"
+            had_original=true
+          fi
+          restore() {
+            if test -f "$report"; then mv "$report" target/radar-bisect-surefire/; fi
+            if test "$had_original" = true; then mv "$original" "$report"; else rm -f "$original"; fi
+          }
+          trap restore EXIT
+          mvn -B -ntp -Dtest=TaskCalendarPgPerformanceQualificationTest#f213HundredThousandTasksWithHistoryAndMixedCommands -Drm.radar.f2.performance=true -Drm.radar.r6.performance=true -Drm.radar.r6.debug=true -Drm.radar.bisect=true -Drm.tasks.timing-projection.writer-enabled=true -Drm.tasks.timing-projection.incremental-enabled=true test
+          restore
+          trap - EXIT
+          python3 .github/scripts/verify_rm_radar_bisect.py
       - name: Independent competition diagnostics (including failed workloads)
         if: always()
         run: |
@@ -185,6 +207,8 @@ jobs:
             target/radar-r3-writer/
             target/radar-r6-performance/
             target/radar-r6-surefire/
+            target/radar-bisect/
+            target/radar-bisect-surefire/
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgPerformanceQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskCalendarPgConcurrencyQualificationTest.xml
             target/surefire-reports/TEST-kz.rm.tasks.TaskTimingProjectionPgQualificationTest.xml

@@ -23,7 +23,8 @@ class TaskCalendarPgPerformanceQualificationTest {
     private static final Instant CUT=BASE.plusSeconds(10*86400);
     private static final boolean R6=Boolean.getBoolean("rm.radar.r6.performance");
     private static final boolean DEBUG=R6&&Boolean.getBoolean("rm.radar.r6.debug");
-    private static final Path REPORT=Path.of(R6?"target/radar-r6-performance":"target/radar-calendar-performance");
+    private static final boolean BISECT=Boolean.getBoolean("rm.radar.bisect");
+    private static final Path REPORT=Path.of(BISECT?"target/radar-bisect":R6?"target/radar-r6-performance":"target/radar-calendar-performance");
     private static final int COMMANDS_PER_BLOCK=3000, MIN_OVERLAPPING_READS=100;
     // Owner-approved 2026-12-07: indexed R6 only; canonical gate remains 10%.
     private static final double R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT=15.0;
@@ -341,6 +342,13 @@ class TaskCalendarPgPerformanceQualificationTest {
     }
     private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand,
             java.util.function.Function<VerifiedActor,List<Item>> candidate,List<Item> expected)throws Exception{
+        return commands(t,task,version,count,mixed,firstCommand,candidate,expected,0);
+    }
+    // Pacing exists only in the separate diagnostic mode. Original R6
+    // overload passes zero and still runs its reader without a rate cap.
+    private Block commands(Tenant t,UUID task,long[] version,int count,boolean mixed,CountDownLatch firstCommand,
+            java.util.function.Function<VerifiedActor,List<Item>> candidate,List<Item> expected,long readPeriodNs)throws Exception{
+        if(readPeriodNs<0||(!BISECT&&readPeriodNs!=0))throw new IllegalArgumentException("BISECT_RATE_ONLY");
         AtomicBoolean stop=new AtomicBoolean();CountDownLatch started=new CountDownLatch(1);
         List<Long> times=new ArrayList<>();
         List<RadarCompetitionIntervals.Span> commandSpans=new ArrayList<>(),readSpans=new ArrayList<>();
@@ -351,9 +359,16 @@ class TaskCalendarPgPerformanceQualificationTest {
                 List<Long> reads=new ArrayList<>();
                 if(!mixed){started.countDown();return reads;}
                 long cpuStart=threadCpu();
+                long previousStart=0;
                 while(!stop.get()){
+                    if(readPeriodNs>0&&!reads.isEmpty()){
+                        long remaining;
+                        while(!stop.get()&&(remaining=readPeriodNs-(System.nanoTime()-previousStart))>0)
+                            java.util.concurrent.locks.LockSupport.parkNanos(remaining);
+                        if(stop.get())break;
+                    }
                     var actor=t.staff();var f=filter(true);
-                    long start=System.nanoTime();
+                    long start=System.nanoTime();previousStart=start;
                     var items=candidate==null?calendar.listMine(actor,t.id(),f,100,null).items():candidate.apply(actor);
                     long end=System.nanoTime();reads.add(end-start);readSpans.add(new RadarCompetitionIntervals.Span(start,end));
                     assertThat(items).hasSize(100);
@@ -691,11 +706,82 @@ class TaskCalendarPgPerformanceQualificationTest {
         finally{Files.writeString(REPORT.resolve("diagnostics-after.txt"),diagnostics());}
     }
 
+
+    // Same runner, tenant, hot task, writer, snapshot-independent completed
+    // page and transaction envelope. Two reversed repetitions per rate.
+    // IAM_ONLY performs the identical live admission but no business SELECT;
+    // the synthetic reference is returned solely to reuse the harness.
+    // This is diagnostic attribution, not a qualifying product read.
+    private void bisect(Population population)throws Exception{
+        assertThat(R6&&DEBUG&&writer.enabled()).isTrue();
+        assertThat(Boolean.getBoolean("rm.tasks.timing-projection.incremental-enabled")).isTrue();
+        seedProjection(population.dense());seedProjection(population.sparse());
+        jdbc.execute("ANALYZE crm.task_timing_projection");
+        var t=population.dense();var task=create(t,BASE.plusSeconds(40*86400));long[] version={task.version()};
+        var reference=page(t,filter(true),100,null);
+        assertThat(reference.items()).hasSize(100);
+        var f=reference.appliedFilter();var cutoff=reference.evaluatedAt();
+        var canonical=TaskCalendarQueryService.prepareQuery(true,f,cutoff,t.id(),t.staffId(),100,null);
+        var indexed=TaskCalendarQueryService.prepareIndexedProjection(f,cutoff,t.id(),t.staffId(),100,null,false);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);
+        java.util.function.Function<String,java.util.function.Function<VerifiedActor,List<Item>>> reader=arm->actor->tx.execute(status->{
+            UUID user=actor.userId();
+            assertThat(user).isEqualTo(t.staffId());
+            readAuthorization.requireTaskRead(user,t.id());
+            var rows=switch(arm){
+                case "canonical" -> sqlPage(canonical);
+                case "indexed" -> sqlPage(indexed);
+                case "iam-only" -> reference.items();
+                default -> throw new IllegalArgumentException("BISECT_ARM");
+            };
+            actor.userId();
+            return List.copyOf(rows.subList(0,Math.min(100,rows.size())));
+        });
+        for(String arm:List.of("canonical","indexed","iam-only")){
+            var candidate=reader.apply(arm);
+            assertThat(candidate.apply(t.staff())).containsExactlyElementsOf(reference.items());
+            commands(t,task.id(),version,20,true,null,candidate,reference.items());
+        }
+        commands(t,task.id(),version,20,false);
+        var summary=new StringBuilder("block,rate,repeat,arm,commands,reads,overlap,elapsed_ns,writer_p95_ms,reader_p95_ms\n");
+        int block=0;
+        for(int rate:new int[]{50,100}){
+            for(int repeat=1;repeat<=2;repeat++){
+                var order=repeat==1?List.of("baseline","canonical","indexed","iam-only"):
+                    List.of("iam-only","indexed","canonical","baseline");
+                for(String arm:order){
+                    boolean mixed=!arm.equals("baseline");
+                    String name="bisect-block"+(++block);
+                    beginDebugBlock(name);
+                    var b=commands(t,task.id(),version,1500,mixed,null,mixed?reader.apply(arm):null,
+                        mixed?reference.items():null,mixed?1_000_000_000L/rate:0);
+                    endDebugBlock(name,b);
+                    RadarCompetitionIntervals.write(REPORT,block,b.commandSpans(),b.readSpans());
+                    int overlap=RadarCompetitionIntervals.overlapCount(b.commandSpans(),b.readSpans());
+                    long elapsed=b.commandSpans().getLast().end()-b.commandSpans().getFirst().start();
+                    assertThat(b.commands()).hasSize(1500);
+                    if(mixed)assertThat(overlap).as(name+" actual overlap").isGreaterThanOrEqualTo(20);
+                    else assertThat(b.reads()).isEmpty();
+                    summary.append(String.format(Locale.ROOT,"%d,%d,%d,%s,%d,%d,%d,%d,%.9f,%.9f%n",
+                        block,rate,repeat,arm,b.commands().size(),b.reads().size(),overlap,elapsed,
+                        p(b.commands(),.95),mixed?p(b.reads(),.95):0.0));
+                    Files.writeString(REPORT.resolve("blocks.csv"),summary);
+                }
+            }
+        }
+        assertThat(projectedVersion(t,task.id())).isEqualTo(version[0]);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",Long.class,t.id(),task.id())).isEqualTo(version[0]+1);
+        assertThat(reconciliation.observe(t.id()).completeAtObservation()).isTrue();
+        assertThat(page(t,filter(true),100,null).items()).containsExactlyElementsOf(reference.items());
+        Files.writeString(REPORT.resolve("parity.txt"),"canonical/indexed=exact; version/event/projection=exact; reconciliation=complete\n");
+    }
+
     @Test void f211OneThousandTasksWithHistory()throws Exception{workload(populate(1000));}
     @Test void f212TenThousandTasksWithHistory()throws Exception{workload(populate(10000));}
     @Test void f213HundredThousandTasksWithHistoryAndMixedCommands()throws Exception{
         var population=populate(100000);
-        if(R6)r6(population);
+        if(BISECT)bisect(population);
+        else if(R6)r6(population);
         else org.junit.jupiter.api.Assertions.assertAll(()->workload(population),()->mixed(population));
     }
 }
