@@ -91,10 +91,9 @@ public class ReportingHierarchyService {
     public void requireManagementScope(VerifiedActor manager,UUID tenant){
         if(manager==null||tenant==null)throw new SecurityException("REPORTING_MANAGER_REQUIRED");
         UUID actor=manager.userId();
-        var permit=auth.requireForCommand(actor,tenant,DomainPermission.TASK_MANAGE);
-        auth.requireTaskReadAfterManagement(permit);
+        var role=auth.requireTaskManagementScope(actor,tenant);
         if(!Set.of(OrganizationMembershipEntity.Role.OWNER,OrganizationMembershipEntity.Role.ADMIN,
-                OrganizationMembershipEntity.Role.MANAGER).contains(permit.role()))
+                OrganizationMembershipEntity.Role.MANAGER).contains(role))
             throw new SecurityException("REPORTING_MANAGER_REQUIRED");
         manager.userId();
     }

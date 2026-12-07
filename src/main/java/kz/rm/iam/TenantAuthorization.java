@@ -293,6 +293,13 @@ public class TenantAuthorization {
         if(!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive())
             throw new IllegalStateException("Transactional synchronization required");
+        lockTaskActorAndTenant(actorId,tenantId);
+        requireFreshTaskRead(actorId,tenantId);
+    }
+
+    // Shared task-only fence. The fresh grant statement must execute AFTER
+    // these locks, including when a lock has waited for a status writer.
+    private void lockTaskActorAndTenant(UUID actorId,UUID tenantId){
         if(postgres) {
             // A materialized actor CTE supplies an ACTIVE row before the
             // outer LockRows node locks a workspace. Both FOR SHARE locks
@@ -325,7 +332,70 @@ public class TenantAuthorization {
         } else {
             lockActorAndTenant(actorId,tenantId);
         }
-        requireFreshTaskRead(actorId,tenantId);
+    }
+
+    private record TaskManagementGrants(UUID organizationId,OrganizationMembershipEntity.Role role,
+                                        boolean enforced,boolean manage,boolean read) {}
+
+    /**
+     * Task management admission only. Consolidate the two fresh grant checks
+     * and membership lookup after the same account/workspace locks.
+     * Keep the existing JPA stale-state checks as an independent fail-closed
+     * guard; this is not a cache or a reusable permission decision.
+     */
+    @Transactional(propagation=Propagation.MANDATORY)
+    OrganizationMembershipEntity.Role requireTaskManagementScope(UUID actorId,UUID tenantId){
+        if(!postgres){
+            var permit=requireForCommand(actorId,tenantId,DomainPermission.TASK_MANAGE);
+            requireTaskReadAfterManagement(permit);
+            return permit.role();
+        }
+        if(actorId==null||tenantId==null)throw new SecurityException("Authenticated actor and tenant required");
+        if(!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive())
+            throw new IllegalStateException("Transactional synchronization required");
+        lockTaskActorAndTenant(actorId,tenantId);
+        TaskManagementGrants grants=jdbc.query("""
+            SELECT w.organization_id,m.role,
+                   COALESCE(cfg.enforced,FALSE) AS enforced,
+                   COALESCE(g.can_manage,FALSE) AS can_manage,
+                   COALESCE(g.can_read,FALSE) AS can_read
+            FROM public.iam_workspace w
+            JOIN public.iam_org_membership m
+              ON m.organization_id=w.organization_id AND m.user_id=?
+            LEFT JOIN public.iam_tenant_rbac_config cfg ON cfg.tenant_id=w.id
+            CROSS JOIN LATERAL (
+                SELECT bool_or(p.permission_code='TASK_MANAGE') AS can_manage,
+                       bool_or(p.permission_code='TASK_READ') AS can_read
+                FROM public.iam_tenant_user_role a
+                JOIN LATERAL (
+                    SELECT r.id FROM public.iam_tenant_role r
+                    WHERE r.tenant_id=a.tenant_id AND r.id=a.role_id AND r.active=TRUE
+                    OFFSET 0
+                ) r ON TRUE
+                JOIN LATERAL (
+                    SELECT p.permission_code FROM public.iam_tenant_role_permission p
+                    WHERE p.tenant_id=a.tenant_id AND p.role_id=r.id
+                      AND p.permission_code IN ('TASK_MANAGE','TASK_READ')
+                    OFFSET 0
+                ) p ON TRUE
+                WHERE a.tenant_id=w.id AND a.user_id=m.user_id
+            ) g
+            WHERE w.id=? AND w.kind='ORGANIZATION' AND w.status='ACTIVE'
+              AND m.status='ACTIVE'
+              AND EXISTS(SELECT 1 FROM public.iam_user_account u
+                         WHERE u.id=m.user_id AND u.principal_kind='HUMAN')
+            """,rs->rs.next()?new TaskManagementGrants(rs.getObject(1,UUID.class),
+                OrganizationMembershipEntity.Role.valueOf(rs.getString(2)),
+                rs.getBoolean(3),rs.getBoolean(4),rs.getBoolean(5)):null,actorId,tenantId);
+        if(grants==null)throw new SecurityException("Active organization membership required");
+        var checked=require(actorId,tenantId,DomainPermission.TASK_MANAGE,
+            new TaskGrantAdmission(grants.role(),grants.enforced(),grants.manage()));
+        if(!grants.organizationId().equals(checked.organizationId())||grants.role()!=checked.role())
+            throw new SecurityException("Stale membership decision");
+        if(grants.enforced()?!grants.read():!permitted(DomainPermission.TASK_READ,grants.role()))
+            throw new SecurityException("Tenant RBAC permission denied");
+        return checked.role();
     }
 
     // A command permit has already acquired the same account and workspace
@@ -417,6 +487,10 @@ public class TenantAuthorization {
     }
 
     public Decision require(UUID actorId, UUID tenantId, DomainPermission permission) {
+        return require(actorId,tenantId,permission,null);
+    }
+
+    private Decision require(UUID actorId,UUID tenantId,DomainPermission permission,TaskGrantAdmission freshTaskGrant) {
         if (actorId == null || tenantId == null || permission == null)
             throw new SecurityException("Authenticated actor, tenant and permission required");
         if (permission==DomainPermission.EVT_WORKER_DISCOVER)
@@ -448,7 +522,7 @@ public class TenantAuthorization {
             // TASK_READ. Keep JPA actor/workspace/membership checks above
             // and requireForCommand's separate fresh-member and lock checks.
             // No cached permissions, no grant from membership alone under RBAC.
-            TaskGrantAdmission admission=queryTaskGrant(actorId,tenantId,permission);
+            TaskGrantAdmission admission=freshTaskGrant!=null?freshTaskGrant:queryTaskGrant(actorId,tenantId,permission);
             if(admission==null)
                 throw new SecurityException("Active organization membership required");
             if(admission.role()!=membership.getRole())

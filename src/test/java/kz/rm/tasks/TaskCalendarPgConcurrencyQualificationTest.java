@@ -264,6 +264,48 @@ class TaskCalendarPgConcurrencyQualificationTest {
         revoke(true);clock.at(BASE);revoke(false);
         clock.at(BASE);hierarchyTransfer(true);
         clock.at(BASE);hierarchyTransfer(false);
+        for(var permission:List.of(DomainPermission.TASK_MANAGE,DomainPermission.TASK_READ)){
+            clock.at(BASE);managementRevoke(true,permission);
+            clock.at(BASE);managementRevoke(false,permission);
+        }
+        clock.at(BASE);managementSplitGrants();
+    }
+
+    private void managementRevoke(boolean commandFirst,DomainPermission permission)throws Exception{
+        var t=tenant();var x=create(t,BASE.plusSeconds(100));var old=ledger(t);
+        UUID role=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+              ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code=?
+            """,UUID.class,t.id(),t.manager().userId(),permission.name());
+        String key="f2-management-"+UUID.randomUUID();
+        Runnable command=()->tasks.reschedule(t.manager(),t.id(),x.id(),BASE.plusSeconds(200),0,key);
+        Runnable revoke=()->roles.revoke(t.owner(),t.id(),role,permission);
+        if(commandFirst)blockedSchedule(command,revoke,null);
+        else blockedSchedule(revoke,command,"Tenant RBAC permission denied");
+        var after=ledger(t);
+        if(commandFirst){
+            assertThat(after.events()).hasSize(old.events().size()+1);
+            assertThat(only(t,DateBasis.DUE,false).sourceVersion()).isEqualTo(1);
+        }else assertThat(after).isEqualTo(old);
+        assertThatThrownBy(command::run).isInstanceOf(SecurityException.class)
+            .hasMessage("Tenant RBAC permission denied");
+        assertThat(ledger(t)).isEqualTo(after);
+    }
+
+    private void managementSplitGrants()throws Exception{
+        var t=tenant();var x=create(t,BASE.plusSeconds(100));
+        UUID original=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+              ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_READ'
+            """,UUID.class,t.id(),t.manager().userId());
+        roles.revoke(t.owner(),t.id(),original,DomainPermission.TASK_READ);
+        var extra=roles.createRole(t.owner(),t.id(),"TASK_SPLIT_"+UUID.randomUUID().toString().substring(0,8).toUpperCase(),"Split read");
+        roles.grant(t.owner(),t.id(),extra.id(),DomainPermission.TASK_READ);
+        roles.assign(t.owner(),t.id(),t.manager().userId(),extra.id());
+        assertThat(tasks.reschedule(t.manager(),t.id(),x.id(),BASE.plusSeconds(200),0,
+            "f2-split-"+UUID.randomUUID()).version()).isEqualTo(1);
     }
 
     /** A different manager gains reporting scope only after the hierarchy writer
