@@ -23,8 +23,10 @@ class NotificationInboxService {
     public record Item(UUID id,UUID rule,long revision,UUID event,String plainText,Instant createdAt,Instant readAt) {}
     private final JdbcTemplate jdbc;
     private final TenantAuthorization authorization;
-    NotificationInboxService(JdbcTemplate jdbc,TenantAuthorization authorization){
-        this.jdbc=jdbc;this.authorization=authorization;
+    private final kz.rm.sales.SalesNotificationTargetReadPort targets;
+    NotificationInboxService(JdbcTemplate jdbc,TenantAuthorization authorization,
+            kz.rm.sales.SalesNotificationTargetReadPort targets){
+        this.jdbc=jdbc;this.authorization=authorization;this.targets=targets;
     }
     public List<Item> list(VerifiedActor actor,UUID tenant,int limit){
         if(limit<1 || limit>100)throw new IllegalArgumentException("EVT_INBOX_LIMIT");
@@ -76,7 +78,7 @@ class NotificationInboxService {
     }
 
     @Transactional(propagation=Propagation.MANDATORY)
-    public Item nativeDetail(VerifiedActor actor,UUID tenant,UUID id){
+    public NotificationDetailDto nativeDetail(VerifiedActor actor,UUID tenant,UUID id){
         requireNative(actor);
         UUID recipient=admit(actor,tenant);
         Item item=jdbc.query("""
@@ -84,8 +86,12 @@ class NotificationInboxService {
             FROM crm.evt_notification WHERE tenant_id=? AND recipient_id=? AND id=?
             """,rs->rs.next()?map(rs):null,tenant,recipient,id);
         if(item==null)throw new SecurityException("EVT_INBOX_DENIED");
+        // Recipient ownership is established before resolving the persisted event.
+        UUID order=targets.requirePlacedOrder(actor,tenant,item.event());
         actor.userId();
-        return item;
+        return new NotificationDetailDto(item.id(),item.rule(),item.revision(),item.event(),
+            item.plainText(),item.createdAt(),item.readAt(),
+            new NotificationDetailDto.Target(NotificationDetailDto.TargetType.SALES_ORDER,order));
     }
 
     @Transactional(propagation=Propagation.MANDATORY)

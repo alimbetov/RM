@@ -185,6 +185,11 @@ final class NativeRuntimeContractQualification {
             "RECEIPT","RECEIPT","RECEIPT",id,"ORDER",id,id,time),
             "id","tenantId","locationId","itemId","delta","beforeQuantity","afterQuantity","movementKind","reasonCode",
             "businessReasonCode","actorUserId","sourceType","sourceId","reservationId","recordedAt");
+        var notification=new kz.rm.evt.NotificationDetailDto(id,id,1,id,"Synthetic notification",time,null,
+            new kz.rm.evt.NotificationDetailDto.Target(kz.rm.evt.NotificationDetailDto.TargetType.SALES_ORDER,id));
+        fields(mapper,notification,"id","rule","revision","event","plainText","createdAt","readAt","target");
+        fields(mapper,notification.target(),"type","id");
+        assertThat(mapper.valueToTree(notification.target()).path("type").asText()).isEqualTo("SALES_ORDER");
         var transferHeader=new kz.rm.inventory.dto.StockTransferDto(id,id,id,id,id,BigDecimal.ONE,id,time);
         var transferOut=new kz.rm.inventory.dto.InventoryMovementDto(id,id,id,id,BigDecimal.ONE.negate(),
             BigDecimal.ONE,BigDecimal.ZERO,"TRANSFER","TRANSFER_OUT",null,id,"TRANSFER",id,null,time);

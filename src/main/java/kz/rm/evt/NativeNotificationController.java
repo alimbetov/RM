@@ -37,7 +37,7 @@ public class NativeNotificationController {
         return sessions.withActor(NativeSessionCookie.require(request),a->service().nativeUnread(a,tenantId));
     }
     @GetMapping("/{notificationId}")
-    public NotificationInboxService.Item detail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID notificationId){
+    public NotificationDetailDto detail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID notificationId){
         return sessions.withActor(NativeSessionCookie.require(request),a->service().nativeDetail(a,tenantId,notificationId));
     }
     @PostMapping("/{notificationId}/read")

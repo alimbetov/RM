@@ -171,3 +171,15 @@ Base_dev integration: PR #40 merge a2cf3ea1 and PACK merge a14fc710 preserve sou
 | GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId} | Existing detail and revoke assertions | Positive state and related-order journey evidence |
 
 Production HOLD. Register actual exact-SHA results separately; H2 and PG artifacts from prior SHAs cannot qualify the integrated HEAD.
+
+### GAZ FC.11-R.1–5 — recipient notification target resolution candidate
+
+| Operation | Candidate evidence | Disposition |
+|---|---|---|
+| GET /api/v1/tenants/{tenantId}/notifications | AuthorizedPlacedPreviewQualificationTest.nativeInboxJoinsAdmissionAndAcknowledgesOncePg — bounded list and no target in summaries | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/notifications/unread-count | Same test — unread before/after ACK | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/notifications/{notificationId} | Same test — source event distinct from order ID, literal template, recipient and tenant ownership, typed target, absent ID, revoke/restore, no implicit ACK; SALES canonical V2 digest and owner validation; NativeRuntimeContractQualification + reviewed OpenAPI | QUALIFICATION_PENDING |
+| POST /api/v1/tenants/{tenantId}/notifications/{notificationId}/read | Same test — rollback, first timestamp, replay, recipient and current grants | QUALIFICATION_PENDING |
+| GET /api/v1/tenants/{tenantId}/sales/orders/{orderId} | Same test — target reopen under fresh SALES_ORDER_READ, denial after revoke | QUALIFICATION_PENDING |
+
+Scope: existing SALES ORDER_PLACED Native qualification only. Detail-only additive contract; no new route, production grant, report delivery or preview authority. Existing EVT mandatory method inventory unchanged. Current code candidate is not executed evidence; independent exact-SHA PostgreSQL and full FAS acceptance remain required. No AUDITED promotion; production HOLD.

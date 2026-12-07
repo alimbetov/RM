@@ -333,7 +333,7 @@
         "tags": [
           "notifications"
         ],
-        "description": "Qualification only; requires Native and EVT in-app gates, current EVT_INBOX_READ and SALES_ORDER_READ; own recipient and tenant only. Disabled or inaccessible returns 403. Source event is an opaque identifier, not a deep-link or authority. Text must render as plain text. Read acknowledgement is idempotent.",
+        "description": "Qualification only; requires Native and EVT in-app gates, current EVT_INBOX_READ and SALES_ORDER_READ; own recipient and tenant only. The persisted SALES ORDER_PLACED canonical event is verified before returning the typed target. The target is an identifier, not a grant; open the existing SALES order detail route under current authorization. Missing or inaccessible source is denied; integrity failure is not a successful target. No implicit read acknowledgement. Text must render as plain text.",
         "parameters": [
           {
             "name": "tenantId",
@@ -404,6 +404,25 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "target": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "SALES_ORDER"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "id"
+                      ]
                     }
                   },
                   "required": [
@@ -413,7 +432,8 @@
                     "event",
                     "plainText",
                     "createdAt",
-                    "readAt"
+                    "readAt",
+                    "target"
                   ]
                 }
               }

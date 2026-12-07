@@ -1055,7 +1055,7 @@ class AuthorizedPlacedPreviewQualificationTest {
         roles.assign(f.owner(),f.tenant(),other,f.recipientRole());
         Source source=placed(f);
         var draft=eventPolicies.create(f.operator(),f.tenant(),
-            new EventPolicyService.DraftInput(null,"Order {{order.id}}",Set.of(recipient)));
+            new EventPolicyService.DraftInput(null,"New order received",Set.of(recipient)));
         roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_INAPP_QUALIFY);
         roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.EVT_INBOX_READ);
         dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
@@ -1064,13 +1064,36 @@ class AuthorizedPlacedPreviewQualificationTest {
         var cookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,token);
         var otherCookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,otherToken);
         var get=org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+        String orderPath="/api/v1/tenants/"+f.tenant()+"/sales/orders/"+source.order();
+        String notificationFingerprint=jdbc.queryForObject(
+            "SELECT md5(to_jsonb(n)::text) FROM crm.evt_notification n WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),id);
+        String orderFingerprint=jdbc.queryForObject(
+            "SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),source.order());
+        assertNotEquals(source.event(),source.order());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie).param("unreadOnly","true"))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(1))
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].id").value(id.toString()));
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].id").value(id.toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].target").doesNotExist());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(1));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
-            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.event").value(source.event().toString()));
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.event").value(source.event().toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("New order received"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.type").value("SALES_ORDER"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.order.id").value(source.order().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+UUID.randomUUID()).secure(true).cookie(cookie))
+            .andExpect(get.isForbidden());
+        assertEquals(notificationFingerprint,jdbc.queryForObject(
+            "SELECT md5(to_jsonb(n)::text) FROM crm.evt_notification n WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),id));
+        assertEquals(orderFingerprint,jdbc.queryForObject(
+            "SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),source.order()));
+        assertNull(inboxReadAt(f.tenant(),id));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(otherCookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(otherCookie))
@@ -1093,12 +1116,20 @@ class AuthorizedPlacedPreviewQualificationTest {
         for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
             roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            if(permission==DomainPermission.SALES_ORDER_READ)
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie)).andExpect(get.isForbidden());
             mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isForbidden());
             assertEquals(first,inboxReadAt(f.tenant(),id));
             roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);
         }
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/tenants/"+UUID.randomUUID()+"/notifications").secure(true).cookie(cookie))
             .andExpect(get.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/tenants/"+UUID.randomUUID()+"/notifications/"+id).secure(true).cookie(cookie))
+            .andExpect(get.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()));
+        assertEquals(first,inboxReadAt(f.tenant(),id));
         assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,f.tenant()));
     }
 
