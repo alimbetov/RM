@@ -3685,9 +3685,10 @@ class IamNativeHttpQualificationTest {
                 .content("{\"name\":\"Manual order customer\"}")).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString()).get("id").asText());
             for(boolean cancel:java.util.List.of(true,false)){
+                String manualEmail="r02-"+UUID.randomUUID()+"@example.kz";
                 var contact=mapper.readTree(mvc.perform(write(post(prefix+"/crm/contacts"),owner,oc)
                     .content(mapper.writeValueAsString(java.util.Map.of("customerId",manualCustomer,"name","Contact",
-                        "email","r02-"+UUID.randomUUID()+"@example.kz")))).andExpect(status().isCreated())
+                        "email",manualEmail)))).andExpect(status().isCreated())
                     .andReturn().getResponse().getContentAsString());
                 UUID contactId=UUID.fromString(contact.get("id").asText());
                 UUID offerId=UUID.fromString(offer.get("id").asText());
@@ -3696,9 +3697,46 @@ class IamNativeHttpQualificationTest {
                     "expectedContactVersion",contact.get("rowVersion").asLong(),"requestKey","r02_"+UUID.randomUUID(),
                     "lines",java.util.List.of(java.util.Map.of("offerId",offerId,"quantity",1,"expectedOfferVersion",version))));
                 mvc.perform(write(post(standardRoot),buyer,bc).content(manualBody)).andExpect(status().isForbidden());
-                UUID standard=UUID.fromString(mapper.readTree(mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("PLACED"))
-                    .andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+                UUID standard;
+                if(cancel){
+                    var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    byte[] lookup=context.getBean(EmailIdentityCrypto.class).lookup(manualEmail);
+                    String stale=manualBody.replace("\"expectedOfferVersion\":"+version,
+                        "\"expectedOfferVersion\":"+(version+1));
+                    assertThat(stale).isNotEqualTo(manualBody);
+                    mvc.perform(write(post(standardRoot),owner,oc).content(stale))
+                        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRICE_RECONFIRM_REQUIRED"));
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 stale price");
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",
+                        Integer.class,lookup)).isZero();
+                    if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+                        NativeBusinessInvariantEvidence.failManualOrderFinalQrInsert(jdbc,tenant,
+                            ()->mvc.perform(write(post(standardRoot),owner,oc).content(manualBody)).andReturn());
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 final QR insert rollback");
+                        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",
+                            Integer.class,lookup)).isZero();
+                    }
+                    // Two independent HTTP transactions compete for the same receipt.
+                    var start=new java.util.concurrent.CountDownLatch(1);
+                    var ready=new java.util.concurrent.CountDownLatch(2);
+                    java.util.concurrent.Callable<UUID> create=()->{
+                        ready.countDown();w3Await(start);
+                        return UUID.fromString(new tools.jackson.databind.ObjectMapper().readTree(
+                            mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
+                                .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("PLACED"))
+                                .andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+                    };
+                    try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+                        var first=pool.submit(create);var second=pool.submit(create);
+                        try{w3Await(ready);}finally{start.countDown();}
+                        standard=first.get(60,java.util.concurrent.TimeUnit.SECONDS);
+                        assertThat(second.get(60,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(standard);
+                    }
+                }else{
+                    standard=UUID.fromString(mapper.readTree(mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("PLACED"))
+                        .andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
+                }
                 mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(standard.toString()));
                 assertThat(jdbc.queryForObject("""
@@ -3707,6 +3745,28 @@ class IamNativeHttpQualificationTest {
                     WHERE m.tenant_id=? AND m.order_id=? AND m.seller_user_id=? AND m.customer_id=? AND m.contact_id=?
                         AND o.buyer_user_id IS NULL
                     """,Integer.class,tenant,standard,ownerId,manualCustomer,contactId)).isEqualTo(1);
+                var placed=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                String changed=manualBody.replace("\"quantity\":1","\"quantity\":2");
+                assertThat(changed).isNotEqualTo(manualBody);
+                mvc.perform(write(post(standardRoot),owner,oc).content(changed)).andExpect(status().isBadRequest());
+                NativeBusinessInvariantEvidence.unchanged(jdbc,placed,"FC01 changed request key replay");
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=? AND order_id=?",
+                    Integer.class,tenant,standard)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                    Integer.class,tenant,standard)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? AND event_type='PLACED'",
+                    Integer.class,tenant,standard)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=? AND subject_id=? AND source_kind='ORDER_PLACED'",
+                    Integer.class,tenant,standard)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_qr_reference WHERE tenant_id=? AND order_id=?",
+                    Integer.class,tenant,standard)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=?",
+                    Integer.class,tenant,standard)).isZero();
+                assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM public.iam_email_delivery_outbox d
+                    JOIN crm.sales_order o ON o.pending_email_identity_id=d.email_identity_id
+                    WHERE o.tenant_id=? AND o.id=?
+                    """,Integer.class,tenant,standard)).isEqualTo(1);
                 String commandPath=standardRoot+"/"+standard;
                 assertThat(jdbc.queryForObject("SELECT fulfillment_mode FROM crm.sales_order WHERE tenant_id=? AND id=?",
                     String.class,tenant,standard)).isEqualTo("STANDARD");

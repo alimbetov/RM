@@ -142,3 +142,14 @@ Owner-approved ordinary push vs manual indexed saturation separation; historical
 
 ### Radar BISECT diagnostic scope follow-on — 2026-12-07
 At `f09fdd0ac41aa72979277fd3dc7b29e4df7d6ed2` [job 146514709853](https://github.com/alimbetov/RM/actions/runs/47785526020/job/146514709853), all mandatory operational Radar steps passed; BISECT failed minimum overlap 9/20. Separate this investigative step into manual dispatch as a follow-on engineering decision to the owner-approved indexed saturation separation. Push explicitly records BISECT NOT_EXECUTED. All mandatory functional and operational gates and manual diagnostic assertions retained. No new AUDITED or production admission. See [Radar review](RM-FAS-RADAR-R1.md).
+
+
+### GAZ FC.01 / FC.02 operation qualification checkpoint
+
+| Operation | Candidate evidence | Current disposition |
+|---|---|---|
+| GET /api/v1/buyer/price-proposals | IamNativeHttpQualificationTest paired quote admission; QrNegotiatedCheckoutQualificationTest.proposalDiscoveryIsBoundedScopedAndReopenable | QUALIFICATION_PENDING — exact-SHA artifact acceptance, effective expiry/revocation and journey scope not fully accepted |
+| GET /api/v1/tenants/{tenantId}/sales/price-proposals | Same owner and HTTP fixtures, scope/count/DTO/negative route contract | QUALIFICATION_PENDING — no accepted artifact entry |
+| POST /api/v1/tenants/{tenantId}/sales/orders | FC.01 candidate based on `48c8d93f87dc727deb7297932fde7d4b9c5f3364`; CrmR1aQualificationTest.manualOrderContactRequiresExplicitCreateAndPiiGrantsAndExactCustomer; IamNativeHttpQualificationTest R02-Q6 journey, concurrent replay/price drift/scoped PG failure and independent committed-state SQL | NEEDS_REWORK / QUALIFICATION_PENDING — feature candidate not executed; multi-actor/revocation/restart/OIDC evidence open |
+
+No new AUDITED row, no change in approved BSR denominator, no reuse of prior-SHA evidence as current admission. Production HOLD. See [GAZ execution record](../spec/RM-FE-BPA-R1.md) §§34.49–34.55.

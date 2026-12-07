@@ -38,6 +38,12 @@ public class NativeManualOrderCheckout {
         if(tenant==null||customer==null||contact==null||expectedContactVersion<0||lines==null||lines.isEmpty()
                 ||lines.size()>100||requestKey==null||!requestKey.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("Invalid manual order");
+        var unique=new java.util.HashSet<UUID>();
+        for(Line line:lines){
+            if(line==null||line.offerId()==null||line.quantity()<1||line.quantity()>1000
+                    ||line.expectedOfferVersion()<0||!unique.add(line.offerId()))
+                throw new IllegalArgumentException("Invalid or duplicate manual offer");
+        }
         var snapshot=List.copyOf(lines);
         String email=sessions.withActor(token,actor->{
             var selected=crm.manualOrderContact(actor,tenant,customer,contact);

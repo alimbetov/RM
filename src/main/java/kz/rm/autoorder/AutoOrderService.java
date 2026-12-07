@@ -205,7 +205,13 @@ public class AutoOrderService {
         // Legacy provisioning is in this SAME transaction: invalid price/store,
         // receipt conflict or a failed commit rolls it back with the order.
         BuyerProof buyerProof=buyer==null?null:lockVerifiedBuyer(buyer);
-        UUID legacyIdentity=buyer==null?(manual==null?emailIdentities.findOrProvision(normalized):
+        // Manual retries already hold the email stripe. A committed receipt is
+        // a hint to skip IAM provisioning, not authorization to return it.
+        // Always fence workspace and repeat seller/contact admission first.
+        boolean manualReplay=manual!=null&&Boolean.TRUE.equals(jdbc.query("""
+            SELECT 1 FROM crm.sales_checkout_receipt WHERE tenant_id=? AND idempotency_key=?
+            """,(org.springframework.jdbc.core.ResultSetExtractor<Boolean>)rs->rs.next(),tenant,idempotencyKey));
+        UUID legacyIdentity=buyer==null&&!manualReplay?(manual==null?emailIdentities.findOrProvision(normalized):
             emailIdentities.findOrProvisionForManualOrder(normalized,manual.accountHint())).identityId():null;
         lockStripe("crm.sales_checkout_lock", tenant + ":" + idempotencyKey);
         if(manual!=null){
@@ -220,6 +226,7 @@ public class AutoOrderService {
             if(buyer!=null)buyer.userId();
             return new CheckoutResult(existing.get(0));
         }
+        if(manualReplay)throw new IllegalStateException("Committed manual checkout receipt unavailable");
         // New checkout must be serialized with IAM tenant suspension.
         // Lock order: IAM identity/account -> checkout stripe -> workspace -> storefront -> offer -> catalogue.
         // Exact idempotent replay above remains available for previously accepted orders.

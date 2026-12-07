@@ -22,6 +22,7 @@ final class NativeBusinessInvariantEvidence {
         "crm.customer_interaction","crm.customer_interaction_event");
     private static final List<String> SALES_TABLES=List.of(
         "crm.sales_order","crm.sales_order_line","crm.sales_order_status_event","crm.sales_checkout_receipt",
+        "crm.sales_manual_order_origin",
         "crm.sales_order_qr_reference","crm.sales_order_pick_confirmation","crm.sales_reverse_pick_line",
         "crm.sales_picking_assignment",
         "crm.inv_stocktake","crm.inv_stocktake_line",
@@ -187,6 +188,19 @@ final class NativeBusinessInvariantEvidence {
             "THEN RAISE EXCEPTION 'Q27_PREDECESSOR_MISSING'; END IF; "+
             "RAISE EXCEPTION '"+MARKER+"'; END IF;";
         failAfterInsert(jdbc,"crm.sales_return_reception",body,command);
+    }
+
+    static void failManualOrderFinalQrInsert(JdbcTemplate jdbc,UUID tenant,Callable<MvcResult> command) throws Exception {
+        if(!postgres(jdbc))return;
+        String body="IF NEW.tenant_id='"+tenant+"'::uuid THEN "+
+            "IF NOT EXISTS (SELECT 1 FROM crm.sales_manual_order_origin m "+
+            "JOIN crm.sales_checkout_receipt r ON r.tenant_id=m.tenant_id AND r.order_id=m.order_id "+
+            "JOIN crm.sales_order o ON o.tenant_id=m.tenant_id AND o.id=m.order_id "+
+            "JOIN public.iam_email_delivery_outbox d ON d.email_identity_id=o.pending_email_identity_id "+
+            "WHERE m.tenant_id=NEW.tenant_id AND m.order_id=NEW.order_id) "+
+            "THEN RAISE EXCEPTION 'Q27_PREDECESSOR_MISSING'; END IF; "+
+            "RAISE EXCEPTION '"+MARKER+"'; END IF;";
+        failAfterInsert(jdbc,"crm.sales_order_qr_reference",body,command);
     }
 
     private static void failAfterInsert(JdbcTemplate jdbc,String table,String body,
