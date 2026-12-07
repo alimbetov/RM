@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """R6 evidence shape, measured overlap and SLA. Does not authorize read activation."""
+import argparse
 import csv
 import math
 from pathlib import Path
 import xml.etree.ElementTree as E
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--operational-only", action="store_true", help="Verify push scope; never certify indexed saturation")
+args = parser.parse_args()
 root = Path("target/radar-r6-performance")
+expected_mode = "operational-only" if args.operational_only else "full"
+assert (root / "r6-mode.txt").read_text().strip() == expected_mode
 # Owner-approved 2026-12-07: indexed R6 only; independently verify raw samples.
 R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT = 15.0
 
@@ -101,33 +107,40 @@ w,reads = overlap(repair,c),overlap(repair,r)
 assert w > 0 and reads > 0
 assert props("backfill-overlap.txt") == {"commandOverlap":str(w),"readerOverlap":str(reads)}
 assert props("backfill-coverage.txt") == {"missingBefore":"300","completeAfter":"true"}
-# Independently verify indexed competition too; it is not enough for
-# the Java assertion alone to pass. Preserve the original canonical gate.
-ib, im, ir = (samples(name) for name in ("indexed-command-baseline","indexed-command-mixed","indexed-mixed-reader"))
-assert len(ib) == len(im) == 9000 and len(ir) >= 100
-assert pct(ir,.95) <= 200
-indexed_degradation = (pct(im,.95)/pct(ib,.95)-1)*100
-assert indexed_degradation <= R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT
-iblocks, imblocks, ireads = [], [], []
-ioverlap = 0
-for i, is_mixed in enumerate((False,True,True,False,False,True),1):
-    c = intervals(i,"command","indexed-mixed-intervals/")
-    r = intervals(i,"read","indexed-mixed-intervals/")
-    assert len(c) == 3000
-    block = [b-a for a,b in c]
-    assert block == samples(f"indexed-command-block{i}")
-    (imblocks if is_mixed else iblocks).extend(block)
-    if is_mixed:
-        n = overlap(c,r)
-        assert n > 0
-        ioverlap += n
-        ireads.extend(b-a for a,b in r)
-    else:
-        assert not r
-assert iblocks == ib and imblocks == im and ireads == ir
-assert ioverlap >= 100
-print(f"RADAR_R6_INDEXED_MIXED commands=18000 reader_n={len(ir)} degradation={indexed_degradation:.3f}% reader_p95_ms={pct(ir,.95):.3f}")
+if args.operational_only:
+    # Missing stress evidence is an explicit scope exclusion, never a PASS.
+    assert not (root / "indexed-command-baseline-samples.csv").exists()
+    assert not (root / "indexed-command-mixed-samples.csv").exists()
+    assert not (root / "indexed-mixed-intervals").exists()
+    print("RADAR_R6_INDEXED_SATURATION NOT_EXECUTED; manual full qualification required")
+else:
+    # Independently verify indexed competition too; it is not enough for
+    # the Java assertion alone to pass. Preserve the original canonical gate.
+    ib, im, ir = (samples(name) for name in ("indexed-command-baseline","indexed-command-mixed","indexed-mixed-reader"))
+    assert len(ib) == len(im) == 9000 and len(ir) >= 100
+    assert pct(ir,.95) <= 200
+    indexed_degradation = (pct(im,.95)/pct(ib,.95)-1)*100
+    assert indexed_degradation <= R6_INDEXED_MAX_WRITER_DEGRADATION_PERCENT
+    iblocks, imblocks, ireads = [], [], []
+    ioverlap = 0
+    for i, is_mixed in enumerate((False,True,True,False,False,True),1):
+        c = intervals(i,"command","indexed-mixed-intervals/")
+        r = intervals(i,"read","indexed-mixed-intervals/")
+        assert len(c) == 3000
+        block = [b-a for a,b in c]
+        assert block == samples(f"indexed-command-block{i}")
+        (imblocks if is_mixed else iblocks).extend(block)
+        if is_mixed:
+            n = overlap(c,r)
+            assert n > 0
+            ioverlap += n
+            ireads.extend(b-a for a,b in r)
+        else:
+            assert not r
+    assert iblocks == ib and imblocks == im and ireads == ir
+    assert ioverlap >= 100
+    print(f"RADAR_R6_INDEXED_MIXED commands=18000 reader_n={len(ir)} degradation={indexed_degradation:.3f}% reader_p95_ms={pct(ir,.95):.3f}")
 for file in ("diagnostics-before.txt","diagnostics-after.txt"):
     assert (root/file).is_file()
 print(f"RADAR_R6_MIXED commands=18000 reader_n={len(reader)} degradation={degradation:.3f}% reader_p95_ms={pct(reader,.95):.3f}")
-print("RADAR_R6 evidence PASS: 320 paired reads; 18000 sustained commands; 3000 backfill commands")
+print(f"RADAR_R6 {expected_mode} evidence PASS: 320 paired reads; 18000 canonical sustained commands; 3000 backfill commands" + ("; 18000 indexed sustained commands" if not args.operational_only else "; indexed saturation NOT_EXECUTED"))

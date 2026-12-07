@@ -24,6 +24,9 @@ class TaskCalendarPgPerformanceQualificationTest {
     private static final boolean R6=Boolean.getBoolean("rm.radar.r6.performance");
     private static final boolean DEBUG=R6&&Boolean.getBoolean("rm.radar.r6.debug");
     private static final boolean BISECT=Boolean.getBoolean("rm.radar.bisect");
+    // Owner-approved: ordinary push qualifies bounded/reference paths;
+    // full indexed saturation is explicitly requested by manual CI.
+    private static final String R6_MODE=System.getProperty("rm.radar.r6.mode","full");
     private static final Path REPORT=Path.of(BISECT?"target/radar-bisect":R6?"target/radar-r6-performance":"target/radar-calendar-performance");
     private static final int COMMANDS_PER_BLOCK=3000, MIN_OVERLAPPING_READS=100;
     // Owner-approved 2026-12-07: indexed R6 only; canonical gate remains 10%.
@@ -690,6 +693,8 @@ class TaskCalendarPgPerformanceQualificationTest {
     }
 
     private void r6(Population population)throws Exception{
+        assertThat(R6_MODE).isIn("full","operational-only");
+        Files.writeString(REPORT.resolve("r6-mode.txt"),R6_MODE+"\n");
         assertThat(writer.enabled()).isTrue();
         assertThat(Boolean.getBoolean("rm.tasks.timing-projection.incremental-enabled")).isTrue();
         assertThat(jdbc.queryForObject("""
@@ -702,8 +707,14 @@ class TaskCalendarPgPerformanceQualificationTest {
         var pairs=new StringBuilder("density,limit,page,pair,order,canonical_ns,indexed_ns,semantic_equal\n");
         pairedRead(population.dense(),"dense",pairs);pairedRead(population.sparse(),"sparse",pairs);
         Files.writeString(REPORT.resolve("paired-read.csv"),pairs);
-        try{org.junit.jupiter.api.Assertions.assertAll(()->mixed(population),()->concurrentBackfill(population.dense()),()->indexedMixed(population));}
-        finally{Files.writeString(REPORT.resolve("diagnostics-after.txt"),diagnostics());}
+        try{
+            if("operational-only".equals(R6_MODE)){
+                System.out.println("RADAR_R6_INDEXED_SATURATION NOT_EXECUTED — manual full qualification required");
+                org.junit.jupiter.api.Assertions.assertAll(()->mixed(population),()->concurrentBackfill(population.dense()));
+            }else{
+                org.junit.jupiter.api.Assertions.assertAll(()->mixed(population),()->concurrentBackfill(population.dense()),()->indexedMixed(population));
+            }
+        }finally{Files.writeString(REPORT.resolve("diagnostics-after.txt"),diagnostics());}
     }
 
 

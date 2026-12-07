@@ -125,3 +125,7 @@ Status rules: NOT_AUDITED = no complete source review; SOURCE_REVIEWED = review 
 ## 5. Parallel update protocol
 
 Read latest register and HEAD before writing. Update only your module's rows; never remove another module's evidence. For changed audit scope move prior accepted evidence into historical/reopened disposition instead of erasing it. Use non-force expected-SHA branch update. A conflict requires a fresh read and merge of intended changes. Do not change this registry to claim execution you did not verify. Do not use registry-only commits to bypass exact-SHA qualification.
+
+
+### Radar R6 scope decision — 2026-12-07
+Owner-approved ordinary push vs manual indexed saturation separation; historical exact SHA 8cf2af6b57ed9f90356adf1a4420412a1be02d93 [failed full stress job](https://github.com/alimbetov/RM/actions/runs/47753506718/job/146411530955): indexed unlimited writer +37.167233708064586% vs 15%. Ordinary push excludes only indexed unlimited stress; canonical, paired parity, backfill, original functional/concurrency, integrated projection and native session gates remain mandatory. Manual full stress remains NOT_QUALIFIED and required before indexed runtime activation. Push GREEN is not full R6 or release admission. Existing audited operations unchanged; Radar remains PARTIAL / QUALIFICATION_PENDING. See [Radar review](RM-FAS-RADAR-R1.md).

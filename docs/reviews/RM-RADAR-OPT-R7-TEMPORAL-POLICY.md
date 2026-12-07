@@ -10,6 +10,6 @@ Status: PROPOSED / NOT ACTIVATED. Independent of R6 recovery.
 
 ## Independent acceptance
 1. Add temporal fixture spanning five years, at least 100k tasks, old unresolved/undated/overdue tasks, recent completion of old-created tasks, missing/invalid evidence and boundary cases (leap years, DST). Compare canonical results exactly, including IDs, evidence and ordering, to any proposed hot/historical union.
-2. Measure actual working-set size, indexes, shared blocks, WAL, p95/p99 and writes at 100k/1m/5m scale. Compare identical offered load; keep the existing R6 uncapped all-recent 100k gate separately mandatory (canonical 10%, indexed 15% owner-approved 2026-12-07).
+2. Measure actual working-set size, indexes, shared blocks, WAL, p95/p99 and writes at 100k/1m/5m scale. Compare identical offered load; keep canonical uncapped 100k at 10% mandatory on push; preserve full indexed uncapped 100k at 15% for manual capacity qualification before indexed production activation (owner-approved separation 2026-12-07).
 3. Review partitioning constraints: PostgreSQL unique/primary keys and referencing FKs require a compatible partition key strategy. No repartitioning or movement of canonical tasks/event ledger until populated migration, rollback, replay, lifecycle/security and evidence tests pass.
 4. Qualify hot/historical boundary movement under concurrent completion, reassign/revoke, backfill, restart and replay; no missing or duplicated data. Require exact-SHA evidence in FAS before activation.
