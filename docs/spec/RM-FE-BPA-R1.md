@@ -2087,3 +2087,7 @@ This detached candidate is based on PR #40 head 8300d027, preserving the exact s
 ### 34.61. PACK-MERGE-FINAL — Notification contract parity hardening
 
 Apply existing reviewed controller binding, success DTO and Problem media reconciliation to all four NativeNotificationController handlers. Require explicit nullable readAt on list/detail and no-store on success, and add missing default typed error in reviewed document. No shared verifier relaxation. Actual PR #40 head 8300d027 now module H2, domain H2 and populated PostgreSQL PII PASS; full PostgreSQL integration running at observation. This candidate remains detached and uncompiled. No FAS acceptance.
+
+### 34.62. FC.04-R — historical transfer detail repair
+
+PACK integrated at a14fc710 on base_dev by owner direction before full qualification. GET transfer detail returns existing header fields plus POSTED state and both persisted movement snapshots. Admission precedes tenant-scoped SQL; cardinality, SKU, source/target, actor, opposite deltas and before/after arithmetic are checked fail-closed. List and POST unchanged. Added HTTP/PG assertions for exact journal IDs and history unchanged after later receipt. Authored Foundation OpenAPI updated. No new route, command, migration, gate relaxation or FAS acceptance. Corruption injection, archived SKU/warehouse and full runtime evidence remain to qualify. FAS and production HOLD.

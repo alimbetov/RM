@@ -56,7 +56,7 @@ public class AuthenticatedInventoryQueries {
         if(actor==null)throw new SecurityException("Verified actor required");
         return history.transfers(actor.userId(),tenant,location,item,from,before,page,size);
     }
-    public kz.rm.inventory.dto.StockTransferDto transfer(VerifiedActor actor,UUID tenant,UUID id){
+    public kz.rm.inventory.dto.StockTransferDetailDto transfer(VerifiedActor actor,UUID tenant,UUID id){
         if(actor==null)throw new SecurityException("Verified actor required");
         return history.transfer(actor.userId(),tenant,id);
     }

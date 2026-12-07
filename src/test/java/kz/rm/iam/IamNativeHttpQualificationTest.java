@@ -171,7 +171,18 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].id").value(transferId));
         mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner())).andExpect(status().isOk())
             .andExpect(jsonPath("$.sourceLocationId").value(from.toString())).andExpect(jsonPath("$.targetLocationId").value(to.toString()))
-            .andExpect(jsonPath("$.quantity").value(3));
+            .andExpect(jsonPath("$.quantity").value(3))
+            .andExpect(jsonPath("$.status").value("POSTED"))
+            .andExpect(jsonPath("$.transferOut.reasonCode").value("TRANSFER_OUT"))
+            .andExpect(jsonPath("$.transferOut.locationId").value(from.toString()))
+            .andExpect(jsonPath("$.transferOut.delta").value(-3))
+            .andExpect(jsonPath("$.transferOut.beforeQuantity").value(10))
+            .andExpect(jsonPath("$.transferOut.afterQuantity").value(7))
+            .andExpect(jsonPath("$.transferIn.reasonCode").value("TRANSFER_IN"))
+            .andExpect(jsonPath("$.transferIn.locationId").value(to.toString()))
+            .andExpect(jsonPath("$.transferIn.delta").value(3))
+            .andExpect(jsonPath("$.transferIn.beforeQuantity").value(0))
+            .andExpect(jsonPath("$.transferIn.afterQuantity").value(3));
         mvc.perform(get(receipts+"/"+receiptId).secure(true).cookie(t.owner())).andExpect(status().isOk())
             .andExpect(jsonPath("$.delta").value(10));
         mvc.perform(get(receipts+"/"+transferId).secure(true).cookie(t.owner())).andExpect(status().isBadRequest());
@@ -193,6 +204,22 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,t.tenant(),from,item)).isEqualByComparingTo("7");
         assertThat(jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",java.math.BigDecimal.class,t.tenant(),to,item)).isEqualByComparingTo("3");
         NativeBusinessInvariantEvidence.unchanged(jdbc,posted,"GAZ discovery and exact transfer replay");
+        var original=mapper.readTree(mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        for(String reason:java.util.List.of("TRANSFER_OUT","TRANSFER_IN")){
+            UUID legId=jdbc.queryForObject("SELECT id FROM crm.inv_stock_movement WHERE tenant_id=? AND source_type='TRANSFER' AND source_id=? AND reason_code=?",
+                UUID.class,t.tenant(),UUID.fromString(transferId),reason);
+            String field=reason.equals("TRANSFER_OUT")?"transferOut":"transferIn";
+            assertThat(original.get(field).get("id").asText()).isEqualTo(legId.toString());
+        }
+        String laterReceipt=mapper.writeValueAsString(java.util.Map.of("locationId",to,"itemId",item,
+            "quantity",2,"requestKey","gaz-later-receive-"+UUID.randomUUID()));
+        mvc.perform(write(post(receipts),t.owner(),t.csrf()).content(laterReceipt)).andExpect(status().isOk());
+        var afterLaterWrite=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
+        var reopened=mapper.readTree(mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(reopened).isEqualTo(original);
+        NativeBusinessInvariantEvidence.unchanged(jdbc,afterLaterWrite,"FC04 immutable historical transfer detail");
     }
 
     @Test void notificationTransportFailsClosedWithoutEvtAdmission() throws Exception {

@@ -3,6 +3,7 @@ package kz.rm.inventory;
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.inventory.dto.StockBalanceDto;
+import kz.rm.inventory.dto.StockTransferDetailDto;
 import kz.rm.inventory.dto.InventoryMovementSearch;
 import kz.rm.inventory.dto.InventoryMovementDto;
 import kz.rm.inventory.dto.InventoryReservationEventDto;
@@ -188,15 +189,51 @@ class InventoryHistoryQueryService {
     }
 
     @Transactional
-    kz.rm.inventory.dto.StockTransferDto transfer(UUID actor,UUID tenant,UUID id) {
+    StockTransferDetailDto transfer(UUID actor,UUID tenant,UUID id) {
         admit(actor,tenant);
-        return jdbc.query("""
+        var header=jdbc.query("""
             SELECT id,tenant_id,source_location_id,target_location_id,item_id,quantity,posted_by,posted_at
             FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?
             """,rs->{
                 if(!rs.next())throw new IllegalArgumentException("Transfer not found in tenant");
                 return mapTransfer(rs);
             },tenant,id);
+        // Immutable journal; a third row is enough to reject unexpected cardinality.
+        var legs=jdbc.query("""
+            SELECT id,tenant_id,location_id,item_id,delta_quantity,balance_before,
+                   balance_after,movement_kind,reason_code,business_reason_code,
+                   actor_user_id,source_type,source_id,reservation_id,recorded_at
+            FROM crm.inv_stock_movement
+            WHERE tenant_id=? AND source_type='TRANSFER' AND source_id=?
+            ORDER BY id LIMIT 3
+            """,(rs,n)->new InventoryMovementDto(rs.getObject(1,UUID.class),
+                  rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
+                  rs.getObject(4,UUID.class),rs.getBigDecimal(5),rs.getBigDecimal(6),
+                  rs.getBigDecimal(7),rs.getString(8),rs.getString(9),rs.getString(10),
+                  rs.getObject(11,UUID.class),rs.getString(12),
+                  rs.getObject(13,UUID.class),rs.getObject(14,UUID.class),
+                  rs.getTimestamp(15).toInstant()),tenant,id);
+        if(legs.size()!=2)throw new IllegalStateException("Invalid transfer journal evidence");
+        var out=legs.stream().filter(l->"TRANSFER_OUT".equals(l.reasonCode())).findFirst().orElse(null);
+        var in=legs.stream().filter(l->"TRANSFER_IN".equals(l.reasonCode())).findFirst().orElse(null);
+        if(header.quantity()==null || header.quantity().signum()<=0
+                || header.sourceLocationId().equals(header.targetLocationId())
+                || !validTransferLeg(header,out,header.sourceLocationId(),header.quantity().negate())
+                || !validTransferLeg(header,in,header.targetLocationId(),header.quantity()))
+            throw new IllegalStateException("Invalid transfer journal evidence");
+        return StockTransferDetailDto.of(header,out,in);
+    }
+
+    private static boolean validTransferLeg(kz.rm.inventory.dto.StockTransferDto header,
+            InventoryMovementDto leg,UUID location,BigDecimal expectedDelta) {
+        return leg!=null && header.tenantId().equals(leg.tenantId())
+                && header.id().equals(leg.sourceId()) && "TRANSFER".equals(leg.sourceType())
+                && header.itemId().equals(leg.itemId()) && location.equals(leg.locationId())
+                && java.util.Objects.equals(header.postedBy(),leg.actorUserId())
+                && leg.delta()!=null && leg.delta().compareTo(expectedDelta)==0
+                && leg.beforeQuantity()!=null && leg.afterQuantity()!=null
+                && leg.beforeQuantity().signum()>=0 && leg.afterQuantity().signum()>=0
+                && leg.beforeQuantity().add(leg.delta()).compareTo(leg.afterQuantity())==0;
     }
 
     private static kz.rm.inventory.dto.StockTransferDto mapTransfer(java.sql.ResultSet rs) throws java.sql.SQLException {

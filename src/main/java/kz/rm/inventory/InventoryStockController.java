@@ -87,7 +87,7 @@ public class InventoryStockController {
     }
 
     @GetMapping("/transfers/{transferId}")
-    public StockTransferDto transferDetail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID transferId) {
+    public StockTransferDetailDto transferDetail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID transferId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.transfer(a,tenantId,transferId));
     }
 
