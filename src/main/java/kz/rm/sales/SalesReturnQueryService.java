@@ -83,11 +83,31 @@ public class SalesReturnQueryService {
     }
     @Transactional
     public List<Summary> warehouseList(VerifiedActor actor,UUID tenant,UUID warehouse,SalesReturnState state,int page,int size){
+        return warehouseList(actor,tenant,warehouse,state,null,null,page,size);
+    }
+    @Transactional
+    public List<Summary> warehouseList(VerifiedActor actor,UUID tenant,UUID warehouse,SalesReturnState state,
+            UUID itemId,UUID orderId,int page,int size){
         auth.requireForCommand(actor.userId(),tenant,DomainPermission.SALES_ORDER_READ);
         auth.requireForCommand(actor.userId(),tenant,DomainPermission.INVENTORY_STOCK_READ);
         scopes.requireAssigned(actor.userId(),tenant,warehouse);
-        return state==null?rows(" WHERE rr.tenant_id=? AND h.warehouse_id=?",List.of(tenant,warehouse),page,size):
-                rows(" WHERE rr.tenant_id=? AND h.warehouse_id=? AND rr.state=?",List.of(tenant,warehouse,state.name()),page,size);
+        var where=new StringBuilder(" WHERE rr.tenant_id=? AND h.warehouse_id=?");
+        var args=new ArrayList<Object>();args.add(tenant);args.add(warehouse);
+        if(state!=null){where.append(" AND rr.state=?");args.add(state.name());}
+        if(orderId!=null){where.append(" AND rr.order_id=?");args.add(orderId);}
+        // Match the returned line, not any unrelated SKU in the original order.
+        // Immutable booked catalog identity survives subsequent catalog lifecycle changes.
+        if(itemId!=null){
+            where.append("""
+                 AND EXISTS (SELECT 1 FROM crm.sales_return_line rl
+                    JOIN crm.sales_order_line ol ON ol.tenant_id=rl.tenant_id
+                      AND ol.order_id=rr.order_id AND ol.id=rl.order_line_id
+                    WHERE rl.tenant_id=rr.tenant_id AND rl.return_id=rr.id
+                      AND ol.catalog_item_id_snapshot=?)
+                """);
+            args.add(itemId);
+        }
+        return rows(where.toString(),args,page,size);
     }
     @Transactional
     public Detail warehouseDetail(VerifiedActor actor,UUID tenant,UUID warehouse,UUID id){

@@ -2099,3 +2099,7 @@ FE-BPA-021 / NTF-P05: existing notification detail returns additive `target: {ty
 ### GAZ PACK B/C — discovery and reservation journey candidate
 
 Extend existing HTTP journeys, not synthetic stock fixtures: two persisted receipts and transfers; compare exact page IDs and timestamp window results to independent SQL; preserve historical receipt and both transfer legs after subsequent physical movements. FC.05: actual reservation lifecycle ACTIVE → RELEASED/FULFILLED, combined filters, event pages, related SALES order reopen and buyer denial; read/replay fingerprints include transfer headers and reservation events. No changes to existing missing-ID behavior, authorization or REST contracts. Archived SKU/warehouse, forced timestamp ties and quarantine discovery remain open. Runtime and FAS acceptance pending.
+
+### GAZ PACK D / FC.05 — historical and quarantine discovery (candidate)
+
+Closed warehouses and archived SKU do not hide historical receipt and transfer identities; test uses real owner write-offs and lifecycle commands, not SQL state fabrication. Warehouse return discovery accepts optional `itemId` (returned order-line booked catalog identity) and `orderId` in addition to `state`, with existing assigned-warehouse gate and list response. Actual quarantine resolution is unchanged. Existing HTTP tests extend through both terminal states; OpenAPI updated; runtime and per-operation FAS acceptance remain pending.

@@ -1992,7 +1992,7 @@
         "tags": [
           "Native returns"
         ],
-        "description": "SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse.",
+        "description": "SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse. Optional state, returned-line booked catalog itemId and orderId filters combine within the assigned warehouse. No current catalog join or duplicate returns.",
         "security": [
           {
             "nativeSession": []
@@ -2036,6 +2036,24 @@
                 "QUARANTINED",
                 "CANCELLED_BY_BUYER"
               ]
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "orderId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {

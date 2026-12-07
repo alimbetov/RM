@@ -330,6 +330,51 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())).isEqualTo(originalReceipt);
         assertThat(gazInventoryReadFingerprint(t.tenant())).isEqualTo(afterLaterInventory);
         NativeBusinessInvariantEvidence.unchanged(jdbc,afterLaterWrite,"FC03/04 immutable historical receipt and transfer detail");
+
+        // Archive/close only through real owner commands, preserving the physical ledger.
+        long itemVersion=jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+            Long.class,t.tenant(),item);
+        mvc.perform(write(post(itemPath+"/archive"),t.owner(),t.csrf())
+            .content("{\"expectedVersion\":"+itemVersion+"}")).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("CATALOG_ARCHIVE_BLOCKED_BY_INVENTORY"));
+        for(UUID location:java.util.List.of(from,to)){
+            var quantity=jdbc.queryForObject("SELECT on_hand FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?",
+                java.math.BigDecimal.class,t.tenant(),location,item);
+            assertThat(quantity.signum()).isPositive();
+            mvc.perform(write(post(root+"/write-offs"),t.owner(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("locationId",location,"itemId",item,
+                    "quantity",quantity,"cause","OTHER","requestKey","gaz-drain-"+UUID.randomUUID()))))
+                .andExpect(status().isOk());
+        }
+        mvc.perform(write(post(itemPath+"/archive"),t.owner(),t.csrf())
+            .content("{\"expectedVersion\":"+itemVersion+"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("ARCHIVED"));
+        for(UUID location:java.util.List.of(from,to)){
+            String locationPath=t.prefix()+"/organization/locations/"+location;
+            var active=mapper.readTree(mvc.perform(get(locationPath).secure(true).cookie(t.owner()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            var inactive=mapper.readTree(mvc.perform(write(post(locationPath+"/deactivate"),t.owner(),t.csrf())
+                .content("{\"expectedVersion\":"+active.path("rowVersion").asLong()+"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"))
+                .andReturn().getResponse().getContentAsString());
+            mvc.perform(write(post(locationPath+"/close"),t.owner(),t.csrf())
+                .content("{\"expectedVersion\":"+inactive.path("rowVersion").asLong()+"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        }
+        var archived=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
+        var archivedInventory=gazInventoryReadFingerprint(t.tenant());
+        assertThat(mapper.readTree(mvc.perform(get(receipts+"/"+receiptId).secure(true).cookie(t.owner()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())).isEqualTo(originalReceipt);
+        assertThat(mapper.readTree(mvc.perform(get(transfers+"/"+transferId).secure(true).cookie(t.owner()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())).isEqualTo(original);
+        mvc.perform(get(receipts).secure(true).cookie(t.owner()).param("itemId",item.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(transfers).secure(true).cookie(t.owner()).param("itemId",item.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get(foreign.prefix()+"/inventory/transfers/"+transferId).secure(true).cookie(foreign.owner()))
+            .andExpect(status().isBadRequest());
+        assertThat(gazInventoryReadFingerprint(t.tenant())).isEqualTo(archivedInventory);
+        NativeBusinessInvariantEvidence.unchanged(jdbc,archived,"FC03/04 archived SKU and closed warehouse history");
     }
 
     @Test void notificationTransportFailsClosedWithoutEvtAdmission() throws Exception {
@@ -3803,12 +3848,29 @@ class IamNativeHttpQualificationTest {
                 .content("{\"expectedVersion\":5,\"requestKey\":\"journey_quarantine_post\"}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("QUARANTINED"));
             String quarantineQueue=qw.substring(0,qw.lastIndexOf('/'));
+            var beforeQuarantineReads=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state","QUARANTINED"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].returnId").value(quarantineId.toString()));
+            mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state","QUARANTINED")
+                .param("itemId",itemId.toString()).param("orderId",order.toString()).param("size","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].returnId").value(quarantineId));
+            for(String filter:java.util.List.of("itemId","orderId"))
+                mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state","QUARANTINED")
+                    .param(filter,UUID.randomUUID().toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state","QUARANTINED")
+                .param("itemId",itemId.toString()).param("orderId",order.toString()).param("size","1").param("page","1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(get(quarantineQueue).secure(true).cookie(buyer).param("itemId",itemId.toString()))
+                .andExpect(status().isForbidden());
+            mvc.perform(get(quarantineQueue.replace(warehouse.toString(),UUID.randomUUID().toString()))
+                .secure(true).cookie(owner).param("itemId",itemId.toString())).andExpect(status().isForbidden());
             mvc.perform(get(qw).secure(true).cookie(owner)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.state").value("QUARANTINED"))
                 .andExpect(jsonPath("$.summary.rowVersion").value(6));
             mvc.perform(get(qw).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeQuarantineReads,"FC05 quarantine scoped discovery");
             NativeBusinessInvariantEvidence.stockConservation(jdbc,tenant,warehouse,itemId,9,0,1,"quarantine posted");
             NativeBusinessInvariantEvidence.financialUnchanged(jdbc,tenant,order,xdFinancial,"quarantine posted");
             String resolveBody="{\"expectedVersion\":6,\"action\":\"DISPOSE\",\"evidence\":\"DISPOSE_MVP\",\"requestKey\":\"journey_quarantine_resolve\"}";
@@ -3820,6 +3882,15 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value(targetState));
             var committedResolve=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state","QUARANTINED")
+                .param("itemId",itemId.toString()).param("orderId",order.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(get(quarantineQueue).secure(true).cookie(owner).param("state",targetState)
+                .param("itemId",itemId.toString()).param("orderId",order.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].returnId").value(quarantineId));
+            mvc.perform(get(qw).secure(true).cookie(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.state").value(targetState))
+                .andExpect(jsonPath("$.summary.rowVersion").value(7));
             mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody)).andExpect(status().isOk());
             mvc.perform(write(post(qw+"/quarantine/resolve"),owner,oc).content(resolveBody.replace(quarantineRestock?"\"action\":\"RESTOCK\"":"\"action\":\"DISPOSE\"",quarantineRestock?"\"action\":\"DISPOSE\"":"\"action\":\"RESTOCK\"")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("QUARANTINE_REPLAY_CONFLICT"));
