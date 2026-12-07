@@ -4338,6 +4338,13 @@ class IamNativeHttpQualificationTest {
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=?",
                     Integer.class,tenant,standard)).isEqualTo(3);
             }
+            if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+                long analyticsCalendar=jdbc.queryForObject("SELECT max(version) FROM crm.int_calendar_policy WHERE tenant_id=?",Long.class,tenant);
+                var closedDay=java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusMonths(2).withDayOfMonth(15);
+                new kz.rm.intelligence.SalesReportMaterializationEvidence(context,jdbc,
+                    context.getBean(org.springframework.transaction.PlatformTransactionManager.class))
+                    .gazNativeDashboardL3(mvc,owner,oc,ORIGIN,tenant,analyticsCalendar,order,closedDay);
+            }
             String missingStandard=standardRoot+"/"+UUID.randomUUID();
             var beforeMissing=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(get(missingStandard).secure(true).cookie(owner)).andExpect(status().isBadRequest())
@@ -4821,17 +4828,47 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(metrics+"/query"),owner,oc).content(stock)).andExpect(status().isOk());
         mvc.perform(write(post(metrics+"/query"),owner,oc).content(unassigned)).andExpect(status().isForbidden());
         NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC09 populated reads and denied scope");
+        String fulfilled=stock.replace("STOCK_IN","FULFILLED_LINES");
+        String mixed="{\"scopes\":["+stock+","+fulfilled+"],\"anchors\":[\""+day+"\"]}";
+        mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.series.length()").value(2));
+        UUID analyticsOwner=sessions.withActor(owner.getValue(),VerifiedActor::userId);
+        String warehouseScope=root+"/iam/warehouses/"+warehouse+"/staff/"+analyticsOwner;
+        mvc.perform(write(delete(warehouseScope),owner,oc)).andExpect(status().isNoContent());
+        try{
+            var revokedWarehouse=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/query"),owner,oc).content(stock)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isOk());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,revokedWarehouse,"FC09 real warehouse scope revoked");
+        }finally{
+            mvc.perform(write(put(warehouseScope),owner,oc)).andExpect(status().isNoContent());
+        }
         String grant=root+"/iam/roles/"+role+"/permissions/SALES_ORDER_READ";
         mvc.perform(write(delete(grant),owner,oc)).andExpect(status().isNoContent());
         try{
             var revoked=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(metrics+"/window"),owner,oc).content(window)).andExpect(status().isForbidden());
             mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/query"),owner,oc).content(stock)).andExpect(status().isOk());
+            mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed)).andExpect(status().isForbidden());
             NativeBusinessInvariantEvidence.unchanged(jdbc,revoked,"FC09 revoked analytics");
         }finally{
             mvc.perform(write(put(grant),owner,oc)).andExpect(status().isNoContent());
         }
         mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isOk());
+        mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed)).andExpect(status().isOk());
+        String stockGrant=root+"/iam/roles/"+role+"/permissions/INVENTORY_STOCK_READ";
+        mvc.perform(write(delete(stockGrant),owner,oc)).andExpect(status().isNoContent());
+        try{
+            var revokedStock=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isOk());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,revokedStock,"FC09 mixed stock grant revoked");
+        }finally{
+            mvc.perform(write(put(stockGrant),owner,oc)).andExpect(status().isNoContent());
+        }
+        mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed)).andExpect(status().isOk());
     }
 
     @Test void reportDispatchRecoveryAndNativeBinaryPg() throws Exception {

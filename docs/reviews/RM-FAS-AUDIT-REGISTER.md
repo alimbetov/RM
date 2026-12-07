@@ -243,3 +243,7 @@ No business mutations from analytics reads; sequential committed owner-table fin
 ### GAZ PACK-F.4–F.7 — hardening source checkpoint
 
 Ordinary dashboard reader L3/L0 candidate added to SalesReportMaterializationEvidence.mixedAccountingRoute: expected 225/1 then 250/2 after late committed source, current proof and stale fallback, two metrics/two months and shared snapshot. Native commercial journey adds BOOKED history stability across cancel/fulfill and terminal replay, independently checks transfer and reservation-event owner rows; structural OpenAPI now compares dashboard and window result shape plus strict bounded scopes and errors. Source only, all operations QUALIFICATION_PENDING. See RM-FAS-CROSS-DOMAIN-R1.md for parent CI observation and evidence gaps. No new route, test case name or admission change.
+
+### GAZ PACK-F.8 — HTTP L3 / mixed admission source candidate
+
+Native R02 commercial journey now exercises actual /intelligence/metrics/dashboard against an activated closed-day L3 generation, then stale proof fallback after a committed synthetic late historical fact. Mixed STOCK_IN/FULFILLED_LINES requires both existing grants and real assigned warehouse; revoke/restore separately, verify denied mixed request and permitted independent query, owner-row unchanged. Synthetic historical fixture is distinct from actual placement; no runtime mutation API added. No execution, independent restart or per-operation evidence acceptance. See cross-domain register. QUALIFICATION_PENDING.
