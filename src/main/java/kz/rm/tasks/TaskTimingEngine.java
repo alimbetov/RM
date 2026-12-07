@@ -431,6 +431,12 @@ final class TaskTimingEngine {
                 SELECT CAST(? AS BIGINT) AS generation,CAST(? AS VARCHAR) AS policy_version,
                        CAST(? AS UUID) AS tenant_id,CAST(? AS UUID) AS task_id,
                        CAST(? AS BIGINT) AS source_version
+            ), locked_task AS MATERIALIZED (
+                SELECT t.* FROM crm.task_item t
+                WHERE t.tenant_id=(SELECT tenant_id FROM scope)
+                  AND t.id=(SELECT task_id FROM scope)
+                  AND t.row_version=(SELECT source_version FROM scope)
+                FOR UPDATE
             ), current_event AS MATERIALIZED (
                 SELECT ev.* FROM crm.task_event ev
                 WHERE ev.tenant_id=(SELECT tenant_id FROM scope)
@@ -451,7 +457,7 @@ final class TaskTimingEngine {
                    p.original_evidence,p.original_due_at,
                    (p.deadline_changed OR e.action_code='DUE_DATE_CHANGED') AS deadline_changed
             FROM scope b
-            JOIN crm.task_item t ON t.tenant_id=b.tenant_id AND t.id=b.task_id AND t.row_version=b.source_version
+            JOIN locked_task t ON t.tenant_id=b.tenant_id AND t.id=b.task_id AND t.row_version=b.source_version
             JOIN crm.task_timing_projection p ON p.tenant_id=t.tenant_id AND p.task_id=t.id
                 AND p.generation=b.generation AND p.policy_version=b.policy_version AND p.source_version=t.row_version-1
             JOIN current_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id

@@ -38,8 +38,7 @@ class TaskTimingProjectionWriter {
         return refreshInternal(tenant,task,version,incrementalEnabled);
     }
 
-    static String deltaUpdateSql(){
-        return """
+    private static final String DELTA_UPDATE_SQL = """
             WITH delta AS MATERIALIZED (%s)
             UPDATE crm.task_timing_projection p SET
                 source_version=d.row_version,
@@ -53,7 +52,8 @@ class TaskTimingProjectionWriter {
             WHERE p.tenant_id=? AND p.task_id=? AND p.generation=?
               AND p.policy_version=? AND p.source_version=d.row_version-1
             """.formatted(TaskTimingEngine.projectionDelta());
-    }
+
+    static String deltaUpdateSql(){return DELTA_UPDATE_SQL;}
 
     private boolean applyDelta(UUID tenant,UUID task,long version){
         int updated=jdbc.update(deltaUpdateSql(),
@@ -66,16 +66,18 @@ class TaskTimingProjectionWriter {
     private boolean refreshInternal(UUID tenant,UUID task,long version,boolean incremental){
         if(!enabled)throw new IllegalStateException("TASK_PROJECTION_WRITER_DISABLED");
         if(tenant==null||task==null||version<0)throw new IllegalArgumentException("TASK_PROJECTION_SCOPE_INVALID");
-        // Existing task lock is reentrant in the owner transaction; no tenant/global lock.
+        // The delta owns a materialized SELECT FOR UPDATE on the exact
+        // source version. A successful UPDATE can only consume that locked
+        // row. The same lock serializes canonical backfill and owner writes.
+        // Do not issue a separate reentrant lock query on the successful path.
+        if(incremental&&version>0&&applyDelta(tenant,task,version))return true;
+        // A missing delta (including a concurrent source-version change or
+        // missing predecessor) is not admission. Acquire the original lock
+        // and validate the current source in a fresh statement before
+        // canonical fallback. Equal-version replay remains non-mutating.
         Long current=jdbc.query("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE",
             rs->rs.next()?rs.getLong(1):null,tenant,task);
         if(current==null||current!=version)throw new IllegalStateException("TASK_PROJECTION_SOURCE_VERSION");
-        // The task lock above serializes owner/backfill writes. Execute the
-        // bounded delta and its monotonic update in one SQL statement instead
-        // of selecting a Java DTO and issuing a separate INSERT/UPSERT.
-        // Missing, incompatible or non-adjacent predecessors still take the
-        // exact canonical path below; equal-version replay is never mutated.
-        if(incremental&&version>0&&applyDelta(tenant,task,version))return true;
         org.springframework.jdbc.core.ResultSetExtractor<TaskTimingProjection> extract=rs->rs.next()?new TaskTimingProjection(
             tenant,task,GENERATION,rs.getLong("row_version"),TaskTimingEngine.POLICY_VERSION,
             TaskTimingProjection.StructuralCompletion.valueOf(rs.getString("structural_code")),

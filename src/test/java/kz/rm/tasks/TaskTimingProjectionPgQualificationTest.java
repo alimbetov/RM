@@ -347,6 +347,13 @@ class TaskTimingProjectionPgQualificationTest {
             assertThat(writer.refreshOwner(t.id(),x.id(),1)).isFalse();
             assertThat(crashLedger(t,x.id())).isEqualTo(same);
         });
+        // A delta with a nonexistent future source version must fail closed;
+        // neither an absent locked source nor fallback can mutate the ledger.
+        var beforeRejectedVersion=crashLedger(t,x.id());
+        assertThatThrownBy(()->new org.springframework.transaction.support.TransactionTemplate(transactions)
+            .executeWithoutResult(status->writer.refreshOwner(t.id(),x.id(),2)))
+            .isInstanceOf(IllegalStateException.class).hasMessage("TASK_PROJECTION_SOURCE_VERSION");
+        assertThat(crashLedger(t,x.id())).isEqualTo(beforeRejectedVersion);
         tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(60),1,"projection-delta-due1");
         parity(t,x.id());
         tasks.reschedule(t.manager(),t.id(),x.id(),DUE.plusSeconds(120),2,"projection-delta-due2");
