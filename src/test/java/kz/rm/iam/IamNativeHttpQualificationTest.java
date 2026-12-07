@@ -1999,6 +1999,7 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.state").value("PUBLISHED"));
         mvc.perform(get(storePath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
         mvc.perform(get(offerPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+        UUID fxIsolationTenant=null;
         if(!reverse){
             // Exercise discovery with a real second offer and a fresh role revocation.
             // THIRD-Q.1: failed creation must not create an offer, history or audit.
@@ -2291,6 +2292,7 @@ class IamNativeHttpQualificationTest {
             // Same actor with legitimate grants in two tenants cannot address
             // first-tenant object IDs by substituting a second tenant path.
             UUID isolated=UUID.randomUUID();
+            fxIsolationTenant=isolated;
             String isolation="/api/v1/tenants/"+isolated;
             mvc.perform(write(post("/api/v1/iam/me/tenants"),owner,oc)
                 .content("{\"tenantId\":\""+isolated+"\",\"legalName\":\"Store isolation LLP\",\"displayName\":\"Store isolation\",\"countryCode\":\"KZ\",\"additional\":true}"))
@@ -2724,6 +2726,59 @@ class IamNativeHttpQualificationTest {
                 assertThat(jdbc.queryForList("SELECT md5(to_jsonb(t)::text) FROM crm."+entry.getKey()+" t WHERE tenant_id=? AND offer_id=? ORDER BY id",String.class,tenant,acceptedOffer))
                     .isEqualTo(entry.getValue());
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeFxRecovery,"FX recovery is read-only for commercial state");
+
+            // Same tenant, a different real offer: a known calculation ID is
+            // not authority to cross the offer fence. Both lists stay scoped.
+            UUID fxOtherOffer=jdbc.queryForObject("SELECT id FROM crm.store_offer WHERE tenant_id=? AND id<>?",UUID.class,tenant,acceptedOffer);
+            assertThat(fxOtherOffer).isNotNull();
+            String otherFxRoot=prefix+"/fx/offers/"+fxOtherOffer;
+            mvc.perform(get(otherFxRoot+"/configuration").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.offerId").value(fxOtherOffer.toString()))
+                .andExpect(jsonPath("$.policyRevision").value(0)).andExpect(jsonPath("$.guardrailRevision").value(0));
+            mvc.perform(get(otherFxRoot+"/calculations").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+            mvc.perform(get(otherFxRoot+"/calculations").secure(true).cookie(owner).param("calculationId",finalId))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+
+            // Owner has an independent working role in the second real tenant.
+            // An existing foreign offer ID must still be scoped out as 404.
+            assertThat(fxIsolationTenant).isNotNull();
+            String otherTenantRoot="/api/v1/tenants/"+fxIsolationTenant;
+            mvc.perform(get(otherTenantRoot+"/storefront/offers").secure(true).cookie(owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+            String foreignFxRoot=otherTenantRoot+"/fx/offers/"+acceptedOffer;
+            mvc.perform(get(foreignFxRoot+"/configuration").secure(true).cookie(owner))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            mvc.perform(get(foreignFxRoot+"/calculations").secure(true).cookie(owner).param("calculationId",finalId))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeFxRecovery,"FX cross-object recovery has no effect");
+
+            // Real revoke/regrant through IAM. Same still-valid employee cookie
+            // must not recover evidence once the current grant is removed.
+            mvc.perform(get(configPath).secure(true).cookie(employee))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.policyRevision").value(2));
+            mvc.perform(get(historyPath).secure(true).cookie(employee).param("calculationId",finalId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].decision.id").value(decisionReceipt.get("id").asText()));
+            String fxManageGrant=root+"/roles/"+role+"/permissions/STOREFRONT_OFFER_MANAGE";
+            mvc.perform(write(delete(fxManageGrant),owner,oc)).andExpect(status().isNoContent());
+            var revokedFxReadSnapshot=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(get(configPath).secure(true).cookie(employee))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(get(historyPath).secure(true).cookie(employee))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            mvc.perform(get(historyPath).secure(true).cookie(employee).param("calculationId",finalId))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,revokedFxReadSnapshot,"revoked FX reads have no effect");
+            mvc.perform(write(put(fxManageGrant),owner,oc)).andExpect(status().isNoContent());
+            var restoredFxReadSnapshot=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(get(configPath).secure(true).cookie(employee))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.policy.id").value(revisedAnchor.get("id").asText()));
+            mvc.perform(get(historyPath).secure(true).cookie(employee).param("calculationId",finalId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].decision.id").value(decisionReceipt.get("id").asText()));
+            NativeBusinessInvariantEvidence.unchanged(jdbc,restoredFxReadSnapshot,"restored FX reads have no effect");
+            for(var entry:fxEvidence.entrySet())
+                assertThat(jdbc.queryForList("SELECT md5(to_jsonb(t)::text) FROM crm."+entry.getKey()+" t WHERE tenant_id=? AND offer_id=? ORDER BY id",String.class,tenant,acceptedOffer))
+                    .isEqualTo(entry.getValue());
             // F4: stale acknowledgement cannot create a second order after a
             // real seller FX decision; exact accepted checkout replay survives.
             mvc.perform(get(publicPath).secure(true).param("locale","ru"))
