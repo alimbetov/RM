@@ -89,10 +89,12 @@ final class NativeRuntimeContractQualification {
                 }
             }
         }
-        assertThat(routes).isEqualTo(356);
-        assertThat(session).isEqualTo(349);
-        assertThat(unsafe).isEqualTo(195);
-        assertThat(checks).isEqualTo(1256);
+        // Frozen native-v1 inventory: count all 361 independently reviewed routes,
+        // including the five GAZ additions. Keep cardinality assertions explicit.
+        assertThat(routes).as("Native route inventory").isEqualTo(361);
+        assertThat(session).as("Session admission routes").isEqualTo(354);
+        assertThat(unsafe).as("CSRF protected mutation routes").isEqualTo(197);
+        assertThat(checks).as("Executed negative admission checks").isEqualTo(1273);
     }
 
     static void malformedRequests(MockMvc mvc,RequestMappingHandlerMapping mappings,Cookie session,Cookie csrf) throws Exception {
