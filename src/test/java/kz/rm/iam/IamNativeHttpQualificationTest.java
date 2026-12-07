@@ -4084,6 +4084,7 @@ class IamNativeHttpQualificationTest {
             UUID manualCustomer=UUID.fromString(mapper.readTree(mvc.perform(write(post(prefix+"/crm/customers/companies"),owner,oc)
                 .content("{\"name\":\"Manual order customer\"}")).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString()).get("id").asText());
+            UUID analyticsTemplate=null;
             for(boolean cancel:java.util.List.of(true,false)){
                 String manualEmail="r02-"+UUID.randomUUID()+"@example.kz";
                 var contact=mapper.readTree(mvc.perform(write(post(prefix+"/crm/contacts"),owner,oc)
@@ -4132,11 +4133,24 @@ class IamNativeHttpQualificationTest {
                         standard=first.get(60,java.util.concurrent.TimeUnit.SECONDS);
                         assertThat(second.get(60,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(standard);
                     }
+                }else if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+                    assertThat(gazManualProcess("CREATE_HALT",tenant,owner,manualBody,null)).isEqualTo(81);
+                    // No command result crosses the process boundary. Discover the
+                    // committed order through the owner record, then recover receipt.
+                    standard=jdbc.queryForObject("""
+                        SELECT order_id FROM crm.sales_manual_order_origin
+                        WHERE tenant_id=? AND customer_id=? AND contact_id=?
+                        """,UUID.class,tenant,manualCustomer,contactId);
+                    assertThat(standard).isNotNull();
+                    var afterHalt=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    assertThat(gazManualProcess("REPLAY",tenant,owner,manualBody,standard)).isZero();
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,afterHalt,"FC01 independent JVM receipt replay");
                 }else{
                     standard=UUID.fromString(mapper.readTree(mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.order.status").value("PLACED"))
                         .andReturn().getResponse().getContentAsString()).get("order").get("orderId").asText());
                 }
+                analyticsTemplate=standard;
                 mvc.perform(write(post(standardRoot),owner,oc).content(manualBody))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.order.orderId").value(standard.toString()));
                 assertThat(jdbc.queryForObject("""
@@ -4343,7 +4357,7 @@ class IamNativeHttpQualificationTest {
                 var closedDay=java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusMonths(2).withDayOfMonth(15);
                 new kz.rm.intelligence.SalesReportMaterializationEvidence(context,jdbc,
                     context.getBean(org.springframework.transaction.PlatformTransactionManager.class))
-                    .gazNativeDashboardL3(mvc,owner,oc,ORIGIN,tenant,analyticsCalendar,order,closedDay);
+                    .gazNativeDashboardL3(mvc,owner,oc,ORIGIN,tenant,analyticsCalendar,java.util.Objects.requireNonNull(analyticsTemplate),closedDay);
             }
             String missingStandard=standardRoot+"/"+UUID.randomUUID();
             var beforeMissing=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
@@ -5585,6 +5599,38 @@ class IamNativeHttpQualificationTest {
                 assertThat(pending.get(20,java.util.concurrent.TimeUnit.SECONDS).state()).isEqualTo("DELETED");
                 w3Deleted(t,second);
             }finally{release.countDown();}
+        }
+    }
+
+    /** Child process owns its Spring context and DB pool. Session and request
+     * pass through a private stdin pipe, never CLI arguments or CI artifacts. */
+    private int gazManualProcess(String mode,UUID tenant,Cookie owner,String body,UUID expected)throws Exception{
+        String cp=System.getProperty("surefire.test.class.path");
+        assertThat(cp).as("Surefire child classpath").isNotBlank();
+        var command=java.util.List.of(java.nio.file.Path.of(System.getProperty("java.home"),"bin","java").toString(),
+            "-cp",cp,"kz.rm.sales.GazManualOrderProcessWorker",mode,tenant.toString(),expected==null?"-":expected.toString());
+        var builder=new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        for(String key:java.util.List.of("RM_KMS_ROOT_KEY_BASE64","RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64",
+            "RM_IAM_EMAIL_LOOKUP_KEY_BASE64","RM_IAM_NATIVE_SESSION_KEY_BASE64","RM_IAM_NATIVE_RATE_KEY_BASE64",
+            "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64","RM_IAM_PHONE_LOOKUP_KEY_BASE64")){
+            builder.environment().put(key,context.getEnvironment().getRequiredProperty(key));
+        }
+        for(String key:java.util.List.of("spring.datasource.url","spring.datasource.username","spring.datasource.password",
+            "rm.files.local-root","rm.files.rustfs.enabled")){
+            String value=context.getEnvironment().getProperty(key);
+            if(value!=null)builder.environment().put(key.toUpperCase(java.util.Locale.ROOT).replace('.','_').replace('-','_'),value);
+        }
+        Process child=builder.start();
+        try{
+            try(var input=new java.io.BufferedWriter(new java.io.OutputStreamWriter(child.getOutputStream(),java.nio.charset.StandardCharsets.UTF_8))){
+                input.write(owner.getValue());input.newLine();input.write(body);input.newLine();
+            }
+            if(!child.waitFor(90,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("GAZ manual worker timeout: "+mode);
+            int exit=child.exitValue();
+            System.out.printf("RM_GAZ_MANUAL_PROCESS mode=%s exit=%d%n",mode,exit);
+            return exit;
+        }finally{
+            if(child.isAlive()){child.destroyForcibly();child.waitFor(10,java.util.concurrent.TimeUnit.SECONDS);}
         }
     }
 
