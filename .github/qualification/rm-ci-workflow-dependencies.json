@@ -37,25 +37,27 @@
     },
     {
       "path": ".github/workflows/crm-r21b-exact-sha.yml",
-      "reviewedBlob": "7e0bf924060ac9ee29abd739dd5a505a66fbba68",
+      "reviewedBlob": "e5de3023a222d8df28134dfa78491efc639df411",
       "domainHint": "CRM",
       "mandatoryRelease": false,
       "directReview": [
         "TREE_INVENTORY_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "7e0bf924060ac9ee29abd739dd5a505a66fbba68"
     },
     {
       "path": ".github/workflows/crm-r22-buyer-link-pg.yml",
-      "reviewedBlob": "ddbac02f052325ddb49b5bc1281bc2b71dcbbb61",
+      "reviewedBlob": "82d2696095bf31e5e737786db2501d729113da6b",
       "domainHint": "CRM",
       "mandatoryRelease": false,
       "directReview": [
         "TREE_INVENTORY_ONLY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "ddbac02f052325ddb49b5bc1281bc2b71dcbbb61"
     },
     {
       "path": ".github/workflows/crm-r22c-populated-upgrade.yml",
