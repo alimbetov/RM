@@ -2471,6 +2471,13 @@ class IamNativeHttpQualificationTest {
             var anchor=mapper.readTree(mvc.perform(write(put(anchorPath),owner,oc).content(anchorBody))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
                 .andReturn().getResponse().getContentAsString());
+            mvc.perform(write(put(anchorPath),buyer,bc).content(anchorBody)).andExpect(status().isForbidden());
+            mvc.perform(write(put(anchorPath),owner,oc).content(anchorBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_POLICY_STALE"));
+            mvc.perform(write(put(guardrail),owner,oc).content(limits))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2B_GUARDRAIL_STALE"));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_policy_version WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,acceptedOffer)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_guardrail_version WHERE tenant_id=? AND offer_id=?",Integer.class,tenant,acceptedOffer)).isEqualTo(2);
             UUID guardrailId=jdbc.queryForObject("SELECT id FROM crm.sku_fx_guardrail_version WHERE tenant_id=? AND offer_id=? AND revision=2",
                 UUID.class,tenant,acceptedOffer);
             // Controlled input into the existing writer; not evidence of a live external NBRK connection.
@@ -2494,8 +2501,19 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rateKzt").value(510))
                 .andExpect(jsonPath("$.revision").value(oldRate.get("revision").asInt()+1))
                 .andReturn().getResponse().getContentAsString());
-            mvc.perform(get(ratePath+"/revisions").secure(true).cookie(owner).param("date",fxDate.toString()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].currency").value("USD"));
+            var rateHistory=mapper.readTree(mvc.perform(get(ratePath+"/revisions").secure(true).cookie(owner).param("date",fxDate.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].currency").value("USD"))
+                .andReturn().getResponse().getContentAsString());
+            assertThat(rateHistory.size()).isGreaterThanOrEqualTo(2);
+            assertThat(rateHistory.get(rateHistory.size()-2)).isEqualTo(oldRate);
+            assertThat(rateHistory.get(rateHistory.size()-1)).isEqualTo(correctedRate);
+            // No implicit previous-day fallback. Prove the exact date absent first.
+            var absentDate=java.time.LocalDate.of(1900,1,1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.fx_official_rate_snapshot WHERE base_currency='USD' AND valid_date=?",Integer.class,java.sql.Date.valueOf(absentDate))).isZero();
+            mvc.perform(get(ratePath).secure(true).cookie(owner).param("date",absentDate.toString()))
+                .andExpect(status().isNotFound());
+            mvc.perform(get(ratePath+"/revisions").secure(true).cookie(owner).param("date",absentDate.toString()))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
             assertThat(jdbc.queryForObject("SELECT rate FROM crm.fx_official_rate_snapshot WHERE id=?",
                 java.math.BigDecimal.class,UUID.fromString(oldRate.get("snapshotId").asText()))).isEqualByComparingTo("480");
             String auto=prefix+"/fx/auto";
@@ -2601,6 +2619,22 @@ class IamNativeHttpQualificationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=?",Integer.class,tenant)).isZero();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore);
             assertThat(jdbc.queryForObject("SELECT md5(to_jsonb(o)::text) FROM crm.store_offer o WHERE tenant_id=? AND id=?",String.class,tenant,acceptedOffer)).isEqualTo(offerBefore);
+            // A stale candidate may be rejected, but never published. The
+            // immutable rejection receipt is recoverable only by exact replay.
+            String rejectCalculation="{\"approve\":false,\"requestKey\":\"r04_reject_calc\"}";
+            var rejectedReceipt=mapper.readTree(mvc.perform(write(post(oldDecision),owner,oc).content(rejectCalculation))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.action").value("REJECTED"))
+                .andReturn().getResponse().getContentAsString());
+            mvc.perform(write(post(oldDecision),owner,oc).content(rejectCalculation))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(rejectedReceipt.get("id").asText()));
+            mvc.perform(write(post(oldDecision),owner,oc).content("{\"approve\":true,\"requestKey\":\"r04_reject_calc\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_DECISION_CONFLICT"));
+            mvc.perform(write(post(oldDecision),buyer,bc).content(rejectCalculation)).andExpect(status().isForbidden());
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=? AND calculation_id=? AND action='REJECTED' AND price_revision_id IS NULL",Integer.class,tenant,UUID.fromString(oldCalculation.get("id").asText()))).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore);
+            assertThat(jdbc.queryForObject("SELECT md5(to_jsonb(o)::text) FROM crm.store_offer o WHERE tenant_id=? AND id=?",String.class,tenant,acceptedOffer)).isEqualTo(offerBefore);
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",String.class,tenant,order)).isEqualTo(acceptedOrder);
+            assertThat(jdbc.queryForList("SELECT md5(to_jsonb(l)::text) AS fingerprint FROM crm.sales_order_line l WHERE tenant_id=? AND order_id=? ORDER BY fingerprint",String.class,tenant,order)).isEqualTo(acceptedLines);
             String approvePrice="{\"amount\":125,\"expectedVersion\":"+card.get("offerRowVersion").asLong()+"}";
             mvc.perform(write(post(offerPath+"/approve-kzt"),owner,oc).content(approvePrice))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unitPrice").value(125));
@@ -2629,7 +2663,7 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(decisionReceipt.get("id").asText()));
             mvc.perform(write(post(finalDecision),owner,oc).content("{\"approve\":false,\"requestKey\":\"r04_approve_calc\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CUR_R2A_DECISION_CONFLICT"));
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sku_fx_seller_decision WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.store_offer_price_revision WHERE tenant_id=? AND offer_id=?",Long.class,tenant,acceptedOffer)).isEqualTo(revisionsBefore+2);
             assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.store_offer WHERE tenant_id=? AND id=?",java.math.BigDecimal.class,tenant,acceptedOffer)).isEqualByComparingTo(finalCalculation.get("suggestedKzt").asText());
             assertThat(jdbc.queryForObject("SELECT price_revision_id FROM crm.sku_fx_seller_decision WHERE tenant_id=? AND calculation_id=?",UUID.class,tenant,UUID.fromString(finalId))).isEqualTo(UUID.fromString(decisionReceipt.get("priceRevisionId").asText()));
