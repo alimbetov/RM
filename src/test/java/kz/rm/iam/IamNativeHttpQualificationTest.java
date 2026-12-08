@@ -4695,9 +4695,24 @@ class IamNativeHttpQualificationTest {
             "a\\.requestMatchers\\(org\\.springframework\\.http\\.HttpMethod\\.(\\w+),([\\s\\S]*?)\\)\\.(authenticated|permitAll)\\(\\)").matcher(source);
         var allowed=new java.util.TreeSet<String>();
         while(groups.find()){
-            var paths=java.util.regex.Pattern.compile("\"([^\"]+)\"").matcher(groups.group(2));
-            while(paths.find())assertThat(allowed.add(groups.group(1)+" "+paths.group(1)+" "+
-                (groups.group(3).equals("authenticated")?"SESSION":"CSRF_ONLY"))).isTrue();
+            for(String expression:groups.group(2).split(",",-1)){
+                var path=new StringBuilder();
+                for(String operand:expression.trim().split("\\s*\\+\\s*",-1)){
+                    String token=operand.trim();
+                    if(token.matches("\"[^\"\\\\]*\"")){
+                        path.append(token,1,token.length()-1);
+                    }else{
+                        assertThat(token).matches("ApiRoutes\\.[A-Z][A-Z0-9_]*");
+                        var field=kz.rm.url.ApiRoutes.class.getField(token.substring("ApiRoutes.".length()));
+                        assertThat(field.getType()).isEqualTo(String.class);
+                        assertThat(java.lang.reflect.Modifier.isStatic(field.getModifiers())).isTrue();
+                        assertThat(java.lang.reflect.Modifier.isFinal(field.getModifiers())).isTrue();
+                        path.append((String)field.get(null));
+                    }
+                }
+                assertThat(allowed.add(groups.group(1)+" "+path+" "+
+                    (groups.group(3).equals("authenticated")?"SESSION":"CSRF_ONLY"))).isTrue();
+            }
         }
         assertThat(allowed).containsExactlyElementsOf(expected);
 
