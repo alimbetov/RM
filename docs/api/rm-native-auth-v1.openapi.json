@@ -1,0 +1,413 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Native Authentication",
+    "version": "1.0.0-qualification",
+    "description": "Source-reconciled candidate. Explicit CSRF_ONLY operations, no ambient actor required; native authentication and rate budgets apply. Do not log passwords, proofs or cookies."
+  },
+  "security": [
+    {
+      "nativeSession": []
+    }
+  ],
+  "paths": {
+    "/api/v1/iam/auth/csrf": {
+      "get": {
+        "operationId": "rmCsrfBootstrap",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Bootstrap host-only CSRF cookie and matching request token",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "One or more Set-Cookie fields. Host-only secure cookie lifecycle; never log values."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "headerName": {
+                      "type": "string",
+                      "const": "X-RM-CSRF"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "Opaque CSRF token; do not log"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/auth/registrations": {
+      "post": {
+        "operationId": "rmRequestRegistration",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthEmailRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "Accepted, not proof of account existence or delivery"
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/auth/registrations/verify": {
+      "post": {
+        "operationId": "rmVerifyRegistration",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthProofRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/auth/login": {
+      "post": {
+        "operationId": "rmNativeLogin",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthLoginRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "One or more Set-Cookie fields. Host-only secure cookie lifecycle; never log values."
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/auth/logout": {
+      "post": {
+        "operationId": "rmNativeLogout",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "One or more Set-Cookie fields. Host-only secure cookie lifecycle; never log values."
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/auth/password-reset-requests": {
+      "post": {
+        "operationId": "rmRequestPasswordReset",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthEmailRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "Accepted, not proof of account existence or delivery"
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/auth/password-reset-confirmations": {
+      "post": {
+        "operationId": "rmConfirmPasswordReset",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthProofRequest"
+              }
+            }
+          }
+        },
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nativeSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-rm-session"
+      }
+    },
+    "schemas": {
+      "AuthEmailRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "minLength": 1,
+            "maxLength": 320
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "AuthLoginRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "AuthProofRequest": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proof": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 256,
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 256,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "challengeId",
+          "proof",
+          "password"
+        ]
+      }
+    }
+  }
+}
