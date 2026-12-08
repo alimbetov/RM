@@ -33,6 +33,7 @@ on:
       - 'docs/api/rm-native-foundation-v1.openapi.json'
       - 'src/test/resources/contracts/native-v1.routes'
       - 'src/main/java/kz/rm/iam/RmNativeHttpSecurity.java'
+      - 'src/main/java/kz/rm/url/ApiRoutes.java'
       - '.github/workflows/rm-evt-ie06-preview.yml'
 
 permissions:
@@ -97,11 +98,32 @@ jobs:
           assert set(spec['paths']) == expected
           frozen = set(Path('src/test/resources/contracts/native-v1.routes').read_text().splitlines())
           security = Path('src/main/java/kz/rm/iam/RmNativeHttpSecurity.java').read_text()
+          routes_source = Path('src/main/java/kz/rm/url/ApiRoutes.java').read_text()
+          constants = {}
+          def resolve(expression, qualified=False):
+              parts = []
+              for operand in expression.split('+'):
+                  token = operand.strip()
+                  if re.fullmatch(r'"[^"\\]*"', token):
+                      parts.append(json.loads(token))
+                  else:
+                      pattern = r'ApiRoutes\.([A-Z][A-Z0-9_]*)' if qualified else r'([A-Z][A-Z0-9_]*)'
+                      match = re.fullmatch(pattern, token)
+                      assert match is not None, ('Unsupported route operand', token)
+                      parts.append(constants[match.group(1)])
+              return ''.join(parts)
+          for name, expression in re.findall(r'public static final String\s+(\w+)\s*=\s*([^;]+);', routes_source):
+              assert name not in constants, name
+              constants[name] = resolve(expression)
           allowed = set()
           for method, body, admission in re.findall(
               r'a\.requestMatchers\(org\.springframework\.http\.HttpMethod\.(\w+),([\s\S]*?)\)\.(authenticated|permitAll)\(\)', security):
-              for path in re.findall(r'"([^"]+)"', body):
-                  allowed.add((method, path, admission))
+              for expression in body.split(','):
+                  entry = (method, resolve(expression, qualified=True), admission)
+                  assert entry not in allowed, entry
+                  allowed.add(entry)
+          assert {f'{method} {path} {"SESSION" if admission == "authenticated" else "CSRF_ONLY"}'
+                  for method, path, admission in allowed} == frozen, 'Native security inventory drift'
           for path, operations in spec['paths'].items():
               assert set(operations) == {'get'}, path
               assert 'GET ' + path + ' SESSION' in frozen, path
