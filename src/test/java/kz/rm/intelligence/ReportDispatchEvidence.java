@@ -70,6 +70,38 @@ public final class ReportDispatchEvidence {
             return ctx.getBean(CalendarPolicyService.class).append(owner, tenant, "Etc/UTC", 0).version();
         });
         qualifyAnalytics(mvc, tenant, calendar, readerCookie, csrf, origin);
+        // Native registration owns no rendering, file IO or asynchronous principal.
+        var requests=ctx.getBean(NativeReportRequestService.class);
+        var month=LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1);
+        String requestKey="native-r02-"+tenant;
+        assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
+            requests.register(a,tenant,calendar,month,requestKey)));
+        sessions.withActor(ownerCookie.getValue(),owner->{
+            for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH))
+                roles.grant(owner,tenant,readerRole,permission);
+            return null;
+        });
+        assertThrows(IllegalStateException.class,()->sessions.withActor(readerCookie.getValue(),a->{
+            requests.register(a,tenant,calendar,month,requestKey);
+            throw new IllegalStateException("FORCED_NATIVE_ROLLBACK");
+        }));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_instance WHERE tenant_id=? AND idempotency_key=?",
+            Long.class,tenant,requestKey));
+        var admitted=sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey));
+        assertEquals(NativeReportRequestService.Stage.REGISTERED,admitted.stage());
+        assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey)));
+        assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.status(a,tenant,calendar,month,requestKey)));
+        assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
+            requests.status(a,tenant,calendar,month.minusMonths(1),requestKey)));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_request_attempt WHERE tenant_id=? AND instance_id=?",
+            Long.class,tenant,admitted.instanceId()));
+        sessions.withActor(ownerCookie.getValue(),owner->{
+            for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH))
+                roles.revoke(owner,tenant,readerRole,permission);
+            return null;
+        });
+        assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
+            requests.status(a,tenant,calendar,month,requestKey)));
         try (var issuer = new JourneySignedActorFixture()) {
             var operator = issuer.resolve(jdbc, users, operatorId);
             var worker = issuer.resolveEvtService(jdbc, users, workerId, JourneySignedActorFixture.ServiceToken.VALID);

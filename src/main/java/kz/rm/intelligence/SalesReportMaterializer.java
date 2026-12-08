@@ -92,9 +92,7 @@ final class SalesReportMaterializer {
             limits();return reader.admitAccountingPolicy(actor,tenant);
         }));
         if(currency!=null&&!policy.currency().equals(currency))throw new IllegalArgumentException("REPORT_ACCOUNTING_CURRENCY_MISMATCH");
-        var queries=List.of(
-            new Query(Metric.BOOKED_AMOUNT,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),policy.currency()),
-            new Query(Metric.BOOKED_ORDERS,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),null));
+        var queries=requestQueries(calendar,lastClosedMonth,policy);
         String scope=ReportSourceManifest.scopeDigest(tenant,queries);
         // The actor is part of the logical request. A different actor cannot replay a private request.
         String request=requestDigest(actor.userId(),scope,policy);
@@ -175,7 +173,12 @@ final class SalesReportMaterializer {
         return TrustedReportFile.renderR02(actor,instance,receipt,manifest,reader,request);
     }
 
-    private static String requestDigest(UUID actor,String scope,AccountingPolicy policy){
+    static List<Query> requestQueries(long calendar,LocalDate lastClosedMonth,AccountingPolicy policy){
+        return List.of(
+            new Query(Metric.BOOKED_AMOUNT,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),policy.currency()),
+            new Query(Metric.BOOKED_ORDERS,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),null));
+    }
+    static String requestDigest(UUID actor,String scope,AccountingPolicy policy){
         try{
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                 .digest(("RM-R02-REQUEST-2\n"+actor+"\n"+scope+"\n"+policy.country()+"\n"+policy.currency()+"\n"+policy.version()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
