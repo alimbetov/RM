@@ -339,6 +339,41 @@ public final class ReportDispatchEvidence {
                         roles.grant(owner,tenant,readerRole,permission);return null;
                     }));
             }
+            // Resume the previously Native-registered request with a genuinely
+            // signed human credential; never manufacture a principal from provenance.
+            var execution=new RegisteredReportExecution(jdbc,auth,ctx.getBean(AuthorizedAnalyticalReadService.class),manager);
+            assertThrows(SecurityException.class,()->execution.prepare(operator,tenant,admitted.instanceId()));
+            var signedReader=issuer.resolve(jdbc,users,readerId);
+            assertThrows(SecurityException.class,()->execution.prepare(signedReader,tenant,admitted.instanceId()));
+            sessions.withActor(ownerCookie.getValue(),owner->{
+                for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH))
+                    roles.grant(owner,tenant,readerRole,permission);
+                return null;
+            });
+            assertThrows(SecurityException.class,()->execution.prepare(signedReader,isolated,admitted.instanceId()));
+            assertThrows(IllegalStateException.class,()->sessions.withActor(readerCookie.getValue(),a->
+                execution.prepare(a,tenant,admitted.instanceId())));
+            // First prepare materializes the registered request. The qualification
+            // uploader verifies actual bytes against this immutable artifact.
+            var resumed=execution.prepare(signedReader,tenant,admitted.instanceId());
+            assertEquals(admitted.instanceId(),resumed.instance());
+            var recovered=execution.execute(signedReader,tenant,admitted.instanceId(),
+                ReportUploadQualificationEvidence.uploaderFor(ctx,resumed),lifecycle,UUID.randomUUID());
+            assertEquals(admitted.instanceId(),recovered.instanceId());
+            assertEquals(recovered,new RegisteredReportExecution(jdbc,auth,ctx.getBean(AuthorizedAnalyticalReadService.class),manager)
+                .execute(issuer.resolve(jdbc,users,readerId),tenant,admitted.instanceId(),
+                    ReportUploadQualificationEvidence.uploaderFor(ctx,resumed),lifecycle,UUID.randomUUID()));
+            assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",
+                Long.class,tenant,admitted.instanceId()));
+            assertEquals(NativeReportRequestService.Stage.PUBLICATION_RECORDED,
+                sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())).stage());
+            mvc.perform(get(root+"/reports/"+admitted.instanceId()).secure(true).cookie(readerCookie)).andExpect(status().isOk());
+            sessions.withActor(ownerCookie.getValue(),owner->{
+                for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH))
+                    roles.revoke(owner,tenant,readerRole,permission);
+                return null;
+            });
+            assertThrows(SecurityException.class,()->execution.prepare(signedReader,tenant,admitted.instanceId()));
             var version = jdbc.queryForObject("""
                 SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
                 """, Long.class, org, readerId);
