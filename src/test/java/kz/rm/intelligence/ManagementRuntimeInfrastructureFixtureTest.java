@@ -1,0 +1,175 @@
+package kz.rm.intelligence;
+
+import kz.rm.autoorder.AutoOrderService;
+import kz.rm.files.ReportFilePublicationGate;
+import kz.rm.files.TrustedReportUpload;
+import kz.rm.iam.*;
+import kz.rm.organization.TenantCurrencyPolicyService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Disposable infrastructure fixtures only. No application route or production worker activation. */
+@SpringBootTest(properties={
+    "rm.url.scheme=https","rm.url.hostname=media-rm.example.test","rm.url.port=443","rm.url.context-path=",
+    "rm.files.clamav.enabled=true","rm.files.clamav.host=127.0.0.1","rm.files.clamav.port=3310",
+    "rm.files.rustfs.enabled=true","rm.files.encrypted-local.enabled=false",
+    "rm.files.rustfs.endpoint=http://127.0.0.1:9000",
+    "rm.files.rustfs.bucket=rm-files-e2e","rm.files.rustfs.access-key=rm-rustfs-ci",
+    "rm.files.rustfs.secret-key=rm-rustfs-ci-only-secret","rm.files.rustfs.region=us-east-1",
+    "rm.files.report-upload.enabled=true",
+    "RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+    "RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+    "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+    "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ="
+})
+@EnabledIfEnvironmentVariable(named="RM_URL_MANAGEMENT_SEED",matches="true")
+class ManagementRuntimeInfrastructureFixtureTest {
+    @Autowired ApplicationContext ctx;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired NativeSessionService sessions;
+    @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired UserAccountRepository users;
+    @Autowired ReportWorkerAdmission admission;
+    @Autowired NativeReportRequestService requests;
+    private final tools.jackson.databind.ObjectMapper mapper=new tools.jackson.databind.ObjectMapper();
+    private final Path credentials=Path.of("target/rm-url-native-credentials.json");
+    private final Path fixture=Path.of("target/rm-url-management-fixture.json");
+
+    private void ciOnly() throws Exception {
+        assertEquals("true",System.getenv("GITHUB_ACTIONS"));
+        assertEquals("jdbc:postgresql://localhost:5432/rm_test",System.getenv("RM_TEST_DB_URL"));
+        assertEquals("http://127.0.0.1:9000",System.getenv("RM_RUSTFS_E2E_ENDPOINT"));
+        assertTrue(System.getenv("GITHUB_SHA").matches("[0-9a-f]{40}"));
+        try(var db=ctx.getBean(javax.sql.DataSource.class).getConnection()){
+            assertEquals("PostgreSQL",db.getMetaData().getDatabaseProductName());
+        }
+    }
+
+    @Test void seedManagementRuntimePg() throws Exception {
+        ciOnly();
+        assertFalse(Files.exists(fixture));
+        String email="tls-management-"+UUID.randomUUID()+"@example.kz";
+        String password=UUID.randomUUID().toString()+UUID.randomUUID();
+        NativeTlsIdentityFixture.register(ctx.getBean(EmailIdentityService.class),
+            ctx.getBean(EmailIdentityCrypto.class),jdbc,email,password);
+        var auth=sessions.login(email,password);
+        String token=auth.token();
+        UUID tenant=UUID.randomUUID();
+        var onboarded=sessions.withActor(token,a->ctx.getBean(SelfServiceTenantOnboardingService.class)
+            .createFirstTenant(a,tenant,"Management TLS LLP","Management TLS","KZ"));
+        UUID user=onboarded.ownerUserId();
+        UUID role=sessions.withActor(token,a->{
+            UUID id=roles.createRole(a,tenant,"TLS_MANAGEMENT","Management runtime").id();
+            for(var grant:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.REPORT_READ,
+                DomainPermission.SALES_ORDER_READ,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_READ,
+                DomainPermission.FILES_ATTACH,DomainPermission.EVT_POLICY_MANAGE,DomainPermission.EVT_PREVIEW))
+                roles.grant(a,tenant,id,grant);
+            roles.assignOwnWorkingRole(a,tenant,id);
+            return id;
+        });
+        long calendar=sessions.withActor(token,a->{
+            ctx.getBean(TenantCurrencyPolicyService.class).initialize(a,tenant);
+            return ctx.getBean(CalendarPolicyService.class).append(a,tenant,"Etc/UTC",0).version();
+        });
+        // Only the synthetic catalog is seeded; checkout owns the order and canonical fact.
+        String slug=jdbc.query("SELECT slug FROM crm.store_front WHERE tenant_id=?",rs->rs.next()?rs.getString(1):null,tenant);
+        if(slug==null){
+            slug="tls-mgmt-"+UUID.randomUUID();
+            jdbc.update("INSERT INTO crm.store_front(tenant_id,id,slug,state,created_at) VALUES (?,?,?,'PUBLISHED',CURRENT_TIMESTAMP)",tenant,UUID.randomUUID(),slug);
+        }
+        UUID item=UUID.randomUUID(),offer=UUID.randomUUID();
+        jdbc.update("INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at) VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)",tenant,item,"tls-"+UUID.randomUUID());
+        jdbc.update("INSERT INTO crm.store_offer(tenant_id,id,title,unit_price,currency,state,catalog_item_id) VALUES (?,?,?,?,'KZT','PUBLISHED',?)",tenant,offer,"TLS item",new BigDecimal("100"),item);
+        UUID order=ctx.getBean(AutoOrderService.class).checkout(slug,"tls-buyer-"+UUID.randomUUID()+"@example.kz",
+            "tls-"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer,1))).order().orderId();
+        UUID event=CheckoutCanonicalEvidence.assertPlaced(jdbc,tenant,order);
+        UUID worker=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),"tls-report-"+tenant,"TLS report worker")).getId();
+        ctx.getBean(OrganizationMembershipRepository.class).saveAndFlush(new OrganizationMembershipEntity(
+            UUID.randomUUID(),onboarded.organizationId(),worker,OrganizationMembershipEntity.Role.MEMBER));
+        // Workload identity/binding is a synthetic IAM fixture, never a business state mutation.
+        assertEquals(1,jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",worker));
+        jdbc.update("INSERT INTO public.iam_report_worker_scope(account_id,tenant_id,enabled) VALUES(?,?,true)",worker,tenant);
+        LocalDate month=LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1);
+        List<UUID> failures=new ArrayList<>();
+        try(var issuer=new JourneySignedActorFixture()){
+            var service=issuer.resolveReportService(jdbc,users,worker,JourneySignedActorFixture.ServiceToken.VALID);
+            for(int n=0;n<2;n++){
+                String key="tls-failed-"+n+"-"+tenant;
+                var job=sessions.withActor(token,a->requests.register(a,tenant,calendar,month,key));
+                var permit=admission.claim(service,tenant,job.instanceId(),300).orElseThrow();
+                admission.finish(permit,false);
+                assertEquals(NativeReportRequestService.ExecutionState.FAILED,
+                    sessions.withActor(token,a->requests.detail(a,tenant,job.instanceId())).executionState());
+                failures.add(job.instanceId());
+            }
+        }
+        sessions.logout(token);
+        var identities=mapper.readTree(Files.readString(credentials));
+        var object=(tools.jackson.databind.node.ObjectNode)identities;
+        object.put("managementEmail",email);object.put("managementPassword",password);
+        Files.writeString(credentials,mapper.writeValueAsString(object));
+        Files.writeString(fixture,mapper.writeValueAsString(Map.ofEntries(
+            Map.entry("sha",System.getenv("GITHUB_SHA")),Map.entry("tenant",tenant),Map.entry("user",user),
+            Map.entry("role",role),Map.entry("worker",worker),Map.entry("calendar",calendar),
+            Map.entry("month",month.toString()),Map.entry("order",order),Map.entry("event",event),
+            Map.entry("failedOld",failures.get(0)),Map.entry("failedNew",failures.get(1)))),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+        System.out.println("RM_MANAGEMENT_RUNTIME_FIXTURE_SEEDED");
+    }
+
+    @Test void completeTlsRegisteredJobsPg() throws Exception {
+        ciOnly();
+        var seed=mapper.readTree(Files.readString(fixture));
+        assertEquals(System.getenv("GITHUB_SHA"),seed.path("sha").asText());
+        var state=mapper.readTree(Files.readString(Path.of(System.getProperty("rm.management.runtime.state"))));
+        UUID tenant=UUID.fromString(seed.path("tenant").asText());
+        UUID worker=UUID.fromString(seed.path("worker").asText());
+        UUID registered=UUID.fromString(state.path("registeredJob").asText());
+        UUID retried=UUID.fromString(seed.path("failedOld").asText());
+        var results=mapper.createObjectNode();
+        var manager=ctx.getBean(PlatformTransactionManager.class);
+        var executor=new ReportJobWorker(admission,ctx.getBean(AuthorizedAnalyticalReadService.class),jdbc,manager,
+            new ReportPublicationLifecycle(jdbc,ctx.getBean(ReportFilePublicationGate.class),manager));
+        try(var issuer=new JourneySignedActorFixture()){
+            var service=issuer.resolveReportService(jdbc,users,worker,JourneySignedActorFixture.ServiceToken.VALID);
+            for(UUID instance:List.of(registered,retried)){
+                var claim=admission.claim(service,tenant,instance,300).orElseThrow();
+                assertEquals(instance.equals(retried)?2L:1L,claim.token());
+                var rendered=executor.prepare(claim);
+                var receipt=executor.executeClaim(claim,ctx.getBean(TrustedReportUpload.class));
+                assertEquals(instance,receipt.instanceId());
+                assertEquals(rendered.sha256(),receipt.sha256());
+                assertTrue(admission.claim(service,tenant,instance,300).isEmpty());
+                String storage=jdbc.queryForObject("""
+                    SELECT f.state||'|'||f.scan_status||'|'||s.provider||'|'||s.state
+                    FROM crm.file_object f JOIN crm.file_storage s ON s.tenant_id=f.tenant_id AND s.file_id=f.id
+                    WHERE f.tenant_id=? AND f.id=? AND s.state='ACTIVE'
+                    """,String.class,tenant,receipt.fileId());
+                assertEquals("AVAILABLE|CLEAN|RUSTFS|ACTIVE",storage);
+                assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",
+                    Long.class,tenant,instance));
+                var result=results.putObject(instance.toString());
+                result.put("sha256",receipt.sha256());result.put("size",rendered.size());
+                result.put("file",receipt.fileId().toString());
+            }
+        }
+        Files.writeString(Path.of(System.getProperty("rm.management.runtime.completion")),mapper.writeValueAsString(results),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+        System.out.println("RM_MANAGEMENT_RUNTIME_REAL_REPORT_PUBLICATION_PASS");
+    }
+}

@@ -15,6 +15,7 @@ case "$mode" in
     test "$(git -C "$root" rev-parse HEAD)" = "${GITHUB_SHA:?Exact SHA required}"
     test -f "$root/target/rm-url-migration-fixture.json"
     test -f "$root/target/rm-url-native-credentials.json"
+    test -f "$root/target/rm-url-management-fixture.json"
     command -v psql >/dev/null
     profile=test
     management_args=(--rm.security.native.management-http-qualification-enabled=true
@@ -124,7 +125,8 @@ qualify() {
   local native_args=()
   if [ "$mode" = ci-postgres-rustfs ]; then
     native_args=(--native-credentials "$root/target/rm-url-native-credentials.json"
-      --native-state "$work/native-state.json" --native-phase "${output%-contracts}")
+      --native-state "$work/native-state.json" --native-phase "${output%-contracts}"
+      --management-fixture "$root/target/rm-url-management-fixture.json" --management-completion "$work/management-completion.json")
   fi
   python3 "$root/scripts/qualification/probe_rm_hostname_migration.py" \
     --base "https://$host:$ingress$prefix" --previous-origin "https://$previous:$ingress" \
@@ -132,6 +134,19 @@ qualify() {
   stop_app
 }
 qualify "$old" "" "$new" old-contracts
+if [ "$mode" = ci-postgres-rustfs ]; then
+  # Explicit test-only one-job worker runs with the application stopped.
+  # No scheduler or test route in the executable jar.
+  (
+    cd "$root"
+    RM_URL_MANAGEMENT_SEED=true mvn -B -ntp \
+      -Dtest=ManagementRuntimeInfrastructureFixtureTest#completeTlsRegisteredJobsPg \
+      -Drm.management.runtime.state="$work/native-state.json" \
+      -Drm.management.runtime.completion="$work/management-completion.json" test >"$work/management-worker.log" 2>&1
+  ) || { echo "Management report worker qualification failed"; exit 1; }
+  grep -q '^RM_MANAGEMENT_RUNTIME_REAL_REPORT_PUBLICATION_PASS$' "$work/management-worker.log"
+  echo "RM_MANAGEMENT_RUNTIME_REAL_REPORT_PUBLICATION_PASS"
+fi
 qualify "$new" "/rm" "$old" new-contracts
 test "$(sha256sum "$jar" | cut -d ' ' -f1)" = "$jar_digest"
 echo "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=$mode"

@@ -159,7 +159,7 @@ def check_persisted_media(base, request, fixture, sha):
 
 
 
-def native_lifecycle(base, request, credentials, state_path, phase):
+def native_lifecycle(base, request, credentials, state_path, phase, management_fixture, completion):
     origin = "https://" + parse_base(base).netloc
     def cookie(headers, name, http_only=False):
         jar = SimpleCookie()
@@ -221,7 +221,7 @@ def native_lifecycle(base, request, credentials, state_path, phase):
             text=True, timeout=10, check=True)
         return result.stdout.strip()
 
-    def management_lifecycle(root, role, user, prior_rule):
+    def management_lifecycle(root, role, user, prior_rule, owner, prior_job):
         # Candidate admission only, real TLS + Native session + existing tenant RBAC.
         # No scheduler, worker minting, or synthetic canonical event injection.
         report = root+"/reports"
@@ -237,8 +237,54 @@ def native_lifecycle(base, request, credentials, state_path, phase):
                     for row in json.loads(body)), "Report template missing")
         one(headers, "Cache-Control", "no-store")
         positive.append("rmReportTemplates")
-        require(read(report+"/jobs")["items"] == [], "Unexpected report jobs")
+        jobs_before = {row["instanceId"]: row for row in read(report+"/jobs")["items"]}
+        require(set(jobs_before) == {management_fixture["failedOld"], management_fixture["failedNew"]}
+                | ({prior_job} if prior_job else set()), "Unexpected report jobs")
         positive.append("rmReportJobs")
+        retry_id = management_fixture["failedOld" if phase == "old" else "failedNew"]
+        retry_path = report+"/jobs/"+retry_id
+        require(read(retry_path)["executionState"] == "FAILED", "Missing failed worker attempt")
+        request_body = {"reportCode": "RM-R02", "calendarVersion": management_fixture["calendar"],
+                        "lastClosedMonth": management_fixture["month"], "requestKey": "tls_"+uuid.uuid4().hex}
+        _, first = call("POST", report+"/jobs", owner, 200, request_body)
+        _, replay = call("POST", report+"/jobs", owner, 200, request_body)
+        require(json.loads(first) == json.loads(replay), "Report replay identity")
+        registered = str(uuid.UUID(json.loads(first)["instanceId"]))
+        require(registered not in jobs_before and json.loads(first)["stage"] == "REGISTERED", "Report registration")
+        positive.append("rmReportJobRegister")
+        registered_path = report+"/jobs/"+registered
+        detail = read(registered_path)
+        require(detail["instanceId"] == registered and detail["executionState"] == "NOT_CLAIMED"
+                and detail["calendarVersion"] == management_fixture["calendar"], "Report registered job detail")
+        positive.append("rmReportJobDetail")
+        call("POST", registered_path+"/retry", owner, 409)
+        _, retried = call("POST", retry_path+"/retry", owner, 200)
+        require(json.loads(retried)["executionState"] == "RETRY_PENDING", "Owner retry")
+        _, retried_again = call("POST", retry_path+"/retry", owner, 200)
+        require(json.loads(retried_again) == json.loads(retried), "Retry replay")
+        positive.append("rmReportJobRetry")
+        if phase == "new":
+            require(set(completion) == {prior_job, management_fixture["failedOld"]}, "Publication evidence scope")
+            for instance, evidence in completion.items():
+                job = read(report+"/jobs/"+instance)
+                require(job["executionState"] == "COMPLETED" and job["stage"] == "PUBLICATION_RECORDED", "Persisted report completion")
+                headers, body = call("GET", report+"/"+instance, owner, 200)
+                doc = json.loads(body)
+                require(doc["instanceId"] == instance and doc["sizeBytes"] == evidence["size"], "Report publication identity")
+                path = report+"/"+instance+"/content"
+                one(headers, "Link", f'<{base}{path}>; rel="enclosure"')
+                headers, data = call("GET", path, owner, 200)
+                require(len(data) == evidence["size"] and hashlib.sha256(data).hexdigest() == evidence["sha256"], "Published XLSX bytes")
+                one(headers, "Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                one(headers, "Cache-Control", "no-store")
+                import io, zipfile
+                with zipfile.ZipFile(io.BytesIO(data)) as workbook:
+                    require(workbook.testzip() is None and "xl/workbook.xml" in workbook.namelist(), "Invalid XLSX package")
+                require(storage_snapshot(management_fixture["tenant"], evidence["file"]) ==
+                        f'AVAILABLE|CLEAN|{evidence["sha256"]}|{evidence["size"]}|RUSTFS|ACTIVE', "Published storage metadata")
+                call("GET", path, {}, 401)
+                call("GET", path, outsider, 403)
+                call("POST", report+"/jobs/"+instance+"/retry", owner, 409)
         catalog = read(policy+"/catalog")
         require(any(row["kind"] == "ORDER_PLACED" and row["ruleSupported"] for row in catalog),
                 "EVT source catalog missing")
@@ -266,6 +312,10 @@ def native_lifecycle(base, request, credentials, state_path, phase):
         require(json.loads(body)["currentRevision"] == 2, "EVT revision")
         call("PUT", rule_path, owner, 409, revision)
         positive.append("rmEvtPolicyRevise")
+        preview = {"revision": 2, "eventId": management_fixture["event"], "recipientId": user}
+        _, body = call("POST", rule_path+"/preview", owner, 200, preview)
+        require(json.loads(body) == {"matched": True, "plainText": "TLS "+management_fixture["order"]}, "Canonical event preview")
+        positive.append("rmEvtPolicyPreview")
         transition = {"expectedVersion": 1, "state": "PAUSED"}
         _, body = call("PUT", rule_path+"/state", owner, 200, transition)
         require(json.loads(body)["state"] == "PAUSED", "EVT state")
@@ -275,18 +325,15 @@ def native_lifecycle(base, request, credentials, state_path, phase):
         require(len(read(policy)["items"]) == len(previous)+1, "EVT list")
         positive.append("rmEvtPolicyList")
 
-        # Full 13-operation negative matrix with a valid foreign Native session.
-        # The four operations lacking positive runtime fixtures are NOT marked PASS.
+        # Negative matrix uses actual existing objects as well as a missing job.
         missing_job = report+"/jobs/"+str(uuid.uuid4())
-        request_body = {"reportCode": "RM-R02", "calendarVersion": 1,
-                        "lastClosedMonth": "2025-01-01", "requestKey": "tls_"+uuid.uuid4().hex}
-        preview = {"revision": 2, "eventId": str(uuid.uuid4()), "recipientId": user}
+        request_body = {**request_body, "requestKey": "tls-denied-"+uuid.uuid4().hex}
         routes = [
             ("rmReportTemplates", "GET", report+"/templates", None),
             ("rmReportJobs", "GET", report+"/jobs", None),
             ("rmReportJobRegister", "POST", report+"/jobs", request_body),
-            ("rmReportJobDetail", "GET", missing_job, None),
-            ("rmReportJobRetry", "POST", missing_job+"/retry", None),
+            ("rmReportJobDetail", "GET", registered_path, None),
+            ("rmReportJobRetry", "POST", retry_path+"/retry", None),
             ("rmEvtPolicyCatalog", "GET", policy+"/catalog", None),
             ("rmEvtPolicyList", "GET", policy, None),
             ("rmEvtPolicyCreate", "POST", policy, draft),
@@ -326,9 +373,13 @@ def native_lifecycle(base, request, credentials, state_path, phase):
                 call("GET", endpoint, owner, 200)
         require(read(rule_path)["state"] == "PAUSED" and len(read(rule_path+"/history")["items"]) == 3,
                 "Denied policy operation mutated state")
-        require(read(report+"/jobs")["items"] == [], "Denied report operation created a job")
+        require({row["instanceId"] for row in read(report+"/jobs")["items"]} == set(jobs_before) | {registered},
+                "Denied report operation created a job")
+        require(read(retry_path)["executionState"] == "RETRY_PENDING", "Denied retry mutated state")
         require(len(read(policy)["items"]) == len(previous)+1, "Denied policy operation created a rule")
-        return rule, {"managementTlsDiscovery": "PASS", "managementTlsSecurity": "PASS",
+        return rule, registered, {"managementTlsDiscovery": "PASS", "managementTlsSecurity": "PASS",
+                      "managementTlsReportPublication": "PASS" if phase == "new" else "PENDING_WORKER",
+                      "managementTlsPersistedJobs": "PASS" if phase == "new" else "SEEDED",
                       "managementTlsPositiveOperations": sorted(positive),
                       "managementTlsDeniedOperations": sorted(denied),
                       "managementTlsRevocation": "PASS",
@@ -377,10 +428,14 @@ def native_lifecycle(base, request, credentials, state_path, phase):
         tenant, role, file_id, user, prior_rule = (str(uuid.UUID(saved[k])) for k in
                                                   ("tenant", "role", "file", "user", "rule"))
         root = "/api/v1/tenants/" + tenant
-    rule, management = management_lifecycle(root, role, user, prior_rule)
+    management_owner = login("management")
+    management_root = "/api/v1/tenants/" + str(uuid.UUID(management_fixture["tenant"]))
+    rule, registered, management = management_lifecycle(management_root, management_fixture["role"],
+        management_fixture["user"], prior_rule, management_owner, None if phase == "old" else saved["registeredJob"])
+    logout(management_owner)
     if phase == "old":
         state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id,
-                                          "user": user, "rule": rule}))
+                                          "user": user, "rule": rule, "registeredJob": registered}))
     expected = f"AVAILABLE|CLEAN|{digest}|{len(pdf)}|RUSTFS|ACTIVE"
     require(storage_snapshot(tenant, file_id) == expected, "Storage metadata mismatch")
     download = root+"/files/media/"+file_id+"/content?scope=OWN_UPLOADS"
@@ -417,6 +472,8 @@ def main():
     parser.add_argument("--sha")
     parser.add_argument("--native-credentials", type=Path)
     parser.add_argument("--native-state", type=Path)
+    parser.add_argument("--management-fixture", type=Path)
+    parser.add_argument("--management-completion", type=Path)
     parser.add_argument("--native-phase", choices=("old", "new"))
     parser.add_argument("--ca-file", help="Optional private test CA; TLS hostname verification stays enabled")
     parser.add_argument("--connect-ip", help="Optional loopback TLS fixture address; preserves SNI and Host")
@@ -425,7 +482,7 @@ def main():
         parser.error("Explicit connection override is restricted to loopback")
     if bool(args.fixture) != bool(args.sha):
         parser.error("--fixture and --sha must be supplied together")
-    native_args = (args.native_credentials, args.native_state, args.native_phase)
+    native_args = (args.native_credentials, args.native_state, args.native_phase, args.management_fixture, args.management_completion)
     if any(native_args) and not (all(native_args) and args.fixture and args.ca_file
             and args.connect_ip == "127.0.0.1" and os.environ.get("GITHUB_ACTIONS") == "true"):
         parser.error("Authenticated probe requires disposable loopback CI")
@@ -438,8 +495,12 @@ def main():
                 json.loads(args.fixture.read_text(encoding="utf-8")), args.sha))
         if args.native_credentials:
             require(args.native_credentials.stat().st_mode & 0o077 == 0, "Credential permissions")
+            management_fixture = json.loads(args.management_fixture.read_text())
+            require(management_fixture["sha"] == args.sha, "Management fixture SHA")
+            completion = json.loads(args.management_completion.read_text()) if args.native_phase == "new" else {}
             result.update(native_lifecycle(args.base, request,
-                json.loads(args.native_credentials.read_text()), args.native_state, args.native_phase))
+                json.loads(args.native_credentials.read_text()), args.native_state, args.native_phase,
+                management_fixture, completion))
     except (ValueError, AssertionError, OSError, http.client.HTTPException, KeyError, TypeError,
             subprocess.SubprocessError):
         # Do not print exception details, response bodies, cookie values or capability URLs.

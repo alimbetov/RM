@@ -148,6 +148,23 @@ jobs:
           cp target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml target/fas-storefront-real-infra/
           python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/fas-storefront-real-infra --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --real-infra
 
+      - name: Seed actual management calendar, checkout event and failed worker attempts
+        env:
+          RM_URL_MIGRATION_SEED: "true"
+          RM_URL_MANAGEMENT_SEED: "true"
+        run: |
+          set -euo pipefail
+          rm -f target/rm-url-management-fixture.json
+          mvn -B -ntp -Dtest=ManagementRuntimeInfrastructureFixtureTest#seedManagementRuntimePg test
+          test -s target/rm-url-management-fixture.json
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('target/surefire-reports/TEST-kz.rm.intelligence.ManagementRuntimeInfrastructureFixtureTest.xml').getroot()
+          cases = suite.findall('testcase')
+          assert len(cases) == 1 and cases[0].get('name') == 'seedManagementRuntimePg'
+          assert not any(cases[0].find(tag) is not None for tag in ('skipped','error','failure','flakyFailure','rerunFailure'))
+          PY
+
       - name: Integrated TLS hostname migration on persisted PostgreSQL and RustFS
         run: |
           set -euo pipefail
@@ -190,21 +207,34 @@ jobs:
           positive = {"rmReportTemplates", "rmReportJobs", "rmEvtPolicyCatalog", "rmEvtPolicyList",
                       "rmEvtPolicyCreate", "rmEvtPolicyGet", "rmEvtPolicyRevise",
                       "rmEvtPolicyHistory", "rmEvtPolicyTransition"}
-          denied = positive | {"rmReportJobRegister", "rmReportJobDetail",
-                               "rmReportJobRetry", "rmEvtPolicyPreview"}
+          positive |= {"rmReportJobRegister", "rmReportJobDetail", "rmReportJobRetry", "rmEvtPolicyPreview"}
+          denied = positive.copy()
           for report in reports:
               assert report.get("managementTlsPositiveOperations") == sorted(positive)
               assert report.get("managementTlsDeniedOperations") == sorted(denied)
               assert report.get("managementTlsRevocation") == "PASS"
           assert reports[0].get("managementTlsPersistedPolicy") == "SEEDED"
           assert reports[1].get("managementTlsPersistedPolicy") == "PASS"
+          assert reports[0].get("managementTlsReportPublication") == "PENDING_WORKER"
+          assert reports[1].get("managementTlsReportPublication") == "PASS"
+          assert reports[1].get("managementTlsPersistedJobs") == "PASS"
+          assert lines.count("RM_MANAGEMENT_RUNTIME_REAL_REPORT_PUBLICATION_PASS") == 1
+          # Structured evidence and digests, not credentials, IDs or private XLSX content.
+          import hashlib, os
+          folder = Path("target/rm-url-migration-evidence")
+          payload = {"sha": os.environ["GITHUB_SHA"], "runId": os.environ["GITHUB_RUN_ID"],
+                     "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "positive": sorted(positive),
+                     "negative": sorted(denied), "phases": reports,
+                     "consoleSha256": hashlib.sha256((folder/"console.log").read_bytes()).hexdigest(),
+                     "jarSha256": (folder/"jar.sha256").read_text().split()[0]}
+          (folder/"management-runtime-evidence.json").write_text(json.dumps(payload, indent=2)+"\n")
           assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
           print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
           PY
           sha256sum --check target/rm-url-migration-evidence/jar.sha256
       - name: Remove transient Native TLS fixture credentials
         if: always()
-        run: rm -f target/rm-url-native-credentials.json
+        run: rm -f target/rm-url-native-credentials.json target/rm-url-management-fixture.json
       - name: Preserve URL migration exact-SHA evidence
         if: always()
         uses: actions/upload-artifact@v4
