@@ -33,7 +33,7 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin, kz.rm.url.PublicUrlResolver urls) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**","/api/v1/tenants/*/tasks/**","/api/v1/tenants/*/employees/**","/api/v1/tenants/*/intelligence/**","/api/v1/tenants/*/reports/**","/api/v1/tenants/*/radar/**","/api/v1/tenants/*/notifications/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**","/api/v1/tenants/*/tasks/**","/api/v1/tenants/*/employees/**","/api/v1/tenants/*/intelligence/**","/api/v1/tenants/*/reports/**","/api/v1/tenants/*/radar/**","/api/v1/tenants/*/notifications/**","/api/v1/tenants/*/evt/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())

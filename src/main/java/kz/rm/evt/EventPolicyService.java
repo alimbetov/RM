@@ -131,6 +131,14 @@ public class EventPolicyService {
         return getBound(actor,tenant,rule,revision);
     }
 
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Snapshot nativeCurrent(VerifiedActor actor,UUID tenant,UUID rule){
+        requireNative(actor);
+        authorization.requireEvtPolicyManage(actor,tenant,Set.of());
+        var head=repository.lock(tenant,rule,false);
+        return snapshot(tenant,rule,head,head.revision());
+    }
+
     private Snapshot getBound(VerifiedActor actor,UUID tenant,UUID rule,long revision){
         authorization.requireEvtPolicyManage(actor,tenant,Set.of());
         var head=repository.lock(tenant,rule,false);

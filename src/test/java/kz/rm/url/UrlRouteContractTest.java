@@ -100,6 +100,18 @@ class UrlRouteContractTest {
             for(String operation:new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList())
                 assertTrue(expectedOperations.add(operation),()->"Duplicate Non-Native route: "+operation);
         }
+        // Staged EVT G2 declarations are deliberately outside the admitted Native inventory.
+        for(String operation:java.util.List.of(
+            "GET /api/v1/tenants/{tenantId}/evt/policies",
+            "GET /api/v1/tenants/{tenantId}/evt/policies/catalog",
+            "GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}",
+            "POST /api/v1/tenants/{tenantId}/evt/policies",
+            "PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}",
+            "GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/history",
+            "PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/state",
+            "POST /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/preview")){
+            assertTrue(expectedOperations.add(operation),()->"Duplicate staged operation: "+operation);
+        }
         assertEquals(expectedOperations,operations,"Complete declared API inventory drift");
         System.out.println("RM URL declared controllers="+controllers.size()+", operations="+operations.size());
     }

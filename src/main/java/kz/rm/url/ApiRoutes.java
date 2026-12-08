@@ -27,6 +27,12 @@ public final class ApiRoutes {
     public static final String TASK_DETAIL = "/{taskId}";
     public static final String SALES_ORDERS = SALES + "/orders";
     public static final String ORDER_DETAIL = "/{orderId}";
+    public static final String EVT_POLICIES = TENANTS + "/evt/policies";
+    public static final String EVT_CATALOG = "/catalog";
+    public static final String EVT_RULE = "/{ruleId}";
+    public static final String EVT_HISTORY = EVT_RULE + "/history";
+    public static final String EVT_TRANSITION = EVT_RULE + "/state";
+    public static final String EVT_PREVIEW = EVT_RULE + "/preview";
     public static final String NOTIFICATIONS = TENANTS + "/notifications";
     public static final String NOTIFICATION_DETAIL = "/{notificationId}";
     public static final String UPLOAD_INTENTS = "/upload-intents";
