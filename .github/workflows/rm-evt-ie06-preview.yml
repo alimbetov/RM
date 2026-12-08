@@ -160,6 +160,8 @@ jobs:
               'recipientSuspensionBeforeAdmissionPg',
               'storedPolicyRevisionsArePinnedAndPreviewUsesPersistedAudiencePg',
               'policyLifecycleAndHistoryAreDatabaseFencedPg',
+              'policyDiscoveryAndHistoryAreBoundedAndTenantScopedPg',
+              'nativePolicyManagementRetainsSessionTransactionPg',
               'concurrentPolicyRevisionHasOneWinnerPg',
               'simulationEnqueueIsIdempotentAndTenantAuthorizedPg',
               'simulationOffboardingBeforeClaimAndCompletionPg',

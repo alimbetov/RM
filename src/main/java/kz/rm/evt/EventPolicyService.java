@@ -52,6 +52,16 @@ public class EventPolicyService {
     }
 
     public Snapshot create(VerifiedActor actor,UUID tenant,DraftInput draft){
+        return createBound(actor,tenant,draft);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Snapshot nativeCreate(VerifiedActor actor,UUID tenant,DraftInput draft){
+        requireNative(actor);
+        return createBound(actor,tenant,draft);
+    }
+
+    private Snapshot createBound(VerifiedActor actor,UUID tenant,DraftInput draft){
         Objects.requireNonNull(draft);
         authorization.requireEvtPolicyManage(actor,tenant,draft.recipients());
         validateNewCurrencyLiterals(draft);
@@ -64,6 +74,16 @@ public class EventPolicyService {
     }
 
     public Snapshot revise(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,DraftInput draft){
+        return reviseBound(actor,tenant,rule,expectedVersion,draft);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Snapshot nativeRevise(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,DraftInput draft){
+        requireNative(actor);
+        return reviseBound(actor,tenant,rule,expectedVersion,draft);
+    }
+
+    private Snapshot reviseBound(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,DraftInput draft){
         Objects.requireNonNull(draft);
         authorization.requireEvtPolicyManage(actor,tenant,draft.recipients());
         validateNewCurrencyLiterals(draft);
@@ -78,6 +98,16 @@ public class EventPolicyService {
     }
 
     public Snapshot transition(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,State target){
+        return transitionBound(actor,tenant,rule,expectedVersion,target);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Snapshot nativeTransition(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,State target){
+        requireNative(actor);
+        return transitionBound(actor,tenant,rule,expectedVersion,target);
+    }
+
+    private Snapshot transitionBound(VerifiedActor actor,UUID tenant,UUID rule,long expectedVersion,State target){
         authorization.requireEvtPolicyManage(actor,tenant,Set.of());
         var before=repository.lock(tenant,rule,true);
         requireVersion(before,expectedVersion);
@@ -92,6 +122,16 @@ public class EventPolicyService {
     }
 
     public Snapshot get(VerifiedActor actor,UUID tenant,UUID rule,long revision){
+        return getBound(actor,tenant,rule,revision);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Snapshot nativeGet(VerifiedActor actor,UUID tenant,UUID rule,long revision){
+        requireNative(actor);
+        return getBound(actor,tenant,rule,revision);
+    }
+
+    private Snapshot getBound(VerifiedActor actor,UUID tenant,UUID rule,long revision){
         authorization.requireEvtPolicyManage(actor,tenant,Set.of());
         var head=repository.lock(tenant,rule,false);
         if(revision<1 || revision>head.revision())throw new SecurityException("EVT_REVISION_NOT_FOUND");
@@ -100,6 +140,16 @@ public class EventPolicyService {
 
     /** Management discovery exposes metadata only, never template or audience contents. */
     public PolicyPage list(VerifiedActor actor,UUID tenant,UUID afterRuleId,int limit){
+        return listBound(actor,tenant,afterRuleId,limit);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public PolicyPage nativeList(VerifiedActor actor,UUID tenant,UUID afterRuleId,int limit){
+        requireNative(actor);
+        return listBound(actor,tenant,afterRuleId,limit);
+    }
+
+    private PolicyPage listBound(VerifiedActor actor,UUID tenant,UUID afterRuleId,int limit){
         requirePageLimit(limit);
         authorization.requireEvtPolicyManage(actor,tenant,Set.of());
         var rows=repository.list(tenant,afterRuleId,limit+1);
@@ -109,6 +159,16 @@ public class EventPolicyService {
 
     /** Version -1 starts at CREATED (version 0). */
     public HistoryPage history(VerifiedActor actor,UUID tenant,UUID rule,long afterVersion,int limit){
+        return historyBound(actor,tenant,rule,afterVersion,limit);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public HistoryPage nativeHistory(VerifiedActor actor,UUID tenant,UUID rule,long afterVersion,int limit){
+        requireNative(actor);
+        return historyBound(actor,tenant,rule,afterVersion,limit);
+    }
+
+    private HistoryPage historyBound(VerifiedActor actor,UUID tenant,UUID rule,long afterVersion,int limit){
         requirePageLimit(limit);
         if(afterVersion< -1)throw new IllegalArgumentException("EVT_HISTORY_CURSOR");
         authorization.requireEvtPolicyManage(actor,tenant,Set.of());
@@ -116,6 +176,17 @@ public class EventPolicyService {
         var rows=repository.history(tenant,rule,afterVersion,limit+1);
         var items=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
         return new HistoryPage(items,rows.size()>limit?items.getLast().rowVersion():null);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public List<EventFieldCatalog.Event> nativeCatalog(VerifiedActor actor,UUID tenant){
+        requireNative(actor);
+        authorization.requireEvtPolicyManage(actor,tenant,Set.of());
+        return EventFieldCatalog.events();
+    }
+
+    private static void requireNative(VerifiedActor actor){
+        if(actor==null||!actor.isNativeSession())throw new SecurityException("EVT_NATIVE_SESSION_REQUIRED");
     }
 
     private static void requirePageLimit(int limit){

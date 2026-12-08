@@ -56,6 +56,13 @@ class AuthorizedPlacedPreviewService {
             VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
         return previewBound(actor,tenant,ruleId,revision,eventId,recipient,false,false).preview();
     }
+    /** Native draft preview joins the admitted transaction; distinct from PLACED-only delivery. */
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Optional<PlacedNotificationPolicy.DraftPreview> nativePreviewStored(
+            VerifiedActor actor, UUID tenant, UUID ruleId, long revision, UUID eventId, UUID recipient) {
+        if(actor==null||!actor.isNativeSession())throw new SecurityException("EVT_NATIVE_SESSION_REQUIRED");
+        return previewBound(actor,tenant,ruleId,revision,eventId,recipient,true,false).preview();
+    }
     private record Bound(Optional<PlacedNotificationPolicy.DraftPreview> preview,EvaluationReceipt receipt){}
     /** Explicit qualification evaluation of one pinned revision and recipient.
      * No discovery cursor, action intent, notification or automatic replay.

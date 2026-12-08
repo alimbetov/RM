@@ -269,6 +269,34 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-1,10));
     }
 
+    @Test void nativePolicyManagementRetainsSessionTransactionPg() throws Exception {
+        pgOnly();
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(nativeWeb)
+            .addFilters(nativeWeb.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+        String token=nativeRecipient(mvc);
+        UUID user=nativeSessions.withActor(token,VerifiedActor::userId);
+        var f=setup(user);
+        roles.assign(f.owner(),f.tenant(),user,f.operatorRole());
+        var draft=new EventPolicyService.DraftInput(null,"Native {{order.id}}",Set.of(user));
+        assertThrows(SecurityException.class,()->eventPolicies.nativeList(f.operator(),f.tenant(),null,10));
+        assertThrows(IllegalStateException.class,()->nativeSessions.withActorAndAccounts(token,Set.of(user),a->{
+            eventPolicies.nativeCreate(a,f.tenant(),draft);
+            throw new IllegalStateException("FORCED_NATIVE_ROLLBACK");
+        }));
+        assertTrue(nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)).items().isEmpty());
+        var rule=nativeSessions.withActorAndAccounts(token,Set.of(user),a->eventPolicies.nativeCreate(a,f.tenant(),draft));
+        assertEquals(rule,nativeSessions.withActor(token,a->eventPolicies.nativeGet(a,f.tenant(),rule.ruleId(),1)));
+        assertFalse(nativeSessions.withActor(token,a->eventPolicies.nativeCatalog(a,f.tenant())).isEmpty());
+        var changed=nativeSessions.withActorAndAccounts(token,Set.of(user),a->
+            eventPolicies.nativeRevise(a,f.tenant(),rule.ruleId(),0,draft));
+        assertEquals(2L,changed.currentRevision());
+        var paused=nativeSessions.withActor(token,a->eventPolicies.nativeTransition(a,f.tenant(),rule.ruleId(),1,EventPolicyService.State.PAUSED));
+        assertEquals(EventPolicyService.State.PAUSED,paused.state());
+        assertEquals(3,nativeSessions.withActor(token,a->eventPolicies.nativeHistory(a,f.tenant(),rule.ruleId(),-1,10)).items().size());
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
+        assertThrows(SecurityException.class,()->nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)));
+    }
+
     @Test void concurrentPolicyRevisionHasOneWinnerPg() throws Exception {
         pgOnly();
         Fixture f=setup();
