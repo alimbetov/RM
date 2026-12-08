@@ -42,6 +42,18 @@ class AuditPublicUrlsTest(unittest.TestCase):
         self.assertEqual("TEST_REVIEW", findings[0]["status"])
         self.assertEqual([], newly_rejected(findings, []))
 
+    def test_legacy_test_origin_assignment_is_rejected(self):
+        text = ('"rm.security.native.origin=https://rm.example.test",\n'
+                '"--rm.security.native.origin=https://rm.example.test",\n'
+                'props.put("RM_SECURITY_NATIVE_ORIGIN", "https://rm.example.test");\n'
+                'request.addHeader("Origin", "https://wrong.test");\n'
+                '"rm.url.hostname=rm.example.test",')
+        findings = inspect("Fixture.java", text, test=True)
+        rejected = [f for f in findings if f["status"] == "TEST_REJECT"]
+        self.assertEqual([1, 2, 3], [f["line"] for f in rejected])
+        self.assertTrue(all(f["rule"] == "LEGACY_TEST_ORIGIN" for f in rejected))
+        self.assertEqual("TEST_REVIEW", findings[-1]["status"])
+
     def test_request_address_is_reviewed(self):
         findings = inspect("Example.java", 'request.getServerName();\nrequest.getHeader("X-Forwarded-Host");')
         self.assertEqual(["REQUEST_ADDRESS", "REQUEST_ADDRESS"], [f["rule"] for f in findings])

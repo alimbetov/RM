@@ -19,7 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties={
     "rm.security.native.qualification-enabled=true",
-    "rm.security.native.origin=https://rm.example.test",
+    "rm.url.scheme=https",
+    "rm.url.hostname=evt-rm.example.test",
+    "rm.url.port=443",
+    "rm.url.context-path=",
     "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
@@ -1010,6 +1013,8 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     @Autowired org.springframework.web.context.WebApplicationContext nativeWeb;
     @Autowired NativeSessionService nativeSessions;
+    @Autowired kz.rm.url.PublicUrlResolver canonicalUrls;
+    @Autowired kz.rm.url.BusinessUrlResolver businessUrls;
     @Autowired EmailIdentityCrypto nativeCrypto;
 
     private jakarta.servlet.http.Cookie nativeCsrf(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
@@ -1021,7 +1026,7 @@ class AuthorizedPlacedPreviewQualificationTest {
             org.springframework.test.web.servlet.MockMvc mvc,String path) throws Exception {
         var csrf=nativeCsrf(mvc);
         return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
-            .header("Origin","https://rm.example.test").cookie(csrf).header("X-RM-CSRF",csrf.getValue())
+            .header("Origin",canonicalUrls.origin().toString()).cookie(csrf).header("X-RM-CSRF",csrf.getValue())
             .contentType("application/json");
     }
     private String nativeRecipient(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
@@ -1065,6 +1070,7 @@ class AuthorizedPlacedPreviewQualificationTest {
         var otherCookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,otherToken);
         var get=org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
         String orderPath="/api/v1/tenants/"+f.tenant()+"/sales/orders/"+source.order();
+        var notificationUri=businessUrls.notification(f.tenant(),id);
         String notificationFingerprint=jdbc.queryForObject(
             "SELECT md5(to_jsonb(n)::text) FROM crm.evt_notification n WHERE tenant_id=? AND id=?",
             String.class,f.tenant(),id);
@@ -1078,12 +1084,22 @@ class AuthorizedPlacedPreviewQualificationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].target").doesNotExist());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(1));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
+        var detailResponse=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(notificationUri).secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.event").value(source.event().toString()))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("New order received"))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.type").value("SALES_ORDER"))
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()))
+            .andReturn().getResponse();
+        String expectedLink="<"+canonicalUrls.baseUrl()+orderPath+">; rel=\"related\"";
+        assertEquals(java.util.List.of(expectedLink),detailResponse.getHeaders("Link"));
+        assertEquals("no-store",detailResponse.getHeader("Cache-Control"));
+        String link=detailResponse.getHeader("Link");
+        var target=java.net.URI.create(link.substring(1,link.indexOf('>')));
+        assertEquals(businessUrls.salesOrder(f.tenant(),source.order()),target);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(target).secure(true))
+            .andExpect(get.isUnauthorized())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Link"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(target).secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.order.id").value(source.order().toString()));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+UUID.randomUUID()).secure(true).cookie(cookie))
             .andExpect(get.isForbidden());
@@ -1096,8 +1112,8 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertNull(inboxReadAt(f.tenant(),id));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(otherCookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(otherCookie))
-            .andExpect(get.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(notificationUri).secure(true).cookie(otherCookie))
+            .andExpect(get.isForbidden()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Link"));
         mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(otherCookie)).andExpect(get.isForbidden());
         assertNull(inboxReadAt(f.tenant(),id));
         assertThrows(IllegalStateException.class,()->nativeSessions.withActor(token,a->{
@@ -1116,9 +1132,10 @@ class AuthorizedPlacedPreviewQualificationTest {
         for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
             roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie)).andExpect(get.isForbidden());
-            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(notificationUri).secure(true).cookie(cookie)).andExpect(get.isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Link"));
             if(permission==DomainPermission.SALES_ORDER_READ)
-                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(target).secure(true).cookie(cookie)).andExpect(get.isForbidden());
             mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isForbidden());
             assertEquals(first,inboxReadAt(f.tenant(),id));
             roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);

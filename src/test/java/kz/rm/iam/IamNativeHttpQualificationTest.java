@@ -3289,9 +3289,20 @@ class IamNativeHttpQualificationTest {
         NativeBusinessInvariantEvidence.unchanged(jdbc,readyBeforeConflict,"ready order rejects ordinary confirm/cancel/fulfill");
         assertThat(jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",
             Long.class,tenant,order)).isEqualTo(readyVersion);
-        var currentOrderQr=mapper.readTree(mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var qrResponse=mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr").secure(true).cookie(buyer))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        var currentOrderQr=mapper.readTree(qrResponse.getContentAsString());
         String ref=currentOrderQr.get("publicRef").asText();
+        var buyerQrUri=requiredCanonicalLink(qrResponse,"related","/api/v1/buyer/orders/by-qr/"+ref);
+        mvc.perform(get(buyerQrUri).secure(true).cookie(buyer)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderId").value(order.toString()));
+        mvc.perform(get(buyerQrUri).secure(true).cookie(owner)).andExpect(status().isForbidden())
+            .andExpect(header().doesNotExist("Link"));
+        var sellerQrResponse=mvc.perform(get(sellerOrderPath+"/qr").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        var sellerQrUri=requiredCanonicalLink(sellerQrResponse,"related",prefix+"/sales/orders/by-qr/"+ref);
+        mvc.perform(get(sellerQrUri).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.orderId").value(order.toString()));
         String qrRotate="/api/v1/buyer/tenants/"+tenant+"/orders/"+order+"/qr/rotate";
         String staleQrRotation=mapper.writeValueAsString(java.util.Map.of(
             "expectedPublicRef",ref,"expectedVersion",999L));
@@ -3306,11 +3317,19 @@ class IamNativeHttpQualificationTest {
             """,Integer.class,tenant,order,ref)).isEqualTo(1);
         if(reverse){
             String retiredRef=ref;
-            ref=mapper.readTree(mvc.perform(write(post(qrRotate),buyer,bc)
+            var rotatedResponse=mvc.perform(write(post(qrRotate),buyer,bc)
                 .content(mapper.writeValueAsString(java.util.Map.of("expectedPublicRef",retiredRef,
                     "expectedVersion",currentOrderQr.get("rowVersion").asLong()))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("publicRef").asText();
+                .andExpect(status().isOk()).andReturn().getResponse();
+            ref=mapper.readTree(rotatedResponse.getContentAsString()).get("publicRef").asText();
             assertThat(ref).isNotEqualTo(retiredRef);
+            var rotatedUri=requiredCanonicalLink(rotatedResponse,"related","/api/v1/buyer/orders/by-qr/"+ref);
+            mvc.perform(get(rotatedUri).secure(true).cookie(buyer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(order.toString()));
+            mvc.perform(get(buyerQrUri).secure(true).cookie(buyer)).andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Link"));
+            mvc.perform(get(sellerQrUri).secure(true).cookie(owner)).andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Link"));
             var retiredEvidence=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post("/api/v1/buyer/orders/by-qr/"+retiredRef+"/pickup-proof"),buyer,bc)
                 .content("{\"requestKey\":\"hq_retired_proof\"}")).andExpect(status().isForbidden());
@@ -5077,7 +5096,7 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),file)).isZero();
     }
 
-    private java.net.URI requiredCanonicalFileLink(org.springframework.mock.web.MockHttpServletResponse response,
+    private java.net.URI requiredCanonicalLink(org.springframework.mock.web.MockHttpServletResponse response,
             String relation,String independentPath) {
         String expected="<"+canonicalUrls.baseUrl()+independentPath+">; rel=\""+relation+"\"";
         assertThat(response.getHeaders("Link")).containsExactly(expected);
@@ -5103,7 +5122,7 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.mimeType").value("image/png"))
             .andReturn().getResponse();
         String firstId=mapper.readTree(firstResponse.getContentAsString()).get("attachmentId").asText();
-        var firstLink=requiredCanonicalFileLink(firstResponse,"enclosure",t.root()+"/files/customer-attachments/"+firstId+"/content");
+        var firstLink=requiredCanonicalLink(firstResponse,"enclosure",t.root()+"/files/customer-attachments/"+firstId+"/content");
         String download=t.root()+"/files/customer-attachments/";
         mvc.perform(get(firstLink).secure(true)).andExpect(status().isUnauthorized());
         mvc.perform(get(firstLink).secure(true).cookie(t.session()))
@@ -5121,7 +5140,7 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3))
             .andReturn().getResponse();
         String next=mapper.readTree(replacementResponse.getContentAsString()).get("attachmentId").asText();
-        var nextLink=requiredCanonicalFileLink(replacementResponse,"enclosure",download+next+"/content");
+        var nextLink=requiredCanonicalLink(replacementResponse,"enclosure",download+next+"/content");
         mvc.perform(get(firstLink).secure(true).cookie(t.session())).andExpect(status().is4xxClientError());
         mvc.perform(get(nextLink).secure(true).cookie(t.session()))
             .andExpect(status().isOk()).andExpect(content().bytes(bytes));
@@ -5912,7 +5931,7 @@ class IamNativeHttpQualificationTest {
         var beginResponse=mvc.perform(write(post(fileUrls.beginUpload(tenant)),session,csrf).content(begin))
             .andExpect(status().isOk()).andReturn().getResponse();
         UUID first=UUID.fromString(mapper.readTree(beginResponse.getContentAsString()).get("fileId").asText());
-        var canonicalUpload=requiredCanonicalFileLink(beginResponse,"edit-media",root+"/files/upload-intents/"+first+"/content");
+        var canonicalUpload=requiredCanonicalLink(beginResponse,"edit-media",root+"/files/upload-intents/"+first+"/content");
         assertThat(canonicalUpload).isEqualTo(fileUrls.upload(tenant,first));
         mvc.perform(write(post(intent),session,csrf).content(begin))
             .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
@@ -5967,7 +5986,7 @@ class IamNativeHttpQualificationTest {
         var mediaResponse=mvc.perform(write(post(fileUrls.beginMediaUpload(tenant)),session,csrf).content(mediaBody))
             .andExpect(status().isOk()).andReturn().getResponse();
         UUID mediaId=UUID.fromString(mapper.readTree(mediaResponse.getContentAsString()).get("fileId").asText());
-        assertThat(requiredCanonicalFileLink(mediaResponse,"edit-media",root+"/files/upload-intents/"+mediaId+"/content"))
+        assertThat(requiredCanonicalLink(mediaResponse,"edit-media",root+"/files/upload-intents/"+mediaId+"/content"))
             .isEqualTo(fileUrls.upload(tenant,mediaId));
         mvc.perform(write(post(intent),session,csrf).content(mediaBody)).andExpect(status().isBadRequest());
         clean.acceptNative(session.getValue(),tenant,mediaId,picture.length,new java.io.ByteArrayInputStream(picture));

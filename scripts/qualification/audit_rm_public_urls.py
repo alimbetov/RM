@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HTTP = re.compile(r'https?://', re.IGNORECASE)
 ABSOLUTE_API = re.compile(r'https?://[^"\s]*?/api/v1(?:[/?"\s]|$)', re.IGNORECASE)
 REQUEST_BASE = re.compile(r'\bServletUriComponentsBuilder\s*\.\s*from(?:CurrentRequest(?:Uri)?|Request(?:Uri)?|ContextPath|CurrentContextPath)\s*\(')
+LEGACY_TEST_ORIGIN = re.compile(r'(?:"(?:--)?rm\.security\.native\.origin\s*=|"RM_SECURITY_NATIVE_ORIGIN"\s*,)')
 BUILDER = re.compile(r'\bUriComponentsBuilder\b')
 REQUEST_ADDRESS = re.compile(r'\b(?:getRequestURL|getServerName|getServerPort|getScheme)\s*\(')
 FORWARDED = re.compile(r'getHeader\s*\(\s*"(?:Host|Forwarded|X-Forwarded-(?:Host|Proto|Port|Prefix))"', re.IGNORECASE)
@@ -33,9 +34,11 @@ def inspect(relative, content, test=False):
             rules.append(("URI_BUILDER", "REVIEW"))
         if REQUEST_ADDRESS.search(line) or FORWARDED.search(line):
             rules.append(("REQUEST_ADDRESS", "REVIEW"))
+        if test and LEGACY_TEST_ORIGIN.search(line):
+            rules.append(("LEGACY_TEST_ORIGIN", "TEST_REJECT"))
         for rule, status in rules:
             findings.append({"file": relative, "line": number, "rule": rule,
-                             "status": "TEST_REVIEW" if test else status,
+                             "status": "TEST_REVIEW" if test and status != "TEST_REJECT" else status,
                              "_fingerprint": hashlib.sha256(line.strip().encode()).hexdigest()})
     return findings
 
@@ -95,7 +98,7 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT / "src/main/java")
     parser.add_argument("--test-source", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--enforce", action="store_true", help="Reject every production violation")
+    parser.add_argument("--enforce", action="store_true", help="Reject every production violation and legacy test origin assignment")
     parser.add_argument("--baseline-ref")
     parser.add_argument("--enforce-new", action="store_true", help="Reject violations added after exact baseline")
     args = parser.parse_args()
@@ -111,7 +114,8 @@ def main():
     new = newly_rejected(findings, baseline) if args.baseline_ref else []
     report = {"findings": public_findings(findings), "reject": sum(f["status"] == "REJECT" for f in findings),
               "review": sum(f["status"] == "REVIEW" for f in findings),
-              "testReview": len(tests), "testFindings": public_findings(tests),
+              "testReview": sum(f["status"] == "TEST_REVIEW" for f in tests),
+              "testReject": sum(f["status"] == "TEST_REJECT" for f in tests), "testFindings": public_findings(tests),
               "baselineRef": args.baseline_ref, "baselineReject": sum(f["status"] == "REJECT" for f in baseline),
               "newReject": len(new), "newFindings": public_findings(new)}
     serialized = json.dumps(report, indent=2) + "\n"
@@ -119,7 +123,7 @@ def main():
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(serialized, encoding="utf-8")
     print(serialized, end="")
-    return int(bool((args.enforce and report["reject"]) or (args.enforce_new and new)))
+    return int(bool((args.enforce and (report["reject"] or report["testReject"])) or (args.enforce_new and new)))
 
 
 if __name__ == "__main__":
