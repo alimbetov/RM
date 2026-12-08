@@ -247,6 +247,19 @@ jobs:
               assert report.get("oidcExtendedPositiveOperations") == extended
               assert report.get("oidcExtendedDeniedOperations") == extended
               assert all(report.get(key) == "PASS" for key in ("oidcUploadExactReplay", "oidcPublicImageLifecycle", "oidcSellerReadRevocation"))
+              commercial = ["rmOidcSellerConfirm", "rmOidcSellerFulfill"]
+              assert report.get("oidcCommercialPositiveOperations") == commercial
+              assert report.get("oidcCommercialDeniedOperations") == commercial
+              assert all(report.get(key) == "PASS" for key in ("oidcCommercialStockOracle", "oidcCommercialReplay",
+                  "oidcCommercialOversell", "oidcCommercialPickupProofFence", "oidcCommercialGrantRevocation",
+                  "oidcCommercialReopen"))
+              oidc_ids = set(report["oidcTlsPositiveOperations"] + extended + commercial)
+              active_oidc = {op["operationId"] for path in Path("docs/api").glob("rm-oidc-*.openapi.json")
+                             for methods in json.loads(path.read_text())["paths"].values()
+                             for op in methods.values() if isinstance(op,dict) and "operationId" in op}
+              assert len(active_oidc) == 10 and oidc_ids == active_oidc, "OIDC runtime/contract operation mismatch"
+          assert reports[0].get("oidcCommercialPriorHostname") == "NOT_YET_APPLICABLE"
+          assert reports[1].get("oidcCommercialPriorHostname") == "PASS"
           assert reports[0]["oidcBuyerPageKeys"] == reports[1]["oidcBuyerPageKeys"]
           assert reports[0].get("managementTlsPersistedPolicy") == "SEEDED"
           assert reports[1].get("managementTlsPersistedPolicy") == "PASS"

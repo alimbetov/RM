@@ -183,6 +183,7 @@ def check_oidc_tls(base, request, fixture, native_admin, change_grant, storage_s
     page = json.loads(body)
     require(page["content"] == [{"orderId": order, "status": "PLACED", "tenantId": tenant}], "OIDC ownership")
     page_keys = sorted(page)
+    require(set(page["content"][0])=={"orderId","status","tenantId"},"OIDC buyer receipt wire")
     status, _, body = request(history+"?page=1&size=1", buyer)
     require(status == 200 and json.loads(body)["content"] == [], "OIDC buyer pagination")
     status, _, body = request(history+"?page=0&size=1", staff)
@@ -259,6 +260,7 @@ def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
     require(len(detail["lines"]) == 1 and detail["lines"][0]["offerId"] == offer
             and detail["lines"][0]["catalogItemId"] == item and detail["lines"][0]["quantity"] == 1
             and detail["lines"][0]["unitPriceSnapshot"] == 100, "Seller immutable line")
+    require(set(detail["lines"][0])=={"id","offerId","catalogItemId","titleSnapshot","quantity","unitPriceSnapshot","currency"},"Seller line wire")
     require(set(detail) == {"order","lines"} and set(detail["order"]) ==
             {"id","status","totalAmount","currency","createdAt","rowVersion"}, "Seller privacy shape")
     positive.append("rmOidcSellerOrderDetail")
@@ -290,7 +292,9 @@ def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
     headers, body = call("POST",begin,staff,200,intent)
     doc = json.loads(body)
     source = str(uuid.UUID(doc["fileId"]))
-    require(doc["state"] == "STAGED" and doc["scanStatus"] == "NOT_SCANNED", "OIDC staged upload")
+    require(set(doc)=={"fileId","state","scanStatus","mimeType","declaredSizeBytes"}
+            and doc["mimeType"]=="image/png" and doc["declaredSizeBytes"]==len(png)
+            and doc["state"] == "STAGED" and doc["scanStatus"] == "NOT_SCANNED", "OIDC staged upload wire")
     upload = begin+"/"+source+"/content"
     one(headers,"Link",f'<{base}{upload}>; rel="edit-media"')
     _, body = call("POST",begin,staff,200,intent)
@@ -314,6 +318,7 @@ def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
     publication={"sourceFileId":source,"sortOrder":0,"requestKey":"oidc_img_"+uuid.uuid4().hex,"sellerApproved":True}
     _, body=call("POST",publish,staff,200,publication)
     image=json.loads(body)
+    require(set(image)=={"publicRef","mimeType","width","height","sortOrder"},"OIDC public image wire")
     public_ref=image["publicRef"]
     require(re.fullmatch(r"[A-Za-z0-9_-]{32}",public_ref) is not None and image["mimeType"]=="image/png"
             and image["width"]==2 and image["height"]==2 and image["sortOrder"]==0,"OIDC publication")
@@ -342,6 +347,127 @@ def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
     require(json.loads(body)==detail,"OIDC order unaffected")
     return {"oidcExtendedPositiveOperations":sorted(positive),"oidcExtendedDeniedOperations":sorted(denied),
             "oidcUploadExactReplay":"PASS","oidcPublicImageLifecycle":"PASS","oidcSellerReadRevocation":"PASS"}
+
+
+def check_oidc_commercial(base, request, fixture, phase, change_grant):
+    """STANDARD order lifecycle, independent persisted oracle and QR proof fence."""
+    from decimal import Decimal
+    tenant, foreign, item, role, qr = (str(uuid.UUID(fixture[k])) for k in
+        ("tenant","foreignTenant","item","role","order"))
+    require(phase in ("old","new"), "Commercial phase")
+    def phase_ids(name):
+        return tuple(str(uuid.UUID(fixture["standard"][name][key])) for key in
+                     ("warehouse","order","competing"))
+    warehouse, order, competing = phase_ids(phase)
+    other_warehouse, other_order, other_competing = phase_ids("new" if phase=="old" else "old")
+    require(len({warehouse,other_warehouse,order,competing,other_order,other_competing,qr})==7,"Distinct fixture identities")
+    staff={"Authorization":"Bearer "+fixture["staff"]}
+    buyer={"Authorization":"Bearer "+fixture["buyer"]}
+    root="/api/v1/commercial/seller/tenants/"+tenant+"/orders/"
+    def call(method,path,actor,expected,payload=None):
+        headers=dict(actor)
+        data=None
+        if payload is not None:
+            headers["Content-Type"]="application/json"
+            data=json.dumps(payload).encode()
+        status, response_headers, body=request(path,headers,method,data)
+        require(status==expected,"OIDC commercial HTTP status")
+        if expected>=400:
+            require(not header_values(response_headers,"Link"),"Denied commercial navigation")
+        return json.loads(body) if expected==200 else None
+    def sql(query):
+        # IDs are canonical UUIDs; the fixed loopback CI role is read-only in this probe.
+        result=subprocess.run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1",
+            "-U","rm","-d","rm_test","-c", "BEGIN READ ONLY; "+query+"; COMMIT"],
+            env={**os.environ,"PGPASSWORD":"rm_ci_only"},capture_output=True,text=True,timeout=10,check=True)
+        return json.loads(result.stdout.strip(),parse_float=Decimal)
+    def snapshot(wh, target, rival):
+        return sql(f"""SELECT json_build_object(
+          'stock',(SELECT json_build_array(on_hand,reserved,row_version) FROM crm.inv_stock_balance
+            WHERE tenant_id='{tenant}' AND location_id='{wh}' AND item_id='{item}'),
+          'order',(SELECT json_build_array(status,fulfillment_mode,row_version) FROM crm.sales_order
+            WHERE tenant_id='{tenant}' AND id='{target}'),
+          'rival',(SELECT json_build_array(status,fulfillment_mode,row_version) FROM crm.sales_order
+            WHERE tenant_id='{tenant}' AND id='{rival}'),
+          'reservations',(SELECT coalesce(json_agg(json_build_array(state,quantity) ORDER BY id),'[]'::json)
+            FROM crm.inv_stock_reservation WHERE tenant_id='{tenant}' AND order_id='{target}'),
+          'rivalReservations',(SELECT count(*) FROM crm.inv_stock_reservation
+            WHERE tenant_id='{tenant}' AND order_id='{rival}'),
+          'events',(SELECT coalesce(json_agg(event_type ORDER BY event_type),'[]'::json)
+            FROM crm.sales_order_status_event WHERE tenant_id='{tenant}' AND order_id='{target}'),
+          'rivalEvents',(SELECT coalesce(json_agg(event_type ORDER BY event_type),'[]'::json)
+            FROM crm.sales_order_status_event WHERE tenant_id='{tenant}' AND order_id='{rival}'),
+          'movements',(SELECT count(*) FROM crm.inv_stock_movement
+            WHERE tenant_id='{tenant}' AND location_id='{wh}' AND item_id='{item}'),
+          'debits',(SELECT coalesce(json_agg(json_build_array(delta_quantity,balance_before,balance_after)
+             ORDER BY id),'[]'::json) FROM crm.inv_stock_movement WHERE tenant_id='{tenant}'
+             AND location_id='{wh}' AND item_id='{item}' AND source_type='SALES_ORDER' AND source_id='{target}'),
+          'qr',(SELECT json_build_array(status,fulfillment_mode,row_version) FROM crm.sales_order
+            WHERE tenant_id='{tenant}' AND id='{qr}'))""")
+    def assert_state(s, state, stock, reservations, events, movements, debits):
+        require(s["stock"][:2]==stock and s["order"][:2]==[state,"STANDARD"],"Commercial stock/order")
+        require(s["reservations"]==reservations and s["events"]==sorted(events),"Commercial reservations/events")
+        require(s["movements"]==movements and s["debits"]==debits,"Commercial movement oracle")
+        require(s["rival"][:2]==["PLACED","STANDARD"] and s["rivalReservations"]==0
+                and s["rivalEvents"]==["PLACED"],"Competing order no effect")
+        require(s["qr"][:2]==["PLACED","PICKUP_PROOF_REQUIRED"],"QR proof boundary")
+    before=snapshot(warehouse,order,competing)
+    assert_state(before,"PLACED",[1,0],[],["PLACED"],1,[])
+    if phase=="new":
+        assert_state(snapshot(other_warehouse,other_order,other_competing),"COMPLETED",[0,0],
+                     [["FULFILLED",1]],["PLACED","CONFIRMED","COMPLETED"],2,[[-1,1,0]])
+    else:
+        assert_state(snapshot(other_warehouse,other_order,other_competing),"PLACED",[1,0],[],["PLACED"],1,[])
+    other_before=snapshot(other_warehouse,other_order,other_competing)
+    confirm=root+order+"/confirm"
+    fulfill=root+order+"/fulfill"
+    payload={"warehouseId":warehouse}
+    def denied(method,path,expected,actor,body=None):
+        prior=snapshot(warehouse,order,competing)
+        call(method,path,actor,expected,body)
+        require(snapshot(warehouse,order,competing)==prior,"Denied command mutated database")
+    for path,body in ((confirm,payload),(fulfill,None)):
+        denied("POST",path,401,{},body)
+        denied("POST",path,403,buyer,body)
+        denied("POST",path.replace("/tenants/"+tenant+"/","/tenants/"+foreign+"/",1),403,staff,body)
+    denied("POST",root+qr+"/fulfill",409,staff)
+    denied("POST",fulfill,409,staff)
+    denied("POST",confirm,400,staff,{})
+    def grant(permission):
+        return "/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/"+permission
+    change_grant("DELETE",grant("INVENTORY_RESERVE"))
+    denied("POST",confirm,403,staff,payload)
+    change_grant("PUT",grant("INVENTORY_RESERVE"))
+    require(call("POST",confirm,staff,200,payload)=={"orderId":order,"status":"CONFIRMED","affectedLines":1},"Confirm DTO")
+    confirmed=snapshot(warehouse,order,competing)
+    assert_state(confirmed,"CONFIRMED",[1,1],[["ACTIVE",1]],["PLACED","CONFIRMED"],1,[])
+    require(call("POST",confirm,staff,200,payload)=={"orderId":order,"status":"CONFIRMED","affectedLines":0},"Confirm replay DTO")
+    require(snapshot(warehouse,order,competing)==confirmed,"Confirm replay no effect")
+    denied("POST",root+competing+"/confirm",409,staff,payload)
+    change_grant("DELETE",grant("INVENTORY_FULFILL"))
+    denied("POST",fulfill,403,staff)
+    change_grant("PUT",grant("INVENTORY_FULFILL"))
+    require(call("POST",fulfill,staff,200)=={"orderId":order,"status":"COMPLETED","affectedLines":1},"Fulfill DTO")
+    completed=snapshot(warehouse,order,competing)
+    assert_state(completed,"COMPLETED",[0,0],[["FULFILLED",1]],["PLACED","CONFIRMED","COMPLETED"],2,[[-1,1,0]])
+    require(call("POST",fulfill,staff,200)=={"orderId":order,"status":"COMPLETED","affectedLines":0},"Fulfill replay DTO")
+    require(snapshot(warehouse,order,competing)==completed,"Fulfill replay no effect")
+    denied("POST",root+competing+"/confirm",409,staff,payload)
+    denied("POST",root+qr+"/fulfill",409,staff)
+    detail=call("GET",root+order,staff,200)
+    require(detail["order"]["id"]==order and detail["order"]["status"]=="COMPLETED"
+            and detail["order"]["totalAmount"]==100 and detail["order"]["currency"]=="KZT"
+            and len(detail["lines"])==1 and detail["lines"][0]["catalogItemId"]==item,"Commercial reopen")
+    history=call("GET",root+order+"/events",staff,200)
+    require(sorted(e["eventType"] for e in history)==["COMPLETED","CONFIRMED","PLACED"],"Commercial HTTP history")
+    require(snapshot(warehouse,order,competing)==completed,"Reopen no effect")
+    require(snapshot(other_warehouse,other_order,other_competing)==other_before,"Independent hostname scope")
+    return {"oidcCommercialPositiveOperations":["rmOidcSellerConfirm","rmOidcSellerFulfill"],
+            "oidcCommercialDeniedOperations":["rmOidcSellerConfirm","rmOidcSellerFulfill"],
+            "oidcCommercialStockOracle":"PASS","oidcCommercialReplay":"PASS",
+            "oidcCommercialOversell":"PASS","oidcCommercialPickupProofFence":"PASS",
+            "oidcCommercialGrantRevocation":"PASS","oidcCommercialReopen":"PASS",
+            "oidcCommercialPriorHostname":"PASS" if phase=="new" else "NOT_YET_APPLICABLE"}
 
 
 def native_lifecycle(base, request, credentials, state_path, phase, management_fixture, completion, oidc_fixture):
@@ -623,6 +749,8 @@ def native_lifecycle(base, request, credentials, state_path, phase, management_f
         lambda method, path: call(method, path, oidc_admin, 204), storage_snapshot)
     oidc.update(check_oidc_extended(base, request, oidc_fixture,
         lambda method, path: call(method, path, oidc_admin, 204), storage_snapshot))
+    oidc.update(check_oidc_commercial(base, request, oidc_fixture, phase,
+        lambda method, path: call(method, path, oidc_admin, 204)))
     logout(oidc_admin)
     if phase == "old":
         state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id,

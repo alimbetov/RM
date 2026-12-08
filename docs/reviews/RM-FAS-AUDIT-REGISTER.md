@@ -370,3 +370,8 @@ Accepted execution SHA `664ee59326b87789a4e1c7c7b2ad13c625b4ee9d`: 13/13 managem
 ## FINAL.02C–04B — bounded OIDC actual evidence (OPEN)
 
 Execution SHA `b0bd0daf976300c2191ac269e347b15a2a5ab37c`, RustFS run 48073200425 job 147501315006 PASS, artifact 16173224561 SHA-256 `4fe9223d1907eb7dcae7fb5c8218fc661c7af387cebe0daa98a334b4c7cc53e4` independently checked ZIP/CRC/SHA, run/attempt, console and both phase reports. rmOidcBuyerOrderHistory and rmBinaryDownloadAttachment RUNTIME_EVIDENCE_VERIFIED on both hostname contexts; invalid token, cross-transport/tenant denial, sequential revoke/restore and persisted bytes verified. Seed XML/JAR hashes recorded, raw bytes unavailable in this archive. See [matrix](RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md). No new AUDITED promotion: full semantic contract and applicable lifecycle/concurrency evidence remain open. Successor repairs OIDC HTTP upload exact replay and extends six operations; pending execution. Existing staged management acceptance unchanged.
+
+
+## RM-GAZ-BACKEND-FINAL.02D–05A — STANDARD commercial candidate (OPEN)
+
+[BSR/action and contract matrix](RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) records implementation of remaining two OIDC command qualification cases, separate STANDARD orders per hostname, read-only persisted stock/replay/oversell/QR proof fences and candidate wire/operationId reconciliation. Historical b0bd0daf bounded two-operation evidence retained; parent 78790fc8 binary replay and six-operation execution not yet accepted. No AUDITED promotion, no production admission. All 10 OIDC candidate tests require actual exact-SHA result and artifact checks.

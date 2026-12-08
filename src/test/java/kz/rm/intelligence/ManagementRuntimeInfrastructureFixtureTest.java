@@ -174,7 +174,10 @@ class ManagementRuntimeInfrastructureFixtureTest {
                 UUID id=roles.createRole(a,tenant,"TLS_OIDC","OIDC TLS staff").id();
                 for(var perm:List.of(DomainPermission.CRM_READ,DomainPermission.CRM_WRITE,DomainPermission.CRM_PII_READ,
                     DomainPermission.FILES_READ,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH,
-                    DomainPermission.FILES_DETACH,DomainPermission.SALES_ORDER_READ,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE,
+                    DomainPermission.FILES_DETACH,DomainPermission.SALES_ORDER_READ,DomainPermission.SALES_ORDER_CONFIRM,
+                    DomainPermission.SALES_ORDER_FULFILL,DomainPermission.INVENTORY_RESERVE,DomainPermission.INVENTORY_FULFILL,
+                    DomainPermission.INVENTORY_RECEIVE,DomainPermission.ORGANIZATION_LOCATION_WRITE,
+                    DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE,
                     DomainPermission.CATALOG_PUBLISH,DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH))
                     roles.grant(a,tenant,id,perm);
                 return id;
@@ -227,6 +230,46 @@ class ManagementRuntimeInfrastructureFixtureTest {
             secrets.put("role",role.toString());secrets.put("order",order.toString());
             secrets.put("item",item.id().toString());secrets.put("offer",offer.id().toString());
             secrets.put("publicOffer",publicRef);
+            // Each hostname receives independent STANDARD orders and an actual
+            // warehouse stock receipt. The QR order above stays PLACED and proof-gated.
+            var standard=secrets.putObject("standard");
+            var locations=ctx.getBean(kz.rm.organization.AuthenticatedOrganizationLocations.class);
+            var scopes=ctx.getBean(WarehouseStaffScopeService.class);
+            var inventory=ctx.getBean(kz.rm.inventory.AuthenticatedInventoryCommands.class);
+            var checkout=ctx.getBean(AutoOrderService.class);
+            String kato=jdbc.queryForObject("""
+                SELECT code FROM public.ref_kato_territory
+                WHERE is_deleted=FALSE AND territory_type IN ('OBLAST','REPUBLICAN_CITY')
+                  AND parent_source_id IS NULL AND semantic_release IS NOT NULL
+                  AND length(code)=9 ORDER BY code LIMIT 1
+                """,String.class);
+            assertNotNull(kato);
+            for(String phase:List.of("old","new")){
+                UUID warehouse=locations.create(staff,tenant,kz.rm.organization.OrganizationLocationEntity.Type.WAREHOUSE,
+                    "OIDC TLS "+phase,kato,"Qualification warehouse").id();
+                tx.executeWithoutResult(status->sessions.withActorAndAccounts(session,Set.of(staffId),a->{
+                    scopes.assign(a,tenant,warehouse,staffId);return null;
+                }));
+                inventory.receive(staff,tenant,warehouse,item.id(),"oidc_receipt_"+UUID.randomUUID(),BigDecimal.ONE);
+                UUID standardOrder=checkout.checkout(store.slug(),"tls-standard-"+UUID.randomUUID()+"@example.kz",
+                    "oidc_standard_"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer.id(),1))).order().orderId();
+                UUID competingOrder=checkout.checkout(store.slug(),"tls-competing-"+UUID.randomUUID()+"@example.kz",
+                    "oidc_competing_"+UUID.randomUUID(),List.of(new AutoOrderService.Line(offer.id(),1))).order().orderId();
+                assertEquals(2L,jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.sales_order
+                    WHERE tenant_id=? AND id IN (?,?) AND status='PLACED' AND fulfillment_mode='STANDARD'
+                    """,Long.class,tenant,standardOrder,competingOrder));
+                var balance=jdbc.queryForMap("""
+                    SELECT on_hand,reserved FROM crm.inv_stock_balance
+                    WHERE tenant_id=? AND location_id=? AND item_id=?
+                    """,tenant,warehouse,item.id());
+                assertEquals(0,BigDecimal.ONE.compareTo((BigDecimal)balance.get("on_hand")));
+                assertEquals(0,BigDecimal.ZERO.compareTo((BigDecimal)balance.get("reserved")));
+                var phaseFixture=standard.putObject(phase);
+                phaseFixture.put("warehouse",warehouse.toString());
+                phaseFixture.put("order",standardOrder.toString());
+                phaseFixture.put("competing",competingOrder.toString());
+            }
             secrets.put("attachment",attachment.toString());secrets.put("file",intent.fileId().toString());
             secrets.put("size",pdf.length);secrets.put("digest",digest);
             secrets.put("staff",staffToken);secrets.put("buyer",buyerToken);
