@@ -19,7 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties={
     "rm.security.native.qualification-enabled=true",
     "rm.security.public-storefront.qualification-enabled=true",
-    "rm.security.native.origin=https://rm.example.test",
+    "rm.url.scheme=https",
+    "rm.url.hostname=rm.example.test",
+    "rm.url.port=443",
+    "rm.url.context-path=",
     "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
@@ -51,8 +54,9 @@ class IamNativeHttpQualificationTest {
     @Autowired NativeSessionService nativeSessions;
     @Autowired kz.rm.tasks.TaskService taskService;
     MockMvc mvc;
-    private static final String ORIGIN="https://rm.example.test";
-    @BeforeEach void setup(){mvc=MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();}
+    @Autowired kz.rm.url.PublicUrlResolver canonicalUrls;
+    private String ORIGIN;
+    @BeforeEach void setup(){ORIGIN=canonicalUrls.origin().toString();mvc=MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();}
     @Test void anonymousOriginAndCsrfAreEnforced() throws Exception {
         mvc.perform(get("/api/v1/iam/me/tenants").secure(true)).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/iam/auth/login").secure(true).header("Origin","https://wrong.test")
@@ -6606,6 +6610,7 @@ class IamNativeHttpQualificationTest {
     @Test void exportCompleteNativeOpenApiStructuralContract() throws Exception {
         var mapping=context.getBean("requestMappingHandlerMapping",
             org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        NativeRuntimeContractQualification.canonicalUrlInventory(context,mvc,mapping);
         var output=java.nio.file.Path.of("target/qr07-full-pg/native-openapi");
         kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output,context.getBean(tools.jackson.databind.ObjectMapper.class));
         var spec=new tools.jackson.databind.ObjectMapper().readTree(
