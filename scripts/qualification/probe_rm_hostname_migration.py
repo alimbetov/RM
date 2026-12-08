@@ -221,15 +221,130 @@ def native_lifecycle(base, request, credentials, state_path, phase):
             text=True, timeout=10, check=True)
         return result.stdout.strip()
 
+    def management_lifecycle(root, role, user, prior_rule):
+        # Candidate admission only, real TLS + Native session + existing tenant RBAC.
+        # No scheduler, worker minting, or synthetic canonical event injection.
+        report = root+"/reports"
+        policy = root+"/evt/policies"
+        positive = []
+        denied = []
+        def read(path, expected=200, actor=owner):
+            _, body = call("GET", path, actor, expected)
+            return json.loads(body) if expected == 200 else None
+
+        headers, body = call("GET", report+"/templates", owner, 200)
+        require(any(row["reportCode"] == "RM-R02" and row["format"] == "XLSX"
+                    for row in json.loads(body)), "Report template missing")
+        one(headers, "Cache-Control", "no-store")
+        positive.append("rmReportTemplates")
+        require(read(report+"/jobs")["items"] == [], "Unexpected report jobs")
+        positive.append("rmReportJobs")
+        catalog = read(policy+"/catalog")
+        require(any(row["kind"] == "ORDER_PLACED" and row["ruleSupported"] for row in catalog),
+                "EVT source catalog missing")
+        positive.append("rmEvtPolicyCatalog")
+        previous = read(policy)["items"]
+        if prior_rule is None:
+            require(previous == [], "Unexpected policies")
+        else:
+            require(any(row["ruleId"] == prior_rule for row in previous), "Policy missing after restart")
+            require(read(policy+"/"+prior_rule)["state"] == "PAUSED", "Persisted policy state")
+            require(len(read(policy+"/"+prior_rule+"/history")["items"]) == 3, "Persisted policy history")
+
+        draft = {"body": "TLS {{order.id}}", "recipients": [user], "eventKind": "ORDER_PLACED"}
+        _, body = call("POST", policy, owner, 201, draft)
+        created = json.loads(body)
+        rule = str(uuid.UUID(created["ruleId"]))
+        rule_path = policy+"/"+rule
+        require(created["state"] == "DRAFT" and created["rowVersion"] == 0
+                and created["currentRevision"] == 1, "EVT initial revision")
+        positive.append("rmEvtPolicyCreate")
+        require(read(rule_path)["currentRevision"] == 1, "EVT detail")
+        positive.append("rmEvtPolicyGet")
+        revision = {"expectedVersion": 0, "draft": draft}
+        _, body = call("PUT", rule_path, owner, 200, revision)
+        require(json.loads(body)["currentRevision"] == 2, "EVT revision")
+        call("PUT", rule_path, owner, 409, revision)
+        positive.append("rmEvtPolicyRevise")
+        transition = {"expectedVersion": 1, "state": "PAUSED"}
+        _, body = call("PUT", rule_path+"/state", owner, 200, transition)
+        require(json.loads(body)["state"] == "PAUSED", "EVT state")
+        positive.append("rmEvtPolicyTransition")
+        require(len(read(rule_path+"/history")["items"]) == 3, "EVT lifecycle history")
+        positive.append("rmEvtPolicyHistory")
+        require(len(read(policy)["items"]) == len(previous)+1, "EVT list")
+        positive.append("rmEvtPolicyList")
+
+        # Full 13-operation negative matrix with a valid foreign Native session.
+        # The four operations lacking positive runtime fixtures are NOT marked PASS.
+        missing_job = report+"/jobs/"+str(uuid.uuid4())
+        request_body = {"reportCode": "RM-R02", "calendarVersion": 1,
+                        "lastClosedMonth": "2025-01-01", "requestKey": "tls_"+uuid.uuid4().hex}
+        preview = {"revision": 2, "eventId": str(uuid.uuid4()), "recipientId": user}
+        routes = [
+            ("rmReportTemplates", "GET", report+"/templates", None),
+            ("rmReportJobs", "GET", report+"/jobs", None),
+            ("rmReportJobRegister", "POST", report+"/jobs", request_body),
+            ("rmReportJobDetail", "GET", missing_job, None),
+            ("rmReportJobRetry", "POST", missing_job+"/retry", None),
+            ("rmEvtPolicyCatalog", "GET", policy+"/catalog", None),
+            ("rmEvtPolicyList", "GET", policy, None),
+            ("rmEvtPolicyCreate", "POST", policy, draft),
+            ("rmEvtPolicyGet", "GET", rule_path, None),
+            ("rmEvtPolicyRevise", "PUT", rule_path, {"expectedVersion": 2, "draft": draft}),
+            ("rmEvtPolicyHistory", "GET", rule_path+"/history", None),
+            ("rmEvtPolicyTransition", "PUT", rule_path+"/state", {"expectedVersion": 2, "state": "ARCHIVED"}),
+            ("rmEvtPolicyPreview", "POST", rule_path+"/preview", preview),
+        ]
+        for operation, method, path, payload in routes:
+            call(method, path, outsider, 403, payload)
+            foreign = "/api/v1/tenants/"+str(uuid.uuid4())+path[len(root):]
+            call(method, foreign, owner, 403, payload)
+            if method == "GET":
+                call(method, path, {}, 401)
+            else:
+                # No token and explicitly foreign Origin are independent failures.
+                no_csrf = {key: value for key, value in owner.items() if key != "X-RM-CSRF"}
+                call(method, path, no_csrf, 403, payload)
+                call(method, path, {**owner, "Origin": "https://foreign.example.test"}, 403, payload)
+            denied.append(operation)
+        call("POST", report+"/jobs", owner, 400, {})
+        call("GET", missing_job, owner, 403)
+        call("POST", missing_job+"/retry", owner, 403)
+        call("GET", policy+"?limit=101", owner, 400)
+        call("GET", report+"/jobs?limit=101", owner, 400)
+        # Permission removal must be visible within the already authenticated session.
+        for permission, endpoints in (
+                ("EVT_POLICY_MANAGE", (policy, policy+"/catalog", rule_path, rule_path+"/history")),
+                ("REPORT_GENERATE", (report+"/jobs", report+"/templates"))):
+            grant = root+"/iam/roles/"+role+"/permissions/"+permission
+            call("DELETE", grant, owner, 204)
+            for endpoint in endpoints:
+                call("GET", endpoint, owner, 403)
+            call("PUT", grant, owner, 204)
+            for endpoint in endpoints:
+                call("GET", endpoint, owner, 200)
+        require(read(rule_path)["state"] == "PAUSED" and len(read(rule_path+"/history")["items"]) == 3,
+                "Denied policy operation mutated state")
+        require(read(report+"/jobs")["items"] == [], "Denied report operation created a job")
+        require(len(read(policy)["items"]) == len(previous)+1, "Denied policy operation created a rule")
+        return rule, {"managementTlsDiscovery": "PASS", "managementTlsSecurity": "PASS",
+                      "managementTlsPositiveOperations": sorted(positive),
+                      "managementTlsDeniedOperations": sorted(denied),
+                      "managementTlsRevocation": "PASS",
+                      "managementTlsPersistedPolicy": "PASS" if prior_rule is not None else "SEEDED"}
+
     owner = login("owner")
     outsider = login("outsider")
     pdf = b"%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n"
     digest = hashlib.sha256(pdf).hexdigest()
     if phase == "old":
         tenant = str(uuid.uuid4())
-        call("POST", "/api/v1/iam/me/tenants", owner, 200, {
+        _, onboarded = call("POST", "/api/v1/iam/me/tenants", owner, 200, {
             "tenantId": tenant, "legalName": "TLS Files LLP", "displayName": "TLS Files",
             "countryCode": "KZ", "additional": False})
+        user = str(uuid.UUID(json.loads(onboarded)["ownerUserId"]))
+        prior_rule = None
         root = "/api/v1/tenants/" + tenant
         _, body = call("POST", root+"/iam/roles", owner, 200,
                        {"code": "TLS_FILES", "displayName": "TLS Files"})
@@ -257,47 +372,15 @@ def native_lifecycle(base, request, credentials, state_path, phase):
         changed = bytearray(pdf)
         changed[10] ^= 1
         call("PUT", upload, owner, 400, binary=bytes(changed))
-        state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id}))
     else:
         saved = json.loads(state_path.read_text())
-        tenant, role, file_id = (str(uuid.UUID(saved[k])) for k in ("tenant", "role", "file"))
+        tenant, role, file_id, user, prior_rule = (str(uuid.UUID(saved[k])) for k in
+                                                  ("tenant", "role", "file", "user", "rule"))
         root = "/api/v1/tenants/" + tenant
-    # Real TLS requests on both hostnames and the context-prefix restart.
-    # These are discovery and security probes, not worker/delivery admission.
-    management = (
-        ("/reports/templates", None, "REPORT_GENERATE"),
-        ("/reports/jobs", "items", "REPORT_GENERATE"),
-        ("/evt/policies/catalog", None, "EVT_POLICY_MANAGE"),
-        ("/evt/policies", "items", "EVT_POLICY_MANAGE"),
-    )
-    for suffix, collection, _ in management:
-        headers, body = call("GET", root+suffix, owner, 200)
-        doc = json.loads(body)
-        if collection:
-            require(doc[collection] == [], "Unexpected management fixture state")
-        else:
-            require(isinstance(doc, list) and bool(doc), "Management catalog empty")
-        call("GET", root+suffix, {}, 401)
-        call("GET", root+suffix, outsider, 403)
-        call("GET", "/api/v1/tenants/"+str(uuid.uuid4())+suffix, owner, 403)
-    for suffix in ("/reports/jobs", "/evt/policies"):
-        call("GET", root+suffix+"?limit=101", owner, 400)
-        call("POST", root+suffix, owner, 400, {})
-        no_csrf = {k: v for k, v in owner.items() if k != "X-RM-CSRF"}
-        call("POST", root+suffix, no_csrf, 403, {})
-        bad_origin = {**owner, "Origin": "https://foreign.example.test"}
-        call("POST", root+suffix, bad_origin, 403, {})
-    if phase == "new":
-        for permission in ("REPORT_GENERATE", "EVT_POLICY_MANAGE"):
-            grant = root+"/iam/roles/"+role+"/permissions/"+permission
-            call("DELETE", grant, owner, 204)
-            for suffix, _, required in management:
-                if required == permission:
-                    call("GET", root+suffix, owner, 403)
-            call("PUT", grant, owner, 204)
-            for suffix, _, required in management:
-                if required == permission:
-                    call("GET", root+suffix, owner, 200)
+    rule, management = management_lifecycle(root, role, user, prior_rule)
+    if phase == "old":
+        state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id,
+                                          "user": user, "rule": rule}))
     expected = f"AVAILABLE|CLEAN|{digest}|{len(pdf)}|RUSTFS|ACTIVE"
     require(storage_snapshot(tenant, file_id) == expected, "Storage metadata mismatch")
     download = root+"/files/media/"+file_id+"/content?scope=OWN_UPLOADS"
@@ -319,11 +402,9 @@ def native_lifecycle(base, request, credentials, state_path, phase):
     logout(owner)
     result = {"nativeTlsLogin": "PASS", "nativePrivateDownload": "PASS",
               "nativeForeignDenied": "PASS", "nativeLogoutDenied": "PASS",
-              "nativeRustFsMetadata": "PASS", "managementTlsDiscovery": "PASS",
-              "managementTlsSecurity": "PASS"}
+              "nativeRustFsMetadata": "PASS"}
     result["nativeUploadReplay" if phase == "old" else "nativeReadRevocation"] = "PASS"
-    if phase == "new":
-        result["managementTlsRevocation"] = "PASS"
+    result.update(management)
     return result
 
 

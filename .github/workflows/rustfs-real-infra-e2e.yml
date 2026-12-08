@@ -186,7 +186,18 @@ jobs:
               assert report.get("openapiContracts") == len(list(Path("docs/api").glob("*.openapi.json")))
           assert reports[0].get("nativeUploadReplay") == "PASS"
           assert reports[1].get("nativeReadRevocation") == "PASS"
-          assert reports[1].get("managementTlsRevocation") == "PASS"
+          # Explicit per-operation runtime evidence; negative-only never counts as positive.
+          positive = {"rmReportTemplates", "rmReportJobs", "rmEvtPolicyCatalog", "rmEvtPolicyList",
+                      "rmEvtPolicyCreate", "rmEvtPolicyGet", "rmEvtPolicyRevise",
+                      "rmEvtPolicyHistory", "rmEvtPolicyTransition"}
+          denied = positive | {"rmReportJobRegister", "rmReportJobDetail",
+                               "rmReportJobRetry", "rmEvtPolicyPreview"}
+          for report in reports:
+              assert report.get("managementTlsPositiveOperations") == sorted(positive)
+              assert report.get("managementTlsDeniedOperations") == sorted(denied)
+              assert report.get("managementTlsRevocation") == "PASS"
+          assert reports[0].get("managementTlsPersistedPolicy") == "SEEDED"
+          assert reports[1].get("managementTlsPersistedPolicy") == "PASS"
           assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
           print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
           PY
