@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Uses a real R02 publication, a signed discovery worker and two native sessions. */
@@ -37,7 +38,7 @@ public final class ReportDispatchEvidence {
         var workerId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-worker-"+tenant, "Report worker")).getId();
         var reportWorkerId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-execution-"+tenant, "Report execution worker")).getId();
         var readerId = sessions.withActor(readerCookie.getValue(), VerifiedActor::userId);
-        var org = sessions.withActor(ownerCookie.getValue(), owner -> {
+        var organizationId = sessions.withActor(ownerCookie.getValue(), owner -> {
             var onboarded = ctx.getBean(SelfServiceTenantOnboardingService.class)
                 .createFirstTenant(owner, tenant, "Report qualification LLP", "Reporting", "KZ");
             return onboarded.organizationId();
@@ -45,7 +46,7 @@ public final class ReportDispatchEvidence {
         // Synthetic membership fixtures, grants and current admission through the owner services.
         for (var id : List.of(operatorId, workerId, readerId, reportWorkerId))
             ctx.getBean(OrganizationMembershipRepository.class).saveAndFlush(new OrganizationMembershipEntity(
-                UUID.randomUUID(), org, id, OrganizationMembershipEntity.Role.MEMBER));
+                UUID.randomUUID(), organizationId, id, OrganizationMembershipEntity.Role.MEMBER));
         assertEquals(1, jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",workerId));
         assertEquals(1, jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",reportWorkerId));
         var readerRole = sessions.withActor(ownerCookie.getValue(), owner -> {
@@ -99,10 +100,10 @@ public final class ReportDispatchEvidence {
         for(String suffix:List.of("/templates","/jobs","/jobs/"+admitted.instanceId())){
             mvc.perform(get(stagedRoot+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
         }
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(stagedRoot+"/jobs")
+        mvc.perform(post(stagedRoot+"/jobs")
             .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
             .contentType("application/json").content("{}")).andExpect(status().isForbidden());
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry")
+        mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry")
             .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue()))
             .andExpect(status().isForbidden());
         var job=sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId()));
@@ -445,7 +446,7 @@ public final class ReportDispatchEvidence {
             assertThrows(SecurityException.class,()->admission.claim(serviceActor,tenant,remaining,300));
             var version = jdbc.queryForObject("""
                 SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
-                """, Long.class, org, readerId);
+                """, Long.class, organizationId, readerId);
             var enrollment = ctx.getBean(TenantMemberEnrollmentService.class);
             var separation = ctx.getBean(TenantEmployeeSeparationService.class);
             kz.rm.evt.ReportDispatchCrashWorker.checkOffboardRace(jdbc, manager, dispatch, operator, tenant, event, readerId,
@@ -453,7 +454,7 @@ public final class ReportDispatchEvidence {
                     owner -> separation.offboard(owner, tenant, readerId, version)));
             var left = jdbc.queryForObject("""
                 SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=? AND status='LEFT'
-                """, Long.class, org, readerId);
+                """, Long.class, organizationId, readerId);
             var invitation = sessions.withActorAndAccounts(ownerCookie.getValue(), Set.of(readerId),
                 owner -> enrollment.rehire(owner, tenant, readerId, left, UUID.randomUUID()));
             var accepted = sessions.withActor(readerCookie.getValue(), reader -> enrollment.acceptVersioned(reader, tenant,
