@@ -89,8 +89,8 @@ class RenderRmOpenApiTest(unittest.TestCase):
         self.assertEqual(len(pending), len(set(pending)))
         self.assertEqual(set(pending), universe - seen,
                          "Missing OpenAPI operations must be reconciled explicitly; no silent coverage drift")
-        # This is an open debt registry, not an authorization to add new gaps.
-        self.assertLessEqual(len(pending), 17)
+        # No uncovered static method/path may be admitted, even through a changed debt registry.
+        self.assertEqual([], pending, "All declared operations require static OpenAPI coverage")
         print(f"RM OpenAPI static coverage {len(seen)}/{len(universe)}; pending {len(pending)}")
 
     def test_override_rejected(self):

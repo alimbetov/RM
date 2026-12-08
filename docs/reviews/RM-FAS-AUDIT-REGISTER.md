@@ -297,3 +297,7 @@ Implementation target `cc4b6aa2a3dfe61c72d9a0c40dd2ae6cf344bdc1`: 25 workflow ru
 ## RM-URL-COMPLIANCE-FINAL — UC.01–05 candidate remediation (OPEN)
 
 Parent 909db18013597a1f09136728d636c67b7a99c671; [UC.03–05](RM-GAZ-URL-COMPLIANCE-UC03-05.md) canonical origin and scanner; [UC.01–02](RM-GAZ-URL-COMPLIANCE-UC01-02.md) static contract reconciliation 284/378 and exact outstanding list 94. New contracts and headers are source candidates; no additional AUDITED operations accepted. Current exact-SHA execution and remaining profile, ingress, file and business navigation evidence pending. Prior FAS evidence preserved. Production HOLD.
+
+## RM-URL-COMPLIANCE UC.01-R2–R4 — static operation inventory complete (OPEN)
+
+Parent b7bfe9c3cd8a13a3fc4820768b0e68d8d3676f47. [R2](RM-GAZ-URL-COMPLIANCE-UC01-R2.md), [R3](RM-GAZ-URL-COMPLIANCE-UC01-R3.md), [R4](RM-GAZ-URL-COMPLIANCE-UC01-R4.md): 22 + 55 + 17 new static source-reconciled candidate contracts; 378/378 method/path coverage, empty pending list. No new AUDITED entries, runtime export/serialization/error/security contract review and strict exact-SHA remain open. Prior evidence preserved. Production HOLD.
