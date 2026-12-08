@@ -75,8 +75,22 @@ class RenderRmOpenApiTest(unittest.TestCase):
         universe = set(native + non_native)
         self.assertEqual(len(native) + len(non_native), len(universe))
         seen = set()
+        operation_ids = set()
         for path in sorted((root / "docs/api").glob("*.openapi.json")):
             data = json.loads(path.read_text())
+            def verify_refs(node):
+                if isinstance(node, dict):
+                    ref = node.get("$ref")
+                    if isinstance(ref, str) and ref.startswith("#/"):
+                        target = data
+                        for part in ref[2:].split("/"):
+                            target = target[part.replace("~1", "/").replace("~0", "~")]
+                    for child in node.values():
+                        verify_refs(child)
+                elif isinstance(node, list):
+                    for child in node:
+                        verify_refs(child)
+            verify_refs(data)
             for route, item in data["paths"].items():
                 for verb in ("get", "post", "put", "delete", "patch", "head", "options", "trace"):
                     if verb not in item:
@@ -85,6 +99,11 @@ class RenderRmOpenApiTest(unittest.TestCase):
                     self.assertIn(op, universe)
                     self.assertNotIn(op, seen)
                     seen.add(op)
+                    operation = item[verb]
+                    operation_id = operation["operationId"]
+                    self.assertNotIn(operation_id, operation_ids)
+                    operation_ids.add(operation_id)
+                    self.assertTrue(any(code.startswith("2") for code in operation["responses"]), op)
         pending = (contracts / "openapi-v1.pending.routes").read_text().splitlines()
         self.assertEqual(len(pending), len(set(pending)))
         self.assertEqual(set(pending), universe - seen,
