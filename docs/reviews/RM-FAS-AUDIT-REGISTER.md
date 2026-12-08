@@ -360,3 +360,8 @@ Accepted execution SHA `664ee59326b87789a4e1c7c7b2ad13c625b4ee9d`: 13/13 managem
 ## RM-GAZ-BACKEND-FINAL.02–03 — residual transport and scenario crosswalk (OPEN)
 
 [Supporting crosswalk](RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) covers 59/59 mandatory BSR candidate traceability and residual OIDC real TLS (10 contract operations) / CRM outbound. No new AUDITED promotions or BSR closure; preserve the preceding staged candidate acceptance. Native TLS private file evidence is bounded, not OIDC evidence. No new feature scope or production admission.
+
+
+## RM-GAZ-BACKEND-FINAL.02B–04A — candidate OIDC TLS (OPEN)
+
+[Supporting matrix](RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) records signed HTTPS JWKS candidate and actual verified checkout/CRM attachment fixtures. Required real TLS on both hostnames, own history and bytes, denial/revoke matrix. No new AUDITED, active contract or production promotion pending actual exact-SHA artifacts. Previous staged 13 operation/2 controller qualification retained.

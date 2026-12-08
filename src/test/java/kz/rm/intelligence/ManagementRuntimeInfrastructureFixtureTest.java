@@ -132,6 +132,126 @@ class ManagementRuntimeInfrastructureFixtureTest {
         System.out.println("RM_MANAGEMENT_RUNTIME_FIXTURE_SEEDED");
     }
 
+    /** CI-only provider accounts; actual owner services create all business state. */
+    @Test void seedOidcTlsRuntimePg() throws Exception {
+        ciOnly();
+        var oidcFile=Path.of("target/rm-url-oidc-credentials.json");
+        var jwksFile=Path.of("target/rm-url-oidc-jwks.json");
+        assertFalse(Files.exists(oidcFile)); assertFalse(Files.exists(jwksFile));
+        String adminEmail="tls-oidc-admin-"+UUID.randomUUID()+"@example.kz";
+        String password=UUID.randomUUID().toString()+UUID.randomUUID();
+        var emails=ctx.getBean(EmailIdentityService.class);
+        var crypto=ctx.getBean(EmailIdentityCrypto.class);
+        NativeTlsIdentityFixture.register(emails,crypto,jdbc,adminEmail,password);
+        String session=sessions.login(adminEmail,password).token();
+        UUID tenant=UUID.randomUUID(),foreignTenant=UUID.randomUUID();
+        String staffSubject="tls-oidc-staff-"+UUID.randomUUID(),buyerSubject="tls-oidc-buyer-"+UUID.randomUUID();
+        UUID staffId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),staffSubject,"TLS OIDC staff")).getId();
+        UUID buyerId=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),buyerSubject,"TLS OIDC buyer")).getId();
+        try(var issuer=SignedJwtTestAuthority.start()){
+            long expires=java.time.Instant.now().plusSeconds(1800).getEpochSecond();
+            var trusted=SignedJwtTestAuthority.SigningKey.TRUSTED;
+            String staffToken=issuer.issue(staffSubject,"Bearer",SignedJwtTestAuthority.ISSUER,
+                SignedJwtTestAuthority.AUDIENCE,expires,trusted,null,null,null);
+            String buyerToken=issuer.issue(buyerSubject,"Bearer",SignedJwtTestAuthority.ISSUER,
+                SignedJwtTestAuthority.AUDIENCE,expires,trusted,null,null,null);
+            var resolver=new OidcActorResolver(issuer.decoder(),users);
+            var staff=resolver.resolve(staffToken);var buyer=resolver.resolve(buyerToken);
+            assertEquals(staffId,staff.userId());assertEquals(buyerId,buyer.userId());
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,staff,"tls-oidc-"+UUID.randomUUID()+"@example.kz");
+            VerifiedBuyerEmailFixture.registerAndVerify(emails,crypto,jdbc,buyer,"tls-oidc-"+UUID.randomUUID()+"@example.kz");
+            var onboard=ctx.getBean(SelfServiceTenantOnboardingService.class);
+            sessions.withActor(session,a->onboard.createFirstTenant(a,tenant,"OIDC TLS LLP","OIDC TLS","KZ"));
+            sessions.withActor(session,a->onboard.createAdditionalTenant(a,foreignTenant,"OIDC Foreign LLP","OIDC Foreign","KZ"));
+            sessions.withActor(session,a->ctx.getBean(TenantCurrencyPolicyService.class).initialize(a,tenant));
+            var enrollment=ctx.getBean(TenantMemberEnrollmentService.class);
+            var tx=new org.springframework.transaction.support.TransactionTemplate(ctx.getBean(PlatformTransactionManager.class));
+            var invite=tx.execute(status->sessions.withActorAndAccounts(session,Set.of(staffId),
+                a->enrollment.inviteVersioned(a,tenant,staffId)));
+            assertNotNull(invite);
+            enrollment.acceptVersioned(staff,tenant,invite.invitationId(),invite.generation(),invite.rowVersion());
+            UUID role=sessions.withActor(session,a->{
+                UUID id=roles.createRole(a,tenant,"TLS_OIDC","OIDC TLS staff").id();
+                for(var perm:List.of(DomainPermission.CRM_READ,DomainPermission.CRM_WRITE,DomainPermission.CRM_PII_READ,
+                    DomainPermission.FILES_READ,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH,
+                    DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE,
+                    DomainPermission.CATALOG_PUBLISH,DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH))
+                    roles.grant(a,tenant,id,perm);
+                return id;
+            });
+            tx.executeWithoutResult(status->sessions.withActorAndAccounts(session,Set.of(staffId),a->{
+                roles.assign(a,tenant,staffId,role);return null;
+            }));
+            var catalog=ctx.getBean(kz.rm.catalog.CatalogItemService.class);
+            var item=catalog.createDraft(staff,tenant,"TLS-"+UUID.randomUUID(),kz.rm.catalog.CatalogItem.Kind.PRODUCT,
+                "ru","TLS product",null);
+            item=catalog.addPriceRevision(staff,tenant,item.id(),new BigDecimal("100"),"KZT",
+                java.time.Instant.now().minusSeconds(1),item.rowVersion());
+            item=catalog.publish(staff,tenant,item.id(),item.rowVersion());
+            var stores=ctx.getBean(kz.rm.storefront.StorefrontManagementService.class);
+            var store=stores.createDraft(staff,tenant,"oidc-tls-"+UUID.randomUUID());
+            stores.publish(staff,tenant,store.id(),store.rowVersion());
+            var offers=ctx.getBean(kz.rm.storefront.StorefrontOfferService.class);
+            var offer=offers.createDraft(staff,tenant,item.id(),"TLS product",new BigDecimal("100"),"KZT");
+            offer=offers.publish(staff,tenant,offer.id(),offer.rowVersion());
+            String publicRef=ctx.getBean(kz.rm.storefront.PublishedOfferQrService.class)
+                .issueOrGet(staff,tenant,offer.id(),offer.rowVersion(),"TLS_OIDC_"+UUID.randomUUID()).publicRef();
+            UUID order=ctx.getBean(kz.rm.autoorder.PublishedQrCheckoutService.class)
+                .checkoutVerified(buyer,publicRef,1,offer.rowVersion(),offer.unitPrice(),"KZT","tls_oidc_"+UUID.randomUUID()).order().orderId();
+            assertEquals(1L,jdbc.queryForObject(
+                "SELECT count(*) FROM crm.sales_order WHERE tenant_id=? AND id=? AND buyer_user_id=? AND status='PLACED'",
+                Long.class,tenant,order,buyerId));
+            UUID customer=ctx.getBean(kz.rm.crm.AuthenticatedCrmCommands.class)
+                .createCompany(staff,tenant,"TLS OIDC customer",null).id();
+            byte[] pdf="%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            var intent=ctx.getBean(kz.rm.files.AuthenticatedFilesCommands.class)
+                .begin(staff,tenant,"application/pdf",pdf.length,"tls_oidc_"+UUID.randomUUID());
+            var uploaded=ctx.getBean(kz.rm.files.FileUploadCompletionService.class)
+                .acceptAndComplete(staff,tenant,intent.fileId(),new java.io.ByteArrayInputStream(pdf));
+            assertEquals("AVAILABLE",uploaded.state());assertEquals("CLEAN",uploaded.scanStatus());
+            UUID attachment=ctx.getBean(kz.rm.files.AuthenticatedFilesAttachments.class)
+                .attachCustomer(staff,tenant,intent.fileId(),customer,"DOCUMENT");
+            String digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(pdf));
+            assertEquals("AVAILABLE|CLEAN|"+digest+"|"+pdf.length+"|RUSTFS|ACTIVE",jdbc.queryForObject("""
+                SELECT f.state||'|'||f.scan_status||'|'||f.sha256||'|'||f.size_bytes||'|'||s.provider||'|'||s.state
+                FROM crm.file_object f JOIN crm.file_storage s ON s.tenant_id=f.tenant_id AND s.file_id=f.id
+                WHERE f.tenant_id=? AND f.id=? AND s.state='ACTIVE'
+                """,String.class,tenant,intent.fileId()));
+            assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND id=? AND file_id=?
+                AND owner_type='CRM_CUSTOMER' AND owner_id=? AND detached_at IS NULL
+                """,Long.class,tenant,attachment,intent.fileId(),customer));
+            var secrets=mapper.createObjectNode();
+            secrets.put("sha",System.getenv("GITHUB_SHA"));
+            secrets.put("tenant",tenant.toString());secrets.put("foreignTenant",foreignTenant.toString());
+            secrets.put("role",role.toString());secrets.put("order",order.toString());
+            secrets.put("attachment",attachment.toString());secrets.put("file",intent.fileId().toString());
+            secrets.put("size",pdf.length);secrets.put("digest",digest);
+            secrets.put("staff",staffToken);secrets.put("buyer",buyerToken);
+            var invalid=secrets.putObject("invalid");
+            invalid.put("issuer",issuer.issue(staffSubject,"Bearer","https://foreign-issuer.example.test",
+                SignedJwtTestAuthority.AUDIENCE,expires,trusted,null,null,null));
+            invalid.put("audience",issuer.issue(staffSubject,"Bearer",SignedJwtTestAuthority.ISSUER,
+                "foreign-api",expires,trusted,null,null,null));
+            invalid.put("expired",issuer.issue(staffSubject,"Bearer",SignedJwtTestAuthority.ISSUER,
+                SignedJwtTestAuthority.AUDIENCE,java.time.Instant.now().minusSeconds(300).getEpochSecond(),trusted,null,null,null));
+            invalid.put("idToken",issuer.issue(staffSubject,"ID",SignedJwtTestAuthority.ISSUER,
+                SignedJwtTestAuthority.AUDIENCE,expires,trusted,null,null,null));
+            invalid.put("signature",issuer.issue(staffSubject,"Bearer",SignedJwtTestAuthority.ISSUER,
+                SignedJwtTestAuthority.AUDIENCE,expires,SignedJwtTestAuthority.SigningKey.UNTRUSTED,null,null,null));
+            try(var input=issuer.jwksUri().toURL().openStream()){
+                Files.write(jwksFile,input.readAllBytes(),java.nio.file.StandardOpenOption.CREATE_NEW);
+            }
+            Files.createFile(oidcFile,java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+            Files.writeString(oidcFile,mapper.writeValueAsString(secrets));
+        } finally { sessions.logout(session); }
+        var identities=(tools.jackson.databind.node.ObjectNode)mapper.readTree(Files.readString(credentials));
+        identities.put("oidcAdminEmail",adminEmail);identities.put("oidcAdminPassword",password);
+        Files.writeString(credentials,mapper.writeValueAsString(identities));
+        System.out.println("RM_OIDC_RUNTIME_FIXTURE_SEEDED");
+    }
+
     @Test void completeTlsRegisteredJobsPg() throws Exception {
         ciOnly();
         var seed=mapper.readTree(Files.readString(fixture));

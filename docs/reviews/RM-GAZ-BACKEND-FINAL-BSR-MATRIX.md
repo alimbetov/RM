@@ -81,3 +81,18 @@ Native real TLS and 13 staged management operations have accepted bounded eviden
 - BSR-FIN-01 is no monetary posting boundary, not a new finance API. BSR-FILES-02 and BSR-FX-02 stay separate regressions; BSR-FIN-02 and BSR-INS-01/02 remain post-MVP for this denominator. Approved extensions Reporting/EVT and ONBOARD retain their own gates.
 
 No confirmed production-code defect repaired in this increment; next action is per-operation sufficiency and actual OIDC ingress implementation. Exact-SHA admission is separate.
+
+
+## FINAL.02B–04A — signed OIDC TLS candidate and action-level reconciliation
+
+Parent 3e52fb81c7c01aa79fab5c92cae266ba241802b4. Reuse mandatory real RustFS workflow; real HTTPS JWKS (ephemeral public key served only by loopback CI nginx, isolated JVM truststore), actual production JWT decoder and owner-created verified buyer checkout/CRM attachment. Native owner provisions tenant and foreign tenant, staff invite/accept and explicit grants; only synthetic provider account records are fixtures. Both hostnames require positive buyer Page (own/empty/foreign) and file bytes, invalid issuer/audience/expiry/ID/signature, missing bearer, Native session vs bearer separation, foreign tenant/actor, same staff bearer after FILES_READ revoke/regrant and unchanged RustFS metadata. Retain all management TLS gates. No real external IdP, SMTP, concurrent revoke during IO or other eight OIDC operations claimed. Evidence includes seed case digest and sanitized phase results, no transient credentials archived. Candidate execution pending.
+
+| BSR/action | Review result |
+|---|---|
+| CORE-IAM-05 / BUY-P07 | rmOidcBuyerOrderHistory exists; verify Page wire keys and verified owner predicate via TLS, suspension/deletion race remains open. |
+| BSR-FILES-01 / CRM-P13 | rmBinaryDownloadAttachment exists; owner file and CRM scope, sequential permission revoke/regrant and bytes. Concurrent revoke-during-IO separate. |
+| CORE-QR-05 / SAL-P09 BUY-P06 | listSellerPriceProposals and listBuyerPriceProposals exist; no duplicate list API; DTO/RBAC/pagination FAS remains. |
+| CORE-INV-01 / INV-P05/P06/P08/P09 | Receipt/transfer list/detail contracts exist. Detail acceptance retained; equal-timestamp list evidence still to reconcile. |
+| CORE-SAL-07 / SAL-P05 PCK-P04/P06 | Existing cancellation/physical recovery are distinct transitions; qualify both orders; no generic cancellation endpoint. |
+
+No confirmed production defect repaired in this bounded slice; FINAL.04 remains open, no new endpoint, no production enablement.

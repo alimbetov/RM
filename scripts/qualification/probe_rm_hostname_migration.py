@@ -159,7 +159,67 @@ def check_persisted_media(base, request, fixture, sha):
 
 
 
-def native_lifecycle(base, request, credentials, state_path, phase, management_fixture, completion):
+def check_oidc_tls(base, request, fixture, native_admin, change_grant, storage_snapshot):
+    """Actual bearer operations only; never return tokens, identifiers or raw bodies."""
+    tenant, foreign, attachment, order, file_id, role = (
+        str(uuid.UUID(fixture[key])) for key in ("tenant", "foreignTenant", "attachment", "order", "file", "role"))
+    require(tenant != foreign, "OIDC tenant scope")
+    require(re.fullmatch(r"[0-9a-f]{64}", fixture["digest"]) is not None, "OIDC fixture digest")
+    require(type(fixture["size"]) is int and 0 < fixture["size"] <= 65536, "OIDC fixture size")
+    require(set(fixture["invalid"]) == {"issuer", "audience", "expired", "idToken", "signature"}, "OIDC token matrix")
+    history = "/api/v1/commercial/buyer/orders"
+    binary = "/api/v1/binary/tenants/"+tenant+"/files/customer-attachments/"+attachment+"/content"
+    foreign_binary = "/api/v1/binary/tenants/"+foreign+"/files/customer-attachments/"+attachment+"/content"
+    origin = "https://"+parse_base(base).netloc
+    def bearer(token):
+        require(isinstance(token, str) and len(token.split(".")) == 3, "Signed token fixture")
+        return {"Authorization": "Bearer "+token}
+    def deny(path, headers, expected):
+        status, response_headers, _ = request(path, headers)
+        require(status == expected and not header_values(response_headers, "Link"), "OIDC denial contract")
+    buyer, staff = bearer(fixture["buyer"]), bearer(fixture["staff"])
+    status, headers, body = request(history+"?page=0&size=1", buyer)
+    require(status == 200, "OIDC buyer history")
+    page = json.loads(body)
+    require(page["content"] == [{"orderId": order, "status": "PLACED", "tenantId": tenant}], "OIDC ownership")
+    page_keys = sorted(page)
+    status, _, body = request(history+"?page=1&size=1", buyer)
+    require(status == 200 and json.loads(body)["content"] == [], "OIDC buyer pagination")
+    status, _, body = request(history+"?page=0&size=1", staff)
+    require(status == 200 and json.loads(body)["content"] == [], "OIDC foreign buyer history")
+    expected_storage = f'AVAILABLE|CLEAN|{fixture["digest"]}|{fixture["size"]}|RUSTFS|ACTIVE'
+    require(storage_snapshot(tenant, file_id) == expected_storage, "OIDC storage before")
+    def download():
+        status, headers, body = request(binary, staff)
+        require(status == 200, "OIDC attachment download")
+        one(headers, "Content-Type", "application/octet-stream")
+        one(headers, "Content-Disposition", "attachment")
+        one(headers, "Cache-Control", "no-store")
+        one(headers, "X-Content-Type-Options", "nosniff")
+        require(len(body) == fixture["size"] and hashlib.sha256(body).hexdigest() == fixture["digest"], "OIDC bytes")
+    download()
+    for path in (history, binary):
+        deny(path, {}, 401)
+        deny(path, native_admin, 401)
+        for token in fixture["invalid"].values():
+            deny(path, bearer(token), 401)
+    deny(binary, buyer, 403)
+    deny(foreign_binary, staff, 403)
+    deny("/api/v1/buyer/orders", {**buyer, "Origin": origin}, 401)
+    deny("/api/v1/tenants/"+tenant+"/files/customer-attachments/"+attachment+"/content", {**staff, "Origin": origin}, 401)
+    grant = "/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/FILES_READ"
+    change_grant("DELETE", grant)
+    deny(binary, staff, 403)
+    change_grant("PUT", grant)
+    download()
+    require(storage_snapshot(tenant, file_id) == expected_storage, "OIDC storage after")
+    return {"oidcTlsPositiveOperations": ["rmBinaryDownloadAttachment", "rmOidcBuyerOrderHistory"],
+            "oidcTlsInvalidTokens": "PASS", "oidcTlsTransportSeparation": "PASS",
+            "oidcTlsForeignDenied": "PASS", "oidcTlsRevocation": "PASS",
+            "oidcTlsRustFsMetadata": "PASS", "oidcBuyerPageKeys": page_keys}
+
+
+def native_lifecycle(base, request, credentials, state_path, phase, management_fixture, completion, oidc_fixture):
     origin = "https://" + parse_base(base).netloc
     def cookie(headers, name, http_only=False):
         jar = SimpleCookie()
@@ -433,6 +493,10 @@ def native_lifecycle(base, request, credentials, state_path, phase, management_f
     rule, registered, management = management_lifecycle(management_root, management_fixture["role"],
         management_fixture["user"], prior_rule, management_owner, None if phase == "old" else saved["registeredJob"])
     logout(management_owner)
+    oidc_admin = login("oidcAdmin")
+    oidc = check_oidc_tls(base, request, oidc_fixture, oidc_admin,
+        lambda method, path: call(method, path, oidc_admin, 204), storage_snapshot)
+    logout(oidc_admin)
     if phase == "old":
         state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id,
                                           "user": user, "rule": rule, "registeredJob": registered}))
@@ -460,6 +524,7 @@ def native_lifecycle(base, request, credentials, state_path, phase, management_f
               "nativeRustFsMetadata": "PASS"}
     result["nativeUploadReplay" if phase == "old" else "nativeReadRevocation"] = "PASS"
     result.update(management)
+    result.update(oidc)
     return result
 
 
@@ -474,6 +539,7 @@ def main():
     parser.add_argument("--native-state", type=Path)
     parser.add_argument("--management-fixture", type=Path)
     parser.add_argument("--management-completion", type=Path)
+    parser.add_argument("--oidc-credentials", type=Path)
     parser.add_argument("--native-phase", choices=("old", "new"))
     parser.add_argument("--ca-file", help="Optional private test CA; TLS hostname verification stays enabled")
     parser.add_argument("--connect-ip", help="Optional loopback TLS fixture address; preserves SNI and Host")
@@ -482,7 +548,7 @@ def main():
         parser.error("Explicit connection override is restricted to loopback")
     if bool(args.fixture) != bool(args.sha):
         parser.error("--fixture and --sha must be supplied together")
-    native_args = (args.native_credentials, args.native_state, args.native_phase, args.management_fixture, args.management_completion)
+    native_args = (args.native_credentials, args.native_state, args.native_phase, args.management_fixture, args.management_completion, args.oidc_credentials)
     if any(native_args) and not (all(native_args) and args.fixture and args.ca_file
             and args.connect_ip == "127.0.0.1" and os.environ.get("GITHUB_ACTIONS") == "true"):
         parser.error("Authenticated probe requires disposable loopback CI")
@@ -497,10 +563,13 @@ def main():
             require(args.native_credentials.stat().st_mode & 0o077 == 0, "Credential permissions")
             management_fixture = json.loads(args.management_fixture.read_text())
             require(management_fixture["sha"] == args.sha, "Management fixture SHA")
+            require(args.oidc_credentials.stat().st_mode & 0o077 == 0, "OIDC credential permissions")
+            oidc_fixture = json.loads(args.oidc_credentials.read_text())
+            require(oidc_fixture["sha"] == args.sha, "OIDC fixture SHA")
             completion = json.loads(args.management_completion.read_text()) if args.native_phase == "new" else {}
             result.update(native_lifecycle(args.base, request,
                 json.loads(args.native_credentials.read_text()), args.native_state, args.native_phase,
-                management_fixture, completion))
+                management_fixture, completion, oidc_fixture))
     except (ValueError, AssertionError, OSError, http.client.HTTPException, KeyError, TypeError,
             subprocess.SubprocessError):
         # Do not print exception details, response bodies, cookie values or capability URLs.

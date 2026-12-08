@@ -3,7 +3,7 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
-from probe_rm_hostname_migration import check, check_persisted_media, parse_base
+from probe_rm_hostname_migration import check, check_persisted_media, parse_base, check_oidc_tls
 
 
 class HostnameMigrationProbeTest(unittest.TestCase):
@@ -60,6 +60,39 @@ class HostnameMigrationProbeTest(unittest.TestCase):
             check_persisted_media(base, request, {**fixture, "imageSha256": "0"*64}, "a"*40)
         with self.assertRaises(AssertionError):
             check_persisted_media("https://wrong.example.test", request, fixture, "a"*40)
+
+    def test_oidc_positive_and_revoked_access_are_mandatory(self):
+        import uuid
+        fixture = {key: str(uuid.uuid4()) for key in ("tenant", "foreignTenant", "role", "attachment", "order", "file")}
+        pdf = b"test data"
+        fixture.update({"buyer":"buyer.a.b","staff":"staff.a.b","size":len(pdf),
+                        "digest":hashlib.sha256(pdf).hexdigest(),
+                        "invalid":{key:key+".a.b" for key in ("issuer","audience","expired","idToken","signature")}})
+        state = {"grant":True}
+        def change(method, path):
+            state["grant"] = method == "PUT"
+        def storage(tenant,file):
+            return f'AVAILABLE|CLEAN|{fixture["digest"]}|{len(pdf)}|RUSTFS|ACTIVE'
+        def request(path, headers):
+            token = headers.get("Authorization")
+            if token not in ("Bearer buyer.a.b","Bearer staff.a.b") or path.startswith("/api/v1/buyer/") or path.startswith("/api/v1/tenants/"):
+                return 401, [], b""
+            if path.startswith("/api/v1/commercial/buyer/orders"):
+                content = [{"orderId":fixture["order"],"status":"PLACED","tenantId":fixture["tenant"]}] if token == "Bearer buyer.a.b" and "page=0" in path else []
+                return 200, [], json.dumps({"content":content}).encode()
+            if token != "Bearer staff.a.b" or fixture["foreignTenant"] in path or not state["grant"]:
+                return 403, [], b""
+            return 200, [("Content-Type","application/octet-stream"),("Content-Disposition","attachment"),
+                         ("Cache-Control","no-store"),("X-Content-Type-Options","nosniff")], pdf
+        base = "https://rm.example.test:8443/rm"
+        admin = {"Cookie":"session=fixture"}
+        result = check_oidc_tls(base,request,fixture,admin,change,storage)
+        self.assertEqual(["rmBinaryDownloadAttachment","rmOidcBuyerOrderHistory"],result["oidcTlsPositiveOperations"])
+        self.assertTrue(state["grant"])
+        with self.assertRaises(AssertionError):
+            check_oidc_tls(base,request,{**fixture,"digest":"0"*64},admin,change,storage)
+        with self.assertRaises(AssertionError):
+            check_oidc_tls(base,request,fixture,admin,lambda method,path: None,storage)
 
     def test_invalid_base(self):
         for value in ("http://host.test", "https://user@host.test", "https://host.test:443",

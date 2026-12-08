@@ -6,7 +6,7 @@ jar=$(realpath "${1:?Usage: bash scripts/qualification/run_rm_hostname_migration
 test -f "$jar"
 mode="${2:-h2}"
 case "$mode" in
-  h2) profile=dev; runtime_env=(); probe_args=(); management_args=() ;;
+  h2) profile=dev; runtime_env=(); probe_args=(); management_args=(); oidc_args=(); oidc_java=() ;;
   ci-postgres-rustfs)
     # Fixed disposable CI infrastructure only. No external DB/endpoint override.
     test "${GITHUB_ACTIONS:-}" = true
@@ -16,6 +16,8 @@ case "$mode" in
     test -f "$root/target/rm-url-migration-fixture.json"
     test -f "$root/target/rm-url-native-credentials.json"
     test -f "$root/target/rm-url-management-fixture.json"
+    test -f "$root/target/rm-url-oidc-credentials.json"
+    test -f "$root/target/rm-url-oidc-jwks.json"
     command -v psql >/dev/null
     profile=test
     management_args=(--rm.security.native.management-http-qualification-enabled=true
@@ -36,7 +38,7 @@ proxy_pid=
 cleanup() {
   if [ -n "$app_pid" ]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; fi
   if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; fi
-  if [ "$mode" = ci-postgres-rustfs ]; then rm -f "$root/target/rm-url-native-credentials.json"; fi
+  if [ "$mode" = ci-postgres-rustfs ]; then rm -f "$root/target/rm-url-native-credentials.json" "$root/target/rm-url-oidc-credentials.json" "$root/target/rm-url-oidc-jwks.json"; fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -52,7 +54,16 @@ PY
 old=rm-old.example.test
 new=rm-new.example.test
 openssl req -x509 -nodes -newkey rsa:2048 -days 1 -keyout "$work/key.pem" -out "$work/cert.pem" \
-  -subj "/CN=$old" -addext "subjectAltName=DNS:$old,DNS:$new" >/dev/null 2>&1
+  -subj "/CN=$old" -addext "subjectAltName=DNS:$old,DNS:$new,IP:127.0.0.1" >/dev/null 2>&1
+if [ "$mode" = ci-postgres-rustfs ]; then
+  cp "$root/target/rm-url-oidc-jwks.json" "$work/oidc-jwks.json"
+  keytool -importcert -noprompt -alias rm-ci-jwks -file "$work/cert.pem" \
+    -keystore "$work/jwks-trust.p12" -storetype PKCS12 -storepass rm-ci-trust >/dev/null 2>&1
+  oidc_java=(-Djavax.net.ssl.trustStore="$work/jwks-trust.p12" -Djavax.net.ssl.trustStorePassword=rm-ci-trust)
+  oidc_args=(--rm.security.oidc.enabled=true --rm.security.binary.qualification-enabled=true
+    --rm.security.oidc.issuer=https://issuer.rm.example.test/realms/rm
+    --rm.security.oidc.audience=rm-api --rm.security.oidc.jwk-set-uri="https://127.0.0.1:$ingress/__rm_ci_jwks")
+fi
 cat > "$work/nginx.conf" <<EOF
 pid $work/nginx.pid;
 error_log $work/nginx-error.log;
@@ -75,6 +86,8 @@ http {
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Forwarded-Port $ingress;
     proxy_set_header X-Forwarded-Prefix "";
+    # Disposable test issuer public JWK, never forwarded to RM.
+    location = /__rm_ci_jwks { default_type application/json; alias $work/oidc-jwks.json; }
     location /rm/ { proxy_pass http://127.0.0.1:$backend/; }
     location / { proxy_pass http://127.0.0.1:$backend; }
   }
@@ -103,7 +116,7 @@ start_app() {
       RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= \
       RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ= \
       RM_KMS_ROTATION_ENABLED=false RM_KMS_MIGRATION_ENABLED=false RM_KMS_ROTATION_PREPARE_ENABLED=false \
-      "${runtime_env[@]}" java -jar "$jar" "${management_args[@]}"
+      "${runtime_env[@]}" java "${oidc_java[@]}" -jar "$jar" "${management_args[@]}" "${oidc_args[@]}"
   ) >"$work/app.log" 2>&1 &
   app_pid=$!
   for n in $(seq 1 120); do
@@ -126,7 +139,8 @@ qualify() {
   if [ "$mode" = ci-postgres-rustfs ]; then
     native_args=(--native-credentials "$root/target/rm-url-native-credentials.json"
       --native-state "$work/native-state.json" --native-phase "${output%-contracts}"
-      --management-fixture "$root/target/rm-url-management-fixture.json" --management-completion "$work/management-completion.json")
+      --management-fixture "$root/target/rm-url-management-fixture.json" --management-completion "$work/management-completion.json"
+      --oidc-credentials "$root/target/rm-url-oidc-credentials.json")
   fi
   python3 "$root/scripts/qualification/probe_rm_hostname_migration.py" \
     --base "https://$host:$ingress$prefix" --previous-origin "https://$previous:$ingress" \
