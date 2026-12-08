@@ -1,0 +1,18 @@
+package kz.rm.url;
+
+/** Compile-time route constants shared by MVC mappings and URL producers. */
+public final class ApiRoutes {
+    private ApiRoutes() {}
+    public static final String API_V1 = "/api/v1";
+    public static final String TENANTS = API_V1 + "/tenants/{tenantId}";
+    public static final String FILES = TENANTS + "/files";
+    public static final String BINARY_TENANTS = API_V1 + "/binary/tenants/{tenantId}";
+    public static final String STOREFRONT = API_V1 + "/public/storefront";
+    public static final String GALLERY = TENANTS + "/catalog/items/{itemId}/gallery";
+    public static final String UPLOAD_CONTENT = "/upload-intents/{fileId}/content";
+    public static final String ATTACHMENT_CONTENT = "/customer-attachments/{attachmentId}/content";
+    public static final String MEDIA_CONTENT = "/media/{fileId}/content";
+    public static final String REPORT_CONTENT = "/reports/{instanceId}/content";
+    public static final String PUBLIC_IMAGE = "/images/{publicRef}";
+    public static final String PUBLIC_OFFER = "/offers/{publicRef}";
+}

@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -16,7 +18,7 @@ import java.util.UUID;
 
 /** Qualification-only binary transport; deliberately no transaction across IO. */
 @RestController
-@RequestMapping("/api/v1/binary/tenants/{tenantId}")
+@RequestMapping(ApiRoutes.BINARY_TENANTS)
 @ConditionalOnProperty(name={"rm.security.oidc.enabled","rm.security.binary.qualification-enabled"},havingValue="true")
 public class FileBinaryController {
     private final OidcActorResolver identity;
@@ -48,7 +50,7 @@ public class FileBinaryController {
         return commands.begin(actor(jwt),tenantId,body.mimeType(),body.declaredSizeBytes(),body.requestKey());
     }
 
-    @PutMapping(value="/files/upload-intents/{fileId}/content",consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @PutMapping(value="/files" + ApiRoutes.UPLOAD_CONTENT,consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public FileUploadIntent upload(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID fileId,HttpServletRequest request) throws IOException {
         long length=request.getContentLengthLong();
@@ -59,7 +61,7 @@ public class FileBinaryController {
         }
     }
 
-    @GetMapping("/files/customer-attachments/{attachmentId}/content")
+    @GetMapping("/files" + ApiRoutes.ATTACHMENT_CONTENT)
     public ResponseEntity<byte[]> download(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID attachmentId) throws IOException {
         var sink=new BoundedHttpBinaryBuffer(26214400);

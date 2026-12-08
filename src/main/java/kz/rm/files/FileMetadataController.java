@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -16,7 +18,7 @@ import java.util.*;
 
 /** Qualification-only REST adapter. Authorization and invariants remain in existing services. */
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/files")
+@RequestMapping(ApiRoutes.FILES)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class FileMetadataController {
     private final NativeSessionService sessions;
@@ -46,7 +48,7 @@ public class FileMetadataController {
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.ownStaged(a,tenantId,fileId));
     }
 
-    @PutMapping(value="/upload-intents/{fileId}/content",consumes="application/octet-stream")
+    @PutMapping(value=ApiRoutes.UPLOAD_CONTENT,consumes="application/octet-stream")
     public FileUploadIntent upload(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId) throws java.io.IOException {
         long length=request.getContentLengthLong();
         if(length<1 || length>FileUploadCompletionService.MAX_TRANSPORT_BYTES)

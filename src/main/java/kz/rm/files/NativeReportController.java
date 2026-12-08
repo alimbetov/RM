@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
@@ -17,7 +19,7 @@ import java.util.UUID;
 /** Qualification-only direct Reporting/Radar access, independent of EVT delivery.
  * No storage pointer, owner capability or raw checksum exposed as JSON. */
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}")
+@RequestMapping(ApiRoutes.TENANTS)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class NativeReportController {
     private final NativeSessionService sessions;
@@ -48,7 +50,7 @@ public class NativeReportController {
         return access.detailNative(sessions,NativeSessionCookie.require(request),tenantId,instanceId)
             .map(NativeReportController::card).orElseThrow(()->new SecurityException("REPORT_ACCESS_UNAVAILABLE"));
     }
-    @GetMapping("/reports/{instanceId}/content")
+    @GetMapping(ApiRoutes.REPORT_CONTENT)
     public ResponseEntity<byte[]> content(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID instanceId)throws IOException{
         var file=access.downloadNative(sessions,NativeSessionCookie.require(request),tenantId,instanceId);
         byte[] bytes=file.bytes();

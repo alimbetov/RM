@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -12,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery")
+@RequestMapping(ApiRoutes.GALLERY)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class CatalogGalleryController {
     private final CatalogPublicProductMedia media;
