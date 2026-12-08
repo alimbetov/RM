@@ -6663,6 +6663,56 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT status FROM crm.inv_reconciliation_run WHERE tenant_id=? AND id=?",
             String.class,tenant,UUID.fromString(next))).isEqualTo("FAILED");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=?",Integer.class,tenant)).isZero();
+        // FINAL.06T–06W-RQ.4: independent HTTP administrative fence.
+        // A real active employee with stock-read only must not inherit the owner's
+        // TENANT_RBAC_MANAGE. Establish membership and grant through native IAM.
+        Cookie stockReader=registeredSession("192.0.2.185"),sc=csrfCookie();
+        String tenantPrefix="/api/v1/tenants/"+tenant;
+        String iam=tenantPrefix+"/iam";
+        mvc.perform(write(post("/api/v1/iam/me/tenants/"+tenant+"/select"),owner,oc))
+            .andExpect(status().isOk());
+        String share=issueCode(stockReader,sc,tenant);
+        String readerId=mapper.readTree(mvc.perform(write(post(iam+"/invitations/redeem-code"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("token",share))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("userId").asText();
+        var invitation=mapper.readTree(mvc.perform(write(post(iam+"/invitations/versioned"),owner,oc)
+            .content(mapper.writeValueAsString(java.util.Map.of("userId",readerId))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        mvc.perform(write(post(iam+"/invitations/"+invitation.get("invitationId").asText()+"/accept"),stockReader,sc)
+            .content(mapper.writeValueAsString(java.util.Map.of("generation",invitation.get("generation").asLong(),
+                "expectedVersion",invitation.get("rowVersion").asLong()))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mvc.perform(write(post("/api/v1/iam/me/tenants/"+tenant+"/select"),stockReader,sc))
+            .andExpect(status().isOk());
+        String readerRole=mapper.readTree(mvc.perform(write(post(iam+"/roles"),owner,oc)
+            .content("{\"code\":\"INV_STOCK_ONLY\",\"displayName\":\"Stock reader only\"}"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(put(iam+"/roles/"+readerRole+"/permissions/INVENTORY_STOCK_READ"),owner,oc))
+            .andExpect(status().isNoContent());
+        mvc.perform(write(put(iam+"/roles/"+readerRole+"/members/"+readerId),owner,oc))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(iam+"/me/access").secure(true).cookie(stockReader))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.permissions.length()").value(1));
+        // Positive control: the same session really can read ordinary stock.
+        mvc.perform(get(tenantPrefix+"/inventory/positions").secure(true).cookie(stockReader))
+            .andExpect(status().isOk());
+        var beforeAdminDeniedRuns=jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_run WHERE tenant_id=? ORDER BY id",tenant);
+        var beforeAdminDeniedFindings=jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_finding WHERE tenant_id=? ORDER BY run_id,location_id,item_id",tenant);
+        var beforeAdminDeniedBalances=jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY location_id,item_id",tenant);
+        var beforeAdminDeniedMovements=jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",tenant);
+        var beforeAdminDeniedReservations=jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",tenant);
+        for(String readPath:java.util.List.of(positions,positions+"/"+UUID.randomUUID()+"/"+UUID.randomUUID(),
+                path,path+"/"+first,path+"/"+first+"/findings"))
+            mvc.perform(get(readPath).secure(true).cookie(stockReader)).andExpect(status().isForbidden());
+        mvc.perform(write(post(path),stockReader,sc)).andExpect(status().isForbidden());
+        mvc.perform(write(post(path+"/"+first+"/advance"),stockReader,sc).content("{\"size\":1}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post(path+"/"+next+"/fail"),stockReader,sc)).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_run WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(beforeAdminDeniedRuns);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_finding WHERE tenant_id=? ORDER BY run_id,location_id,item_id",tenant)).isEqualTo(beforeAdminDeniedFindings);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY location_id,item_id",tenant)).isEqualTo(beforeAdminDeniedBalances);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(beforeAdminDeniedMovements);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",tenant)).isEqualTo(beforeAdminDeniedReservations);
         mvc.perform(write(delete("/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/INVENTORY_STOCK_READ"),owner,oc))
             .andExpect(status().isNoContent());
         mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isForbidden());
