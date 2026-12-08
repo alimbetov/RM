@@ -327,7 +327,7 @@
         "tags": [
           "reporting"
         ],
-        "description": "Qualification-only. Active tenant membership and current REPORT_READ, FILES_READ, SALES_ORDER_READ. Cursor fields must be supplied together. No EVT dependency.",
+        "description": "Qualification-only RM-R02 XLSX. Active tenant membership and current REPORT_READ, FILES_READ, SALES_ORDER_READ. Authorization is repeated after storage IO. No EVT dependency.",
         "parameters": [
           {
             "name": "tenantId",
@@ -360,13 +360,21 @@
               },
               "Content-Disposition": {
                 "schema": {
-                  "type": "string"
+                  "type": "string",
+                  "const": "attachment; filename=\"report.xlsx\""
                 }
               },
               "X-Content-Type-Options": {
                 "schema": {
                   "type": "string",
                   "const": "nosniff"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
                 }
               }
             },
@@ -410,11 +418,25 @@
             }
           },
           "503": {
-            "description": "Rejected or unavailable",
+            "description": "Binary storage unavailable or integrity verification failed; no file bytes or storage identifiers are returned.",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
                 }
               }
             }

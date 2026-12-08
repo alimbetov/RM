@@ -329,8 +329,14 @@ public final class ReportDispatchEvidence {
                 .andExpect(jsonPath("$.signals[0].kind").value("REPORT_READY"))
                 .andExpect(jsonPath("$.signals[0].length()").value(5));
             try (var expected = report.open()) {
+                byte[] expectedBytes=expected.readAllBytes();
                 mvc.perform(get(detail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isOk())
-                    .andExpect(header().string("Cache-Control","no-store")).andExpect(content().bytes(expected.readAllBytes()));
+                    .andExpect(content().contentTypeCompatibleWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(header().string("Content-Disposition","attachment; filename=\"report.xlsx\""))
+                    .andExpect(header().string("Content-Length",Integer.toString(expectedBytes.length)))
+                    .andExpect(header().string("X-Content-Type-Options","nosniff"))
+                    .andExpect(content().bytes(expectedBytes));
             }
             mvc.perform(get(detail+"/content").secure(true)).andExpect(status().isUnauthorized());
             mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/reports/"+report.instance()+"/content")
@@ -406,7 +412,7 @@ public final class ReportDispatchEvidence {
                 .andExpect(status().isForbidden());
             mvc.perform(get(isolatedRoot+"/reports").secure(true).cookie(ownerCookie))
                 .andExpect(status().isForbidden());
-            for(var permission:List.of(DomainPermission.REPORT_READ,DomainPermission.FILES_READ)){
+            for(var permission:List.of(DomainPermission.REPORT_READ,DomainPermission.FILES_READ,DomainPermission.SALES_ORDER_READ)){
                 kz.rm.files.ReportBinaryBoundaryEvidence.verify(ctx,readerCookie.getValue(),report,
                     ()->sessions.withActor(ownerCookie.getValue(),owner->{
                         roles.revoke(owner,tenant,readerRole,permission);return null;

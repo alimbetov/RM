@@ -2128,3 +2128,8 @@ Existing native R02-Q6 actual manual order now supplies PostgreSQL dashboard/win
 ### GAZ BACKEND-FINAL.01–03 — accepted staged evidence / candidate crosswalk
 
 The 13 management operations and two qualification-only controllers were registered by parallel commit `531f4c16074a8a01808070d0008ca9a28202bb40` at execution SHA 664ee593; preserve their bounded disposition. [FINAL.02–03 matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) adds 59/59 BSR candidate anchors and residual OIDC/transport qualification. No new BSR closure or active admission; GAZ-01 remains in process. Next: actual OIDC TLS fixture and action/contract-level sufficiency.
+
+
+### GAZ BACKEND-FINAL.06E–06G — actual OIDC and bounded FAS advancement
+
+GAZ-01 remains `gaz in process`. Parent execution `06ccde8a4fa8701d74fd09797cfb8203cd5f3189`: 10/10 signed OIDC TLS with Binary Read Fence, H2 owner revoke/detach 26/26 FilesR10b; strict W2-W5 PG 32/32 verified. [BSR/evidence matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md), [Sales](../reviews/RM-FAS-SALES-R1.md), [Reporting](../reviews/RM-RP-C-SAFE.md) and canonical register updated. One bounded seller detail operation admitted; add remaining Report Download 503/controller-advice and header qualification without production changes. Full unit/PG evidence and current exact-SHA admission remain pending; no BSR closure or MVP expansion.

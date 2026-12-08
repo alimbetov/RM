@@ -595,6 +595,9 @@ def native_lifecycle(base, request, credentials, state_path, phase, management_f
                 require(len(data) == evidence["size"] and hashlib.sha256(data).hexdigest() == evidence["sha256"], "Published XLSX bytes")
                 one(headers, "Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                 one(headers, "Cache-Control", "no-store")
+                one(headers, "Content-Disposition", 'attachment; filename="report.xlsx"')
+                one(headers, "Content-Length", str(evidence["size"]))
+                one(headers, "X-Content-Type-Options", "nosniff")
                 import io, zipfile
                 with zipfile.ZipFile(io.BytesIO(data)) as workbook:
                     require(workbook.testzip() is None and "xl/workbook.xml" in workbook.namelist(), "Invalid XLSX package")
