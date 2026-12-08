@@ -5077,6 +5077,15 @@ class IamNativeHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_storage WHERE tenant_id=? AND file_id=?",Integer.class,t.id(),file)).isZero();
     }
 
+    private java.net.URI requiredCanonicalFileLink(org.springframework.mock.web.MockHttpServletResponse response,
+            String relation,String independentPath) {
+        String expected="<"+canonicalUrls.baseUrl()+independentPath+">; rel=\""+relation+"\"";
+        assertThat(response.getHeaders("Link")).containsExactly(expected);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        String value=response.getHeader("Link");
+        return java.net.URI.create(value.substring(1,value.indexOf('>')));
+    }
+
     @Test void avatarNativeHttpReturnsExactBytesAndRejectsDetachedOrRevokedReferences()throws Exception{
         w3Postgres17();
         var t=w3RaceTenant("192.0.2.154");
@@ -5088,33 +5097,38 @@ class IamNativeHttpQualificationTest {
         byte[] bytes=w3Picture();
         UUID first=w3Upload(t,bytes,false),second=w3Upload(t,bytes,false);
         String path=t.root()+"/files/avatars/CUSTOMER/"+customer;
-        String firstId=mapper.readTree(mvc.perform(write(put(path),t.session(),t.csrf())
+        var firstResponse=mvc.perform(write(put(path),t.session(),t.csrf())
             .content(mapper.writeValueAsString(java.util.Map.of("fileId",first,"expectedVersion",0,"remove",false))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(1))
             .andExpect(jsonPath("$.mimeType").value("image/png"))
-            .andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
+            .andReturn().getResponse();
+        String firstId=mapper.readTree(firstResponse.getContentAsString()).get("attachmentId").asText();
+        var firstLink=requiredCanonicalFileLink(firstResponse,"enclosure",t.root()+"/files/customer-attachments/"+firstId+"/content");
         String download=t.root()+"/files/customer-attachments/";
-        mvc.perform(get(download+firstId+"/content").secure(true)).andExpect(status().isUnauthorized());
-        mvc.perform(get(download+firstId+"/content").secure(true).cookie(t.session()))
+        mvc.perform(get(firstLink).secure(true)).andExpect(status().isUnauthorized());
+        mvc.perform(get(firstLink).secure(true).cookie(t.session()))
             .andExpect(status().isOk()).andExpect(content().contentType("application/octet-stream"))
             .andExpect(content().bytes(bytes)).andExpect(header().string("Cache-Control","no-store"))
             .andExpect(header().string("X-Content-Type-Options","nosniff"));
         mvc.perform(get(path).secure(true).cookie(t.session())).andExpect(status().isOk())
-            .andExpect(jsonPath("$.attachmentId").value(firstId));
+            .andExpect(jsonPath("$.attachmentId").value(firstId))
+            .andExpect(header().string("Link","<"+firstLink+">; rel=\"enclosure\""));
         var foreign=w3RaceTenant("192.0.2.155");
         mvc.perform(get(foreign.root()+"/files/customer-attachments/"+firstId+"/content").secure(true).cookie(foreign.session()))
             .andExpect(status().is4xxClientError());
-        String next=mapper.readTree(mvc.perform(write(put(path),t.session(),t.csrf())
+        var replacementResponse=mvc.perform(write(put(path),t.session(),t.csrf())
             .content(mapper.writeValueAsString(java.util.Map.of("fileId",second,"expectedVersion",1,"remove",false))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3))
-            .andReturn().getResponse().getContentAsString()).get("attachmentId").asText();
-        mvc.perform(get(download+firstId+"/content").secure(true).cookie(t.session())).andExpect(status().is4xxClientError());
-        mvc.perform(get(download+next+"/content").secure(true).cookie(t.session()))
+            .andReturn().getResponse();
+        String next=mapper.readTree(replacementResponse.getContentAsString()).get("attachmentId").asText();
+        var nextLink=requiredCanonicalFileLink(replacementResponse,"enclosure",download+next+"/content");
+        mvc.perform(get(firstLink).secure(true).cookie(t.session())).andExpect(status().is4xxClientError());
+        mvc.perform(get(nextLink).secure(true).cookie(t.session()))
             .andExpect(status().isOk()).andExpect(content().bytes(bytes));
         String role=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='W3_RACE'",UUID.class,t.id()).toString();
         mvc.perform(write(delete(t.root()+"/iam/roles/"+role+"/permissions/CRM_PII_READ"),t.session(),t.csrf()))
             .andExpect(status().isNoContent());
-        mvc.perform(get(download+next+"/content").secure(true).cookie(t.session())).andExpect(status().isForbidden());
+        mvc.perform(get(nextLink).secure(true).cookie(t.session())).andExpect(status().isForbidden());
         mvc.perform(write(put(t.root()+"/iam/roles/"+role+"/permissions/CRM_PII_READ"),t.session(),t.csrf()))
             .andExpect(status().isNoContent());
         var reads=kz.rm.files.NativeUploadQualificationFixture.readsAfterStorage(context,()->{
@@ -5125,7 +5139,7 @@ class IamNativeHttpQualificationTest {
         });
         org.assertj.core.api.Assertions.assertThatThrownBy(()->reads.customer(t.session().getValue(),t.id(),UUID.fromString(next)))
             .isInstanceOf(SecurityException.class);
-        mvc.perform(get(download+next+"/content").secure(true).cookie(t.session())).andExpect(status().isForbidden());
+        mvc.perform(get(nextLink).secure(true).cookie(t.session())).andExpect(status().isForbidden());
     }
 
     @Test void avatarContactAndEmployeeNativeHttpRespectOwnerLifecycle()throws Exception{
@@ -5894,20 +5908,26 @@ class IamNativeHttpQualificationTest {
         byte[] pdf="%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         String intent=root+"/files/upload-intents";
         String begin="{\"mimeType\":\"application/pdf\",\"declaredSizeBytes\":"+pdf.length+",\"requestKey\":\"native_upload_first\"}";
-        UUID first=UUID.fromString(mapper.readTree(mvc.perform(write(post(intent),session,csrf).content(begin))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        var fileUrls=context.getBean(kz.rm.url.FileUrlResolver.class);
+        var beginResponse=mvc.perform(write(post(fileUrls.beginUpload(tenant)),session,csrf).content(begin))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        UUID first=UUID.fromString(mapper.readTree(beginResponse.getContentAsString()).get("fileId").asText());
+        var canonicalUpload=requiredCanonicalFileLink(beginResponse,"edit-media",root+"/files/upload-intents/"+first+"/content");
+        assertThat(canonicalUpload).isEqualTo(fileUrls.upload(tenant,first));
         mvc.perform(write(post(intent),session,csrf).content(begin))
             .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
-            .andExpect(jsonPath("$.state").value("STAGED"));
-        mvc.perform(get(intent+"/"+first).secure(true).cookie(session))
+            .andExpect(jsonPath("$.state").value("STAGED"))
+            .andExpect(header().string("Link","<"+canonicalUpload+">; rel=\"edit-media\""));
+        mvc.perform(get(fileUrls.uploadIntent(tenant,first)).secure(true).cookie(session))
             .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
             .andExpect(jsonPath("$.scanStatus").value("NOT_SCANNED"))
-            .andExpect(jsonPath("$.declaredSizeBytes").value(pdf.length));
+            .andExpect(jsonPath("$.declaredSizeBytes").value(pdf.length))
+            .andExpect(header().string("Link","<"+canonicalUpload+">; rel=\"edit-media\""));
         mvc.perform(write(post(intent),session,csrf).content(begin.replace("application/pdf","image/png")))
             .andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.file_object WHERE tenant_id=? AND request_key=?",
             Integer.class,tenant,"native_upload_first")).isEqualTo(1);
-        String upload=intent+"/"+first+"/content";
+        var upload=canonicalUpload;
         mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(new byte[]{1}))
             .andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT scan_status FROM crm.file_object WHERE tenant_id=? AND id=?",String.class,tenant,first))
@@ -5919,7 +5939,8 @@ class IamNativeHttpQualificationTest {
             .isEqualTo("AVAILABLE");
         mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(pdf))
             .andExpect(status().isOk()).andExpect(jsonPath("$.fileId").value(first.toString()))
-            .andExpect(jsonPath("$.state").value("AVAILABLE")).andExpect(header().string("Cache-Control","no-store"));
+            .andExpect(jsonPath("$.state").value("AVAILABLE")).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(header().doesNotExist("Link"));
         byte[] changed=pdf.clone();changed[10]^=1;
         mvc.perform(write(put(upload),session,csrf).contentType("application/octet-stream").content(changed))
             .andExpect(status().isBadRequest());
@@ -5934,7 +5955,7 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session))
             .andExpect(status().isForbidden());
-        mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(session).param("scope","OWN_UPLOADS"))
+        mvc.perform(get(fileUrls.media(tenant,first,kz.rm.files.EnterpriseMediaLibrary.Scope.OWN_UPLOADS)).secure(true).cookie(session))
             .andExpect(status().isOk()).andExpect(content().bytes(pdf)).andExpect(header().string("X-Content-Type-Options","nosniff"));
         mvc.perform(write(post(media+"/upload-intents"),session,csrf).content(begin))
             .andExpect(status().isBadRequest());
@@ -5943,8 +5964,11 @@ class IamNativeHttpQualificationTest {
         javax.imageio.ImageIO.write(image,"png",png);
         byte[] picture=png.toByteArray();
         String mediaBody="{\"mimeType\":\"image/png\",\"declaredSizeBytes\":"+picture.length+",\"requestKey\":\"native_media_first\"}";
-        UUID mediaId=UUID.fromString(mapper.readTree(mvc.perform(write(post(media+"/upload-intents"),session,csrf).content(mediaBody))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("fileId").asText());
+        var mediaResponse=mvc.perform(write(post(fileUrls.beginMediaUpload(tenant)),session,csrf).content(mediaBody))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        UUID mediaId=UUID.fromString(mapper.readTree(mediaResponse.getContentAsString()).get("fileId").asText());
+        assertThat(requiredCanonicalFileLink(mediaResponse,"edit-media",root+"/files/upload-intents/"+mediaId+"/content"))
+            .isEqualTo(fileUrls.upload(tenant,mediaId));
         mvc.perform(write(post(intent),session,csrf).content(mediaBody)).andExpect(status().isBadRequest());
         clean.acceptNative(session.getValue(),tenant,mediaId,picture.length,new java.io.ByteArrayInputStream(picture));
         mvc.perform(get(media).secure(true).cookie(session).param("fileId",mediaId.toString()).param("mimeType","image/png"))
@@ -5983,7 +6007,7 @@ class IamNativeHttpQualificationTest {
             .isZero();
         mvc.perform(get(media).secure(true).cookie(colleague)).andExpect(status().isForbidden());
         mvc.perform(write(put(iam+"/roles/"+reader+"/permissions/CATALOG_READ"),session,csrf)).andExpect(status().isNoContent());
-        mvc.perform(get(media+"/"+mediaId+"/content").secure(true).cookie(colleague))
+        mvc.perform(get(fileUrls.media(tenant,mediaId,kz.rm.files.EnterpriseMediaLibrary.Scope.CATALOG_MEDIA)).secure(true).cookie(colleague))
             .andExpect(status().isOk()).andExpect(content().bytes(picture));
         mvc.perform(get(media+"/"+first+"/content").secure(true).cookie(colleague).param("scope","OWN_UPLOADS"))
             .andExpect(status().isForbidden());

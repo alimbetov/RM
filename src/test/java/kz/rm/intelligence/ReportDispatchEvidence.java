@@ -105,12 +105,22 @@ public final class ReportDispatchEvidence {
             var target=radar.path("signals").get(0).path("target");
             String targetDetail="/api/v1/tenants/"+target.path("tenantId").asText()+"/reports/"+target.path("instanceId").asText();
             assertEquals(detail,targetDetail);
-            mvc.perform(get(targetDetail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.reportCode").value("RM-R02"));
+            var urls=ctx.getBean(kz.rm.url.PublicUrlResolver.class);
+            var fileUrls=ctx.getBean(kz.rm.url.FileUrlResolver.class);
+            var detailResponse=mvc.perform(get(fileUrls.reportDetail(tenant,report.instance())).secure(true).cookie(readerCookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reportCode").value("RM-R02"))
+                .andExpect(header().string("Cache-Control","no-store")).andReturn().getResponse();
+            String expectedLink="<"+urls.baseUrl()+targetDetail+"/content>; rel=\"enclosure\"";
+            assertEquals(java.util.List.of(expectedLink),detailResponse.getHeaders("Link"));
+            String actualLink=detailResponse.getHeader("Link");
+            var downloadUri=java.net.URI.create(actualLink.substring(1,actualLink.indexOf('>')));
+            assertEquals(fileUrls.report(tenant,report.instance()),downloadUri);
             try(var expected=report.open()){
-                mvc.perform(get(targetDetail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                mvc.perform(get(downloadUri).secure(true).cookie(readerCookie)).andExpect(status().isOk())
                     .andExpect(content().bytes(expected.readAllBytes()));
             }
+            mvc.perform(get(downloadUri).secure(true)).andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Link"));
             // FAS route-level negative and pagination evidence on the existing real publication.
             var foreignRoot = "/api/v1/tenants/"+UUID.randomUUID();
             for(String suffix : List.of("/reports","/reports/"+report.instance(),
