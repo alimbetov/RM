@@ -3,7 +3,7 @@
   "info": {
     "title": "RM Native Reporting job management — staged candidate",
     "version": "1.0.0-candidate",
-    "description": "Not admitted. Registered requests are candidates for the separately gated workload worker. Retry requests another durable attempt; it never promises publication. Existing published report access unchanged."
+    "description": "Not admitted to the active contract. Exact-route access requires a separate management HTTP qualification flag and both registration flags. Registered requests are candidates for the separately gated workload worker. Retry requests another durable attempt; it never promises publication. Existing published report access unchanged."
   },
   "x-rm-admission": "HOLD",
   "security": [

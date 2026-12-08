@@ -76,6 +76,8 @@ public final class ReportDispatchEvidence {
         qualifyAnalytics(mvc, tenant, calendar, readerCookie, csrf, origin);
         // Native registration owns no rendering, file IO or asynchronous principal.
         var requests=ctx.getBean(NativeReportRequestService.class);
+        boolean managementHttp=ctx.getEnvironment().getProperty("rm.security.native.management-http-qualification-enabled",Boolean.class,false);
+        String stagedRoot="/api/v1/tenants/"+tenant+"/reports";
         var month=LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1);
         String requestKey="native-r02-"+tenant;
         assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
@@ -91,21 +93,51 @@ public final class ReportDispatchEvidence {
         }));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_instance WHERE tenant_id=? AND idempotency_key=?",
             Long.class,tenant,requestKey));
+        if(managementHttp){
+            String payload=new tools.jackson.databind.ObjectMapper().writeValueAsString(java.util.Map.of(
+                "reportCode","RM-R02","calendarVersion",calendar,"lastClosedMonth",month.toString(),"requestKey",requestKey));
+            mvc.perform(get(stagedRoot+"/templates").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].reportCode").value("RM-R02")).andExpect(header().string("Cache-Control","no-store"));
+            var first=mvc.perform(post(stagedRoot+"/jobs").secure(true).cookie(readerCookie,csrf)
+                .header("Origin",origin).header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stage").value("REGISTERED"))
+                .andReturn().getResponse().getContentAsString();
+            var second=mvc.perform(post(stagedRoot+"/jobs").secure(true).cookie(readerCookie,csrf)
+                .header("Origin",origin).header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content(payload))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertEquals(first,second);
+        }
         var admitted=sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey));
         assertEquals(NativeReportRequestService.Stage.REGISTERED,admitted.stage());
         assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey)));
         assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.status(a,tenant,calendar,month,requestKey)));
         assertEquals("RM-R02",sessions.withActor(readerCookie.getValue(),a->requests.templates(a,tenant)).getFirst().reportCode());
-        String stagedRoot="/api/v1/tenants/"+tenant+"/reports";
-        for(String suffix:List.of("/templates","/jobs","/jobs/"+admitted.instanceId())){
-            mvc.perform(get(stagedRoot+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+        if(managementHttp){
+            mvc.perform(get(stagedRoot+"/jobs").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].instanceId").value(admitted.instanceId().toString()));
+            mvc.perform(get(stagedRoot+"/jobs/"+admitted.instanceId()).secure(true).cookie(readerCookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.executionState").value("NOT_CLAIMED"));
+            mvc.perform(get(stagedRoot+"/jobs").secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(stagedRoot+"/jobs").secure(true).cookie(readerCookie).param("limit","101")).andExpect(status().isBadRequest());
+            mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/reports/jobs").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            mvc.perform(post(stagedRoot+"/jobs").secure(true).cookie(readerCookie,csrf)
+                .header("Origin",origin).header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+            mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry").secure(true).cookie(readerCookie,csrf)
+                .header("Origin",origin).header("X-RM-CSRF",csrf.getValue())).andExpect(status().isConflict());
+            mvc.perform(get(stagedRoot+"/jobs/"+admitted.instanceId()+"/unknown").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+        }else{
+            for(String suffix:List.of("/templates","/jobs","/jobs/"+admitted.instanceId())){
+                mvc.perform(get(stagedRoot+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            }
+            mvc.perform(post(stagedRoot+"/jobs")
+                .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+            mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry")
+                .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue()))
+                .andExpect(status().isForbidden());
         }
-        mvc.perform(post(stagedRoot+"/jobs")
-            .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
-            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
-        mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry")
-            .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue()))
-            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/tenants/"+tenant+"/evt/policies").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
         var job=sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId()));
         assertEquals(NativeReportRequestService.ExecutionState.NOT_CLAIMED,job.executionState());
         assertEquals(admitted.instanceId(),job.instanceId());
@@ -147,6 +179,12 @@ public final class ReportDispatchEvidence {
         });
         assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
             requests.status(a,tenant,calendar,month,requestKey)));
+        if(managementHttp){
+            for(String suffix:List.of("/templates","/jobs","/jobs/"+admitted.instanceId()))
+                mvc.perform(get(stagedRoot+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry").secure(true).cookie(readerCookie,csrf)
+                .header("Origin",origin).header("X-RM-CSRF",csrf.getValue())).andExpect(status().isForbidden());
+        }
         assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->requests.list(a,tenant,null,10)));
         assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())));
         try (var issuer = new JourneySignedActorFixture()) {
@@ -396,6 +434,11 @@ public final class ReportDispatchEvidence {
             // Fault injection: process disappears before doing work.
             jdbc.update("UPDATE reporting.int_report_execution SET lease_until=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND instance_id=?",tenant,admitted.instanceId());
             assertThrows(SecurityException.class,()->executor.prepare(firstClaim));
+            if(managementHttp){
+                mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry").secure(true).cookie(readerCookie,csrf)
+                    .header("Origin",origin).header("X-RM-CSRF",csrf.getValue())).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.executionState").value("RETRY_PENDING"));
+            }
             var pending=sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId()));
             assertEquals(NativeReportRequestService.ExecutionState.RETRY_PENDING,pending.executionState());
             assertEquals(pending,sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId())));

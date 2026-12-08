@@ -32,6 +32,9 @@ public class RmNativeHttpSecurity {
     SecurityFilterChain rmNativeReservedChain(HttpSecurity http,NativeSessionService sessions,
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
+            @org.springframework.beans.factory.annotation.Value("${rm.security.native.management-http-qualification-enabled:false}") boolean managementHttp,
+            @org.springframework.beans.factory.annotation.Value("${rm.reporting.management.qualification-enabled:false}") boolean reportManagement,
+            @org.springframework.beans.factory.annotation.Value("${rm.evt.management.qualification-enabled:false}") boolean evtManagement,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin, kz.rm.url.PublicUrlResolver urls) throws Exception {
         http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**","/api/v1/tenants/*/tasks/**","/api/v1/tenants/*/employees/**","/api/v1/tenants/*/intelligence/**","/api/v1/tenants/*/reports/**","/api/v1/tenants/*/radar/**","/api/v1/tenants/*/notifications/**","/api/v1/tenants/*/evt/**")
             .csrf(c->c.csrfTokenRepository(csrf)
@@ -39,6 +42,9 @@ public class RmNativeHttpSecurity {
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
+                // Candidate-only exact allowlist, not part of the active contract.
+                NativeManagementQualificationAdmission.admit(a,qualification&&managementHttp&&reportManagement,
+                    qualification&&managementHttp&&evtManagement);
                 // Staged report management must not fall through to the existing
                 // GET /reports/{instanceId} matcher. Reserve the namespace first.
                 a.requestMatchers(ApiRoutes.TENANTS+ApiRoutes.REPORT_TEMPLATES,

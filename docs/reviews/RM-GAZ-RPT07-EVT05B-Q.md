@@ -1,0 +1,22 @@
+# RPT.07-Q / EVT.05B-Q — Candidate qualification
+
+Baseline: `55ae7234bdb4f0d0c71bfe9484d6cc30b45273d5` (27/27 push workflows successful; management HTTP admission denied).
+Candidate-only opt-in; production and active contract remain HOLD. No delivery, activation or scheduler admission.
+
+| Operation (relative to /api/v1/tenants/{tenantId}) | Candidate assertion | FAS status |
+|---|---|---|
+| `GET /reports/templates` | RM-R02, no-store | PENDING_ACTUAL_EXACT_SHA |
+| `GET /reports/jobs` | Owner instance | PENDING_ACTUAL_EXACT_SHA |
+| `POST /reports/jobs` | REGISTERED; replay | PENDING_ACTUAL_EXACT_SHA |
+| `GET /reports/jobs/{instanceId}` | NOT_CLAIMED | PENDING_ACTUAL_EXACT_SHA |
+| `POST /reports/jobs/{instanceId}/retry` | RETRY_PENDING after expiry | PENDING_ACTUAL_EXACT_SHA |
+| `GET /evt/policies` | Empty and populated | PENDING_ACTUAL_EXACT_SHA |
+| `POST /evt/policies` | 201 DRAFT | PENDING_ACTUAL_EXACT_SHA |
+| `GET /evt/policies/catalog` | Catalog array | PENDING_ACTUAL_EXACT_SHA |
+| `GET /evt/policies/{ruleId}` | Current revision | PENDING_ACTUAL_EXACT_SHA |
+| `PUT /evt/policies/{ruleId}` | Revision 2; stale conflict | PENDING_ACTUAL_EXACT_SHA |
+| `GET /evt/policies/{ruleId}/history` | Three events | PENDING_ACTUAL_EXACT_SHA |
+| `PUT /evt/policies/{ruleId}/state` | PAUSED | PENDING_ACTUAL_EXACT_SHA |
+| `POST /evt/policies/{ruleId}/preview` | Pinned owner source, read-only | PENDING_ACTUAL_EXACT_SHA |
+
+Required evidence: NativeReportManagementHttpQualificationTest.candidateReportManagementHttpLifecyclePg, AuthorizedPlacedPreviewQualificationTest.candidatePolicyManagementHttpLifecyclePg, PostgreSQL, no skipped tests, exact SHA XML digests and artifact provenance. Active contract remains unchanged. Canonical FAS acceptance requires subsequent per-operation artifact review, URL/TLS and business coverage; source or workflow success alone is insufficient.

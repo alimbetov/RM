@@ -3,7 +3,7 @@
   "info": {
     "title": "RM Native EVT management — staged G2 candidate",
     "version": "1.0.0-candidate",
-    "description": "Not admitted, not included in active native contract export. Both qualification flags are required for registration; security denies the namespace even when registered. No activation or delivery."
+    "description": "Not admitted, not included in active native contract export. Both registration flags and a separate management HTTP qualification flag are required for exact-route access; default remains denied. No activation or delivery."
   },
   "x-rm-admission": "HOLD",
   "security": [
