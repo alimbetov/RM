@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +41,10 @@ public class EventPolicyService {
     }
     public record Snapshot(UUID ruleId,long currentRevision,long rowVersion,State state,
                            long selectedRevision,DraftInput draft) {}
+    public record PolicySummary(UUID ruleId,long currentRevision,long rowVersion,State state) {}
+    public record PolicyEvent(long rowVersion,long revision,UUID actorId,String actionCode,State state) {}
+    public record PolicyPage(List<PolicySummary> items,UUID nextAfterRuleId) {}
+    public record HistoryPage(List<PolicyEvent> items,Long nextAfterVersion) {}
     private final TenantAuthorization authorization;
     private final EventPolicyRepository repository;
     EventPolicyService(TenantAuthorization authorization,EventPolicyRepository repository){
@@ -91,6 +96,30 @@ public class EventPolicyService {
         var head=repository.lock(tenant,rule,false);
         if(revision<1 || revision>head.revision())throw new SecurityException("EVT_REVISION_NOT_FOUND");
         return snapshot(tenant,rule,head,revision);
+    }
+
+    /** Management discovery exposes metadata only, never template or audience contents. */
+    public PolicyPage list(VerifiedActor actor,UUID tenant,UUID afterRuleId,int limit){
+        requirePageLimit(limit);
+        authorization.requireEvtPolicyManage(actor,tenant,Set.of());
+        var rows=repository.list(tenant,afterRuleId,limit+1);
+        var items=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new PolicyPage(items,rows.size()>limit?items.getLast().ruleId():null);
+    }
+
+    /** Version -1 starts at CREATED (version 0). */
+    public HistoryPage history(VerifiedActor actor,UUID tenant,UUID rule,long afterVersion,int limit){
+        requirePageLimit(limit);
+        if(afterVersion< -1)throw new IllegalArgumentException("EVT_HISTORY_CURSOR");
+        authorization.requireEvtPolicyManage(actor,tenant,Set.of());
+        repository.lock(tenant,rule,false);
+        var rows=repository.history(tenant,rule,afterVersion,limit+1);
+        var items=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));
+        return new HistoryPage(items,rows.size()>limit?items.getLast().rowVersion():null);
+    }
+
+    private static void requirePageLimit(int limit){
+        if(limit<1||limit>100)throw new IllegalArgumentException("EVT_PAGE_LIMIT");
     }
 
     private Snapshot snapshot(UUID tenant,UUID rule,Head head,long revision){

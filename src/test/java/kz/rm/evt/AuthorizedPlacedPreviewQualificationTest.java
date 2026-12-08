@@ -236,6 +236,39 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(4L,policyCount("evt_policy_event",tenant,rule));
     }
 
+    @Test void policyDiscoveryAndHistoryAreBoundedAndTenantScopedPg() throws Exception {
+        pgOnly();
+        var f=setup();var foreign=setup();
+        var draft=new EventPolicyService.DraftInput(null,"Policy",Set.of(f.recipient()));
+        var first=eventPolicies.create(f.operator(),f.tenant(),draft);
+        var second=eventPolicies.create(f.operator(),f.tenant(),draft);
+        eventPolicies.create(foreign.operator(),foreign.tenant(),
+            new EventPolicyService.DraftInput(null,"Foreign",Set.of(foreign.recipient())));
+        eventPolicies.transition(f.operator(),f.tenant(),first.ruleId(),0,EventPolicyService.State.PAUSED);
+        var p=eventPolicies.list(f.operator(),f.tenant(),null,1);
+        assertEquals(1,p.items().size());
+        assertNotNull(p.nextAfterRuleId());
+        var q=eventPolicies.list(f.operator(),f.tenant(),p.nextAfterRuleId(),1);
+        assertEquals(1,q.items().size());
+        assertNull(q.nextAfterRuleId());
+        assertEquals(Set.of(first.ruleId(),second.ruleId()),
+            Set.of(p.items().getFirst().ruleId(),q.items().getFirst().ruleId()));
+        var h=eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-1,1);
+        assertEquals("CREATED",h.items().getFirst().actionCode());
+        assertEquals(Long.valueOf(0),h.nextAfterVersion());
+        var h2=eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),h.nextAfterVersion(),1);
+        assertEquals("PAUSED",h2.items().getFirst().actionCode());
+        assertNull(h2.nextAfterVersion());
+        assertThrows(SecurityException.class,()->eventPolicies.history(foreign.operator(),foreign.tenant(),first.ruleId(),-1,10));
+        assertThrows(SecurityException.class,()->eventPolicies.list(foreign.operator(),f.tenant(),null,10));
+        assertThrows(IllegalArgumentException.class,()->eventPolicies.list(f.operator(),f.tenant(),null,101));
+        assertThrows(IllegalArgumentException.class,()->eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-2,1));
+        assertEquals(2L,policyCount("evt_policy_event",f.tenant(),first.ruleId()));
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
+        assertThrows(SecurityException.class,()->eventPolicies.list(f.operator(),f.tenant(),null,10));
+        assertThrows(SecurityException.class,()->eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-1,10));
+    }
+
     @Test void concurrentPolicyRevisionHasOneWinnerPg() throws Exception {
         pgOnly();
         Fixture f=setup();
