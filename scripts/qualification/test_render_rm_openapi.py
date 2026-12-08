@@ -66,6 +66,33 @@ class RenderRmOpenApiTest(unittest.TestCase):
                 expected["servers"] = [{"url": "https://rm.example.kz:8443/rm"}]
                 self.assertEqual(expected, json.loads((output / p.name).read_text()))
 
+    def test_complete_inventory_and_explicit_openapi_debt(self):
+        root = Path(__file__).resolve().parents[2]
+        contracts = root / "src/test/resources/contracts"
+        native = [line.rsplit(" ", 1)[0] for line in
+                  (contracts / "native-v1.routes").read_text().splitlines()]
+        non_native = (contracts / "non-native-v1.routes").read_text().splitlines()
+        universe = set(native + non_native)
+        self.assertEqual(len(native) + len(non_native), len(universe))
+        seen = set()
+        for path in sorted((root / "docs/api").glob("*.openapi.json")):
+            data = json.loads(path.read_text())
+            for route, item in data["paths"].items():
+                for verb in ("get", "post", "put", "delete", "patch", "head", "options", "trace"):
+                    if verb not in item:
+                        continue
+                    op = verb.upper() + " " + route
+                    self.assertIn(op, universe)
+                    self.assertNotIn(op, seen)
+                    seen.add(op)
+        pending = (contracts / "openapi-v1.pending.routes").read_text().splitlines()
+        self.assertEqual(len(pending), len(set(pending)))
+        self.assertEqual(set(pending), universe - seen,
+                         "Missing OpenAPI operations must be reconciled explicitly; no silent coverage drift")
+        # This is an open debt registry, not an authorization to add new gaps.
+        self.assertLessEqual(len(pending), 94)
+        print(f"RM OpenAPI static coverage {len(seen)}/{len(universe)}; pending {len(pending)}")
+
     def test_override_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -70,12 +70,14 @@ class UrlRouteContractTest {
                 }
             }
         }
+        var expectedOperations=new java.util.TreeSet<String>();
         try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
             assertNotNull(input);
             var frozen=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList();
             assertEquals(361,frozen.size());
             for(String row:frozen){
                 String key=row.substring(0,row.lastIndexOf(' '));
+                assertTrue(expectedOperations.add(key),()->"Duplicate Native route: "+key);
                 assertTrue(operations.contains(key),()->"Missing declared operation: "+key);
             }
         }
@@ -93,7 +95,12 @@ class UrlRouteContractTest {
             "PUT /api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content",
             "GET /api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content"))
             assertTrue(operations.contains(operation),()->"Missing declared transport operation: "+operation);
-        assertTrue(operations.size()>361);
+        try(var input=getClass().getResourceAsStream("/contracts/non-native-v1.routes")){
+            assertNotNull(input);
+            for(String operation:new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList())
+                assertTrue(expectedOperations.add(operation),()->"Duplicate Non-Native route: "+operation);
+        }
+        assertEquals(expectedOperations,operations,"Complete declared API inventory drift");
         System.out.println("RM URL declared controllers="+controllers.size()+", operations="+operations.size());
     }
 

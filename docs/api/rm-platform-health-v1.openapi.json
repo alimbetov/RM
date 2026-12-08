@@ -1,0 +1,64 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Platform Health",
+    "version": "1.0.0-qualification",
+    "description": "Source-reconciled qualification contract. Canonical origin is deployment configuration; request Host and Forwarded are not trusted. No production admission."
+  },
+  "security": [],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "rmPlatformHealth",
+        "responses": {
+          "200": {
+            "description": "Health and canonical URL discovery",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "X-RM-Public-Base": {
+                "description": "Canonical public base including external prefix, excluding /api/v1",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "X-RM-Api-Base": {
+                "description": "Canonical public base plus /api/v1",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "application"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "UP"
+                    },
+                    "application": {
+                      "type": "string",
+                      "const": "RM"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

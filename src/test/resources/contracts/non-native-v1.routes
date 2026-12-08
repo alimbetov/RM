@@ -1,0 +1,17 @@
+DELETE /api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}
+GET /api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content
+GET /api/v1/commercial/buyer/orders
+GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}
+GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/events
+GET /api/v1/health
+GET /api/v1/public/communications/preferences/{token}
+GET /api/v1/public/storefront/images/{publicRef}
+GET /api/v1/public/storefront/offers/{publicRef}
+POST /api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images
+POST /api/v1/binary/tenants/{tenantId}/files/upload-intents
+POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/confirm
+POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/fulfill
+POST /api/v1/public/communications/preferences/{token}
+POST /api/v1/public/communications/unsubscribe-all/{token}
+POST /api/v1/public/communications/unsubscribe/{token}
+PUT /api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content

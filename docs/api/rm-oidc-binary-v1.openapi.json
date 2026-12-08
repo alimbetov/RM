@@ -1,0 +1,416 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM OIDC Binary qualification",
+    "version": "1.0.0-qualification",
+    "description": "Source-reconciled transport contract. Both OIDC and binary qualification flags must be enabled. Bearer and actor/tenant/object admission mandatory. Separate from Native Session API; no production admission."
+  },
+  "security": [
+    {
+      "oidcBearer": []
+    }
+  ],
+  "paths": {
+    "/api/v1/binary/tenants/{tenantId}/files/upload-intents": {
+      "post": {
+        "operationId": "rmBinaryBeginUpload",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileBegin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload intent",
+            "headers": {
+              "Link": {
+                "description": "edit-media; OIDC binary upload target, only for STAGED / NOT_SCANNED. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadIntent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or business validation"
+          },
+          "401": {
+            "description": "Authentication required or invalid bearer"
+          },
+          "403": {
+            "description": "Admission denied"
+          },
+          "default": {
+            "description": "Other errors; qualification transport is not production admission"
+          }
+        }
+      }
+    },
+    "/api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content": {
+      "put": {
+        "operationId": "rmBinaryUploadContent",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "description": "Known content length 1..26214400 bytes; exact replay and scan admission apply.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUploadIntent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or business validation"
+          },
+          "401": {
+            "description": "Authentication required or invalid bearer"
+          },
+          "403": {
+            "description": "Admission denied"
+          },
+          "default": {
+            "description": "Other errors; qualification transport is not production admission"
+          }
+        }
+      }
+    },
+    "/api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content": {
+      "get": {
+        "operationId": "rmBinaryDownloadAttachment",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admitted customer attachment bytes",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "const": "attachment"
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or business validation"
+          },
+          "401": {
+            "description": "Authentication required or invalid bearer"
+          },
+          "403": {
+            "description": "Admission denied"
+          },
+          "default": {
+            "description": "Other errors; qualification transport is not production admission"
+          }
+        }
+      }
+    },
+    "/api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images": {
+      "post": {
+        "operationId": "rmBinaryPublishImage",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishImage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicImage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or business validation"
+          },
+          "401": {
+            "description": "Authentication required or invalid bearer"
+          },
+          "403": {
+            "description": "Admission denied"
+          },
+          "default": {
+            "description": "Other errors; qualification transport is not production admission"
+          }
+        }
+      }
+    },
+    "/api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}": {
+      "delete": {
+        "operationId": "rmBinaryRevokeImage",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "publicRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "400": {
+            "description": "Invalid request or business validation"
+          },
+          "401": {
+            "description": "Authentication required or invalid bearer"
+          },
+          "403": {
+            "description": "Admission denied"
+          },
+          "default": {
+            "description": "Other errors; qualification transport is not production admission"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "oidcBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "FileBegin": {
+        "type": "object",
+        "required": [
+          "mimeType",
+          "declaredSizeBytes",
+          "requestKey"
+        ],
+        "properties": {
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ]
+          },
+          "declaredSizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 26214400
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z0-9_-]{8,100})$"
+          }
+        }
+      },
+      "FileUploadIntent": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "scanStatus": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "declaredSizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PublishImage": {
+        "type": "object",
+        "required": [
+          "sourceFileId",
+          "sortOrder",
+          "requestKey",
+          "sellerApproved"
+        ],
+        "properties": {
+          "sourceFileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 19
+          },
+          "requestKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,100}$"
+          },
+          "sellerApproved": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "PublicImage": {
+        "type": "object",
+        "properties": {
+          "publicRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{32}$"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

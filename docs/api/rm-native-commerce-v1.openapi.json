@@ -2142,6 +2142,12 @@
                   "type": "string",
                   "const": "no-store"
                 }
+              },
+              "Link": {
+                "description": "related; buyer order lookup by current public reference. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -2304,6 +2310,12 @@
                 "schema": {
                   "type": "string",
                   "const": "no-store"
+                }
+              },
+              "Link": {
+                "description": "related; buyer order lookup by rotated public reference. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -2648,6 +2660,12 @@
                 "schema": {
                   "type": "string",
                   "const": "no-store"
+                }
+              },
+              "Link": {
+                "description": "related; seller-scoped order lookup by current public reference. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }

@@ -293,3 +293,7 @@ Only two test source files and FAS supporting documentation modified. No routes,
 ## RM-URL-STANDARD-R1 — FINAL-Q7–Q8 current qualification (OPEN)
 
 Implementation target `cc4b6aa2a3dfe61c72d9a0c40dd2ae6cf344bdc1`: 25 workflow runs observed, 20 queued, 5 pending, no completed success. [Consolidated URL evidence matrix](RM-GAZ-URL-FINAL-Q7-Q8.md) tracks 54 priority method/path operations and common qualification of all 361 Native routes. Zero new URL-specific AUDITED promotions; historical accepted rows preserved at original SHA. Affected URL behavior requires current evidence and scoped applicability review. Full runtime profile matrix, architecture baseline reconciliation, TLS/PG/storage continuity, operation-level evidence and strict exact-SHA remain OPEN. This entry is a pending checkpoint, not an accepted row, not a module closure and not production admission. Documentation successor must qualify its own SHA.
+
+## RM-URL-COMPLIANCE-FINAL — UC.01–05 candidate remediation (OPEN)
+
+Parent 909db18013597a1f09136728d636c67b7a99c671; [UC.03–05](RM-GAZ-URL-COMPLIANCE-UC03-05.md) canonical origin and scanner; [UC.01–02](RM-GAZ-URL-COMPLIANCE-UC01-02.md) static contract reconciliation 284/378 and exact outstanding list 94. New contracts and headers are source candidates; no additional AUDITED operations accepted. Current exact-SHA execution and remaining profile, ingress, file and business navigation evidence pending. Prior FAS evidence preserved. Production HOLD.

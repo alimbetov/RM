@@ -62,6 +62,12 @@
                   "type": "string",
                   "const": "no-store"
                 }
+              },
+              "Link": {
+                "description": "canonical offer and zero or more preview image links. Multiple Link field values may occur. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {

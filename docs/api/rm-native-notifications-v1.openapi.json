@@ -363,6 +363,12 @@
                   "type": "string",
                   "const": "no-store"
                 }
+              },
+              "Link": {
+                "description": "related; present for supported SALES_ORDER target. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
