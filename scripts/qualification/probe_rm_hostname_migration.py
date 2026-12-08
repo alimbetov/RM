@@ -265,6 +265,9 @@ def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
             {"id","status","totalAmount","currency","createdAt","rowVersion"}, "Seller privacy shape")
     positive.append("rmOidcSellerOrderDetail")
     deny_route("rmOidcSellerOrderDetail","GET",seller)
+    absent=seller.rsplit("/",1)[0]+"/"+str(uuid.uuid4())
+    _, missing=call("GET",absent,staff,404)
+    require(json.loads(missing)=={"code":"RESOURCE_NOT_FOUND"},"Seller detail missing DTO")
     events = seller+"/events?page=0&size=20"
     _, body = call("GET",events,staff,200)
     history = json.loads(body)
@@ -274,6 +277,10 @@ def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
     require(json.loads(body) == [], "Seller history page")
     positive.append("rmOidcSellerStatusHistory")
     deny_route("rmOidcSellerStatusHistory","GET",events)
+    _, missing=call("GET",absent+"/events",staff,404)
+    require(json.loads(missing)=={"code":"RESOURCE_NOT_FOUND"},"Seller history missing DTO")
+    _, invalid=call("GET",seller+"/events?page=-1&size=20",staff,400)
+    require(json.loads(invalid)=={"code":"INVALID_REQUEST"},"Seller history invalid page DTO")
     grant = "/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/SALES_ORDER_READ"
     change_grant("DELETE",grant)
     call("GET",seller,staff,403)

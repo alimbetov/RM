@@ -64,13 +64,11 @@ public class FileBinaryController {
     @GetMapping("/files" + ApiRoutes.ATTACHMENT_CONTENT)
     public ResponseEntity<byte[]> download(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID attachmentId) throws IOException {
-        var sink=new BoundedHttpBinaryBuffer(26214400);
-        long size=reads.copyCustomerAttachment(actor(jwt),tenantId,attachmentId,sink);
-        if(size!=sink.size())throw new IOException("Binary length mismatch");
+        byte[] content=reads.readCustomerAttachmentForHttp(actor(jwt),tenantId,attachmentId);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .header(HttpHeaders.CONTENT_DISPOSITION,"attachment")
                 .header(HttpHeaders.CACHE_CONTROL,"no-store")
-                .header("X-Content-Type-Options","nosniff").body(sink.toByteArray());
+                .header("X-Content-Type-Options","nosniff").body(content);
     }
 
     @PostMapping(value=ApiRoutes.BINARY_PUBLISH_IMAGE,consumes=MediaType.APPLICATION_JSON_VALUE)
