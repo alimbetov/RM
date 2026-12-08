@@ -31,8 +31,8 @@ public class FileUrlResolver {
         return urls.resolve(ApiRoutes.FILES+ApiRoutes.CUSTOMER_ATTACHMENTS,tenant,customer);
     }
     public URI mediaLibrary(UUID tenant, kz.rm.files.EnterpriseMediaLibrary.Scope scope) {
-        return org.springframework.web.util.UriComponentsBuilder.fromUri(urls.resolve(ApiRoutes.FILES+ApiRoutes.MEDIA,tenant))
-            .queryParam("scope",java.util.Objects.requireNonNull(scope).name()).build(true).toUri();
+        return urls.resolveWithQuery(ApiRoutes.FILES+ApiRoutes.MEDIA,
+            java.util.Map.of("scope",java.util.List.of(java.util.Objects.requireNonNull(scope).name())),tenant);
     }
     public URI mediaReferences(UUID tenant, UUID file) {
         return urls.resolve(ApiRoutes.FILES+ApiRoutes.MEDIA_REFERENCES,tenant,file);
@@ -66,8 +66,8 @@ public class FileUrlResolver {
     }
     public URI media(UUID tenant, UUID file, kz.rm.files.EnterpriseMediaLibrary.Scope scope) {
         java.util.Objects.requireNonNull(scope, "Media scope required");
-        return org.springframework.web.util.UriComponentsBuilder.fromUri(media(tenant,file))
-            .queryParam("scope",scope.name()).build(true).toUri();
+        return urls.resolveWithQuery(ApiRoutes.FILES+ApiRoutes.MEDIA_CONTENT,
+            java.util.Map.of("scope",java.util.List.of(scope.name())),tenant,file);
     }
     public URI avatarAttachment(UUID tenant, UUID attachment) {
         return attachment(tenant,attachment);

@@ -29,6 +29,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * SQL fixtures mirror the existing Sales service qualification; all audited commands use HTTP.
  */
 @SpringBootTest(properties={
+    "rm.url.scheme=https",
+    "rm.url.hostname=sales-rm.example.test",
+    "rm.url.port=443",
+    "rm.url.context-path=",
     "rm.security.oidc.enabled=true",
     "rm.security.oidc.jwk-set-uri=https://issuer.invalid.test/jwks",
     "rm.security.oidc.issuer=https://issuer.rm.example.test/realms/rm",
@@ -50,6 +54,7 @@ class SalesSignedOidcHttpQualificationTest {
         @Bean @Primary JwtDecoder signedSalesTestDecoder(){return AUTHORITY.decoder();}
     }
     @Autowired WebApplicationContext web;
+    @Autowired kz.rm.url.ApiOperationUrlResolver urls;
     @Autowired @Qualifier("springSecurityFilterChain") Filter securityFilter;
     @Autowired AutoOrderService checkout;
     @Autowired VerifiedTenantRoleCommands roles;
@@ -163,34 +168,39 @@ class SalesSignedOidcHttpQualificationTest {
         String bad="Bearer "+AUTHORITY.issue(subject(c.staff()),"Bearer",SignedJwtTestAuthority.ISSUER,
             SignedJwtTestAuthority.AUDIENCE,Instant.now().plusSeconds(600).getEpochSecond(),
             SignedJwtTestAuthority.SigningKey.UNTRUSTED,null,null,null);
-        String root="/api/v1/commercial/seller/tenants/"+c.tenant()+"/orders/"+id;
+        String root="/api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}";
+        var params=java.util.Map.of("tenantId",c.tenant(),"orderId",id);
+        var confirm=urls.resolve(org.springframework.web.bind.annotation.RequestMethod.POST,root+"/confirm",params);
+        var fulfill=urls.resolve(org.springframework.web.bind.annotation.RequestMethod.POST,root+"/fulfill",params);
+        var foreignConfirm=urls.resolve(org.springframework.web.bind.annotation.RequestMethod.POST,root+"/confirm",
+            java.util.Map.of("tenantId",foreign.tenant(),"orderId",foreignId));
         String body="{\"warehouseId\":\""+c.location()+"\"}";
         var before=evidence(c,id);
         var foreignBefore=evidence(foreign,foreignId);
-        mvc.perform(post(root+"/confirm").contentType("application/json").content(body))
+        mvc.perform(post(confirm).contentType("application/json").content(body))
             .andExpect(status().isUnauthorized());
-        mvc.perform(post(root+"/confirm").header("Authorization",bad).contentType("application/json").content(body))
+        mvc.perform(post(confirm).header("Authorization",bad).contentType("application/json").content(body))
             .andExpect(status().isUnauthorized());
-        mvc.perform(post(root+"/confirm").header("Authorization",bearer).contentType("application/json").content("{}"))
+        mvc.perform(post(confirm).header("Authorization",bearer).contentType("application/json").content("{}"))
             .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/v1/commercial/seller/tenants/"+foreign.tenant()+"/orders/"+foreignId+"/confirm")
+        mvc.perform(post(foreignConfirm)
             .header("Authorization",bearer).contentType("application/json")
             .content("{\"warehouseId\":\""+foreign.location()+"\"}")).andExpect(status().isForbidden());
         assertThat(evidence(c,id)).isEqualTo(before);
         assertThat(evidence(foreign,foreignId)).isEqualTo(foreignBefore);
-        mvc.perform(post(root+"/confirm").header("Authorization",bearer).contentType("application/json").content(body))
+        mvc.perform(post(confirm).header("Authorization",bearer).contentType("application/json").content(body))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
             .andExpect(jsonPath("$.affectedLines").value(1));
         assertThat(scalar(c,"reserved")).isEqualByComparingTo("3");
         var confirmed=evidence(c,id);
-        mvc.perform(post(root+"/confirm").header("Authorization",bearer).contentType("application/json").content(body))
+        mvc.perform(post(confirm).header("Authorization",bearer).contentType("application/json").content(body))
             .andExpect(status().isOk()).andExpect(jsonPath("$.affectedLines").value(0));
-        mvc.perform(post(root+"/fulfill").header("Authorization",bearer)).andExpect(status().isForbidden());
+        mvc.perform(post(fulfill).header("Authorization",bearer)).andExpect(status().isForbidden());
         assertThat(evidence(c,id)).isEqualTo(confirmed);
         var role=roles.createRole(verified(c.owner()),c.tenant(),"SHIP_"+UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(),"Shipping");
         roles.grant(verified(c.owner()),c.tenant(),role.id(),DomainPermission.INVENTORY_FULFILL);
         roles.assign(verified(c.owner()),c.tenant(),c.staff(),role.id());
-        mvc.perform(post(root+"/fulfill").header("Authorization",bearer))
+        mvc.perform(post(fulfill).header("Authorization",bearer))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.affectedLines").value(1));
         assertThat(persistedOrderStatus(c,id)).isEqualTo("COMPLETED");
@@ -200,12 +210,12 @@ class SalesSignedOidcHttpQualificationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND movement_kind='FULFILLMENT'",Integer.class,c.tenant())).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=?",Integer.class,c.tenant(),id)).isEqualTo(3);
         var completed=evidence(c,id);
-        mvc.perform(post(root+"/fulfill").header("Authorization",bearer))
+        mvc.perform(post(fulfill).header("Authorization",bearer))
             .andExpect(status().isOk()).andExpect(jsonPath("$.affectedLines").value(0));
-        mvc.perform(post(root+"/confirm").header("Authorization",bearer).contentType("application/json").content(body))
+        mvc.perform(post(confirm).header("Authorization",bearer).contentType("application/json").content(body))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ORDER_CONFIRM_STATE_INVALID"));
         roles.revoke(verified(c.owner()),c.tenant(),role.id(),DomainPermission.INVENTORY_FULFILL);
-        mvc.perform(post(root+"/fulfill").header("Authorization",bearer)).andExpect(status().isForbidden());
+        mvc.perform(post(fulfill).header("Authorization",bearer)).andExpect(status().isForbidden());
         assertThat(evidence(c,id)).isEqualTo(completed);
         assertThat(evidence(foreign,foreignId)).isEqualTo(foreignBefore);
     }

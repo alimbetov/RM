@@ -25,6 +25,11 @@ public class ApiOperationUrlResolver {
         this.urls=urls;this.mappings=mappings;
     }
 
+    public URI resolveWithQuery(RequestMethod method,String template,Map<String,?> variables,
+            Map<String,java.util.List<String>> query) {
+        return urls.withQuery(resolve(method,template,variables),query);
+    }
+
     public URI resolve(RequestMethod method,String template,Map<String,?> variables) {
         Objects.requireNonNull(method,"HTTP method required");
         Objects.requireNonNull(variables,"Route variables required");

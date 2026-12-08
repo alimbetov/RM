@@ -26,6 +26,12 @@ class ApiOperationUrlResolverTest {
         var order=UUID.randomUUID();
         assertEquals("https://test.example.kz:8443/rm/api/v1/tenants/"+tenant+"/sales/orders/"+order,
             resolver.resolve(RequestMethod.GET,route,Map.of("orderId",order,"tenantId",tenant)).toString());
+        assertEquals("q=a%2Bb%26c%3D%23%2F%3F&q=%D1%82%D0%B5%D1%81%D1%82",
+            resolver.resolveWithQuery(RequestMethod.GET,route,Map.of("orderId",order,"tenantId",tenant),
+                Map.of("q",java.util.List.of("a+b&c=#/?","тест"))).getRawQuery());
+        assertThrows(IllegalArgumentException.class,()->resolver.resolveWithQuery(RequestMethod.GET,route,
+            Map.of("orderId",order,"tenantId",tenant),Map.of("bad&name",java.util.List.of("x"))));
+        assertThrows(IllegalArgumentException.class,()->resolver.resolve(RequestMethod.GET,route,Map.of("orderId","..","tenantId",tenant)));
         assertThrows(IllegalArgumentException.class,()->resolver.resolve(RequestMethod.POST,route,Map.of("orderId",order,"tenantId",tenant)));
         assertThrows(IllegalArgumentException.class,()->resolver.resolve(RequestMethod.GET,route,Map.of("tenantId",tenant)));
         assertThrows(IllegalArgumentException.class,()->resolver.resolve(RequestMethod.GET,route,Map.of("orderId",order,"tenantId",tenant,"extra","x")));

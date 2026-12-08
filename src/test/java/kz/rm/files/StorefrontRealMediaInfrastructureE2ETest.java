@@ -22,6 +22,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * verified principal and seeded catalog; anonymous HTTP uses actual MVC filters.
  * Does not claim a browser or Native seller HTTP upload was exercised here. */
 @SpringBootTest(properties={
+    "rm.url.scheme=https",
+    "rm.url.hostname=media-rm.example.test",
+    "rm.url.port=443",
+    "rm.url.context-path=",
     "rm.security.public-storefront.qualification-enabled=true",
     "rm.files.clamav.enabled=true",
     "rm.files.clamav.host=127.0.0.1",
@@ -173,11 +177,15 @@ class StorefrontRealMediaInfrastructureE2ETest {
         Stored dst=cleanRustFs(f,derivative);
         assertThat(storage.matches(dst.key(),dst.size(),dst.hash())).isTrue();
         var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(web).addFilters(security).build();
-        String offerPath="/api/v1/public/storefront/offers/"+f.offerRef();
-        String imagePath="/api/v1/public/storefront/images/"+image.publicRef();
+        var business=web.getBean(kz.rm.url.BusinessUrlResolver.class);
+        var fileUrls=web.getBean(kz.rm.url.FileUrlResolver.class);
+        var offerPath=business.offer(f.offerRef());
+        var imagePath=fileUrls.publicImage(image.publicRef());
         mvc.perform(get(offerPath).secure(true)).andExpect(status().isOk())
             .andExpect(jsonPath("$.images[0].publicRef").value(image.publicRef()))
-            .andExpect(header().string("Cache-Control","no-store"));
+            .andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(result->assertThat(result.getResponse().getHeaders("Link"))
+                .contains("<"+offerPath+">; rel=\"canonical\"","<"+imagePath+">; rel=\"preview\""));
         byte[] bytes=mvc.perform(get(imagePath).secure(true)).andExpect(status().isOk())
             .andExpect(content().contentType("image/png"))
             .andExpect(header().string("Cache-Control","no-store"))
@@ -190,7 +198,7 @@ class StorefrontRealMediaInfrastructureE2ETest {
         var decoded=ImageIO.read(new ByteArrayInputStream(bytes));
         assertThat(decoded.getWidth()).isEqualTo(4);
         assertThat(decoded.getHeight()).isEqualTo(3);
-        mvc.perform(get("/api/v1/public/storefront/images/"+source.toString().replace("-","")).secure(true))
+        mvc.perform(get(fileUrls.publicImage(source.toString().replace("-",""))).secure(true))
             .andExpect(status().isNotFound());
         media.revoke(f.staff(),f.tenant(),image.publicRef());
         mvc.perform(get(imagePath).secure(true)).andExpect(status().isNotFound())
