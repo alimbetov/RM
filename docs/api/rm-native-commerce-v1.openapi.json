@@ -1434,7 +1434,7 @@
         "tags": [
           "Native commerce"
         ],
-        "description": "Requires SALES_ORDER_READ; newest first, stable id tie-breaker; missing scoped order currently returns invalid request.",
+        "description": "Requires SALES_ORDER_READ; immutable tenant-scoped events ordered by occurredAt descending, then id descending. Offset pagination is live across requests; no cross-request snapshot is promised. Missing scoped order returns 400 INVALID_REQUEST.",
         "parameters": [
           {
             "name": "tenantId",

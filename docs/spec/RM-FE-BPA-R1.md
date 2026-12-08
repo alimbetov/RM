@@ -2138,3 +2138,8 @@ GAZ-01 remains `gaz in process`. Parent execution `06ccde8a4fa8701d74fd09797cfb8
 ### GAZ BACKEND-FINAL.06K–06M — actual green and bounded native acceptance
 
 GAZ-01 remains `gaz in process`. Accepted execution `bdc951996b9d4fdb9b47c8f505a8eb7232fcd81f`: 27/27 push workflows SUCCESS, verified manifest PASS for workflow/QA01B/development/management; business/production HOLD. Binary Fence 5/5 + FilesR10b 26/26. NativeReportController 4/4, getSellerOrder bounded AUDITED. [Matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) and canonical register updated. Ordered OIDC history, confirmed Manual Order 404 mapping repair and reconciliation residual HTTP checks integrated, no new product scope. Actual successor CI required. Next: Manual Order and ordered history acceptance, reconciliation and remaining native route promotion.
+
+
+### GAZ BACKEND-FINAL.06N — Native ordered history candidate
+
+GAZ-01 remains `gaz in process`. Parent `561116cf76d6496076d401cb63cf674386e6ce86` already accepts Reporting 4/4 and Native seller detail, while OIDC ordered history, reconciliation and manual 404 await actual CI. Extend Native seller history qualification using existing real owner journey and independent PostgreSQL event ordering, bounded paging and current grant denial/restore; reviewed OpenAPI live offset semantics clarified, no route or security change. See [Sales report](../reviews/RM-FAS-SALES-R1.md#final06n--native-ordered-history-and-grant-fence-candidate). No new AUDITED or BSR closure; current exact-SHA required.

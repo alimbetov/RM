@@ -4464,6 +4464,77 @@ class IamNativeHttpQualificationTest {
                     """,Integer.class,tenant,standard)).isEqualTo(cancel?0:1);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=?",
                     Integer.class,tenant,standard)).isEqualTo(3);
+                // FINAL.06N: qualify the Native history transport independently of OIDC.
+                // The persisted owner event stream is the ordering oracle; do not
+                // use a previous HTTP response as the expected order.
+                String historyPath=commandPath+"/events";
+                var expectedHistory=jdbc.query("""
+                    SELECT id,event_type,occurred_at FROM crm.sales_order_status_event
+                    WHERE tenant_id=? AND order_id=? ORDER BY occurred_at DESC,id DESC
+                    """,(rs,n)->new kz.rm.sales.dto.SalesOrderDetail.StatusEvent(
+                        rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant()),tenant,standard);
+                assertThat(expectedHistory).hasSize(3);
+                assertThat(expectedHistory.stream().map(kz.rm.sales.dto.SalesOrderDetail.StatusEvent::eventType).toList())
+                    .containsExactlyInAnyOrder("PLACED","CONFIRMED",terminalState);
+                var beforeHistory=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                for(int size:java.util.List.of(1,2,100)){
+                    var seen=new java.util.ArrayList<UUID>();
+                    int pages=(expectedHistory.size()+size-1)/size;
+                    for(int page=0;page<=pages;page++){
+                        var rows=mapper.readTree(mvc.perform(get(historyPath).secure(true).cookie(owner)
+                            .param("page",Integer.toString(page)).param("size",Integer.toString(size)))
+                            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+                        int start=Math.min(page*size,expectedHistory.size());
+                        int end=Math.min(start+size,expectedHistory.size());
+                        assertThat(rows.isArray()).isTrue();
+                        assertThat(rows.size()).isEqualTo(end-start);
+                        for(int i=0;i<rows.size();i++){
+                            var row=rows.get(i);
+                            var expectedEvent=expectedHistory.get(start+i);
+                            assertThat(row.size()).isEqualTo(3);
+                            assertThat(row.path("id").asText()).isEqualTo(expectedEvent.id().toString());
+                            assertThat(row.path("eventType").asText()).isEqualTo(expectedEvent.eventType());
+                            assertThat(java.time.Instant.parse(row.path("occurredAt").asText())).isEqualTo(expectedEvent.occurredAt());
+                            seen.add(expectedEvent.id());
+                        }
+                    }
+                    assertThat(seen).containsExactlyElementsOf(expectedHistory.stream()
+                        .map(kz.rm.sales.dto.SalesOrderDetail.StatusEvent::id).toList());
+                    assertThat(seen).doesNotHaveDuplicates();
+                }
+                var defaultHistory=mvc.perform(get(historyPath).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                    .andReturn().getResponse().getContentAsString();
+                var defaultRows=mapper.readTree(defaultHistory);
+                for(int i=0;i<expectedHistory.size();i++)
+                    assertThat(defaultRows.get(i).path("id").asText()).isEqualTo(expectedHistory.get(i).id().toString());
+                mvc.perform(get(historyPath).secure(true)).andExpect(status().isUnauthorized());
+                mvc.perform(get(historyPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+                mvc.perform(get(historyPath.replace(tenant.toString(),UUID.randomUUID().toString()))
+                    .secure(true).cookie(owner)).andExpect(status().isForbidden());
+                for(var invalid:java.util.List.of(java.util.List.of("-1","1"),java.util.List.of("0","0"),java.util.List.of("0","101")))
+                    mvc.perform(get(historyPath).secure(true).cookie(owner).param("page",invalid.get(0)).param("size",invalid.get(1)))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                NativeBusinessInvariantEvidence.unchanged(jdbc,beforeHistory,"FINAL.06N Native history read and denial");
+                String historyGrant=root+"/roles/"+role+"/permissions/SALES_ORDER_READ";
+                mvc.perform(write(delete(historyGrant),owner,oc)).andExpect(status().isNoContent());
+                try{
+                    var revokedHistory=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                    mvc.perform(get(historyPath).secure(true).cookie(owner).param("page","1").param("size","1"))
+                        .andExpect(status().isForbidden());
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,revokedHistory,"FINAL.06N revoked history read");
+                }finally{
+                    mvc.perform(write(put(historyGrant),owner,oc)).andExpect(status().isNoContent());
+                }
+                mvc.perform(get(historyPath).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(content().json(defaultHistory));
+                assertThat(jdbc.query("""
+                    SELECT id,event_type,occurred_at FROM crm.sales_order_status_event
+                    WHERE tenant_id=? AND order_id=? ORDER BY occurred_at DESC,id DESC
+                    """,(rs,n)->new kz.rm.sales.dto.SalesOrderDetail.StatusEvent(
+                        rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant()),tenant,standard))
+                    .containsExactlyElementsOf(expectedHistory);
+                System.out.println("RM_GAZ_NATIVE_ORDERED_HISTORY_PASS "+terminalState);
             }
             if(NativeBusinessInvariantEvidence.postgres(jdbc)){
                 long analyticsCalendar=jdbc.queryForObject("SELECT max(version) FROM crm.int_calendar_policy WHERE tenant_id=?",Long.class,tenant);
