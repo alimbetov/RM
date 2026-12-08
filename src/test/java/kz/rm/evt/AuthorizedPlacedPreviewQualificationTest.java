@@ -18,6 +18,15 @@ import java.util.concurrent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties={
+    "rm.security.native.qualification-enabled=true",
+    "rm.security.native.origin=https://rm.example.test",
+    "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+    "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+    "RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+    "RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+    "RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
     "rm.evt.inapp-qualification.enabled=true",
     "rm.evt.worker-discovery.enabled=true",
     "rm.evt.worker-discovery.jwks-uri=https://evt-qualification.invalid/jwks",
@@ -47,14 +56,17 @@ class AuthorizedPlacedPreviewQualificationTest {
         memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(), org, id, role));
         return id;
     }
-    private Fixture setup() throws Exception {
+    private Fixture setup() throws Exception {return setup(null);}
+    private Fixture setup(UUID nativeRecipient) throws Exception {
         UUID org = organizations.saveAndFlush(new OrganizationEntity(UUID.randomUUID(),
                 "EVT test LLP", "EVT test", "KZ")).getId();
         UUID tenant = workspaces.saveAndFlush(WorkspaceEntity.organization(UUID.randomUUID(), org)).getId();
         jdbc.update("UPDATE public.iam_workspace SET status='ACTIVE' WHERE id=?", tenant);
         UUID ownerId = user(org, OrganizationMembershipEntity.Role.OWNER);
         UUID operatorId = user(org, OrganizationMembershipEntity.Role.MEMBER);
-        UUID recipient = user(org, OrganizationMembershipEntity.Role.MEMBER);
+        UUID recipient = nativeRecipient==null?user(org, OrganizationMembershipEntity.Role.MEMBER):nativeRecipient;
+        if(nativeRecipient!=null)
+            memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),org,recipient,OrganizationMembershipEntity.Role.MEMBER));
         try (var issuer = new JourneySignedActorFixture()) {
             var owner = issuer.resolve(jdbc, users, ownerId);
             var operator = issuer.resolve(jdbc, users, operatorId);
@@ -323,6 +335,7 @@ class AuthorizedPlacedPreviewQualificationTest {
     }
 
     @Autowired GlobalAccountStatusService globalAccounts;
+    @Autowired GlobalAccountDeletionService globalDeletion;
 
     private VerifiedActor simulationAdmin(JourneySignedActorFixture issuer) {
         UUID id=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
@@ -387,6 +400,9 @@ class AuthorizedPlacedPreviewQualificationTest {
                 SELECT count(*) FROM public.iam_account_status_event WHERE target_user_id=?
                 """,Long.class,f.recipient()));
             if(restore){
+                assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,x.source().event(),f.recipient()).orElseThrow());
+                assertRetired(x,claim);
+                assertEquals(generation,pinnedGeneration(x));
                 var fresh=placed(f);
                 UUID id=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
                 var freshClaim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
@@ -407,6 +423,49 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     @Test void simulationGlobalAccountRestoreDoesNotReviveOldGenerationPg() throws Exception {
         pgOnly();globalAccountLifecycle(false,true);globalAccountLifecycle(true,true);
+    }
+
+
+    private void globalAccountDeletion(boolean leased,boolean expired) throws Exception {
+        var x=simulationFixture();var f=x.f();
+        var claim=leased?simulation.claim(f.operator(),f.tenant()).orElseThrow():null;
+        var generation=pinnedGeneration(x);
+        long old=accountVersion(f.recipient());
+        try(var issuer=new JourneySignedActorFixture()){
+            var admin=simulationAdmin(issuer);
+            String request=UUID.randomUUID().toString();
+            globalDeletion.deleteAccount(admin,f.recipient(),request);
+            globalDeletion.deleteAccount(admin,f.recipient(),request); // exact IAM replay
+            assertEquals(old+1,accountVersion(f.recipient()));
+            assertEquals("DELETED",jdbc.queryForObject(
+                "SELECT status FROM public.iam_user_account WHERE id=?",String.class,f.recipient()));
+            assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM public.iam_account_deletion_event
+                WHERE target_user_id=? AND request_key=?
+                """,Long.class,f.recipient(),request));
+            if(expired)expireCrashLease(x);
+            if(leased&&!expired)
+                assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+            else assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+            assertRetired(x,claim);
+            assertEquals(generation,pinnedGeneration(x));
+            assertThrows(SecurityException.class,()->simulation.enqueue(f.operator(),f.tenant(),
+                x.rule(),1,x.source().event(),f.recipient()));
+            assertEquals(1L,jdbc.queryForObject(
+                "SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,f.tenant()));
+        }
+    }
+
+    @Test void simulationGlobalAccountDeletionBeforeClaimPg() throws Exception {
+        pgOnly();globalAccountDeletion(false,false);
+    }
+
+    @Test void simulationGlobalAccountDeletionBeforeCompletePg() throws Exception {
+        pgOnly();globalAccountDeletion(true,false);
+    }
+
+    @Test void simulationDeletedRecipientExpiredLeaseCannotBeReclaimedPg() throws Exception {
+        pgOnly();globalAccountDeletion(true,true);
     }
 
     @Test void simulationRecipientGenerationCannotBeRewrittenPg() throws Exception {
@@ -614,6 +673,11 @@ class AuthorizedPlacedPreviewQualificationTest {
             else assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
             assertEquals("DEAD",simulationState(x));
             assertEquals(leased?List.of("PERMANENT"):List.of(),simulationHistory(x));
+            var generation=pinnedGeneration(x);
+            assertEquals(oldVersion,generation.getFirst());
+            assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,x.source().event(),f.recipient()).orElseThrow());
+            assertRetired(x,claim);
+            assertEquals(generation,pinnedGeneration(x));
             var fresh=placed(f);
             var newIntent=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
             assertNotEquals(x.intent(),newIntent);
@@ -750,6 +814,72 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(List.of("RETRYABLE","ACCEPTED"),simulationHistory(x));
     }
 
+
+    @Test void simulationIndependentJvmExpiredLeaseAfterRehirePg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var generation=pinnedGeneration(x);
+        evtChild("CLAIM_POST",x,null,82);
+        assertEquals("LEASED",simulationState(x));
+        assertEquals(List.of("CLAIMED"),simulationHistory(x));
+        UUID token=jdbc.queryForObject(
+            "SELECT lease_token FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?",
+            UUID.class,f.tenant(),x.intent());
+        assertNotNull(token);
+        var oldClaim=new EvtSimulationService.Claim(f.tenant(),x.intent(),token,1);
+        long left=separation.offboard(f.owner(),f.tenant(),f.recipient(),generation.getFirst()).rowVersion();
+        var invitation=lifecycleEnrollment.rehire(f.owner(),f.tenant(),f.recipient(),left,UUID.randomUUID());
+        try(var issuer=new JourneySignedActorFixture()){
+            var recipient=issuer.resolve(jdbc,users,f.recipient());
+            assertEquals("ACTIVE",lifecycleEnrollment.acceptVersioned(recipient,f.tenant(),
+                invitation.invitationId(),invitation.generation(),invitation.rowVersion()).status());
+        }
+        roles.assign(f.owner(),f.tenant(),f.recipient(),f.recipientRole());
+        assertTrue(membershipVersion(f.tenant(),f.recipient())>generation.getFirst());
+        expireCrashLease(x);
+        // A newly started process must retire the original lease, not create attempt 2.
+        evtChild("CLAIM_EMPTY",x,null,0);
+        assertRetired(x,oldClaim);
+        assertEquals(generation,pinnedGeneration(x));
+        assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,
+            x.source().event(),f.recipient()).orElseThrow());
+        assertRetired(x,oldClaim);
+        var fresh=placed(f);
+        UUID newId=simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,fresh.event(),f.recipient()).orElseThrow();
+        assertNotEquals(x.intent(),newId);
+        var newClaim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertEquals(newId,newClaim.intent());
+        assertTrue(simulation.complete(f.operator(),f.tenant(),newClaim,EvtSimulationService.Result.ACCEPTED));
+        assertEquals("DEAD",simulationState(x));
+    }
+
+    @Test void simulationIndependentJvmUnknownOutcomeIsTerminalPg() throws Exception {
+        pgOnly();
+        var x=simulationFixture();var f=x.f();
+        var claim=simulation.claim(f.operator(),f.tenant()).orElseThrow();
+        assertEquals(1,jdbc.update(
+            "UPDATE crm.evt_delivery_intent SET leased_until=clock_timestamp()+interval '10 minutes' WHERE tenant_id=? AND id=?",
+            f.tenant(),x.intent()));
+        evtChild("UNKNOWN_POST",x,claim,86);
+        assertEquals("UNKNOWN",simulationState(x));
+        assertEquals(List.of("UNKNOWN"),simulationHistory(x));
+        evtChild("CLAIM_EMPTY",x,null,0);
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.ACCEPTED));
+        assertFalse(simulation.complete(f.operator(),f.tenant(),claim,EvtSimulationService.Result.RETRYABLE));
+        assertEquals(x.intent(),simulation.enqueue(f.operator(),f.tenant(),x.rule(),1,
+            x.source().event(),f.recipient()).orElseThrow());
+        assertTrue(simulation.claim(f.operator(),f.tenant()).isEmpty());
+        assertEquals("UNKNOWN",simulationState(x));
+        assertEquals(List.of("UNKNOWN"),simulationHistory(x));
+        assertEquals(1L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=? AND id=?
+              AND state='UNKNOWN' AND attempt_count=1 AND lease_token IS NULL
+              AND lease_actor IS NULL AND leased_until IS NULL
+            """,Long.class,f.tenant(),x.intent()));
+        assertEquals(0L,jdbc.queryForObject(
+            "SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,f.tenant()));
+    }
+
     @Test void simulationConcurrentClaimAndStaleLeaseFencingPg() throws Exception {
         pgOnly();
         var x=simulationFixture();var f=x.f();
@@ -878,6 +1008,131 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertEquals(0L,notifications(x)); // replay never creates an inbox effect
     }
 
+    @Autowired org.springframework.web.context.WebApplicationContext nativeWeb;
+    @Autowired NativeSessionService nativeSessions;
+    @Autowired EmailIdentityCrypto nativeCrypto;
+
+    private jakarta.servlet.http.Cookie nativeCsrf(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/iam/auth/csrf").secure(true))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+            .andReturn().getResponse().getCookie("__Host-rm-csrf");
+    }
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder nativeWrite(
+            org.springframework.test.web.servlet.MockMvc mvc,String path) throws Exception {
+        var csrf=nativeCsrf(mvc);
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
+            .header("Origin","https://rm.example.test").cookie(csrf).header("X-RM-CSRF",csrf.getValue())
+            .contentType("application/json");
+    }
+    private String nativeRecipient(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String email="evt-native-"+UUID.randomUUID()+"@example.kz",password="Native EVT test password 123";
+        mvc.perform(nativeWrite(mvc,"/api/v1/iam/auth/registrations")
+            .content(mapper.writeValueAsString(java.util.Map.of("email",email))))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isAccepted());
+        var proof=jdbc.query("""
+            SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
+            JOIN public.iam_email_identity e ON e.id=c.email_identity_id
+            WHERE e.active_lookup_hmac=? AND c.purpose='NATIVE_REGISTRATION'
+            """,rs->{if(!rs.next())throw new AssertionError("Missing registration proof");
+                return java.util.Map.of("challengeId",rs.getObject(1,UUID.class),"proof",nativeCrypto.decrypt(rs.getBytes(2)),"password",password);
+            },nativeCrypto.lookup(email));
+        mvc.perform(nativeWrite(mvc,"/api/v1/iam/auth/registrations/verify").content(mapper.writeValueAsString(proof)))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNoContent());
+        return nativeSessions.login(email,password).token();
+    }
+
+    @Test void nativeInboxJoinsAdmissionAndAcknowledgesOncePg() throws Exception {
+        pgOnly();
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(nativeWeb)
+            .addFilters(nativeWeb.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+        String token=nativeRecipient(mvc),otherToken=nativeRecipient(mvc);
+        UUID recipient=nativeSessions.withActor(token,VerifiedActor::userId);
+        UUID other=nativeSessions.withActor(otherToken,VerifiedActor::userId);
+        Fixture f=setup(recipient);
+        UUID organizationId=jdbc.queryForObject("SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,f.tenant());
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),organizationId,other,OrganizationMembershipEntity.Role.MEMBER));
+        roles.assign(f.owner(),f.tenant(),other,f.recipientRole());
+        Source source=placed(f);
+        var draft=eventPolicies.create(f.operator(),f.tenant(),
+            new EventPolicyService.DraftInput(null,"New order received",Set.of(recipient)));
+        roles.grant(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_INAPP_QUALIFY);
+        roles.grant(f.owner(),f.tenant(),f.recipientRole(),DomainPermission.EVT_INBOX_READ);
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materializer.materialize(f.operator(),f.tenant(),draft.ruleId(),1,source.event(),recipient).orElseThrow();
+        String root="/api/v1/tenants/"+f.tenant()+"/notifications";
+        var cookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,token);
+        var otherCookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,otherToken);
+        var get=org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+        String orderPath="/api/v1/tenants/"+f.tenant()+"/sales/orders/"+source.order();
+        String notificationFingerprint=jdbc.queryForObject(
+            "SELECT md5(to_jsonb(n)::text) FROM crm.evt_notification n WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),id);
+        String orderFingerprint=jdbc.queryForObject(
+            "SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),source.order());
+        assertNotEquals(source.event(),source.order());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie).param("unreadOnly","true"))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(1))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].id").value(id.toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].target").doesNotExist());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(1));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.event").value(source.event().toString()))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("New order received"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.type").value("SALES_ORDER"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.order.id").value(source.order().toString()));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+UUID.randomUUID()).secure(true).cookie(cookie))
+            .andExpect(get.isForbidden());
+        assertEquals(notificationFingerprint,jdbc.queryForObject(
+            "SELECT md5(to_jsonb(n)::text) FROM crm.evt_notification n WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),id));
+        assertEquals(orderFingerprint,jdbc.queryForObject(
+            "SELECT md5(to_jsonb(o)::text) FROM crm.sales_order o WHERE tenant_id=? AND id=?",
+            String.class,f.tenant(),source.order()));
+        assertNull(inboxReadAt(f.tenant(),id));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(otherCookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(otherCookie))
+            .andExpect(get.isForbidden());
+        mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(otherCookie)).andExpect(get.isForbidden());
+        assertNull(inboxReadAt(f.tenant(),id));
+        assertThrows(IllegalStateException.class,()->nativeSessions.withActor(token,a->{
+            inbox.nativeMarkRead(a,f.tenant(),id);
+            throw new IllegalStateException("FORCED_NATIVE_ROLLBACK");
+        }));
+        assertNull(inboxReadAt(f.tenant(),id),"ACK must not commit independently of Native session");
+        mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isOk());
+        var first=inboxReadAt(f.tenant(),id);assertNotNull(first);
+        mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isOk());
+        assertEquals(first,inboxReadAt(f.tenant(),id));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(0));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie).param("unreadOnly","true"))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
+        for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
+            roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            if(permission==DomainPermission.SALES_ORDER_READ)
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isForbidden());
+            assertEquals(first,inboxReadAt(f.tenant(),id));
+            roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/tenants/"+UUID.randomUUID()+"/notifications").secure(true).cookie(cookie))
+            .andExpect(get.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/tenants/"+UUID.randomUUID()+"/notifications/"+id).secure(true).cookie(cookie))
+            .andExpect(get.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
+            .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()));
+        assertEquals(first,inboxReadAt(f.tenant(),id));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,f.tenant()));
+    }
+
     @Test void transactionalInappIsIdempotentAndRecipientOnlyPg() throws Exception {
         pgOnly();
         var x=inappFixture();var f=x.f();
@@ -903,6 +1158,144 @@ class AuthorizedPlacedPreviewQualificationTest {
         var foreign=inappFixture();
         assertThrows(SecurityException.class,()->inbox.list(x.recipient(),foreign.f().tenant(),10));
         assertFalse(inbox.markRead(foreign.recipient(),foreign.f().tenant(),id));
+    }
+
+
+    private java.time.Instant inboxReadAt(UUID tenant,UUID id){
+        return jdbc.queryForObject("""
+            SELECT read_at FROM crm.evt_notification WHERE tenant_id=? AND id=?
+            """,(rs,n)->rs.getTimestamp(1)==null?null:rs.getTimestamp(1).toInstant(),tenant,id);
+    }
+
+    @Test void inboxConcurrentMarkReadPreservesFirstAcknowledgementPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        var start=new CountDownLatch(1);
+        Callable<Boolean> ack=()->{await(start);return inbox.markRead(x.recipient(),f.tenant(),id);};
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var first=pool.submit(ack);var second=pool.submit(ack);start.countDown();
+            assertTrue(first.get(20,TimeUnit.SECONDS));
+            assertTrue(second.get(20,TimeUnit.SECONDS));
+        }
+        var read=inboxReadAt(f.tenant(),id);
+        assertNotNull(read);
+        assertEquals(read,inbox.list(x.recipient(),f.tenant(),10).getFirst().readAt());
+        assertTrue(inbox.markRead(x.recipient(),f.tenant(),id));
+        assertEquals(id,materialize(x).orElseThrow());
+        assertEquals(read,inboxReadAt(f.tenant(),id));
+        assertEquals(1L,notifications(x));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update("""
+            UPDATE crm.evt_notification SET read_at=read_at+interval '1 second'
+            WHERE tenant_id=? AND id=?
+            """,f.tenant(),id));
+        assertEquals(read,inboxReadAt(f.tenant(),id));
+        for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
+            roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
+            assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+            assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+            assertEquals(read,inboxReadAt(f.tenant(),id));
+            roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);
+        }
+    }
+
+    @Test void inboxOffboardBeforeMarkReadDeniesWithoutMutationPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var tx=new TransactionTemplate(manager);
+        var held=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var left=pool.submit(()->tx.execute(status->{
+                separation.offboard(f.owner(),f.tenant(),f.recipient(),version);
+                held.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                await(release);
+                return true;
+            }));
+            Future<?> ack;
+            try{
+                int gate=held.get(10,TimeUnit.SECONDS);
+                ack=pool.submit(()->assertThrows(SecurityException.class,()->
+                    inbox.markRead(x.recipient(),f.tenant(),id)));
+                awaitBlockedBy(gate);
+            }finally{release.countDown();}
+            assertTrue(left.get(20,TimeUnit.SECONDS));
+            ack.get(20,TimeUnit.SECONDS);
+        }
+        assertNull(inboxReadAt(f.tenant(),id));
+        assertEquals(1L,notifications(x));
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+    }
+
+    @Test void inboxMarkReadBeforeOffboardCommitsOncePg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        long version=membershipVersion(f.tenant(),f.recipient());
+        var tx=new TransactionTemplate(manager);
+        var held=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(3)){
+            var blocker=pool.submit(()->tx.execute(status->{
+                jdbc.queryForObject("""
+                    SELECT id FROM crm.evt_notification WHERE tenant_id=? AND id=? FOR UPDATE
+                    """,UUID.class,f.tenant(),id);
+                held.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                await(release);
+                return true;
+            }));
+            Future<Boolean> ack;
+            Future<?> left;
+            try{
+                int gate=held.get(10,TimeUnit.SECONDS);
+                ack=pool.submit(()->inbox.markRead(x.recipient(),f.tenant(),id));
+                int ackPid=awaitBlockedBy(gate);
+                left=pool.submit(()->separation.offboard(f.owner(),f.tenant(),f.recipient(),version));
+                awaitBlockedBy(ackPid);
+            }finally{release.countDown();}
+            assertTrue(blocker.get(20,TimeUnit.SECONDS));
+            assertTrue(ack.get(20,TimeUnit.SECONDS));
+            left.get(20,TimeUnit.SECONDS);
+        }
+        var read=inboxReadAt(f.tenant(),id);
+        assertNotNull(read);
+        assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+        assertEquals(read,inboxReadAt(f.tenant(),id));
+        assertEquals(1L,notifications(x));
+    }
+
+    // Characterizes existing delivered Sales history; does not approve a new retention policy.
+    @Test void inboxHistoricalVisibilityAfterRehireCharacterizationPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();
+        dispatcher.open(f.tenant());dispatcher.step(f.tenant()).orElseThrow();
+        UUID id=materialize(x).orElseThrow();
+        assertTrue(inbox.markRead(x.recipient(),f.tenant(),id));
+        var original=inbox.list(x.recipient(),f.tenant(),10).getFirst();
+        long version=membershipVersion(f.tenant(),f.recipient());
+        long left=separation.offboard(f.owner(),f.tenant(),f.recipient(),version).rowVersion();
+        assertThrows(SecurityException.class,()->inbox.list(x.recipient(),f.tenant(),10));
+        assertThrows(SecurityException.class,()->inbox.markRead(x.recipient(),f.tenant(),id));
+        assertThrows(SecurityException.class,()->materialize(x));
+        var invite=lifecycleEnrollment.rehire(f.owner(),f.tenant(),f.recipient(),left,UUID.randomUUID());
+        try(var issuer=new JourneySignedActorFixture()){
+            var recipient=issuer.resolve(jdbc,users,f.recipient());
+            assertEquals("ACTIVE",lifecycleEnrollment.acceptVersioned(recipient,f.tenant(),
+                invite.invitationId(),invite.generation(),invite.rowVersion()).status());
+            assertThrows(SecurityException.class,()->inbox.list(recipient,f.tenant(),10));
+            roles.assign(f.owner(),f.tenant(),f.recipient(),f.recipientRole());
+            assertTrue(membershipVersion(f.tenant(),f.recipient())>version);
+            assertEquals(original,inbox.list(recipient,f.tenant(),10).getFirst());
+            assertEquals(id,materialize(x).orElseThrow());
+            assertTrue(inbox.markRead(recipient,f.tenant(),id));
+            assertEquals(original,inbox.list(recipient,f.tenant(),10).getFirst());
+        }
+        assertEquals(1L,notifications(x));
     }
 
     @Autowired TenantEmployeeSeparationService separation;
@@ -1731,6 +2124,106 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,in.id(),f.recipient()));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
     }
+
+    @Test void mixedOwnerCanonicalDiscoveryNeverCreatesUnadmittedEffectsPg() throws Exception {
+        pgOnly();
+        var x=inappFixture();var f=x.f();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_RESERVE,
+            DomainPermission.INVENTORY_RELEASE,DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.SALES_ORDER_CANCEL);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        var movement=inventoryCommands.receive(f.operator(),tenant,warehouse,evtOrderItem(f,x.source()),
+            "evt-"+UUID.randomUUID(),new BigDecimal("10"));
+        salesCommands.confirm(f.operator(),tenant,x.source().order(),warehouse);
+        salesCommands.cancel(f.operator(),tenant,x.source().order());
+        CanonicalProducerEvidence.assertSales(jdbc,tenant);
+        CanonicalProducerEvidence.assertMovement(jdbc,tenant,movement.id());
+        var confirmed=salesKey(f,x.source(),"CONFIRMED");
+        var cancelled=salesKey(f,x.source(),"CANCELLED");
+        var before=ownerCounts(tenant);
+        var foreign=inappFixture();
+        long total=jdbc.queryForObject("SELECT count(*) FROM crm.int_canonical_fact WHERE tenant_id=?",Long.class,tenant);
+        assertTrue(total>=4 && total<=32);
+        dispatcher.open(tenant);
+        var seen=new java.util.HashSet<kz.rm.intelligence.CanonicalFactKey>();
+        for(long i=0;i<total;i++){
+            var step=dispatcher.step(tenant).orElseThrow();
+            assertEquals(tenant,step.key().tenantId());
+            assertTrue(seen.add(step.key()));
+            boolean admitted=step.key().kind()==kz.rm.intelligence.CanonicalFactKey.Kind.ORDER_PLACED;
+            assertEquals(admitted?"APPLIED":"OUTSIDE_COVERAGE",step.disposition().name());
+        }
+        assertTrue(seen.contains(confirmed));
+        assertTrue(seen.contains(cancelled));
+        assertTrue(seen.stream().anyMatch(k->k.sourceId().equals(movement.id())));
+        assertTrue(dispatcher.step(tenant).isEmpty());
+        dispatcher.open(tenant);
+        assertTrue(dispatcher.step(tenant).isEmpty());
+        assertEquals(total,receipts(x));
+        assertEquals(1L,candidates(x));
+        assertEquals(0L,notifications(x));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.int_fact_consumer_receipt r
+            JOIN crm.int_canonical_fact f USING (tenant_id,owner_module,source_kind,source_id)
+            WHERE r.tenant_id=? AND r.consumer_code=? AND
+              (r.digest IS DISTINCT FROM f.digest OR r.schema_version IS DISTINCT FROM f.schema_version)
+            """,Long.class,tenant,EventDispatcher.CONSUMER));
+        assertEquals(before.subList(0,3),ownerCounts(tenant).subList(0,3));
+        assertEquals(0L,receipts(foreign));
+        assertEquals(0L,candidates(foreign));
+        UUID id=materialize(x).orElseThrow();
+        assertEquals(id,materialize(x).orElseThrow());
+        assertEquals(1L,notifications(x));
+        assertEquals("Order "+x.source().order(),inbox.list(x.recipient(),tenant,10).getFirst().plainText());
+        assertEquals(0L,notifications(foreign));
+    }
+
+    @Test void concurrentInventoryEvaluationPinsOwnerEvidenceWithoutDeliveryPg() throws Exception {
+        pgOnly();
+        var f=setup();UUID tenant=f.tenant(),warehouse=evtWarehouse(f);
+        var source=placed(f);UUID item=evtOrderItem(f,source);
+        grantOperator(f,DomainPermission.INVENTORY_RECEIVE,DomainPermission.INVENTORY_STOCK_READ);
+        roles.grant(f.owner(),tenant,f.recipientRole(),DomainPermission.INVENTORY_STOCK_READ);
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        var movement=inventoryCommands.receive(f.operator(),tenant,warehouse,item,"evt-"+UUID.randomUUID(),new BigDecimal("10"));
+        CanonicalProducerEvidence.assertMovement(jdbc,tenant,movement.id());
+        var kind=kz.rm.intelligence.CanonicalFactKey.Kind.STOCK_MOVEMENT;
+        var saved=eventPolicies.create(f.operator(),tenant,new EventPolicyService.DraftInput(
+            null,"{{movement.direction}}",Set.of(f.recipient()),"EQ movement.direction IN",kind));
+        var before=ownerCounts(tenant);
+        var start=new CountDownLatch(1);
+        Callable<AuthorizedPlacedPreviewService.EvaluationReceipt> call=()->{
+            await(start);return previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient());
+        };
+        AuthorizedPlacedPreviewService.EvaluationReceipt receipt;
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(call);var b=pool.submit(call);start.countDown();
+            receipt=a.get(20,TimeUnit.SECONDS);
+            assertEquals(receipt,b.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(AuthorizedPlacedPreviewService.EvaluationOutcome.MATCHED,receipt.outcome());
+        assertEquals(1L,jdbc.queryForObject("""
+            SELECT count(*) FROM crm.evt_evaluation_receipt e
+            JOIN crm.int_canonical_fact f USING (tenant_id,owner_module,source_kind,source_id)
+            WHERE e.tenant_id=? AND e.id=? AND e.source_digest=f.digest
+              AND e.source_schema_version=f.schema_version AND e.outcome='MATCHED'
+            """,Long.class,tenant,receipt.id()));
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.operator().userId());
+        assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient()));
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.operator().userId());
+        warehouseScopes.revoke(f.owner(),tenant,warehouse,f.recipient());
+        assertThrows(SecurityException.class,()->previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient()));
+        warehouseScopes.assign(f.owner(),tenant,warehouse,f.recipient());
+        assertEquals(receipt,previews.evaluateStored(f.operator(),tenant,saved.ruleId(),1,movement.id(),f.recipient()));
+        assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_evaluation_receipt WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_delivery_intent WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_notification WHERE tenant_id=?",Long.class,tenant));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM crm.evt_event_candidate WHERE tenant_id=?",Long.class,tenant));
+        // Canonical owner facts and orders must not change during evaluation/replay.
+        assertEquals(before.subList(0,3),ownerCounts(tenant).subList(0,3));
+    }
+
     @Test void durableSalesEvaluationPinsRevisionAndUnknownPg() throws Exception {
         pgOnly();
         var f=setup();UUID tenant=f.tenant();

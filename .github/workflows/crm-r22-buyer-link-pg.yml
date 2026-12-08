@@ -8,6 +8,8 @@ on:
       - 'src/main/java/kz/rm/iam/EmailIdentityService.java'
       - 'src/main/java/kz/rm/iam/EmailIdentityCrypto.java'
       - 'src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java'
+      - 'src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java'
+      - '.github/workflows/crm-r21b-exact-sha.yml'
       - 'src/main/resources/db/changelog/db.changelog-master.sql'
       - '.github/workflows/crm-r22-buyer-link-pg.yml'
   workflow_dispatch:
@@ -53,7 +55,8 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Qualify buyer link and CRM regressions on PostgreSQL
-        run: mvn -B -ntp -Dtest=CrmBuyerLinkQualificationTest,CrmInteractionQualificationTest,CrmR1aQualificationTest,IamInitialEmailRegistrationQualificationTest,IamEmailChangeQualificationTest,IamEmailChangeOrderHistoryQualificationTest test
+        # DDL rehearsals run in the mandatory isolated matrix below, not as skipped cases.
+        run: mvn -B -ntp '-Dtest=CrmBuyerLinkQualificationTest,CrmInteractionQualificationTest,CrmR1aQualificationTest,IamInitialEmailRegistrationQualificationTest,IamEmailChangeQualificationTest,IamEmailChangeOrderHistoryQualificationTest,!CrmInteractionQualificationTest#perfR36PopulatedInteractionEventHash16Rehearsal+perfR37SecurityConcurrentWriterAndDisconnectQualification+perfR37qCommittedCrmSwapAndConcurrentBusinessCommands' test
       - name: Require all twenty-five buyer and deletion admission tests with no errors or skips
         run: |
           python3 - <<'PY'
@@ -102,5 +105,83 @@ jobs:
           path: |
             crm-r22-provenance.txt
             crm-r22-summary.json
+            target/surefire-reports/
+          if-no-files-found: warn
+
+  crm-ddl-rehearsal:
+    name: CRM isolated DDL rehearsal (${{ matrix.flag }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flag: r36
+            method: perfR36PopulatedInteractionEventHash16Rehearsal
+          - flag: r37
+            method: perfR37SecurityConcurrentWriterAndDisconnectQualification
+          - flag: r37q
+            method: perfR37qCommittedCrmSwapAndConcurrentBusinessCommands
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '${{ github.sha }}'
+      - name: Verify exact SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'sha=%s\nrun=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > crm-ddl-provenance.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Execute exactly one rehearsal in a disposable PostgreSQL database
+        env:
+          METHOD: ${{ matrix.method }}
+          FLAG: ${{ matrix.flag }}
+        run: mvn -B -ntp "-Dtest=CrmInteractionQualificationTest#$METHOD" "-Drm.perf.$FLAG.required=true" test
+      - name: Require exact rehearsal evidence without skips
+        env:
+          METHOD: ${{ matrix.method }}
+        run: |
+          python3 - <<'PY'
+          import os,pathlib,json,xml.etree.ElementTree as ET
+          report=pathlib.Path('target/surefire-reports/TEST-kz.rm.crm.CrmInteractionQualificationTest.xml')
+          cases=list(ET.parse(report).getroot().iter('testcase'))
+          assert len(cases)==1, 'Expected exactly one rehearsal'
+          case=cases[0]
+          assert case.get('name')==os.environ['METHOD'], 'Wrong rehearsal'
+          assert all(case.find(tag) is None for tag in ('failure','error','skipped')), 'Rehearsal not passed'
+          pathlib.Path('crm-ddl-summary.json').write_text(json.dumps({'sha':os.environ['GITHUB_SHA'],'method':case.get('name'),'status':'PASS'},indent=2))
+          PY
+      - name: Publish isolated exact-SHA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-ddl-${{ matrix.flag }}-${{ github.run_id }}
+          path: |
+            crm-ddl-provenance.txt
+            crm-ddl-summary.json
             target/surefire-reports/
           if-no-files-found: warn

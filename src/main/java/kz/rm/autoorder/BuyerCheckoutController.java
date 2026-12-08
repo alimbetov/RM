@@ -48,6 +48,12 @@ public class BuyerCheckoutController {
         return sessions.withActor(NativeSessionCookie.require(request),a->orders.checkoutAcceptedQuote(a,tenantId,quoteId,
                 new AutoOrderService.AcceptedQuoteAck(body.agreedRevision(),body.quantity(),body.agreedUnitPrice(),body.currency()),body.requestKey()));
     }
+    @GetMapping("/price-proposals")
+    public BusinessHttpPage<SalesPriceProposalService.Summary> proposalHistory(HttpServletRequest request,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(proposals.buyerHistory(a,page,size)));
+    }
     @PostMapping("/price-proposals")
     public SalesPriceProposalService.Result propose(HttpServletRequest request,@Valid @RequestBody Proposal body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->proposals.submit(a,body.publicRef(),body.quantity(),body.proposedUnitPrice(),body.currency(),body.requestKey()));

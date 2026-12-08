@@ -51,19 +51,10 @@ public class TaskCrmFollowupService {
         // request key even when the CRM interaction subsequently becomes terminal.
         // TaskService.create rechecks actor authority and validates the full
         // creation fingerprint before returning any replay result.
-        Link previousByKey=jdbc.query("""
-            SELECT l.tenant_id,l.task_id,l.interaction_id,l.created_by,l.linked_at
-            FROM crm.task_item t JOIN crm.task_crm_followup l
-              ON l.tenant_id=t.tenant_id AND l.task_id=t.id
-            WHERE t.tenant_id=? AND t.created_request_key=?
-              AND t.created_by=?
-            """,rs->rs.next()?new Link(rs.getObject(1,UUID.class),
-                 rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
-                 rs.getObject(4,UUID.class),rs.getTimestamp(5).toInstant()):null,
-            tenant,requestKey,actor.userId());
+        Link previousByKey=findByCreationKey(tenant,actor.userId(),requestKey);
         if(previousByKey!=null) {
             if(!previousByKey.interactionId().equals(interactionId))
-                throw new IllegalStateException("TASK_CRM_LINK_REPLAY_CONFLICT");
+                throw new TaskConflictException("TASK_CRM_LINK_REPLAY_CONFLICT");
             return tasks.create(actor,tenant,approvedTitle,assignee,dueAt,requestKey);
         }
         List<UUID> locked=jdbc.query("""
@@ -72,15 +63,25 @@ public class TaskCrmFollowupService {
             WHERE i.tenant_id=? AND i.id=? AND i.status='OPEN' AND c.status='ACTIVE'
             FOR UPDATE
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,interactionId);
-        if(locked.isEmpty())
-            throw new IllegalStateException("TASK_CRM_INTERACTION_NOT_ACTIVE");
+        if(locked.isEmpty()) {
+            // The initial lookup may have preceded a concurrent creation commit.
+            // In READ COMMITTED the source-lock statement may then observe a
+            // cancelled source. Recheck the committed link before denying replay.
+            Link committed=findByCreationKey(tenant,actor.userId(),requestKey);
+            if(committed!=null) {
+                if(!committed.interactionId().equals(interactionId))
+                    throw new TaskConflictException("TASK_CRM_LINK_REPLAY_CONFLICT");
+                return tasks.create(actor,tenant,approvedTitle,assignee,dueAt,requestKey);
+            }
+            throw new TaskConflictException("TASK_CRM_INTERACTION_NOT_ACTIVE");
+        }
 
         // Calls another proxied service, sharing the ambient transaction.
         TaskService.Task task=tasks.create(actor,tenant,approvedTitle,assignee,dueAt,requestKey);
         Link previous=loadLink(tenant,task.id());
         if(previous!=null) {
             if(!previous.interactionId().equals(interactionId))
-                throw new IllegalStateException("TASK_CRM_LINK_REPLAY_CONFLICT");
+                throw new TaskConflictException("TASK_CRM_LINK_REPLAY_CONFLICT");
             return task;
         }
         jdbc.update("""
@@ -102,6 +103,19 @@ public class TaskCrmFollowupService {
         Link link=loadLink(tenant,taskId);
         if(link==null)throw new IllegalArgumentException("TASK_CRM_LINK_NOT_FOUND");
         return link;
+    }
+
+    private Link findByCreationKey(UUID tenant,UUID actorId,String requestKey) {
+        return jdbc.query("""
+            SELECT l.tenant_id,l.task_id,l.interaction_id,l.created_by,l.linked_at
+            FROM crm.task_item t JOIN crm.task_crm_followup l
+              ON l.tenant_id=t.tenant_id AND l.task_id=t.id
+            WHERE t.tenant_id=? AND t.created_request_key=?
+              AND t.created_by=?
+            """,rs->rs.next()?new Link(rs.getObject(1,UUID.class),
+                 rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
+                 rs.getObject(4,UUID.class),rs.getTimestamp(5).toInstant()):null,
+            tenant,requestKey,actorId);
     }
 
     private Link loadLink(UUID tenant,UUID taskId) {

@@ -9990,3 +9990,86 @@ CREATE TRIGGER trg_report_inapp_no_truncate BEFORE TRUNCATE ON reporting.int_rep
  FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
 REVOKE ALL ON reporting.int_report_dispatch,reporting.int_report_inapp FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_INAPP_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0300-returns-request-key-history
+-- Separate bounded lock namespaces; no raw proof or digest in the durable key history.
+CREATE TABLE crm.sales_return_request_lock (bucket INTEGER NOT NULL PRIMARY KEY);
+INSERT INTO crm.sales_return_request_lock(bucket) VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),(12),(13),(14),(15),(16),(17),(18),(19),(20),(21),(22),(23),(24),(25),(26),(27),(28),(29),(30),(31),(32),(33),(34),(35),(36),(37),(38),(39),(40),(41),(42),(43),(44),(45),(46),(47),(48),(49),(50),(51),(52),(53),(54),(55),(56),(57),(58),(59),(60),(61),(62),(63),(64),(65),(66),(67),(68),(69),(70),(71),(72),(73),(74),(75),(76),(77),(78),(79),(80),(81),(82),(83),(84),(85),(86),(87),(88),(89),(90),(91),(92),(93),(94),(95),(96),(97),(98),(99),(100),(101),(102),(103),(104),(105),(106),(107),(108),(109),(110),(111),(112),(113),(114),(115),(116),(117),(118),(119),(120),(121),(122),(123),(124),(125),(126),(127);
+CREATE TABLE crm.sales_return_proof_key (
+ tenant_id UUID NOT NULL, request_key VARCHAR(100) NOT NULL,
+ return_id UUID NOT NULL, generation INTEGER NOT NULL CHECK(generation>0),
+ PRIMARY KEY(tenant_id,request_key), UNIQUE(tenant_id,return_id,generation),
+ FOREIGN KEY(tenant_id,return_id) REFERENCES crm.sales_return_request(tenant_id,id)
+);
+-- Previously rotated keys are not reconstructible. Preserve every current key on upgrade.
+INSERT INTO crm.sales_return_proof_key(tenant_id,request_key,return_id,generation)
+ SELECT tenant_id,request_key,return_id,generation FROM crm.sales_return_reception_proof;
+--rollback DROP TABLE crm.sales_return_proof_key;
+--rollback DROP TABLE crm.sales_return_request_lock;
+
+--changeset rm:0300-returns-proof-key-immutable dbms:postgresql splitStatements:false
+CREATE TRIGGER trg_return_proof_key_immutable BEFORE UPDATE OR DELETE ON crm.sales_return_proof_key
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_return_proof_key_no_truncate BEFORE TRUNCATE ON crm.sales_return_proof_key
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON crm.sales_return_proof_key FROM PUBLIC;
+--rollback DROP TRIGGER trg_return_proof_key_no_truncate ON crm.sales_return_proof_key;
+--rollback DROP TRIGGER trg_return_proof_key_immutable ON crm.sales_return_proof_key;
+
+
+--changeset rm:0301-task-event-redundant-order-index dbms:postgresql splitStatements:false
+-- The unique version constraint already provides the same ordered B-tree.
+-- Preserve the constraint, FK target, immutable event history and all other indexes.
+-- Fail closed on unexpected schema drift instead of dropping a different index.
+DO $$
+BEGIN
+ IF NOT EXISTS (
+  SELECT 1
+  FROM pg_constraint c
+  JOIN pg_index u ON u.indexrelid=c.conindid
+  JOIN pg_index d ON d.indexrelid=to_regclass('crm.idx_task_event_order')
+  JOIN pg_class ui ON ui.oid=u.indexrelid
+  JOIN pg_class di ON di.oid=d.indexrelid
+  JOIN pg_am am ON am.oid=ui.relam
+  WHERE c.conrelid='crm.task_event'::regclass AND c.conname='uq_task_event_version'
+    AND c.contype='u' AND c.convalidated AND NOT c.condeferrable
+    AND u.indrelid=c.conrelid AND d.indrelid=c.conrelid
+    AND u.indisunique AND u.indimmediate AND NOT d.indisunique
+    AND u.indisvalid AND u.indisready AND u.indislive
+    AND d.indisvalid AND d.indisready AND d.indislive
+    AND ui.relam=di.relam AND am.amname='btree'
+    AND u.indnkeyatts=3 AND u.indnatts=3 AND d.indnkeyatts=3 AND d.indnatts=3
+    AND u.indkey=d.indkey AND u.indclass=d.indclass
+    AND u.indcollation=d.indcollation AND u.indoption=d.indoption
+    AND u.indpred IS NULL AND d.indpred IS NULL
+    AND u.indexprs IS NULL AND d.indexprs IS NULL
+    AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid=d.indexrelid)
+ ) THEN
+  RAISE EXCEPTION 'TASK_EVENT_ORDER_INDEX_EQUIVALENCE_REQUIRED';
+ END IF;
+END $$;
+DROP INDEX crm.idx_task_event_order;
+--rollback CREATE INDEX idx_task_event_order ON crm.task_event(tenant_id,task_id,new_version);
+
+--changeset rm:0302-sales-proposal-discovery
+CREATE INDEX idx_proposal_seller_discovery ON crm.sales_price_proposal(tenant_id,updated_at DESC,id DESC);
+CREATE INDEX idx_proposal_buyer_discovery ON crm.sales_price_proposal(buyer_user_id,updated_at DESC,id DESC,tenant_id DESC);
+--rollback DROP INDEX crm.idx_proposal_buyer_discovery;
+--rollback DROP INDEX crm.idx_proposal_seller_discovery;
+
+--changeset rm:0303-seller-manual-order-origin
+CREATE TABLE crm.sales_manual_order_origin (
+  tenant_id UUID NOT NULL,
+  order_id UUID NOT NULL,
+  seller_user_id UUID NOT NULL,
+  customer_id UUID NOT NULL,
+  contact_id UUID NOT NULL,
+  contact_version BIGINT NOT NULL CHECK (contact_version >= 0),
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  CONSTRAINT pk_sales_manual_order_origin PRIMARY KEY (tenant_id,order_id),
+  CONSTRAINT fk_manual_origin_order FOREIGN KEY (tenant_id,order_id) REFERENCES crm.sales_order(tenant_id,id),
+  CONSTRAINT fk_manual_origin_customer FOREIGN KEY (tenant_id,customer_id) REFERENCES crm.customer(tenant_id,id),
+  CONSTRAINT fk_manual_origin_contact FOREIGN KEY (tenant_id,contact_id) REFERENCES crm.contact(tenant_id,id),
+  CONSTRAINT fk_manual_origin_seller FOREIGN KEY (seller_user_id) REFERENCES public.iam_user_account(id)
+);
+--rollback DROP TABLE crm.sales_manual_order_origin;

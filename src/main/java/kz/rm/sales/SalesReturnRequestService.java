@@ -66,8 +66,9 @@ public class SalesReturnRequestService {
         if (source == null) throw new SecurityException("RETURN_ORDER_NOT_OWNED");
         UUID tenant = source.tenant();
         if (!"COMPLETED".equals(source.state()))
-            throw new IllegalStateException("RETURN_SOURCE_NOT_COMPLETED");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_SOURCE_NOT_COMPLETED);
 
+        SalesReturnRequestKeyFence.claim(jdbc,tenant,requestKey);
         String fingerprint = fingerprint(actor,own.orderId(),lineId,
                 quantity,reasonCode,policyVersion);
         Previous previous = jdbc.query("""
@@ -81,7 +82,7 @@ public class SalesReturnRequestService {
         if (previous != null) {
             if (!previous.orderId().equals(own.orderId())
                     || !previous.fingerprint().equals(fingerprint))
-                throw new IllegalStateException("RETURN_IDEMPOTENCY_CONFLICT");
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_IDEMPOTENCY_CONFLICT);
             return new Created(tenant,previous.id(),own.orderId(),lineId,
                     quantity,SalesReturnState.REQUESTED.name());
         }
@@ -104,7 +105,7 @@ public class SalesReturnRequestService {
                 """, rs -> rs.next()?rs.getBigDecimal(1):null,
                 tenant,handoverId,own.orderId(),lineId);
         if (fulfilled == null)
-            throw new IllegalStateException("RETURN_LINE_NOT_FULFILLED");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_LINE_NOT_FULFILLED);
 
         BigDecimal alreadyAllocated = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(rl.quantity),0)
@@ -116,7 +117,7 @@ public class SalesReturnRequestService {
                 """,BigDecimal.class,tenant,own.orderId(),lineId);
         if (alreadyAllocated == null || alreadyAllocated.add(BigDecimal.valueOf(quantity))
                 .compareTo(fulfilled)>0)
-            throw new IllegalStateException("RETURN_QUANTITY_EXCEEDS_FULFILLED");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_QUANTITY_EXCEEDS_FULFILLED);
 
         UUID id=UUID.randomUUID();
         Instant now=Instant.now();

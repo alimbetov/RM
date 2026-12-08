@@ -34,6 +34,21 @@ public class CatalogQueryService {
         authorization.requireForCommand(actor.userId(),tenant,DomainPermission.CATALOG_READ);
     }
 
+    /** Bounded exact identity query. Any kind/state occupies its tenant SKU. */
+    @Transactional
+    public java.util.Set<String> existingSkus(VerifiedActor actor,UUID tenant,java.util.Collection<String> skus){
+        read(actor,tenant);
+        if(skus==null||skus.size()>1000||skus.stream().anyMatch(s->s==null||!s.matches("[A-Z0-9][A-Z0-9._/-]{0,79}")))
+            throw new IllegalArgumentException("Invalid catalog SKU batch");
+        var unique=new java.util.TreeSet<>(skus);
+        if(unique.isEmpty())return java.util.Set.of();
+        var args=new java.util.ArrayList<Object>();args.add(tenant);args.addAll(unique);
+        var rows=jdbc.queryForList("SELECT sku FROM crm.cat_item WHERE tenant_id=? AND sku IN ("+
+            String.join(",",java.util.Collections.nCopies(unique.size(),"?"))+")",String.class,args.toArray());
+        actor.userId();
+        return java.util.Set.copyOf(rows);
+    }
+
     @Transactional
     public Details get(VerifiedActor actor,UUID tenant,UUID itemId,Instant asOf) {
         read(actor,tenant);

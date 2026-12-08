@@ -236,6 +236,8 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                 "status":"PASS","sha":"f"*40,"cases":56,"javaTests":81}),
             mock.patch.object(gate, "verify_full_archive", return_value={
                 "status":"PASS","sha":"f"*40,"coreCases":56,"suiteTests":81}),
+            mock.patch.object(gate, "verify_upgrade_archive", return_value={
+                "status":"PASS","sha":"f"*40}),
             mock.patch.object(gate, "api", side_effect=self.fake_api),
             mock.patch.dict(os.environ, {
                 "GITHUB_SHA": "f" * 40, "GITHUB_REPOSITORY": "alimbetov/RM",
@@ -252,7 +254,8 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         with zipfile.ZipFile(memory, "w") as archive:
             for suite, cases in suites.items():
                 root = ET.Element("testsuite", {
-                    "name": "kz.rm." + suite, "tests": str(len(cases)),
+                    "name": next((cls for cls, _ in gate.SELLER_EDIT_FULL
+                                  if cls.rsplit(".", 1)[-1] == suite), "kz.rm." + suite), "tests": str(len(cases)),
                     "failures": "0", "errors": "0",
                     "skipped": str(sum((suite, case) in (skipped or set()) for case in cases)),
                 })
@@ -388,6 +391,14 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         result=json.loads(self.manifest_path.read_text())
         self.assertEqual(result["ret04DurableQualification"]["status"],"HOLD")
         self.assertTrue(any("missing RET04 snapshots" in e for e in result["evidenceErrors"]))
+
+    def test_returns_0300_missing_or_invalid_evidence_blocks_global_gate(self):
+        with mock.patch.object(gate,"verify_upgrade_archive",side_effect=ValueError("invalid 0300 evidence")):
+            self.assertEqual(self.verify_fixture(),1)
+        result=json.loads(self.manifest_path.read_text())
+        self.assertEqual(result["returns0300PopulatedUpgrade"]["status"],"HOLD")
+        self.assertEqual(result["qa01bGate"],"FAIL")
+        self.assertTrue(any("invalid 0300 evidence" in error for error in result["evidenceErrors"]))
 
     def test_ret04_reverified_evidence_does_not_promote_semantic_verdict(self):
         self.assertEqual(self.verify_fixture(), 0)
@@ -525,24 +536,44 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
     def test_required_postgresql_case_skipped_fails_closed(self):
         artifact_id = next(a["id"] for a in self.manifest["required"][0]["artifacts"]
                            if a["name"] == "kms-postgres-surefire")
-        cases = {
-            "CommercialCoreE2EQualificationTest": [
-                "postgresSec09SuspendCommitsBeforeCheckoutMustFailWithoutOrderEffects",
-                "postgresSec09CheckoutCommitsBeforeSuspendKeepsOneAcceptedSnapshot",
-            ],
-            "AutoOrderR1QualificationTest": ["retryIsIdempotentAndChangesAreRejected"],
-            "InventoryTransferStocktakeQualificationTest": [
-                "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings",
-                "postgresInv16DurableAdvanceAndConcurrentReceivingHaveNoFalseDrift",
-                "durableReconciliationRollbackDoesNotAdvanceCursorOrPersistFindings",
-                "durableReconciliationStreamsEntireLedgerBeyondFiveHundredMovements",
-            ],
-        }
-        missing = {("InventoryTransferStocktakeQualificationTest",
-                    "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings")}
-        self.artifact_bytes[artifact_id] = self.make_zip(cases, missing)
+        suite = "InventoryTransferStocktakeQualificationTest"
+        method = "postgresInv16ConcurrentAdvanceCannotDoubleCommitCursorOrFindings"
+        self.assertIn((suite, method), gate.REQUIRED_CASES["kms-postgres-surefire"])
+        original = self.artifact_bytes[artifact_id]
+        output = io.BytesIO()
+        changed = 0
+        # Mutate just the required case in the complete positive fixture.
+        # Rebuilding a partial archive loses unrelated mandatory seller evidence.
+        with zipfile.ZipFile(io.BytesIO(original)) as source, zipfile.ZipFile(output, "w") as target:
+            for member in source.namelist():
+                data = source.read(member)
+                if member == "TEST-" + suite + ".xml":
+                    root = ET.fromstring(data)
+                    matches = [case for case in root.findall("testcase")
+                               if case.get("name") == method]
+                    self.assertEqual(len(matches), 1)
+                    case = matches[0]
+                    self.assertIsNone(case.find("skipped"))
+                    self.assertIsNone(case.find("failure"))
+                    self.assertIsNone(case.find("error"))
+                    ET.SubElement(case, "skipped", {"message": "required test skipped"})
+                    root.set("skipped", str(int(root.get("skipped", "0")) + 1))
+                    data = ET.tostring(root)
+                    changed += 1
+                target.writestr(member, data)
+        self.assertEqual(changed, 1)
+        self.artifact_bytes[artifact_id] = output.getvalue()
         self.assertEqual(self.verify_fixture(), 1)
-        self.assertIn("missing/skipped", json.loads(self.manifest_path.read_text())["evidenceErrors"][0])
+        result = json.loads(self.manifest_path.read_text())
+        self.assertEqual(result["qa01bGate"], "FAIL")
+        self.assertEqual(result["developmentCiGate"], "FAIL")
+        self.assertEqual(result["businessQualificationGate"], "HOLD")
+        self.assertEqual(result["productionReleaseGate"], "HOLD")
+        errors = result["evidenceErrors"]
+        self.assertTrue(any("required PostgreSQL tests missing/skipped" in error
+                            and method in error for error in errors), errors)
+        self.assertFalse(any("seller full-class evidence missing" in error
+                             for error in errors), errors)
 
     def test_task_evidence_requires_exact_methods_and_exact_h2_skips(self):
         suite = "TaskServiceQualificationTest"

@@ -161,6 +161,41 @@ class QrNegotiatedCheckoutQualificationTest {
         }
     }
 
+    @Test void proposalDiscoveryIsBoundedScopedAndReopenable(){
+        var f=setup();var g=setup();
+        var first=submit(f,1,"700",key());
+        var second=submit(f,2,"750",key());
+        var foreign=submit(g,1,"800",key());
+        var sellerPage=proposals.sellerHistory(f.seller(),f.tenant(),0,1);
+        assertThat(sellerPage.getTotalElements()).isEqualTo(2);
+        assertThat(sellerPage.getContent()).hasSize(1);
+        var remaining=proposals.sellerHistory(f.seller(),f.tenant(),1,1);
+        assertThat(remaining.getContent()).hasSize(1);
+        assertThat(List.of(sellerPage.getContent().getFirst().current().proposalId(),
+                remaining.getContent().getFirst().current().proposalId()))
+                .containsExactlyInAnyOrder(first.proposalId(),second.proposalId());
+        assertThat(proposals.sellerHistory(f.seller(),f.tenant(),2,1).getContent()).isEmpty();
+        assertThat(proposals.buyerHistory(f.buyer().actor(),0,20).getContent())
+                .extracting(s->s.current().proposalId())
+                .containsExactlyInAnyOrder(first.proposalId(),second.proposalId());
+        assertThat(proposals.buyerHistory(g.buyer().actor(),0,20).getContent())
+                .extracting(s->s.current().proposalId()).containsExactly(foreign.proposalId());
+        assertThatThrownBy(()->proposals.sellerHistory(g.seller(),f.tenant(),0,20))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->proposals.buyerHistory(buyer(false).actor(),0,20))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->proposals.buyerHistory(f.buyer().actor(),0,101))
+                .isInstanceOf(IllegalArgumentException.class);
+        var discovered=sellerPage.getContent().getFirst();
+        var detail=proposals.sellerDetail(f.seller(),f.tenant(),discovered.current().proposalId());
+        assertThat(detail.current()).isEqualTo(discovered.current());
+        var accepted=seller(f,detail.current().proposalId(),detail.current().revision(),
+                SalesPriceProposalService.Action.ACCEPT,null,key());
+        assertThat(proposals.buyerHistory(f.buyer().actor(),0,20).getContent())
+                .anySatisfy(s->{assertThat(s.current().proposalId()).isEqualTo(accepted.proposalId());
+                    assertThat(s.current().quoteId()).isEqualTo(accepted.quoteId());});
+    }
+
     @Test void qr04aCounterThenBuyerAcceptanceCreatesOneQuoteAndImmutableEvents(){
         var f=setup();
         var p=submit(f,10,"700",key());

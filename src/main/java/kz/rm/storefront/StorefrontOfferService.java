@@ -1,5 +1,6 @@
 package kz.rm.storefront;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.iam.DomainPermission;
 import kz.rm.organization.CommerceCurrencyAdmission;
 import kz.rm.iam.TenantAuthorization;
@@ -484,8 +485,7 @@ public class StorefrontOfferService {
 
     private static void validatePrice(String title, BigDecimal amount, String currency) {
         if (title == null || title.isBlank() || title.trim().length() > 240
-                || amount == null || amount.signum() <= 0 || amount.scale() > 4
-                || amount.precision() - amount.scale() > 15
+                || !RmValidationRules.fitsNumeric19_4(amount) || amount.signum() <= 0
                 || currency == null || !currency.matches("[A-Z]{3}"))
             throw new IllegalArgumentException("Invalid seller offer title/price/currency");
         try {

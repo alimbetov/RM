@@ -190,7 +190,9 @@ public class TaskCalendarQueryService {
     }
     static QueryPlan prepareShadow(AppliedFilter f,Instant cutoff,UUID tenant,UUID user,int limit,Cursor after,boolean managed){
         var reference=prepareQuery(true,false,false,f,cutoff,tenant,user,limit,after,managed);
-        var candidate=prepareQuery(true,false,true,f,cutoff,tenant,user,limit,after,managed);
+        var candidate=indexedProjectionEligible(f)
+            ?prepareIndexedProjection(f,cutoff,tenant,user,limit,after,managed)
+            :prepareQuery(true,false,true,f,cutoff,tenant,user,limit,after,managed);
         String columns="id,status,due_at,row_version,created_at,title,assignee_user_id,created_by,tenant_id,evaluated_at,"+
             "completion_evidence,completed_at,original_due_at,original_evidence,deadline_changed,d,p,e,saved,timeliness,direction,magnitude_micros,severity,original_outcome,selected_date";
         String sql="WITH ref AS MATERIALIZED ("+reference.sql()+"), candidate AS MATERIALIZED ("+candidate.sql()+") "+
@@ -205,6 +207,82 @@ public class TaskCalendarQueryService {
             candidate.binder().bind(ps,base+offset);
             int count=(int)candidate.sql().chars().filter(c->c=='?').count();
             ps.setObject(base+offset+count+1,tenant);
+        });
+    }
+
+    // Qualification-only same-statement proof and candidate page parity.
+    // This is not an authorization decision or a production read route.
+    static QueryPlan prepareFencedShadow(AppliedFilter f,Instant cutoff,UUID tenant,UUID user,
+            int limit,Cursor after,boolean managed,long epoch){
+        if(epoch<1)throw new IllegalArgumentException("TASK_PROJECTION_EPOCH_INVALID");
+        var shadow=prepareShadow(f,cutoff,tenant,user,limit,after,managed);
+        String fence=TaskTimingProjectionReconciliation.currentFenceSql();
+        String sql="WITH coverage AS MATERIALIZED ("+fence+"), comparison AS MATERIALIZED ("+
+            shadow.sql()+") SELECT current_coverage AND equal_result AS equal_result FROM coverage CROSS JOIN comparison";
+        return new QueryPlan(sql,(ps,offset)->{
+            TaskTimingProjectionReconciliation.bindCurrentFence(ps,offset,tenant,epoch);
+            shadow.binder().bind(ps,offset+(int)fence.chars().filter(ch->ch=='?').count());
+        });
+    }
+
+    // Indexed completion candidate, qualification/shadow only. The authoritative
+    // online read still uses the reference path. The same-statement coverage
+    // check in prepareShadow is mandatory: a missing/stale row cannot be an
+    // empty result or a silently skipped task. No activation based on historical
+    // reconciliation observations.
+    static boolean indexedProjectionEligible(AppliedFilter f){
+        return !f.undated()&&f.dateBasis()==DateBasis.COMPLETED
+            &&Set.of(TaskTimingSnapshot.Timeliness.EARLY_50).equals(f.timeliness());
+    }
+
+    static QueryPlan prepareIndexedProjection(AppliedFilter f,Instant cutoff,UUID tenant,
+            UUID user,int limit,Cursor after,boolean managed){
+        if(!indexedProjectionEligible(f))throw new IllegalArgumentException("TASK_INDEXED_PROJECTION_FILTER");
+        var states=f.states().stream().sorted().toList();
+        // The lateral fence retains the ordered projection candidate and
+        // live task lookup. Filter membership, date, source version and
+        // timing before LIMIT. No cached membership or permission facts.
+        String keys="""
+            SELECT t.id,t.status,t.due_at,t.row_version,t.created_at,t.title,
+                   t.assignee_user_id,t.created_by,t.tenant_id,
+                   p.completion_structural_code,p.completion_candidate_at,
+                   p.original_due_at,p.original_evidence,p.deadline_changed,
+                   p.completion_candidate_at AS selected_date
+            FROM crm.task_timing_projection p
+            JOIN LATERAL (
+                SELECT t.* FROM crm.task_item t
+                WHERE t.tenant_id=p.tenant_id AND t.id=p.task_id AND t.row_version=p.source_version
+                OFFSET 0
+            ) t ON TRUE
+            WHERE p.tenant_id=? AND p.generation=1 AND p.policy_version='TASK_TIMELINESS_V1'
+              AND p.completion_structural_code='VALID'
+              AND p.completion_candidate_at>=? AND p.completion_candidate_at<? AND p.completion_candidate_at<=?
+              AND t.status IN ('COMPLETED','ARCHIVED')
+              AND t.status IN (%s)
+              AND %s
+            """.formatted(marks(states.size()),TaskTimingEngine.calendarVisibility(managed))
+            +(f.perspective()==Perspective.MINE_CREATED?" AND t.created_by=?":
+                f.perspective()==Perspective.MINE_ASSIGNED?" AND t.assignee_user_id=?":"")
+            +" AND t.due_at>t.created_at AND p.completion_candidate_at>=t.created_at AND 2*("
+            +TaskTimingEngine.signedMicros(true,"t.created_at","p.completion_candidate_at")+")<=("
+            +TaskTimingEngine.signedMicros(true,"t.created_at","t.due_at")+")"
+            +(after==null?"":" AND (p.completion_candidate_at,p.task_id)>(?,?) ")
+            +" ORDER BY p.completion_candidate_at,p.task_id LIMIT ?";
+        // Membership, live version, tenant, perspective and timing predicates
+        // are all applied before LIMIT above. Retain the admitted payload in
+        // the same statement snapshot: no second task or projection lookup.
+        String statement="WITH page_keys AS MATERIALIZED ("+keys+") SELECT cal.* FROM ("+
+            TaskTimingEngine.indexedPageRelation()+") cal ORDER BY selected_date,id";
+        return new QueryPlan(statement,(ps,offset)->{
+            int i=offset+1;
+            ps.setObject(i++,tenant);
+            timestamp(ps,i++,f.fromInclusive());timestamp(ps,i++,f.toExclusive());timestamp(ps,i++,cutoff);
+            for(var state:states)ps.setString(i++,state.name());
+            ps.setObject(i++,user);ps.setObject(i++,user);if(managed)ps.setObject(i++,user);
+            if(f.perspective()!=Perspective.ALL_VISIBLE)ps.setObject(i++,user);
+            if(after!=null){timestamp(ps,i++,after.lastDate());ps.setObject(i++,after.lastTaskId());}
+            ps.setInt(i++,limit+1);
+            timestamp(ps,i,cutoff);
         });
     }
 

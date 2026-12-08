@@ -59,12 +59,12 @@ public class SalesReturnPhysicalService {
             if(!prior.actor().equals(employee)||!prior.warehouse().equals(warehouse)
                ||!prior.key().equals(key)||!prior.evidence().equals(proofDigest)
                ||version!=2)
-                throw new IllegalStateException("RETURN_RECEPTION_REPLAY_CONFLICT");
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_RECEPTION_REPLAY_CONFLICT);
             return new Result(returnId,"RECEIVED",4,prior.id());
         }
-        if(c.version()!=version)throw new IllegalStateException("RETURN_VERSION_CONFLICT");
+        if(c.version()!=version)throw new CommercialConflictException(CommercialConflictException.Code.RETURN_VERSION_CONFLICT);
         if(!SalesReturnState.APPROVED.name().equals(c.state()))
-            throw new IllegalStateException("RETURN_NOT_APPROVED");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_NOT_APPROVED);
         proofs.consume(tenant,warehouse,returnId,evidence);
         // Physical receipt is not stock admission. Both intermediate state
         // transitions are durable and atomic with the immutable receipt.
@@ -98,12 +98,12 @@ public class SalesReturnPhysicalService {
         Inspection prior=inspection(tenant,returnId);
         if(prior!=null){
             if(!prior.actor().equals(employee)||prior.decision()!=disposition
-                    ||!prior.evidence().equals(evidence)||!prior.key().equals(key))
-                throw new IllegalStateException("RETURN_INSPECTION_REPLAY_CONFLICT");
+                    ||!prior.evidence().equals(evidence)||!prior.key().equals(key)||version!=4)
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_INSPECTION_REPLAY_CONFLICT);
             return new Result(returnId,"INSPECTED",5,prior.id());
         }
-        if(c.version()!=version)throw new IllegalStateException("RETURN_VERSION_CONFLICT");
-        if(!"RECEIVED".equals(c.state()))throw new IllegalStateException("RETURN_NOT_RECEIVED");
+        if(c.version()!=version)throw new CommercialConflictException(CommercialConflictException.Code.RETURN_VERSION_CONFLICT);
+        if(!"RECEIVED".equals(c.state()))throw new CommercialConflictException(CommercialConflictException.Code.RETURN_NOT_RECEIVED);
         UUID id=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.sales_return_inspection
@@ -135,16 +135,16 @@ public class SalesReturnPhysicalService {
                    rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),
                    rs.getObject(5,UUID.class)):null,tenant,returnId);
         if(prior!=null){
-            if(!prior.actor().equals(employee)||!prior.key().equals(key))
-                throw new IllegalStateException("RETURN_POST_REPLAY_CONFLICT");
+            if(!prior.actor().equals(employee)||!prior.key().equals(key)||version!=5)
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_POST_REPLAY_CONFLICT);
             return new Result(returnId,switch(prior.decision()){
                     case "RESTOCK" -> "RESTOCKED";
                     case "QUARANTINE" -> "QUARANTINED";
                     default -> "DISPOSED";
                 },6,prior.id());
         }
-        if(c.version()!=version)throw new IllegalStateException("RETURN_VERSION_CONFLICT");
-        if(!"INSPECTED".equals(c.state()))throw new IllegalStateException("RETURN_NOT_INSPECTED");
+        if(c.version()!=version)throw new CommercialConflictException(CommercialConflictException.Code.RETURN_VERSION_CONFLICT);
+        if(!"INSPECTED".equals(c.state()))throw new CommercialConflictException(CommercialConflictException.Code.RETURN_NOT_INSPECTED);
         StockLine line=jdbc.query("""
                 SELECT r.item_id,rl.quantity
                 FROM crm.sales_return_line rl
@@ -231,7 +231,7 @@ public class SalesReturnPhysicalService {
                 SET state=?,row_version=row_version+1
                 WHERE tenant_id=? AND id=? AND state=? AND row_version=?
                 """,after,tenant,id,before,version);
-        if(changed!=1)throw new IllegalStateException("RETURN_VERSION_CONFLICT");
+        if(changed!=1)throw new CommercialConflictException(CommercialConflictException.Code.RETURN_VERSION_CONFLICT);
     }
     private void event(UUID tenant,UUID id,UUID actor,String before,String after,
                        long version,String key,String policy) {

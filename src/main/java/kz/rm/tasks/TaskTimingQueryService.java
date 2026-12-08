@@ -17,6 +17,9 @@ import java.util.UUID;
 @Service
 public class TaskTimingQueryService {
     public record Result(Instant evaluatedAt,TaskTimingSnapshot timing){}
+    // Immutable domain limits: parse once, not twice per mapped timestamp.
+    private static final Instant MIN_SUPPORTED_INSTANT=Instant.parse("0001-01-01T00:00:00Z");
+    private static final Instant MAX_SUPPORTED_INSTANT=Instant.parse("9999-12-31T23:59:59.999999Z");
     private final JdbcTemplate jdbc;
     private final TenantAuthorization auth;
     private final Clock clock;
@@ -52,7 +55,7 @@ public class TaskTimingQueryService {
         Instant t=value.toInstant();requireSupported(t);return t;
     }
     static void requireSupported(Instant t){
-        if(t.isBefore(Instant.parse("0001-01-01T00:00:00Z"))||t.isAfter(Instant.parse("9999-12-31T23:59:59.999999Z")))
+        if(t.isBefore(MIN_SUPPORTED_INSTANT)||t.isAfter(MAX_SUPPORTED_INSTANT))
             throw new IllegalArgumentException("TASK_RADAR_TIMESTAMP_RANGE_INVALID");
     }
     static TaskTimingSnapshot map(ResultSet rs)throws SQLException{

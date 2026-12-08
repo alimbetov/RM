@@ -32,3 +32,7 @@ Before R2, exact-SHA verifier `verify_rm_qa_01b.py` had already qualified six wo
 ## Next R2 slice
 
 Follow-up lifecycle reconciliation after source cancellation, possible `CANCELLED` task state, secure confidential notes with KMS/AAD/key rotation, owner-only requeue, scheduled reminders and notification outbox need separately approved designs. Do not add these by implication. Real OIDC, API/UI and production admission remain HOLD. No `main` merge.
+
+## FAS FINAL.1 — keyed no-op commands
+
+A newly submitted keyed reschedule with unchanged due time is rejected with `TASK_NO_CHANGE` (HTTP 409), after current admission, receipt lookup and CAS/state validation. No receipt, event, projection change or version increment is produced. Exact committed keyed replay takes precedence; superseded receipts still reject. Legacy unkeyed no-op behavior is unchanged. A rejected key is not consumed. The same rule applies to keyed assignment of the unchanged assignee.

@@ -101,6 +101,57 @@ class TaskTimingProjectionReconciliation {
             """,tenant,expectedEpoch);
     }
 
+    /**
+     * Qualification-only live fence: a historical QUALIFIED observation
+     * is not current coverage. Proof identity and full source parity share
+     * one MVCC statement; no registry lock or reusable admission token.
+     */
+    static String currentFenceSql(){
+        return """
+            WITH expected AS MATERIALIZED (%s)
+            SELECT EXISTS (
+                SELECT 1 FROM crm.task_timing_generation g
+                JOIN crm.task_timing_reconciliation r
+                  ON (r.tenant_id,r.generation,r.observation_id,r.scan_epoch)=
+                     (g.tenant_id,g.generation,g.qualified_observation_id,g.scan_epoch)
+                WHERE g.tenant_id=? AND g.generation=1 AND g.policy_version=?
+                  AND g.scan_epoch=? AND g.scan_complete AND g.lifecycle='QUALIFIED'
+                  AND r.total>0 AND r.total=r.matched
+                  AND r.missing=0 AND r.stale=0 AND r.drift=0 AND r.source_gap=0
+            ) AND EXISTS (SELECT 1 FROM expected)
+              AND NOT EXISTS (
+                SELECT 1 FROM expected s
+                LEFT JOIN crm.task_event e
+                  ON e.tenant_id=s.tenant_id AND e.task_id=s.id AND e.new_version=s.row_version
+                LEFT JOIN crm.task_timing_projection p
+                  ON p.tenant_id=s.tenant_id AND p.task_id=s.id AND p.generation=1
+                WHERE e.task_id IS NULL OR p.task_id IS NULL
+                  OR p.source_version<>s.row_version OR p.policy_version<>?
+                  OR (p.completion_structural_code,p.completion_candidate_at,p.original_evidence,
+                      p.original_due_at,p.deadline_changed) IS DISTINCT FROM
+                     (s.structural_code,s.completion_candidate_at,s.original_evidence,
+                      s.original_due_at,s.deadline_changed)
+            ) AS current_coverage
+            """.formatted(TaskTimingEngine.projectionTenant());
+    }
+
+    static void bindCurrentFence(java.sql.PreparedStatement ps,int offset,UUID tenant,long epoch)
+            throws java.sql.SQLException {
+        ps.setObject(offset+1,tenant); // canonical event summary
+        ps.setObject(offset+2,tenant); // canonical task source
+        ps.setObject(offset+3,tenant); // exact registry scope
+        ps.setString(offset+4,TaskTimingEngine.POLICY_VERSION);
+        ps.setLong(offset+5,epoch);
+        ps.setString(offset+6,TaskTimingEngine.POLICY_VERSION);
+    }
+
+    boolean currentCoverage(UUID tenant,long epoch){
+        requireEnabled(tenant);
+        if(epoch<1)throw new IllegalArgumentException("TASK_PROJECTION_EPOCH_INVALID");
+        return Boolean.TRUE.equals(jdbc.query(currentFenceSql(),
+            ps->bindCurrentFence(ps,0,tenant,epoch),rs->rs.next()&&rs.getBoolean(1)));
+    }
+
     private Coverage observeLocked(UUID tenant,Progress progress){
         UUID observation=UUID.randomUUID();
         // Exact partition of source tasks, with semantic recomputation. All

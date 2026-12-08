@@ -155,7 +155,7 @@ public class SalesOrderPreparationService {
               rs.getInt(4),rs.getObject(5,UUID.class)),tenant,warehouse,assignee,limit,offset);
     }
 
-    public record LineProgress(UUID orderLineId,UUID itemId,int quantity,boolean picked,boolean reversePicked) {}
+    public record LineProgress(UUID orderLineId,UUID itemId,int quantity,boolean picked,boolean reversePicked,String sku) {}
     public record Progress(PickingWork work,java.util.List<LineProgress> lines,PreparationException incident) {}
 
     /** Same order and warehouse fences as the existing picking read. */
@@ -169,11 +169,18 @@ public class SalesOrderPreparationService {
                       AND p.order_line_id=l.id AND p.warehouse_id=? AND p.picking_generation=?),
                   EXISTS(SELECT 1 FROM crm.sales_reverse_pick_line r
                     WHERE r.tenant_id=l.tenant_id AND r.order_id=l.order_id
-                      AND r.order_line_id=l.id AND r.warehouse_id=? AND r.picking_generation=?)
-                FROM crm.sales_order_line l WHERE l.tenant_id=? AND l.order_id=?
+                      AND r.order_line_id=l.id AND r.warehouse_id=? AND r.picking_generation=?),
+                  c.sku
+                FROM crm.sales_order_line l
+                LEFT JOIN crm.cat_item c ON c.tenant_id=l.tenant_id AND c.id=l.catalog_item_id_snapshot
+                WHERE l.tenant_id=? AND l.order_id=?
                 ORDER BY l.id
-                """,(rs,n)->new LineProgress(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
-                    rs.getInt(3),rs.getBoolean(4),rs.getBoolean(5)),
+                """,(rs,n)->{
+                    String sku=rs.getString(6);
+                    if(sku==null||sku.isBlank())throw new IllegalStateException("PICKING_SKU_SOURCE_MISSING");
+                    return new LineProgress(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                        rs.getInt(3),rs.getBoolean(4),rs.getBoolean(5),sku);
+                },
                 warehouse,work.generation(),warehouse,work.generation(),tenant,order);
         var incident=openException(jdbc,tenant,order);
         if(incident!=null&&!warehouse.equals(incident.warehouseId()))throw new SecurityException("ORDER_NOT_ACCESSIBLE");
@@ -374,6 +381,23 @@ public class SalesOrderPreparationService {
         authorization.requireForCommand(actor,tenant,DomainPermission.INVENTORY_STOCK_READ);
         lockOrder(tenant,order);
         warehouseScopes.requireAssigned(actor,tenant,warehouse);
+        // A warehouse grant alone does not authorize discovering an order
+        // belonging to another warehouse, even when no incident exists.
+        // Active reservations take precedence over historical reservations.
+        boolean orderInWarehouse=Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM crm.inv_stock_reservation r
+                    WHERE r.tenant_id=? AND r.order_id=? AND r.location_id=?
+                      AND (r.state='ACTIVE' OR NOT EXISTS(
+                          SELECT 1 FROM crm.inv_stock_reservation a
+                          WHERE a.tenant_id=r.tenant_id AND a.order_id=r.order_id
+                            AND a.state='ACTIVE'))
+                      AND NOT EXISTS(
+                          SELECT 1 FROM crm.inv_stock_reservation a
+                          WHERE a.tenant_id=r.tenant_id AND a.order_id=r.order_id
+                            AND a.state='ACTIVE' AND a.location_id<>r.location_id))
+                """,Boolean.class,tenant,order,warehouse));
+        if(!orderInWarehouse)throw new SecurityException("ORDER_NOT_ACCESSIBLE");
         var incident=openException(jdbc,tenant,order);
         if(incident!=null&&!warehouse.equals(incident.warehouseId()))
             throw new SecurityException("ORDER_NOT_ACCESSIBLE");

@@ -1,5 +1,6 @@
 package kz.rm.catalog;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
@@ -106,7 +107,7 @@ public class CatalogItemService {
         Item item=locked(tenant,itemId,expectedVersion);
         if(item.state()==CatalogItem.State.ARCHIVED)
             throw new CatalogItemConflictException(CatalogItemConflictException.Code.CATALOG_ITEM_ARCHIVED,"Cannot price archived catalog item");
-        if(amount==null || amount.signum()<0 || amount.scale()>4 ||
+        if(!RmValidationRules.fitsNumeric19_4(amount) || amount.signum()<0 ||
                 currency==null || !currency.matches("[A-Z]{3}") || validFrom==null)
             throw new IllegalArgumentException("Invalid effective price");
         Integer same=jdbc.queryForObject("""

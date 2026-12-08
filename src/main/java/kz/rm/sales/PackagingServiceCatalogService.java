@@ -100,6 +100,29 @@ public class PackagingServiceCatalogService {
         return new Head(version(tenant,code,head.number()),head.active(),head.revision());
     }
 
+    /** Current catalog heads, including inactive ones when no active filter is set. */
+    @Transactional
+    public java.util.List<Head> list(VerifiedActor actor,UUID tenant,Boolean active,int page,int size){
+        if(actor==null||tenant==null)throw new SecurityException("PACKAGING_NOT_ACCESSIBLE");
+        if(page<0||size<1||size>100)throw new IllegalArgumentException("Invalid page");
+        auth.requireForCommand(actor.userId(),tenant,DomainPermission.SALES_PACKAGING_MANAGE);
+        var args=new java.util.ArrayList<Object>();args.add(tenant);
+        String filter="";
+        if(active!=null){filter=" AND h.active=?";args.add(active);}
+        args.add(size);args.add((long)page*size);
+        return java.util.List.copyOf(jdbc.query("""
+            SELECT h.service_code,h.current_version,v.display_name,v.unit_price,v.currency,
+                   v.tax_rate,v.policy_version,v.published_at,h.active,h.row_version
+            FROM crm.sales_packaging_catalog_head h
+            JOIN crm.sales_packaging_catalog_version v ON v.tenant_id=h.tenant_id
+              AND v.service_code=h.service_code AND v.version=h.current_version
+            WHERE h.tenant_id=?
+            """+filter+" ORDER BY h.service_code LIMIT ? OFFSET ?",(rs,n)->new Head(
+                new Version(tenant,rs.getString(1),rs.getInt(2),rs.getString(3),rs.getBigDecimal(4),
+                    rs.getString(5),rs.getBigDecimal(6),rs.getString(7),rs.getTimestamp(8).toInstant()),
+                rs.getBoolean(9),rs.getLong(10)),args.toArray()));
+    }
+
     /** Internal SALES use only after caller-owned IAM and order admission. */
     @Transactional(readOnly=true)
     Version version(UUID tenant,String code,int number) {

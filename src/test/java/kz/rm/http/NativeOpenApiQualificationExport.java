@@ -159,7 +159,7 @@ public final class NativeOpenApiQualificationExport {
         var reviewed=new TreeMap<String,Map<String,Object>>();
         var schemas=new TreeMap<String,Object>();
         for(String file:List.of("rm-native-commerce-v1.openapi.json","rm-native-foundation-v1.openapi.json",
-                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json")){
+                "rm-native-tasks-v1.openapi.json","rm-native-iam-lifecycle-v1.openapi.json","rm-native-crm-v1.openapi.json","rm-native-reporting-v1.openapi.json","rm-native-handover-v1.openapi.json","rm-native-returns-v1.openapi.json","rm-native-notifications-v1.openapi.json")){
             var doc=map(mapper.readValue(Files.readString(Path.of("docs/api",file)),Map.class));
             for(var e:map(map(doc.get("components")).get("schemas")).entrySet()){
                 Object old=schemas.putIfAbsent(e.getKey(),e.getValue());
@@ -194,10 +194,75 @@ public final class NativeOpenApiQualificationExport {
                 require(!manual.containsKey("security")||manual.get("security").equals(List.of(obj("nativeSession",List.of()))),
                     "Reviewed session override mismatch "+key);
             }
-            if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController")
+            if(Set.of("TaskController","TaskCrmController","TaskManagementController","TaskReadModelController","TaskResponsibilityController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Tasks contract "+key);
+                require(taskBindingKeys(manual).equals(taskBindingKeys(inferred)),"Tasks binding drift "+key);
+                require(manual.containsKey("requestBody")==inferred.containsKey("requestBody"),"Tasks request body drift "+key);
+                if(manual.containsKey("requestBody")){
+                    var m=map(manual.get("requestBody"));var i=map(inferred.get("requestBody"));
+                    require(Objects.equals(m.get("required"),i.get("required")),"Tasks request required drift "+key);
+                    var request=crmJsonSchema(m);
+                    if(request.containsKey("$ref"))request=map(schemas.get(((String)request.get("$ref")).substring(REF.length())));
+                    verifyCrmShape(request,crmJsonSchema(i),key+" request",true);
+                    require(map(manual.get("responses")).containsKey("409"),"Missing Tasks conflict "+key);
+                }
+                var responses=map(manual.get("responses"));
+                require(responses.containsKey("200"),"Missing Tasks success "+key);
+                for(String status:List.of("400","401","403","503","default"))
+                    require(map(map(responses.get(status)).get("content")).containsKey("application/problem+json"),"Tasks problem response missing "+key+" "+status);
+            }
+            if(Set.of("CrmCustomerController","CrmContactController","CrmBuyerLinkController","BuyerCrmLinkController",
+                    "CrmCategoryController","CrmContractController","CrmInteractionController")
                     .contains(e.getValue().getBeanType().getSimpleName())){
                 require(manual!=null,"Missing reviewed CRM contract "+key);
                 verifyCrmContract(key,manual,inferred);
+            }
+            if(Set.of("PackagingCatalogController","SellerPackagingController","BuyerPackagingController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Packaging contract "+key);
+                verifyCrmContract(key,manual,inferred);
+            }
+            if(Set.of("BuyerOrderQrController","SellerOrderQrController").contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Order QR contract "+key);
+                verifyCrmContract(key,manual,inferred);
+            }
+            if("NativeNotificationController".equals(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Notification contract "+key);
+                verifyCrmContract(key,manual,inferred);
+                var success=map(map(manual.get("responses")).get("200"));
+                var result=crmJsonSchema(success);
+                if(key.equals("GET /api/v1/tenants/{tenantId}/notifications"))
+                    result=map(map(map(result.get("properties")).get("items")).get("items"));
+                if(key.equals("GET /api/v1/tenants/{tenantId}/notifications")
+                    ||key.equals("GET /api/v1/tenants/{tenantId}/notifications/{notificationId}")){
+                    var readAt=map(map(result.get("properties")).get("readAt"));
+                    require(readAt.get("anyOf") instanceof List<?> alternatives
+                        && alternatives.stream().map(NativeOpenApiQualificationExport::map)
+                            .anyMatch(a->"null".equals(a.get("type"))),
+                        "Notification readAt must admit unread null "+key);
+                }
+                require("no-store".equals(map(map(map(success.get("headers")).get("Cache-Control")).get("schema")).get("const")),
+                    "Notification response must be no-store "+key);
+            }
+            if("InventoryStockController".equals(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Inventory stock contract "+key);
+                verifyCrmContract(key,manual,inferred);
+            }
+            if(Set.of("BuyerReturnController","SellerReturnController","WarehouseReturnController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Returns contract "+key);
+                verifyCrmContract(key,manual,inferred);
+                require(map(manual.get("responses")).containsKey("409"),"Missing Returns conflict "+key);
+                require(manual.containsKey("x-rm-domain-admission"),"Missing Returns service admission "+key);
+            }
+            if(Set.of("PickupHandoverController","BuyerPickupController","PickupRecoveryController")
+                    .contains(e.getValue().getBeanType().getSimpleName())){
+                require(manual!=null,"Missing reviewed Handover contract "+key);
+                // Same record-shape and transport parity checks as the reviewed CRM document.
+                verifyCrmContract(key,manual,inferred);
+                require(map(manual.get("responses")).containsKey("409"),"Missing Handover conflict "+key);
+                require(manual.containsKey("x-rm-domain-admission"),"Missing Handover service admission "+key);
             }
             require(ids.add((String)op.get("operationId")),"Duplicate operationId "+key);
             op.put("x-rm-contract-status",manual==null?"STRUCTURAL_DRAFT":"REVIEWED_DOCUMENT");
@@ -236,6 +301,14 @@ public final class NativeOpenApiQualificationExport {
                 var unavailable=map(responses.get("503"));
                 var headers=map(unavailable.computeIfAbsent("headers",h->obj()));
                 headers.put("Retry-After",obj("schema",obj("type","string","const","60")));
+            }
+            // Analytical requests reject invalid DTOs and owner query parameters.
+            // Keep explicit 400 separate from the generic unreviewed default.
+            if(List.of("POST /api/v1/tenants/{tenantId}/intelligence/metrics/query",
+                    "POST /api/v1/tenants/{tenantId}/intelligence/metrics/window",
+                    "POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard").contains(key)){
+                responses.putIfAbsent("400",obj("description","Invalid analytical request, scope or period",
+                    "content",obj("application/problem+json",obj("schema",obj("$ref",REF+"Problem")))));
             }
             // Explicit IAM admission outcomes, independent of structural DTO inference.
             if(key.contains("/iam/")){
@@ -477,6 +550,8 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("POST /api/v1/tenants/{tenantId}/inventory/corrections",new SelfEvidence("correct","AuthenticatedInventoryCommands#correct -> InventoryAuthorizedCommandService#correct","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/inventory/write-offs",new SelfEvidence("writeOff","AuthenticatedInventoryCommands#writeOff -> InventoryAuthorizedCommandService#writeOff","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/inventory/transfers",new SelfEvidence("transfer","AuthenticatedInventoryCommands#transfer -> InventoryAuthorizedCommandService#transfer","INVENTORY_ADJUST; warehouse scope where required","OPEN")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration",new SelfEvidence("Reopen current immutable FX configuration","SkuFxSellerApprovalService#configuration -> StorefrontOfferService#get","STOREFRONT_OFFER_MANAGE; tenant/offer; no publication admission","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp")),
+        Map.entry("GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations",new SelfEvidence("Reopen persisted FX calculations and decisions","SkuFxSellerApprovalService#history -> StorefrontOfferService#get","STOREFRONT_OFFER_MANAGE; tenant/offer; bounded historical read","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp")),
         Map.entry("PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy",new SelfEvidence("configure","SkuFxSellerApprovalService#configure","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
         Map.entry("PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails",new SelfEvidence("configureGuardrails","SkuFxSellerApprovalService#configureGuardrails","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/fx/calculations",new SelfEvidence("calculate","SkuFxSellerApprovalService#calculate","Verified actor and tenant offer/policy checks; exact delegated permission mapping OPEN","OPEN")),
@@ -486,8 +561,14 @@ public final class NativeOpenApiQualificationExport {
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",new SelfEvidence("startPreparing","SalesOrderPreparationService#startPreparing","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",new SelfEvidence("confirmPicked","SalesOrderPreparationService#confirmPicked","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",new SelfEvidence("markReadyForPickup","SalesOrderPreparationService#markReadyForPickup","Current picker and warehouse; exact grant mapping OPEN","OPEN")),
-        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",new SelfEvidence("Preview pickup proof","SalesPickupHandoverService#preview","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse; proof","OPEN")),
-        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",new SelfEvidence("Complete pickup once","SalesPickupHandoverService#complete","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse; proof; explicit confirmation","OPEN")),
+        Map.entry("POST /api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",new SelfEvidence("Issue or rotate pickup proof","SalesPickupHandoverService#issue","Verified current buyer and ready order","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/buyer/orders/by-qr/{publicRef}/request-change",new SelfEvidence("Request ready-order change","SalesPickupHandoverService#requestReadyOrderChange","Verified current buyer and ready order","IamNativeHttpQualificationTest#buyerChangeReversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/no-show",new SelfEvidence("Start no-show reverse picking","SalesPickupHandoverService#startPickupNoShowRecovery","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse","IamNativeHttpQualificationTest#reversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/buyer-change",new SelfEvidence("Start buyer-change reverse picking","SalesPickupHandoverService#startBuyerChangeRecovery","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse; buyer-change incident","IamNativeHttpQualificationTest#buyerChangeReversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/lines/{lineId}/reverse",new SelfEvidence("Confirm reverse line","SalesPickupHandoverService#confirmReversePickLine","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse; exact line and quantity","IamNativeHttpQualificationTest#reversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/complete",new SelfEvidence("Complete reverse recovery","SalesPickupHandoverService#completePickupNoShowRecovery","SALES_ORDER_CANCEL + INVENTORY_RELEASE; warehouse; all lines reversed","IamNativeHttpQualificationTest#reversePickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",new SelfEvidence("Preview pickup proof","SalesPickupHandoverService#preview","SALES_ORDER_READ + INVENTORY_STOCK_READ; warehouse; proof","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp (candidate)")),
+        Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",new SelfEvidence("Complete pickup once","SalesPickupHandoverService#complete","SALES_ORDER_FULFILL + INVENTORY_FULFILL; warehouse; proof; explicit confirmation","IamNativeHttpQualificationTest#readyPickerOffboardingAndRehireUseNativeHttp (candidate)")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",new SelfEvidence("warehouseList","SalesReturnQueryService#warehouseList","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
         Map.entry("GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",new SelfEvidence("warehouseDetail","SalesReturnQueryService#warehouseDetail","SALES_ORDER_READ + INVENTORY_STOCK_READ; assigned warehouse","OPEN")),
         Map.entry("POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",new SelfEvidence("receive","SalesReturnPhysicalService#receive","SALES_RETURN_RECEIVE; assigned warehouse","OPEN")),
@@ -772,6 +853,16 @@ public final class NativeOpenApiQualificationExport {
         }
     }
 
+    private static Set<String> taskBindingKeys(Map<String,Object> operation){
+        var keys=new TreeSet<String>();
+        for(Object value:(List<?>)operation.get("parameters")){
+            var p=map(value);
+            if(Set.of("path","query").contains(p.get("in")))
+                require(keys.add(p.get("in")+" "+p.get("name")+" "+p.get("required")),"Duplicate Tasks binding");
+        }
+        return keys;
+    }
+
     private static void verifyCrmContract(String key,Map<String,Object> manual,Map<String,Object> inferred){
         require(crmParameterKeys(manual).equals(crmParameterKeys(inferred)),"CRM parameter drift "+key);
         require(manual.containsKey("requestBody")==inferred.containsKey("requestBody"),"CRM body drift "+key);
@@ -786,8 +877,10 @@ public final class NativeOpenApiQualificationExport {
         var mr=map(m.get(success));var ir=map(i.get(success));
         require(mr.containsKey("content")==ir.containsKey("content"),"CRM response body drift "+key);
         if(ir.containsKey("content"))verifyCrmShape(crmJsonSchema(mr),crmJsonSchema(ir),key+" response",false);
-        for(String status:List.of("400","401","403","503","default"))
-            require(map(map(m.get(status)).get("content")).containsKey("application/problem+json"),"CRM problem response missing "+key+" "+status);
+        for(String status:List.of("400","401","403","503","default")){
+            require(m.containsKey(status),"Reviewed problem response missing "+key+" "+status);
+            require(map(map(m.get(status)).get("content")).containsKey("application/problem+json"),"Reviewed problem media missing "+key+" "+status);
+        }
         if(EMPTY_404.contains(key))require(!map(m.get("404")).containsKey("content"),"CRM absent link must have empty 404");
     }
     private static Set<String> crmParameterKeys(Map<String,Object> op){

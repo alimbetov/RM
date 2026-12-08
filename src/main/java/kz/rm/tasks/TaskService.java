@@ -58,6 +58,7 @@ public class TaskService {
     private final TenantAuthorization authorization;
     private final Clock clock;
     private String assigneeAccountLockSql;
+    private boolean postgres;
     private TaskTimingProjectionWriter projectionWriter;
     private kz.rm.iam.ReportingHierarchyService hierarchy;
     @org.springframework.beans.factory.annotation.Autowired
@@ -67,7 +68,7 @@ public class TaskService {
     void setProjectionWriter(TaskTimingProjectionWriter writer){this.projectionWriter=writer;}
 
     private void refreshProjection(UUID tenant,UUID id,long version){
-        if(projectionWriter!=null&&projectionWriter.enabled())projectionWriter.refresh(tenant,id,version);
+        if(projectionWriter!=null&&projectionWriter.enabled())projectionWriter.refreshOwner(tenant,id,version);
     }
 
     public TaskService(JdbcTemplate jdbc, TenantAuthorization authorization, Clock clock) {
@@ -80,8 +81,8 @@ public class TaskService {
     void initializeAssigneeLock() {
         String database=jdbc.execute((ConnectionCallback<String>) c->
             c.getMetaData().getDatabaseProductName());
-        String lock=database!=null && database.toLowerCase(java.util.Locale.ROOT)
-            .contains("postgresql")?"FOR SHARE":"FOR UPDATE";
+        postgres=database!=null && database.toLowerCase(java.util.Locale.ROOT).contains("postgresql");
+        String lock=postgres?"FOR SHARE":"FOR UPDATE";
         assigneeAccountLockSql="SELECT status FROM public.iam_user_account WHERE id=? "+lock;
     }
 
@@ -235,7 +236,11 @@ public class TaskService {
             throw new TaskConflictException("TASK_REASSIGN_STATE_INVALID");
         if(recovery)requireRecoverableAssignee(tenant,before,observedAssignee);
         if(before.state()!=TaskState.QUEUED
-                && java.util.Objects.equals(before.assigneeUserId(),assignee))return before;
+                && java.util.Objects.equals(before.assigneeUserId(),assignee)){
+            // A keyed success must have an immutable receipt. No synthetic event.
+            if(requestKey!=null)throw new TaskConflictException("TASK_NO_CHANGE");
+            return before;
+        }
         if(before.state()==TaskState.QUEUED) {
             int updated=jdbc.update("""
                 UPDATE crm.task_item SET assignee_user_id=?,status='OPEN',
@@ -290,7 +295,12 @@ public class TaskService {
         String fingerprint=requestKey==null?null:
             sha(tenant+"|"+id+"|DUE_DATE_CHANGED|"+newDue+"|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
-        requireTaskScope(actor,tenant,id,false);
+        // For a locked row the creator/assignee branch is identical to
+        // calendarVisibility(true). Managers of other employees still require
+        // the live reporting-line SQL check; IAM admission remains mandatory.
+        UUID scopedActor=actor.userId();
+        if(!postgres||(!scopedActor.equals(before.createdBy())&&!scopedActor.equals(before.assigneeUserId())))
+            requireTaskScope(actor,tenant,id,false);
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
             if(replay!=null)return replay;
@@ -300,13 +310,51 @@ public class TaskService {
         if(before.state()!=TaskState.OPEN && before.state()!=TaskState.IN_PROGRESS
                 && before.state()!=TaskState.BLOCKED)
             throw new TaskConflictException("TASK_RESCHEDULE_TERMINAL");
-        if(newDue.equals(before.dueAt()))return before;
-        int n=jdbc.update("""
+        if(newDue.equals(before.dueAt())){
+            if(requestKey!=null)throw new TaskConflictException("TASK_NO_CHANGE");
+            return before;
+        }
+        String update="""
             UPDATE crm.task_item
             SET due_at=?,row_version=row_version+1,updated_at=?
             WHERE tenant_id=? AND id=? AND row_version=?
-            """,Timestamp.from(newDue),Timestamp.from(clock.instant()),
-            tenant,id,expectedVersion);
+            """;
+        if(postgres){
+            // Admission, stripe lock, fresh task lock, scope, replay and
+            // expected version checks above are unchanged. PostgreSQL executes
+            // the owner mutation and immutable receipt in one round trip;
+            // the event depends on the successfully updated row (RETURNING).
+            // Projection refresh remains a subsequent statement in the same
+            // transaction so it sees the new task and event together.
+            var rows=jdbc.query("""
+                WITH changed AS (
+                    UPDATE crm.task_item
+                    SET due_at=?,row_version=row_version+1,updated_at=?
+                    WHERE tenant_id=? AND id=? AND row_version=?
+                    RETURNING tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version
+                ), receipt AS (
+                    INSERT INTO crm.task_event
+                     (tenant_id,id,task_id,actor_user_id,action_code,from_state,to_state,
+                      previous_version,new_version,occurred_at,
+                      previous_assignee_user_id,next_assignee_user_id,
+                      request_key,request_sha256,previous_due_at,next_due_at)
+                    SELECT c.tenant_id,CAST(? AS UUID),c.id,CAST(? AS UUID),'DUE_DATE_CHANGED',
+                           c.status,c.status,c.row_version-1,c.row_version,?,
+                           c.assignee_user_id,c.assignee_user_id,?,?,?,c.due_at
+                    FROM changed c
+                    RETURNING tenant_id,task_id,new_version
+                )
+                SELECT c.* FROM changed c JOIN receipt r
+                  ON r.tenant_id=c.tenant_id AND r.task_id=c.id AND r.new_version=c.row_version
+                """,(rs,n)->map(rs),
+                Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion,
+                UUID.randomUUID(),manager,Timestamp.from(clock.instant()),requestKey,fingerprint,
+                before.dueAt()==null?null:Timestamp.from(before.dueAt()));
+            if(rows.size()!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
+            refreshProjection(tenant,id,expectedVersion+1);
+            return rows.getFirst();
+        }
+        int n=jdbc.update(update,Timestamp.from(newDue),Timestamp.from(clock.instant()),tenant,id,expectedVersion);
         if(n!=1)throw new TaskConflictException("TASK_CONCURRENT_MODIFICATION");
         eventDue(tenant,id,manager,before,expectedVersion,requestKey,
                  fingerprint,newDue);
@@ -362,15 +410,15 @@ public class TaskService {
         authorization.require(manager,tenant,DomainPermission.TENANT_RBAC_MANAGE);
         authorization.require(manager,tenant,DomainPermission.TASK_MANAGE);
         authorization.require(manager,tenant,DomainPermission.TASK_READ);
-        Task candidate=load(tenant,id);
-        if(expectedAssignee!=null&&!expectedAssignee.equals(candidate.assigneeUserId()))
-            throw new TaskConflictException("TASK_STALE_VERSION");
+        // Native requests already fence their explicit expected assignee.
+        // Legacy callers only obtain a non-authoritative account hint here.
+        // Do not lock a newly observed account after the native account set.
+        UUID observedAssignee=expectedAssignee!=null?expectedAssignee:recoveryAssigneeHint(tenant,id);
         // Account fences BEFORE workspace admission; same UUID ordering as
-        // membership restoration. In particular do not lock the assignee
-        // after the workspace or task row. Global restoration is fenced too.
+        // membership restoration. Global restoration is fenced too.
         var accounts=new java.util.TreeSet<UUID>();
         accounts.add(manager);
-        if(candidate.assigneeUserId()!=null)accounts.add(candidate.assigneeUserId());
+        if(observedAssignee!=null)accounts.add(observedAssignee);
         for(UUID account:accounts) {
             String status=jdbc.query(assigneeAccountLockSql,rs->
                 rs.next()?rs.getString(1):null,account);
@@ -380,10 +428,14 @@ public class TaskService {
         lockRequestStripe(requestKey);
         String fingerprint=sha(tenant+"|"+id+"|RECOVERY_BLOCKED|"+expectedVersion);
         Task before=lockTaskCurrent(tenant,id);
+        // Validate the explicit identity only after fresh owner admission and
+        // the canonical lock, before disclosing a receipt or CAS conflict.
+        if(expectedAssignee!=null&&!expectedAssignee.equals(before.assigneeUserId()))
+            throw new TaskConflictException("TASK_STALE_VERSION");
         Task replay=loadReplayed(tenant,manager,id,requestKey,fingerprint);
         if(replay!=null)return replay;
         if(before.version()!=expectedVersion
-                ||!java.util.Objects.equals(before.assigneeUserId(),candidate.assigneeUserId()))
+                ||!java.util.Objects.equals(before.assigneeUserId(),observedAssignee))
             throw new TaskConflictException("TASK_STALE_VERSION");
         if(before.state()!=TaskState.IN_PROGRESS||before.assigneeUserId()==null)
             throw new TaskConflictException("TASK_RECOVERY_STATE_INVALID");
@@ -491,7 +543,7 @@ public class TaskService {
                 AND i.status='CANCELLED'
             FOR UPDATE OF i
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,interactionId,id);
-        if(rows.isEmpty())throw new IllegalStateException("TASK_CRM_SOURCE_NOT_CANCELLED");
+        if(rows.isEmpty())throw new TaskConflictException("TASK_CRM_SOURCE_NOT_CANCELLED");
         hierarchy.requireManagementScope(actor,tenant);
         return cancelAdmitted(actor,tenant,id,manager,expectedVersion,requestKey,"SOURCE_CANCELLED");
     }
@@ -618,13 +670,14 @@ public class TaskService {
         // Lock canonical task before looking up the receipt. Concurrent same-task
         // retries therefore observe the first transaction's committed event.
         Task before=lockTaskCurrent(tenant,id);
+        // Reauthorize the current assignee before exposing receipt or CAS state.
+        if(!employee.equals(before.assigneeUserId()))
+            throw new SecurityException("TASK_ASSIGNEE_ONLY");
         if(requestKey!=null) {
             Task replay=loadReplayed(tenant,employee,id,requestKey,fingerprint);
             if(replay!=null)return replay;
         }
         if(before.version()!=version)throw new TaskConflictException("TASK_STALE_VERSION");
-        if(!employee.equals(before.assigneeUserId()))
-            throw new SecurityException("TASK_ASSIGNEE_ONLY");
         if(before.state()!=from)
             throw new TaskConflictException("TASK_TRANSITION_INVALID");
         update(tenant,id,version,"status",to.name());
@@ -858,6 +911,17 @@ public class TaskService {
 
     private Task lockTaskCurrent(UUID tenant,UUID id) {
         if(id==null)throw new IllegalArgumentException("TASK_ID_REQUIRED");
+        // PostgreSQL READ COMMITTED returns the current locked row, including
+        // after a wait on a concurrent updater. The lock protects this exact
+        // version until the transaction ends. Keep H2's existing protocol.
+        if(postgres){
+            var rows=jdbc.query("""
+                SELECT tenant_id,id,title,assignee_user_id,created_by,status,due_at,row_version
+                FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE
+                """,(rs,n)->map(rs),tenant,id);
+            if(rows.isEmpty())throw new SecurityException("TASK_NOT_ACCESSIBLE");
+            return rows.getFirst();
+        }
         List<UUID> ids=jdbc.query("""
             SELECT id FROM crm.task_item WHERE tenant_id=? AND id=? FOR UPDATE
             """,(rs,n)->rs.getObject(1,UUID.class),tenant,id);

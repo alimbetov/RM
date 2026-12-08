@@ -54,3 +54,7 @@ Initial exact-SHA admission completed successfully at `adebcefad4729c443c542af32
 **Remaining non-blocking decisions before RM-TASK-01B:** confidential free-text titles are currently not encrypted or classified by server-side business semantics; callers must restrict their contents to non-sensitive operational descriptions. Do not place CRM PII in task titles. Establish an encrypted task description or closed business-coded task template contract before enabling arbitrary user-entered text. Further PostgreSQL IAM membership-revocation races, cross-tenant performance, two-manager reassign contention and crash/retry require separate qualification. Real external identity, REST and production admission remain HOLD.
 
 The implementation and updated test matrix are **not** considered qualified until the *same latest SHA* GitHub Actions complete successfully.
+
+## FAS FINAL.1 — keyed assignment admission
+
+After current authorization, receipt lookup and version/state validation, a fresh keyed assignment that leaves the current assignee unchanged returns `TASK_NO_CHANGE` (HTTP 409). Legacy unkeyed no-ops remain successful. An exact committed replay is handled before no-change detection. No synthetic lifecycle event or version is introduced, and a rejected key is not reserved.

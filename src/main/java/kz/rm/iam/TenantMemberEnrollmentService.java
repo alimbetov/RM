@@ -57,6 +57,17 @@ public class TenantMemberEnrollmentService {
         return jdbc.query(INVITATION_SELECT+" ORDER BY generation DESC LIMIT 1",
             rs->rs.next()?invitation(rs):null,tenant,user);
     }
+    /** Internal projection only: management caller has already admitted the owner
+     * and the target membership under its transaction fence. No state mutation. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    Invitation latestForManagement(UUID tenant,UUID user){
+        Invitation result=latest(tenant,user);
+        if(result!=null&&expired(result,decisionTime()))
+            return new Invitation(result.invitationId(),result.tenantId(),result.userId(),result.generation(),
+                "EXPIRED",result.rowVersion(),result.createdAt(),result.decidedAt(),result.expiresAt());
+        return result;
+    }
+
     @Transactional
     public Invitation inviteVersioned(VerifiedActor owner,UUID tenant,UUID user){
         invite(owner,tenant,user);

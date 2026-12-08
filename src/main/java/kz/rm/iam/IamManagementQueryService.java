@@ -18,8 +18,10 @@ public class IamManagementQueryService {
     private final TenantAuthorization authorization;
     private final MyAccessService access;
     private final kz.rm.files.AvatarProjection avatars;
-    public IamManagementQueryService(JdbcTemplate jdbc,TenantAuthorization authorization,MyAccessService access,kz.rm.files.AvatarProjection avatars){
-        this.jdbc=jdbc;this.authorization=authorization;this.access=access;this.avatars=avatars;
+    private final TenantMemberEnrollmentService enrollment;
+    public IamManagementQueryService(JdbcTemplate jdbc,TenantAuthorization authorization,MyAccessService access,
+            kz.rm.files.AvatarProjection avatars,TenantMemberEnrollmentService enrollment){
+        this.jdbc=jdbc;this.authorization=authorization;this.access=access;this.avatars=avatars;this.enrollment=enrollment;
     }
     public enum MemberStatus { INVITED,ACTIVE,SUSPENDED,LEFT }
     public enum ScopeState { ACTIVE,REVOKED }
@@ -32,7 +34,7 @@ public class IamManagementQueryService {
             return new Member(userId,membershipRole,status,joinedAt,rowVersion,picture);
         }
     }
-    public record MemberDetail(Member member,List<AssignedRole> roles){}
+    public record MemberDetail(Member member,List<AssignedRole> roles,TenantMemberEnrollmentService.Invitation latestInvitation){}
     public record AssignedRole(UUID roleId,String code,String displayName,boolean active){}
     public record WarehouseScope(UUID warehouseId,UUID userId,String state,String warehouseStatus,
                                  UUID grantedBy,Instant grantedAt,Instant changedAt,long rowVersion){}
@@ -82,7 +84,10 @@ public class IamManagementQueryService {
             JOIN public.iam_tenant_role r ON r.tenant_id=a.tenant_id AND r.id=a.role_id
             WHERE a.tenant_id=? AND a.user_id=? ORDER BY r.role_code,r.id
             """,(rs,i)->new AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getBoolean(4)),tenant,userId);
-        return new MemberDetail(member.withAvatar(avatars.employees(actor,tenant,List.of(userId)).get(userId)),List.copyOf(roles));
+        // Both membership and invitation CAS metadata are read under the existing owner fence.
+        var invitation=enrollment.latestForManagement(tenant,userId);
+        return new MemberDetail(member.withAvatar(avatars.employees(actor,tenant,List.of(userId)).get(userId)),
+            List.copyOf(roles),invitation);
     }
     private Member requireMember(UUID tenant,UUID userId){
         return jdbc.query(MEMBER_COLUMNS+MEMBER_FROM+" AND m.user_id=?",MEMBER_MAPPER,tenant,userId)

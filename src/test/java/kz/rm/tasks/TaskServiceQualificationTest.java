@@ -196,6 +196,42 @@ class TaskServiceQualificationTest {
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?
             """,Integer.class,t.id(),created.id())).isEqualTo(2);
+        assertConcurrentStartReceipt(t,false);
+        assertConcurrentStartReceipt(t,true);
+    }
+
+    private void assertConcurrentStartReceipt(Tenant t,boolean differentTask) throws Exception {
+        var a=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,
+            "fas-start-a-"+UUID.randomUUID());
+        var b=differentTask?tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,
+            "fas-start-b-"+UUID.randomUUID()):a;
+        String key="fas-start-receipt-"+UUID.randomUUID();
+        var gate=new CountDownLatch(1);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            java.util.concurrent.Callable<String> first=()->{
+                assertThat(gate.await(5,TimeUnit.SECONDS)).isTrue();
+                try {return "OK:"+tasks.start(t.staff(),t.id(),a.id(),0,key).id();}
+                catch(TaskConflictException conflict){return conflict.code();}
+            };
+            java.util.concurrent.Callable<String> second=()->{
+                assertThat(gate.await(5,TimeUnit.SECONDS)).isTrue();
+                try {return "OK:"+tasks.start(t.staff(),t.id(),b.id(),0,key).id();}
+                catch(TaskConflictException conflict){return conflict.code();}
+            };
+            var x=pool.submit(first);var y=pool.submit(second);gate.countDown();
+            var results=java.util.List.of(x.get(20,TimeUnit.SECONDS),y.get(20,TimeUnit.SECONDS));
+            if(differentTask){
+                assertThat(results).contains("TASK_REQUEST_REPLAY_CONFLICT");
+                assertThat(results.stream().filter(v->v.startsWith("OK:")).count()).isEqualTo(1);
+                var winner=tasks.getMine(t.manager(),t.id(),a.id());
+                var other=tasks.getMine(t.manager(),t.id(),b.id());
+                assertThat(java.util.List.of(winner.version(),other.version())).containsExactlyInAnyOrder(0L,1L);
+                assertThat(java.util.List.of(winner.state(),other.state())).containsExactlyInAnyOrder(TaskState.OPEN,TaskState.IN_PROGRESS);
+            }else assertThat(results).containsExactly("OK:"+a.id(),"OK:"+a.id());
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND actor_user_id=? AND request_key=?
+            """,Integer.class,t.id(),t.staff().userId(),key)).isEqualTo(1);
     }
 
     @Test void t05PostgresqlImmutableTaskHistoryRejectsTampering() throws Exception {
@@ -235,6 +271,12 @@ class TaskServiceQualificationTest {
         assertThat(events.get(1).nextAssigneeUserId()).isEqualTo(t.staff().userId());
         assertThatThrownBy(()->tasks.getMine(t.staff(),t.id(),created.id()))
             .hasMessage("TASK_NOT_ACCESSIBLE");
+        // An obsolete assignee must not distinguish current from stale versions.
+        for(long version : new long[]{0L,1L}) {
+            assertThatThrownBy(()->tasks.start(t.staff(),t.id(),created.id(),version,
+                "task-former-assignee-001"))
+                .isInstanceOf(SecurityException.class).hasMessage("TASK_ASSIGNEE_ONLY");
+        }
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_event
             WHERE tenant_id=? AND task_id=?
@@ -511,11 +553,22 @@ class TaskServiceQualificationTest {
         assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),replacement,0,"task-assignment-key-001"))
             .isInstanceOf(SecurityException.class);
         roles.assign(t.owner(),t.id(),replacement,staffExecuteRole(t));
+        for(int attempt=0;attempt<2;attempt++)
+            assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
+                t.staff().userId(),0,"task-assign-no-change-001"))
+                .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
+        assertThat(tasks.assign(t.manager(),t.id(),task.id(),t.staff().userId(),0))
+            .isEqualTo(task);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+            Integer.class,t.id(),task.id())).isEqualTo(1);
         var first=tasks.assign(t.manager(),t.id(),task.id(),replacement,0,
             "task-assignment-key-001");
         var retry=tasks.assign(t.manager(),t.id(),task.id(),replacement,0,
             "task-assignment-key-001");
         assertThat(retry).isEqualTo(first);
+        assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
+            replacement,1,"task-assign-no-change-002"))
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
         assertThatThrownBy(()->tasks.assign(t.manager(),t.id(),task.id(),
             t.staff().userId(),0,"task-assignment-key-001"))
             .hasMessage("TASK_REQUEST_REPLAY_CONFLICT");
@@ -605,7 +658,7 @@ class TaskServiceQualificationTest {
             .hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
         assertThatThrownBy(()->followups.create(a.manager(),a.id(),cancelled,
             "Prepare customer call",a.staff().userId(),DUE,"task-crm-closed-001"))
-            .hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM crm.task_item WHERE tenant_id=?
             """,Integer.class,a.id())).isZero();
@@ -622,7 +675,7 @@ class TaskServiceQualificationTest {
             t.staff().userId(),DUE,"task-crm-conflict-001");
         assertThatThrownBy(()->followups.create(t.manager(),t.id(),second,"Review order",
             t.staff().userId(),DUE,"task-crm-conflict-001"))
-            .hasMessage("TASK_CRM_LINK_REPLAY_CONFLICT");
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_CRM_LINK_REPLAY_CONFLICT");
         assertThat(followups.getMine(t.manager(),t.id(),task.id()).interactionId())
             .isEqualTo(first);
     }
@@ -680,6 +733,13 @@ class TaskServiceQualificationTest {
         var t=tenant();
         var created=tasks.create(t.manager(),t.id(),"Review order",
             t.staff().userId(),DUE,"task-due-create-001");
+        for(int attempt=0;attempt<2;attempt++)
+            assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),created.id(),DUE,0,
+                "task-due-no-change-001"))
+                .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
+        assertThat(tasks.reschedule(t.manager(),t.id(),created.id(),DUE,0,null))
+            .isEqualTo(created);
+        assertThat(tasks.historyMine(t.manager(),t.id(),created.id(),10)).hasSize(1);
         Instant next=DUE.plusSeconds(172800);
         var changed=tasks.reschedule(t.manager(),t.id(),created.id(),next,0,
             "task-due-change-001");
@@ -687,6 +747,9 @@ class TaskServiceQualificationTest {
         assertThat(changed.version()).isEqualTo(1);
         assertThat(tasks.reschedule(t.manager(),t.id(),created.id(),next,0,
             "task-due-change-001")).isEqualTo(changed);
+        assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),created.id(),next,1,
+            "task-due-no-change-002"))
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_NO_CHANGE");
         assertThatThrownBy(()->tasks.reschedule(t.manager(),t.id(),created.id(),
             next.plusSeconds(3600),0,"task-due-change-001"))
             .hasMessage("TASK_REQUEST_REPLAY_CONFLICT");
@@ -1012,16 +1075,33 @@ class TaskServiceQualificationTest {
             Assumptions.assumeTrue(conn.getMetaData().getDatabaseProductName()
                 .toLowerCase().contains("postgresql"));
         }
+        assertCancellationCompletionRace(false);
+        assertCancellationCompletionRace(true);
+    }
+
+    private void assertCancellationCompletionRace(boolean reconcile) throws Exception {
         var t=tenant();
-        var task=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),
-            DUE,"task-r3-cancel-race-create");
+        UUID source=reconcile?crmInteraction(t,"OPEN"):null;
+        var task=reconcile
+            ?followups.create(t.manager(),t.id(),source,"Review order",t.staff().userId(),
+                DUE,"task-r3-cancel-race-create")
+            :tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),
+                DUE,"task-r3-cancel-race-create");
         tasks.start(t.staff(),t.id(),task.id(),0,"task-r3-cancel-race-start");
+        if(reconcile)jdbc.update("""
+            UPDATE crm.customer_interaction SET status='CANCELLED',row_version=row_version+1
+            WHERE tenant_id=? AND id=?
+            """,t.id(),source);
         var gate=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->{
                 gate.await(5,TimeUnit.SECONDS);
-                try {tasks.cancel(t.manager(),t.id(),task.id(),1,
-                    "task-r3-cancel-race-key");return "OK";}
+                try {
+                    if(reconcile)reconciliation.reconcileCancelled(t.manager(),t.id(),source,task.id(),1,
+                        "task-r3-cancel-race-key");
+                    else tasks.cancel(t.manager(),t.id(),task.id(),1,"task-r3-cancel-race-key");
+                    return "OK";
+                }
                 catch(IllegalStateException e){return e.getMessage();}
             });
             var b=pool.submit(()->{
@@ -1103,7 +1183,7 @@ class TaskServiceQualificationTest {
             .hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
         assertThatThrownBy(()->reconciliation.reconcileCancelled(b.manager(),b.id(),
             foreignSource,task.id(),0,"task-review-foreign-tenant-001"))
-            .hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
+            .isInstanceOf(TaskConflictException.class).hasMessage("TASK_CRM_SOURCE_NOT_CANCELLED");
         assertThat(tasks.getMine(a.manager(),a.id(),task.id()).state())
             .isEqualTo(TaskState.OPEN);
         assertThat(jdbc.queryForObject("""
@@ -1485,6 +1565,39 @@ class TaskServiceQualificationTest {
         for(boolean creationFirst:new boolean[]{true,false})
             xdOffboardCreationRace(creationFirst);
         xdRehireWaitsForCommittedRecovery();
+        for(boolean assign:new boolean[]{false,true})
+            for(boolean recoveryFirst:new boolean[]{false,true})
+                xdTransferRestoreRace(assign,recoveryFirst);
+    }
+
+    private void xdTransferRestoreRace(boolean assign,boolean recoveryFirst) throws Exception {
+        var t=tenant();
+        var task=tasks.create(t.manager(),t.id(),"Review order",t.staff().userId(),DUE,"xd-transfer-race-create");
+        if(assign){
+            UUID ownerRole=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code='TASK_OWNER_RECOVERY'",
+                UUID.class,t.id());
+            roles.grant(t.owner(),t.id(),ownerRole,DomainPermission.TASK_EXECUTE);
+        }
+        tenantAccessStatus.suspendMember(t.owner(),t.id(),t.staff().userId());
+        Runnable restore=()->tenantAccessStatus.restoreMember(t.owner(),t.id(),t.staff().userId());
+        Runnable transfer=()->{
+            if(assign)tasks.ownerAssignForRecovery(t.owner(),t.id(),task.id(),t.owner().userId(),
+                task.version(),"xd-transfer-race-key");
+            else tasks.ownerRequeueForRecovery(t.owner(),t.id(),task.id(),task.version(),"xd-transfer-race-key");
+        };
+        xdOrderedPermissionRace(recoveryFirst?transfer:restore,recoveryFirst?restore:transfer,
+            recoveryFirst?null:"TASK_ASSIGNEE_AVAILABLE",false);
+        var current=tasks.getMine(t.manager(),t.id(),task.id());
+        assertThat(current.version()).isEqualTo(task.version()+(recoveryFirst?1:0));
+        assertThat(current.state()).isEqualTo(recoveryFirst&&!assign?TaskState.QUEUED:TaskState.OPEN);
+        assertThat(current.assigneeUserId()).isEqualTo(recoveryFirst?(assign?t.owner().userId():null):t.staff().userId());
+        assertThat(current.dueAt()).isEqualTo(task.dueAt());
+        assertThat(tasks.historyMine(t.manager(),t.id(),task.id(),10)).hasSize(recoveryFirst?2:1);
+        if(recoveryFirst){
+            transfer.run();
+            assertThat(tasks.getMine(t.manager(),t.id(),task.id())).isEqualTo(current);
+            assertThat(tasks.historyMine(t.manager(),t.id(),task.id(),10)).hasSize(2);
+        }
     }
 
     private long membershipVersion(Tenant t){

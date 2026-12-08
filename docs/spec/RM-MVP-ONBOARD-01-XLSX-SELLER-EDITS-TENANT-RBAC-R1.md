@@ -196,3 +196,76 @@
 - **Не** считать документ утверждением фактического `ONBOARD_SERVICE_QUALIFIED`; статусы меняются только после исполняемых CI и артефактов.
 
 **Итоговое решение архитектора:** функциональный RM MVP закрывается прежним W6; после этого отдельный ограниченный seller-onboarding extension начинается **с жёсткой проверки существующих редакций продавца и tenant employee RBAC**, и только затем подключает XLSX-шаблоны, dry-run и commit через существующие DTO и сервисные команды.
+
+
+## 9. ONBOARD-R1U — единый пользовательский XLSX для первоначального наполнения
+
+**Дата:** 2026-12-04. **Запрос владельца:** удобная скачиваемая форма товаров с ценами и количеством, загрузка с предварительной валидацией и контролем. **Source review:** `48258131cad0cf146387078e9138630a3ba56a2b`. **Статус:** UX/SERVICE DESIGN ALIGNMENT; IMPLEMENTATION HOLD UNTIL GATE-0 + R0. Это уточнение интерфейса ранее запланированного onboarding extension, не новый домен, не новый BSR denominator и не снятие Freeze. §0–8, SEC/EDIT, G2 и production gates остаются обязательными. Четыре прежних формата остаются техническими контрактами; объединённый workbook компилируется в согласованный план существующих команд, а не в четыре независимых незаметных commit.
+
+### 9.1. Пользовательский процесс
+
+Один мастер: выбрать предприятие (из доверенного IAM context), один активный назначенный склад для поступления, режим и назначение цены → скачать XLSX со справочниками и инструкцией → заполнить → загрузить → получить построчный preview → исправить ошибки и повторно проверить → явно подтвердить → получить сохранённый итог с идентификатором receipt. Данные не изменяются при проверке или скачивании. Не требовать от пользователя UUID, requestKey, rowVersion вручную. История результата доступна только после повторной авторизации; потеря ответа не означает неуспешный commit.
+
+Режимы:
+- INITIAL_CREATE (первый срез): новые PRODUCT SKU + необязательная каталожная цена KZT + необязательное начальное **поступление** на один выбранный склад. Для существующего SKU — ошибка, не неявный upsert. Строгое admission для receipt, проверка допустимого состояния товара; если owner contract требует публикации, не обходить его: отдельное штатное подтверждение публикации и отдельная явная операция поступления либо HOLD объединённого apply. Никакой ложной атомарности между этапами.
+- CATALOG_EDIT: экспорт существующих разрешённых draft items с pinned identity/version; только разрешённые текущим owner service изменения. SKU неизменяем; архивный или недопустимый lifecycle отклоняется.
+- PRICE_UPDATE: явная цель CATALOG_PRICE либо OFFER_PRICE, не смешивать цены, не подменять историю; effectiveAt для каталога выбирается явно и фиксируется на preview, не пересчитывается при replay.
+- STOCK_RECEIVE: только положительный прирост через receipt, документ поставки/начального поступления обязателен для identity; повторный бизнес-документ в том же warehouse не становится новым приходом лишь из-за нового файла/requestKey. Правило уникальности документа/строки и допустимость исправлений требуют квалификации; при отсутствии устойчивого ключа — HOLD, не best effort.
+- Для первого среза не включать stocktake/correction, отрицательные количества, смену склада из строки, автоматическое создание групп, услуги, массовое удаление, FX_AUTO, генерацию QR, массовую публикацию, CRM или IAM import. Поздние режимы не обязательны для допуска INITIAL_CREATE и по-прежнему ограничены §4–8.
+
+### 9.2. Единый workbook (candidate RM-PRODUCT-XLSX-01 v1)
+
+Один рабочий лист RM_DATA, служебная metadata (templateId/version, locale, mode, server-issued template context; не доверять скрытым ячейкам), справочники/инструкция как непишущие листы. Заголовки ru/kk/en, стабильные machine keys; SKU и коды как TEXT (leading zeros сохранены). Шаблон содержит примеры на отдельном листе, подсветку обязательных полей, выпадающие списки из доступных пользователю текущих групп PRODUCT, пояснение KZT и количества. Excel validation — подсказка, не security boundary. Максимум 5 MiB, 1000 data rows, 50 колонок по §4; дополнительные ограничения распакованных данных и нагрузки проверяются в R1A/R1D. Не вычислять формулы; отклонять macros/external links/формулы в data cells и не доверять cached formula values. Safe literal text при экспорте и в файле ошибок.
+
+| Machine key | Подпись | Семантика INITIAL_CREATE |
+|---|---|---|
+| sku | Артикул* | Точный tenant-scoped SKU, нормализация только по owner contract, duplicate detection после нормализации |
+| title | Наименование* | sourceName, locale выбирается в мастере из поддерживаемых значений |
+| modelCode | Модель | Необязательно, только допустимый owner format |
+| groupCode | Категория | Необязательно, существующий текущий PRODUCT group; pinned node/revision; никакого implicit create |
+| unitPrice | Цена, ₸ | Необязательно, KZT catalog price revision; blank = нет команды, numeric 0 только если owner service допускает; не подменять валютную политику |
+| quantityDelta | Начальное поступление | Необязательно, blank/0 = нет команды, >0 = RECEIPT; отрицательное, нечисловое или недопустимая точность = ошибка |
+
+Склад, businessDocumentRef (если есть приход), locale, price target, effectiveAt и mode задаются один раз в мастере и фиксируются в preview. Поле универсальной единицы измерения не вводится: текущий CatalogItemService.createDraft не принимает UOM, а Storefront commercial context unitCode/taxBasis — отдельная owner-approved операция, не справочник складских единиц. Количество трактуется в существующей учётной единице SKU без конвертации. При необходимости UOM требуется отдельный согласованный owner contract; не обещать его через XLSX.
+
+В PRICE_UPDATE цена предложения и каталожная цена показываются отдельно, целевой offer/версия связываются сервером; при неоднозначном offer — ошибка, а не выбор первого. При экспорте для редактирования служебная identity/version связывается с tenant/actor и проверяется сервером, скрытый лист не является доверенным CAS токеном. Пропущенная ячейка не стирает данные. Неизвестные колонки/режимы/версии отклоняются.
+
+### 9.3. Согласование с существующими owner services (reviewed source)
+
+| Операция | Существующий контракт | Правило |
+|---|---|---|
+| Создание SKU | CatalogItemService.createDraft(actor,tenant,sku,PRODUCT,locale,title,modelCode) | CATALOG_WRITE; не принимать actor/tenant из Excel |
+| Категория | CatalogGroupService.search/getNode/assign(actor,tenant,item,group,expectedRevision) | текущий PRODUCT group, соответствующий grant, CAS assignment; не создавать справочник молча |
+| Каталожная цена | CatalogItemService.addPriceRevision(actor,tenant,item,amount,currency,validFrom,expectedVersion) | CATALOG_PRICE_MANAGE; точный BigDecimal, scale <=4 и действующие owner/DB limits, KZT для среза; immutable price history |
+| Поступление | AuthenticatedInventoryCommands.receive(actor,tenant,location,item,key,qty) | INVENTORY_RECEIVE + active warehouse scope, strict service mode обязателен; InventoryAuthorizedCommandService проверяет assignment в strict mode; qty >0, precision <=19, scale <=4; immutable movement; не direct balance update |
+| Цена предложения (поздний режим) | StorefrontOfferService.createDraft/updatePrice | STOREFRONT_OFFER_MANAGE, KZT admission, версия offer, существующий storefront/owner scope |
+| Публикация | CatalogItemService.publish / StorefrontOfferService.publish | отдельная явная команда с CATALOG_PUBLISH / STOREFRONT_OFFER_PUBLISH, не side effect import; effective price prerequisite сохраняется |
+
+Применить все существующие ограничения, включая enforced tenant RBAC, Native/OIDC admission соответствующего режима, current membership/session/grant, warehouse assignments. Не создавать import-role и не использовать SYSTEM actor. Состояния DRAFT/PUBLISHED/ARCHIVED сохраняют прежнюю семантику; результат сообщает, что создано, что требует публикации и что фактически поступило на склад. Продажа/QR разрешены только по прежним контрактам. Каталожная цена сама по себе не создаёт предложение на витрине. Приход не является финансовой оценкой, покупной ценой или COGS.
+
+### 9.4. Preview, commit, ошибки и надёжность
+
+Preview показывает число строк, CREATE/UPDATE/UNCHANGED/REJECT, отдельно количество товарных карточек, price revisions и receipts; для каждого SKU — план операций, старое/новое разрешённое значение, rowNo/field/code/severity/message. Ошибки блокируют весь apply, предупреждения требуют явного подтверждения. Скачать файл ошибок с исходными разрешёнными строками + диагностикой, без чужих данных; исправленный файл проходит полный новый preview. Не допускать тихого частичного применения. Пустые строки вне данных игнорируются; неполностью заполненные строки валидируются. Проверка server-side повторяет owner invariants и не делает бизнес-записей.
+
+Preview связывает immutable normalized plan и исходный file hash с actor/tenant, warehouse, mode, source document, effectiveAt, versions, templateId/version и TTL; повторное admission при apply обязательно. Реализация хранения preview и receipt остаётся техническим решением R1B/C в пределах §5 (минимальное durable хранение для cross-node/restart только после доказательства необходимости и review; не новая ETL-платформа). Result replay не обходит свежую авторизацию. Отдельные детерминированные keys для stock movements выводятся из стабильной business-document/row identity, а не номера строки или хеша файла в одиночку. Изменённые данные с прежним identity конфликтуют; не допускается повторное создание price revision/receipt при потерянном ответе.
+
+Рассмотреть фактический lock DAG до композиции: Catalog archive отмечает location→item→stock, Inventory scope/receipt и Storefront currency→storefront→item имеют свои fences. Нельзя заключать произвольный вызов всех сервисов в одну TX на основе только @Transactional. До допуска whole-file apply подтвердить реальный join, lock order, lock timeout, rollback последних строк и отсутствие independently committed effects. Если доказать all-or-nothing невозможно, соблюдать §5: HOLD batch apply или явно согласованный one-row mode; не ослаблять критерий. 1000 строк — верхний лимит файла, не обещание throughput/transaction duration. Никаких новых очередей, Redis/RabbitMQ или direct SQL writes в owner tables.
+
+### 9.5. Приёмка и этапы (дополняет §6–7, не заменяет)
+
+- R0/G0: действующие FAS и seller edit gate, проверить разрешённость draft receipt и точные owner contracts. FAS не получает новый scope до G0. Только исправления подтверждённых текущих дефектов.
+- R1A: unified template + parser, ru/kk/en, leading-zero SKU, Excel numeric precision/locale, blank vs zero, version, malicious XLSX/size limits, dynamic scoped dictionary.
+- R1B: preview no-effect (independent PostgreSQL fingerprints), все ошибки последней строки, duplicate normalized SKU, foreign group/warehouse, pinned values, stale preview/revoke/expiry.
+- R1C: owner command composition, initial create/price/receipt, explicit publication boundary; transaction/lock review, one receipt and exact retry; same source document under new key, changed payload, concurrent SKU/price/receipt, crash before/after commit and independent JVM retry.
+- R1D: 1000 rows/last-row invalid, populated PostgreSQL, both revoke orders, archived item/closed warehouse, price change vs accepted order/QR, independent catalog/price/stock ledger/event oracles; mandatory SEC/EDIT applicable, exact SHA and zero required skips. Reuse evidence only for same invariant.
+- G2: after ONBOARD_SERVICE_QUALIFIED and existing transport gates, thin native REST + OpenAPI (template, validate/preview, apply, result/error export), stable RFC 9457 errors, no-store, bounded uploads, CSRF/session, current authorization; one wizard, no generic spreadsheet editor. No HTTP path is approved by this design alone.
+
+**Exit:** user can import a valid product workbook through the qualified workflow without manual per-item data entry, understands rejected rows and actual receipt/publication state; invalid workbook has zero business effects; duplicate/unauthorized/stale commands do not change data. All existing FAS, G0/R0, exact-SHA, security and production policies unchanged. No code, migrations, dependency, route, CI gate or AUDITED status changed in this design increment.
+
+### 9.6. Детализированное ТЗ для реализации
+
+[RM-MVP-ONBOARD-R1U/R1 — Unified Product XLSX](RM-MVP-ONBOARD-R1U-UNIFIED-PRODUCT-XLSX-R1.md) — versioned workbook, mode semantics, DTO/diagnostics, preview/receipt and document identity, transaction DAG, security, G2 candidate API, acceptance U01–U24 and open design decisions. Это подчинённая детализация §9, не новый управляющий реестр и не снятие G0/R0/FAS/production HOLD. Source review подтвердил StockEligibility: неархивный PRODUCT (включая DRAFT) допускает receipt; reservation требует PUBLISHED. Композитная атомарность ещё не доказана. Остальные исходные четыре режима и SEC/EDIT не отменены.
+
+### 9.7. Final implementation baseline
+
+Детализация R1U §19 фиксирует единый baseline для реализации: durable PostgreSQL validation/plan fence, серверный requestKey для одного READY intent, атомарные receipt/document claim, cancel/apply serialization, уточнённые DTO и очередность R0–G2. [R1U §19](RM-MVP-ONBOARD-R1U-UNIFIED-PRODUCT-XLSX-R1.md#19-onboard-r1u-final--implementation-baseline-and-closure-of-design-ambiguity). Это решение не меняет §0/§5 и не разблокирует импорт: GATE-0, SELLER_EDIT_SECURITY_PASS и действующие FAS/production gates сохраняются. До owner review и PostgreSQL proof не утверждать физическую схему, lock DAG или batch PASS. Восстановление после commit остаётся вне первого среза; только штатные owner операции.

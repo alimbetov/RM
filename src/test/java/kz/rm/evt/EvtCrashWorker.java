@@ -55,6 +55,10 @@ public final class EvtCrashWorker {
             try(var issuer=new JourneySignedActorFixture()){
                 var actor=issuer.resolve(jdbc,context.getBean(UserAccountRepository.class),operator);
                 var simulation=context.getBean(EvtSimulationService.class);
+                if(mode.equals("CLAIM_EMPTY")){
+                    if(simulation.claim(actor,tenant).isPresent())throw new AssertionError("Unexpected claim after restart");
+                    return;
+                }
                 if(mode.startsWith("CLAIM")){
                     var claim=simulation.claim(actor,tenant).orElseThrow();
                     if(!intent.equals(claim.intent()))throw new AssertionError("Unexpected intent");
@@ -65,7 +69,11 @@ public final class EvtCrashWorker {
                     }
                 }else{
                     var claim=new EvtSimulationService.Claim(tenant,intent,UUID.fromString(args[4]),Integer.parseInt(args[5]));
-                    var result=mode.equals("RETRY_POST")?EvtSimulationService.Result.RETRYABLE:EvtSimulationService.Result.ACCEPTED;
+                    var result=switch(mode){
+                        case "RETRY_POST" -> EvtSimulationService.Result.RETRYABLE;
+                        case "UNKNOWN_POST" -> EvtSimulationService.Result.UNKNOWN;
+                        default -> EvtSimulationService.Result.ACCEPTED;
+                    };
                     boolean changed=simulation.complete(actor,tenant,claim,result);
                     if(mode.equals("COMPLETE_REPLAY")){
                         if(changed)throw new AssertionError("Duplicate completion");
@@ -74,6 +82,7 @@ public final class EvtCrashWorker {
                     if(!changed)throw new AssertionError("Completion failed");
                     if(mode.equals("COMPLETE_POST"))Runtime.getRuntime().halt(84);
                     if(mode.equals("RETRY_POST"))Runtime.getRuntime().halt(85);
+                    if(mode.equals("UNKNOWN_POST"))Runtime.getRuntime().halt(86);
                     if(mode.equals("COMPLETE_RECOVER"))return;
                 }
                 throw new AssertionError("Expected crash boundary not reached");

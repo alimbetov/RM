@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reverify raw QR-07 artifacts inside the global exact-SHA gate (no extractall)."""
 import hashlib
+from collections import Counter
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -11,6 +12,7 @@ import verify_ret04_evidence as d
 import verify_ret04_identity_e3a as a
 import verify_ret04_revocation_e3b as b
 import verify_ret04_checkout_e6c as c
+import verify_returns_r19 as r19
 
 WORKFLOW = "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification"
 SUITE = d.SUITE
@@ -86,7 +88,7 @@ def verify_target_archive(archive, sha):
         xml.write_bytes(raw)
         evidence=root/"evidence"
         evidence.mkdir()
-        allowed={"exact-sha.txt","console.log","ret04-e6c-manifest.json",*(x[0] for x in MANIFESTS)}
+        allowed={"exact-sha.txt","console.log","ret04-e6c-manifest.json","returns-r19-service.json",*(x[0] for x in MANIFESTS)}
         folders={"sql","identity-e3","revocation-e3b","revocation-iam","checkout-e6c","registration-e6c"}
         for path in sorted(files):
             if not path.startswith(TARGET):
@@ -100,6 +102,20 @@ def verify_target_archive(archive, sha):
             dest=evidence.joinpath(*rel.parts)
             dest.parent.mkdir(parents=True,exist_ok=True)
             dest.write_bytes(archive.read(path))
+        # The workflow now publishes a named R1.9 service result. Recompute
+        # its method evidence from the same exact-SHA XML, not the PASS label.
+        service_path=evidence/"returns-r19-service.json"
+        require(service_path.is_file(),"missing Returns R1.9 service report")
+        service_root=ET.fromstring(raw)
+        for method in r19.SERVICE:
+            selected=[case for case in service_root.findall("testcase") if case.get("name")==method]
+            require(len(selected)==1 and selected[0].get("classname")==SUITE and
+                    not any(child.tag in BAD for child in selected[0]),
+                    "Returns R1.9 service testcase not clean: "+method)
+        service_expected={"scope":"service","required":len(r19.SERVICE),
+                          "passed":[SUITE+"#"+method for method in r19.SERVICE]}
+        require(json.loads(service_path.read_text(encoding="utf-8"))==service_expected,
+                "Returns R1.9 service report differs from XML")
         results=[]
         # D, A then B: B consumes prior manifests only after independent
         # recomputation and deep equality against their published contents.
@@ -141,3 +157,43 @@ def verify_full_archive(archive, sha):
     require(count>=len(d.TARGET_METHODS),"RET04 full regression suite incomplete")
     return {"status":"PASS","sha":sha,"coreCases":56,"suiteTests":count,
             "surefireSha256":hashlib.sha256(raw).hexdigest()}
+
+HISTORICAL_0300_SHA = "676ce9c6a5818733cc1dd0a0a9e5eda1c52491fb"
+SEED_METHOD = "qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce"
+UPGRADE_METHOD = "qr07R25HistoricalProofKeyCannotRotateOrMoveToAnotherReturn"
+
+def verify_upgrade_archive(archive, sha):
+    """Recheck the separate migration artifact without counting historical XML
+    as current-SHA business execution."""
+    files=safe_members(archive)
+    read_sha(archive,files,"exact-sha.txt",sha)
+    read_sha(archive,files,"seed/historical-sha.txt",HISTORICAL_0300_SHA)
+    require("seed/historical-test-compile.patch" in files and
+            bool(archive.read("seed/historical-test-compile.patch").strip()),
+            "Returns 0300 historical compile patch missing")
+    for path, report, scope, method in (
+            ("seed/TEST-"+SUITE+".xml","seed-result.json","upgrade-seed",SEED_METHOD),
+            ("upgrade.xml","upgrade-result.json","upgrade",UPGRADE_METHOD)):
+        require(path in files and report in files,"Returns 0300 XML/report missing")
+        root=ET.fromstring(archive.read(path))
+        cases=root.findall("testcase")
+        require(root.tag=="testsuite" and root.get("name")==SUITE and
+                root.get("tests")=="1" and len(cases)==1 and
+                all(root.get(k)=="0" for k in ("errors","failures","skipped")) and
+                cases[0].get("classname")==SUITE and cases[0].get("name")==method and
+                not any(child.tag in BAD for child in cases[0]),
+                "Returns 0300 required testcase not clean: "+method)
+        require(json.loads(archive.read(report))=={"scope":scope,"required":1,
+                "passed":[SUITE+"#"+method]},"Returns 0300 report differs from XML")
+    for name in ("proofs","returns","reception","keys"):
+        paths=[name+suffix+".txt" for suffix in ("-before","-after","-missing")]
+        require(all(path in files for path in paths),"Returns 0300 snapshots missing: "+name)
+        before,after,missing=(archive.read(path).decode("ascii").splitlines() for path in paths)
+        require(bool(before) and all(re.fullmatch(r"[0-9a-f]{32}",row) for row in before+after)
+                and not (Counter(before)-Counter(after)) and not missing,
+                "Returns 0300 preserved rows mismatch: "+name)
+    require("sql-result.txt" in files and
+            archive.read("sql-result.txt").decode("ascii").strip()=="POPULATED_UPGRADE_0300_PASS",
+            "Returns 0300 SQL result missing")
+    return {"status":"PASS","sha":sha,"historicalSha":HISTORICAL_0300_SHA,
+            "seedMethod":SEED_METHOD,"upgradeMethod":UPGRADE_METHOD}

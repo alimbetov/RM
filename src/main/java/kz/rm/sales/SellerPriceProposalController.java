@@ -27,6 +27,13 @@ public class SellerPriceProposalController {
 
     public record Respond(@NotNull @PositiveOrZero Long expectedRevision,@NotNull SalesPriceProposalService.Action action,@Positive @Digits(integer=15,fraction=4) BigDecimal newPrice,@NotBlank @Pattern(regexp=RmValidationRules.REQUEST_KEY) String requestKey) {}
 
+    @GetMapping
+    public BusinessHttpPage<SalesPriceProposalService.Summary> list(HttpServletRequest request,@PathVariable UUID tenantId,
+            @RequestParam(defaultValue="0") @PositiveOrZero int page,
+            @RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(proposals.sellerHistory(a,tenantId,page,size)));
+    }
+
     @GetMapping("/{proposalId}")
     public SalesPriceProposalService.Detail get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID proposalId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->proposals.sellerDetail(a,tenantId,proposalId));

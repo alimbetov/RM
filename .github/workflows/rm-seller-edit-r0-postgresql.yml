@@ -4,15 +4,30 @@ on:
   push:
     branches: [base_dev]
     paths:
+      - 'src/main/java/kz/rm/onboard/**'
+      - 'src/test/java/kz/rm/onboard/**'
+      - 'src/test/resources/onboard/**'
+      - 'src/main/java/kz/rm/files/ProductWorkbookScanAdmission.java'
+      - 'src/test/java/kz/rm/files/ProductWorkbookScanAdmissionTest.java'
       - 'src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java'
+      - 'src/main/java/kz/rm/validation/RmValidationRules.java'
+      - 'src/main/java/kz/rm/inventory/InventoryMovementService.java'
+      - 'src/main/java/kz/rm/inventory/InventoryTransferService.java'
+      - 'src/main/java/kz/rm/inventory/InventoryStocktakeService.java'
+      - 'src/test/java/kz/rm/iam/SellerNativeOwnerCompositionR0QualificationTest.java'
       - 'src/main/java/kz/rm/iam/WarehouseStaffScopeService.java'
       - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
       - 'src/main/java/kz/rm/catalog/CatalogItemService.java'
+      - 'src/main/java/kz/rm/catalog/CatalogGroupService.java'
+      - 'src/main/java/kz/rm/inventory/InventoryRequestLocks.java'
+      - 'src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java'
       - 'src/main/java/kz/rm/storefront/StorefrontOfferService.java'
       - 'src/test/java/kz/rm/inventory/SellerWarehouseScopeR0QualificationTest.java'
       - 'src/test/java/kz/rm/catalog/CatalogQualificationTest.java'
       - 'src/test/java/kz/rm/storefront/StorefrontManagementQualificationTest.java'
       - '.github/scripts/verify_rm_qa_01b.py'
+      - '.github/scripts/rm_seller_edit_evidence.py'
+      - '.github/scripts/test_rm_seller_edit_evidence.py'
       - 'docs/reviews/RM-SELLER-EDIT-R0-DIAGNOSTIC-2026-11-24.md'
       - '.github/workflows/rm-seller-edit-r0-postgresql.yml'
   workflow_dispatch:
@@ -27,7 +42,7 @@ permissions:
 jobs:
   seller-edit-r0:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:17
@@ -43,6 +58,8 @@ jobs:
           --health-retries 12
     env:
       SPRING_PROFILES_ACTIVE: test
+      RM_ONBOARD_R1D_HEAVY: 'true'
+      RM_ONBOARD_R1D_OFFICE: 'true'
       RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
       RM_TEST_DB_USERNAME: rm
       RM_TEST_DB_PASSWORD: rm_ci_only
@@ -58,47 +75,84 @@ jobs:
           cache: maven
       - name: Pin exact SHA
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install real LibreOffice Calc for workbook roundtrip
+        run: |
+          if ! command -v libreoffice >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libreoffice-calc
+          fi
+          libreoffice --version
       - name: Qualify tenant catalog, storefront revoke and warehouse scope in PostgreSQL
         run: >-
           mvn -B -ntp clean test
-          '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest'
-      - name: Require all 15 seller-edit R0/R1 tests executed without skips or failures
+          '-Dtest=SellerWarehouseScopeR0QualificationTest,CatalogQualificationTest,StorefrontManagementQualificationTest,SellerNativeOwnerCompositionR0QualificationTest,ProductWorkbookR1aTest,ProductWorkbookScanAdmissionTest'
+      - name: Verify shared seller evidence checker
+        run: python3 -m unittest discover -s .github/scripts -p 'test_rm_seller_edit_evidence.py'
+      - name: Require all 38 seller-edit R0/R1 tests executed without skips or failures
+        run: python3 .github/scripts/rm_seller_edit_evidence.py --reports target/surefire-reports
+
+      - name: Require actual R1D and prior importer qualification
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-          names = {
-              'sellerEditR0SameSkuAcrossTenantsUsesEmployeeSpecificGrants',
-              'sellerEditR0RevokedPriceGrantCannotAppendAnotherRevision',
-              'sellerEditR0PostgresTwoEditorsOneCatalogPriceRevisionWins',
-              'sellerEditR1SplitEmployeeGrantsPreserveCatalogVersionsAndImmutablePriceHistory',
-              'sellerEditR1EmployeePriceAndPublisherRolesCannotRewriteCommittedOrders',
-              'sellerEditR1CatalogPriceAndSellerOfferPriceHaveIndependentHistories',
-              'sellerR0ReceiptAndCorrectionRequireAssignedWarehouseDespiteTenantGrants',
-              'sellerR0WarehouseScopeAndRoleRevocationBothBlockNewInventoryWrites',
-              'sellerR0AllInventoryMutationsRespectWarehouseAssignment',
-              'sellerR0ForeignTenantWarehouseAndSkuCannotBeUsedWithOwnGrants',
-              'sellerR0PostgresAdmittedReceiptCommitsBeforeWarehouseScopeRevocation',
-              'sellerR0PostgresScopeRevocationCommitsBeforeReceiptWithZeroLedger',
-              'sellerR0PostgresRoleRevocationCommitsBeforeReceiptWithZeroLedger',
-              'sellerR0PgPriceUpdateCommitsBeforeRoleRevokeKeepsOneRevision',
-              'sellerR0PgRoleRevokeCommitsBeforePriceUpdateWithoutHistory',
+          folder = Path('target/surefire-reports')
+          native = 'kz.rm.iam.SellerNativeOwnerCompositionR0QualificationTest'
+          required = {
+              native: {
+                  'onboardR1aNativeContextRequiresCurrentGrantsAndTenantActorBinding',
+                  'onboardR1bDurablePreviewRevalidationCancellationAndZeroOwnerWritesPg',
+                  'onboardR1bExistingSkuForeignGroupAndRevokedReadFailClosedPg',
+                  'onboardR1cAtomicCommitReplayDocumentConflictAndFullRollbackPg',
+                  'onboardR1cConcurrentExactKeyAndDifferentDocumentIntentPg',
+                  'onboardR1dIndependentNativeActorsSameDocumentAndSkuPg',
+                  'onboardR1dCancelApplyBothOrdersAndExpiredPlanPg',
+                  'onboardR1dReceiptSealingAndCleanupPreserveReplayPg',
+                  'onboardR1dIndependentJvmBeforeAfterCommitAndReplayPg',
+                  'onboardR1dOneThousandRowsAllOrNothingMeasurementPg',
+                  'onboardR1dFinalContextAndPreviewQuotaPg',
+                  'onboardR1dRepeatedBatchTransferStocktakeAndReservationPg',
+                  'onboardR1dCandidateSchemaOnPopulatedOwnersPreservesExistingFactsPg',
+              },
+              'kz.rm.onboard.ProductWorkbookR1aTest': {
+                  'localizedBlankTemplatesHaveFixedLayoutAndScopedDictionary',
+                  'preservesLeadingZerosExactDecimalAndBlankVsZero',
+                  'rejectsDuplicateNormalizedSkuOnBothRowsAndNumericSku',
+                  'rejectsNumericPrecisionLossFractionOverflowNegativeAndTextExponent',
+                  'rejectsFormulaEvenWithCachedValueAndUnexpectedMachineKey',
+                  'hiddenDataRowIsNotSilentlyIgnoredAndErrorsSheetIsNotAnInstruction',
+                  'accepts1000RowsAndRejects1001WithoutSilentlyTruncating',
+                  'rejectsUnknownVersionAndOversizedInput',
+                  'rejectsUnsafeArchivePartsDtdExternalRelationshipsAndInflatedEntry',
+                  'boundContextRejectsAlteredMarkerAndGroupCodeIsExact',
+                  'diagnosticExportRebuildsTrustedDictionaryAndKeepsRowPositions',
+                  'rejectsArbitraryDefinedNameAndDuplicateCoordinatesBeforePoi',
+                  'onboardR1dActualLibreOfficeRoundtripPreservesExactLiteralValues',
+                  'arbitraryConditionalFormattingFormulaAndValidationRangeRemainDenied',
+              },
+              'kz.rm.files.ProductWorkbookScanAdmissionTest': {
+                  'cleanIsRequiredBeforeBoundParser',
+                  'defaultScannerAndOversizedFileFailClosed',
+                  'concurrentScansAreBoundedAndPermitReleasedOnFailure',
+              },
           }
-          reports=list(Path('target/surefire-reports').glob('TEST-*.xml'))
-          assert reports, 'SELLER_R0_MISSING_SUREFIRE'
-          cases=[x for p in reports for x in ET.parse(p).getroot().iter('testcase')]
-          found={c.get('name') for c in cases}
-          assert names <= found, 'SELLER_R0_MISSING_REQUIRED: '+str(names-found)
-          for c in cases:
-              if c.get('name') not in names: continue
-              assert not any(c.find(k) is not None for k in ('failure','error','skipped')), (
-                  'SELLER_R0_FAILED_OR_SKIPPED: '+str(c.get('name')))
-          print('SELLER_EDIT_R0R1_15_OF_15_REAL_POSTGRESQL_EXECUTED')
+          for suite, methods in required.items():
+              root = ET.parse(folder / ('TEST-' + suite + '.xml')).getroot()
+              assert root.get('name') == suite
+              cases = root.findall('testcase')
+              by_name = {c.get('name'): c for c in cases}
+              assert len(by_name) == len(cases)
+              for name in methods:
+                  assert name in by_name, (suite, name, 'MISSING')
+                  c = by_name[name]
+                  assert c.get('classname') == suite
+                  assert not any(c.find(t) is not None for t in ('skipped','failure','error')), (suite,name,'NOT_PASS')
+          print('ONBOARD_R1D_CANDIDATE_EVIDENCE_EXECUTED')
           PY
       - name: Preserve R0 PostgreSQL evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: rm-seller-edit-r0-pg-${{ github.sha }}
+          name: rm-seller-edit-r0-pg-${{ github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: target/surefire-reports/
-          if-no-files-found: warn
+          if-no-files-found: error

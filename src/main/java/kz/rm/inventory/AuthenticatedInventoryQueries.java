@@ -42,6 +42,39 @@ public class AuthenticatedInventoryQueries {
         return history.searchMovements(actor.userId(),tenant,filter,page,size);
     }
 
+    public Page<InventoryMovementDto> receipts(VerifiedActor actor,UUID tenant,UUID location,UUID item,
+            java.time.Instant from,java.time.Instant before,int page,int size){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.searchMovements(actor.userId(),tenant,new InventoryMovementSearch(location,item,"RECEIPT",from,before),page,size);
+    }
+    public InventoryMovementDto receipt(VerifiedActor actor,UUID tenant,UUID id){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.receipt(actor.userId(),tenant,id);
+    }
+    public Page<kz.rm.inventory.dto.StockTransferDto> transfers(VerifiedActor actor,UUID tenant,UUID location,UUID item,
+            java.time.Instant from,java.time.Instant before,int page,int size){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.transfers(actor.userId(),tenant,location,item,from,before,page,size);
+    }
+    public kz.rm.inventory.dto.StockTransferDetailDto transfer(VerifiedActor actor,UUID tenant,UUID id){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.transfer(actor.userId(),tenant,id);
+    }
+
+    public record ReservationView(UUID id,UUID tenantId,UUID orderId,UUID orderLineId,UUID locationId,UUID itemId,
+            java.math.BigDecimal quantity,InventoryReservationService.State state,
+            java.time.Instant createdAt,java.time.Instant updatedAt) {}
+
+    public Page<ReservationView> reservations(VerifiedActor actor,UUID tenant,UUID location,UUID item,UUID order,
+            InventoryReservationService.State state,int page,int size){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.reservations(actor.userId(),tenant,location,item,order,state,page,size);
+    }
+    public ReservationView reservation(VerifiedActor actor,UUID tenant,UUID id){
+        if(actor==null)throw new SecurityException("Verified actor required");
+        return history.reservation(actor.userId(),tenant,id);
+    }
+
     public Page<InventoryReservationEventDto> reservationHistory(
             VerifiedActor actor,UUID tenant,UUID reservationId,int page,int size) {
         if(actor==null)throw new SecurityException("Verified actor required");

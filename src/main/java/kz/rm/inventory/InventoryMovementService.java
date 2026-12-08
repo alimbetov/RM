@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.time.BusinessEventTime;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
@@ -11,9 +12,6 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.Arrays;
-import java.security.MessageDigest;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -64,8 +62,7 @@ public class InventoryMovementService {
             throw new IllegalArgumentException("Write-off reason only applies to write-off");
         if (tenantId==null || locationId==null || itemId==null
                 || requestKey==null || !requestKey.matches("[A-Za-z0-9_-]{8,100}")
-                || delta==null || delta.signum()==0 || delta.scale()>4
-                || delta.precision()>19 || reason==null)
+                || !RmValidationRules.fitsNumeric19_4(delta) || delta.signum()==0 || reason==null)
             throw new IllegalArgumentException("Invalid stock movement");
         if(reason==Reason.RECEIPT && delta.signum()<0 ||
                 reason==Reason.WRITE_OFF && delta.signum()>0)
@@ -73,14 +70,7 @@ public class InventoryMovementService {
 
         // Lock tenant-wide request key FIRST: a retry targeting another stock row
         // must see the existing request and fail deterministically, not on UNIQUE.
-        int stripe;
-        try {
-            stripe=Math.floorMod(Arrays.hashCode(MessageDigest.getInstance("SHA-256")
-                    .digest((tenantId+":"+requestKey).getBytes(StandardCharsets.UTF_8))),64);
-        } catch(Exception e) { throw new IllegalStateException("Cannot hash movement key",e); }
-        jdbc.queryForObject(
-                "SELECT bucket FROM crm.inv_movement_request_lock WHERE bucket=? FOR UPDATE",
-                Integer.class,stripe);
+        InventoryRequestLocks.lock(jdbc,tenantId,requestKey);
         // Same request must return its original immutable ledger entry.
         var recorded=jdbc.query("""
             SELECT id,location_id,item_id,delta_quantity,balance_before,balance_after,reason_code,
@@ -133,7 +123,7 @@ public class InventoryMovementService {
 
         BigDecimal before=balance.getFirst()[0],reserved=balance.getFirst()[1];
         BigDecimal after=before.add(delta);
-        if(after.precision()>19 || after.scale()>4 || after.signum()<0 ||
+        if(!RmValidationRules.fitsNumeric19_4(after) || after.signum()<0 ||
                 after.compareTo(reserved)<0)
             throw new IllegalArgumentException("Adjustment violates stock or reservations");
 
@@ -158,4 +148,11 @@ public class InventoryMovementService {
             throw new IllegalStateException("CANONICAL_NEW_SOURCE_ALREADY_PRESENT");
         return new Movement(id,tenantId,locationId,itemId,delta,before,after);
     }
+
+    // Invoked only through the authorized application boundary in an existing TX.
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    void fenceRequestBuckets(UUID tenant,java.util.List<String> keys){
+        InventoryRequestLocks.lockAll(jdbc,tenant,keys);
+    }
+
 }

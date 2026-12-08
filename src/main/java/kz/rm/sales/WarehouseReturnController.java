@@ -33,8 +33,8 @@ public class WarehouseReturnController {
     public record Resolve(@NotNull @PositiveOrZero Long expectedVersion,@NotNull SalesReturnQuarantineResolutionService.Action action,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}") String evidence,@NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}") String requestKey) {}
 
     @GetMapping
-    public List<SalesReturnQueryService.Summary> list(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,@RequestParam(required=false) SalesReturnState state,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
-        return sessions.withActor(NativeSessionCookie.require(request),a->queries.warehouseList(a,tenantId,warehouseId,state,page,size));
+    public List<SalesReturnQueryService.Summary> list(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID warehouseId,@RequestParam(required=false) SalesReturnState state,@RequestParam(required=false) UUID itemId,@RequestParam(required=false) UUID orderId,@RequestParam(defaultValue="0") @PositiveOrZero int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {
+        return sessions.withActor(NativeSessionCookie.require(request),a->queries.warehouseList(a,tenantId,warehouseId,state,itemId,orderId,page,size));
     }
 
     @GetMapping("/{returnId}")

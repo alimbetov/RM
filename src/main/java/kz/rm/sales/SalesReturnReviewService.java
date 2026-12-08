@@ -97,7 +97,7 @@ public class SalesReturnReviewService {
         if(reviewerId.equals(locked.buyerId()))
             throw new SecurityException("RETURN_SELF_APPROVAL_FORBIDDEN");
         if(!locked.policyVersion().equals(policyVersion))
-            throw new IllegalStateException("RETURN_POLICY_VERSION_CONFLICT");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_POLICY_VERSION_CONFLICT);
 
         String fingerprint=hash(reviewerId,returnId,target,expectedVersion,policyVersion);
         Prior prior=jdbc.query("""
@@ -112,7 +112,7 @@ public class SalesReturnReviewService {
                     !prior.fingerprint().equals(fingerprint) ||
                     !prior.state().equals(target.name()) ||
                     prior.version()!=expectedVersion)
-                throw new IllegalStateException("RETURN_DECISION_IDEMPOTENCY_CONFLICT");
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_DECISION_IDEMPOTENCY_CONFLICT);
             // The stored decision is an immutable receipt, not a new mutation;
             // return its originally committed version even if later steps occurred.
             return new Decision(tenant,returnId,target,expectedVersion+1,prior.id());
@@ -120,15 +120,15 @@ public class SalesReturnReviewService {
 
         SalesReturnState current=SalesReturnState.valueOf(locked.state());
         if(locked.version()!=expectedVersion)
-            throw new IllegalStateException("RETURN_REVIEW_VERSION_CONFLICT");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_REVIEW_VERSION_CONFLICT);
         if(!current.mayTransitionTo(target))
-            throw new IllegalStateException("RETURN_REVIEW_TRANSITION_FORBIDDEN");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_REVIEW_TRANSITION_FORBIDDEN);
         if(target==SalesReturnState.APPROVED){
             if(!UAT_POLICY.equals(policyVersion))
-                throw new IllegalStateException("RETURN_POLICY_UNAPPROVED");
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_POLICY_UNAPPROVED);
             Instant now=Instant.now();
             if(now.isAfter(locked.sourceHandoverAt().plus(UAT_ELIGIBILITY)))
-                throw new IllegalStateException("RETURN_UAT_ELIGIBILITY_EXPIRED");
+                throw new CommercialConflictException(CommercialConflictException.Code.RETURN_UAT_ELIGIBILITY_EXPIRED);
         }
 
         int updated=jdbc.update("""
@@ -136,7 +136,7 @@ public class SalesReturnReviewService {
                 SET state=?,row_version=row_version+1
                 WHERE tenant_id=? AND id=? AND state=? AND row_version=?
                 """,target.name(),tenant,returnId,current.name(),expectedVersion);
-        if(updated!=1)throw new IllegalStateException("RETURN_REVIEW_VERSION_CONFLICT");
+        if(updated!=1)throw new CommercialConflictException(CommercialConflictException.Code.RETURN_REVIEW_VERSION_CONFLICT);
         UUID eventId=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO crm.sales_return_event

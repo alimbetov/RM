@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public final class ReportDispatchEvidence {
     private ReportDispatchEvidence() {}
 
-    public static void verify(ApplicationContext ctx, MockMvc mvc, Cookie ownerCookie, Cookie readerCookie) throws Exception {
+    public static void verify(ApplicationContext ctx, MockMvc mvc, Cookie ownerCookie, Cookie readerCookie, Cookie csrf, String origin) throws Exception {
         var jdbc = ctx.getBean(JdbcTemplate.class);
         var manager = ctx.getBean(PlatformTransactionManager.class);
         var sessions = ctx.getBean(NativeSessionService.class);
@@ -69,6 +69,7 @@ public final class ReportDispatchEvidence {
             ctx.getBean(TenantCurrencyPolicyService.class).initialize(owner, tenant);
             return ctx.getBean(CalendarPolicyService.class).append(owner, tenant, "Etc/UTC", 0).version();
         });
+        qualifyAnalytics(mvc, tenant, calendar, readerCookie, csrf, origin);
         try (var issuer = new JourneySignedActorFixture()) {
             var operator = issuer.resolve(jdbc, users, operatorId);
             var worker = issuer.resolveEvtService(jdbc, users, workerId, JourneySignedActorFixture.ServiceToken.VALID);
@@ -97,15 +98,33 @@ public final class ReportDispatchEvidence {
                 .andExpect(jsonPath("$.items[0].instanceId").value(report.instance().toString()));
             mvc.perform(get(detail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.reportCode").value("RM-R02"));
-            mvc.perform(get(root+"/radar/reports").secure(true).cookie(readerCookie)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.signals[0].target.instanceId").value(report.instance().toString()));
+            var radar = new tools.jackson.databind.ObjectMapper().readTree(
+                mvc.perform(get(root+"/radar/reports").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.signals[0].target.instanceId").value(report.instance().toString()))
+                .andReturn().getResponse().getContentAsString());
+            var target=radar.path("signals").get(0).path("target");
+            String targetDetail="/api/v1/tenants/"+target.path("tenantId").asText()+"/reports/"+target.path("instanceId").asText();
+            assertEquals(detail,targetDetail);
+            mvc.perform(get(targetDetail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reportCode").value("RM-R02"));
+            try(var expected=report.open()){
+                mvc.perform(get(targetDetail+"/content").secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                    .andExpect(content().bytes(expected.readAllBytes()));
+            }
             // FAS route-level negative and pagination evidence on the existing real publication.
             var foreignRoot = "/api/v1/tenants/"+UUID.randomUUID();
             for(String suffix : List.of("/reports","/reports/"+report.instance(),
                     "/reports/"+report.instance()+"/content","/radar/reports")){
-                mvc.perform(get(root+suffix).secure(true)).andExpect(status().isUnauthorized());
+                mvc.perform(get(root+suffix).secure(true)).andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.status").value(401)).andExpect(jsonPath("$.code").isString());
+                mvc.perform(get(root+suffix).secure(true).header("Authorization","Bearer invalid"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"));
                 mvc.perform(get(foreignRoot+suffix).secure(true).cookie(readerCookie))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.status").value(403)).andExpect(jsonPath("$.code").isString());
             }
             for(String suffix : List.of("/reports","/radar/reports")){
                 String collection = suffix.equals("/reports")?"items":"signals";
@@ -162,6 +181,7 @@ public final class ReportDispatchEvidence {
                 return null;
             });
             assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isPresent());
+            mvc.perform(get(targetDetail).secure(true).cookie(readerCookie)).andExpect(status().isOk());
             // A second real publication, no notification required for catalog/Radar access.
             var second = materializer.prepareFile(operator, tenant, calendar,
                 LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1), "dispatch-second-"+tenant);
@@ -247,7 +267,52 @@ public final class ReportDispatchEvidence {
                 return null;
             });
             assertFalse(dispatch.approve(operator, tenant, event, readerId));
+            assertTrue(dispatch.deliver(operator, tenant, event, readerId).isEmpty());
             assertTrue(dispatch.readNative(sessions, readerCookie.getValue(), tenant, event).isEmpty());
+            // Retain the old effect as evidence without restoring visibility or creating a new one.
+            assertEquals(1L,jdbc.queryForObject("""
+                SELECT count(*) FROM reporting.int_report_inapp
+                WHERE tenant_id=? AND event_id=? AND recipient_id=?
+                """,Long.class,tenant,event,readerId));
+            // Publication belongs to the tenant, not to a recipient generation.
+            mvc.perform(get(detail).secure(true).cookie(readerCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.reportCode").value("RM-R02"));
         }
+    }
+
+    private static void qualifyAnalytics(MockMvc mvc, UUID tenant, long calendar, Cookie reader, Cookie csrf, String origin) throws Exception {
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String root="/api/v1/tenants/"+tenant+"/intelligence/metrics";
+        String scope="{\"metric\":\"BOOKED_ORDERS\",\"calendarVersion\":"+calendar+",\"period\":\"D\",\"anchor\":\"2026-01-02\",\"warehouses\":[]}";
+        String other=scope.replace("BOOKED_ORDERS","BOOKED_LINES");
+        String anchors="[\"2026-01-01\",\"2026-01-02\"]";
+        String window="{\"scope\":"+scope+",\"anchors\":"+anchors+"}";
+        String dashboard="{\"scopes\":["+scope+","+other+"],\"anchors\":"+anchors+"}";
+        java.util.function.BiFunction<String,String,org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder> post =
+            (path,body)->org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                .secure(true).cookie(reader,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
+                .contentType("application/json").content(body);
+        var history=mapper.readTree(mvc.perform(post.apply(root+"/window",window)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.points.length()").value(2)).andReturn().getResponse().getContentAsString());
+        var board=mapper.readTree(mvc.perform(post.apply(root+"/dashboard",dashboard)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.series.length()").value(2)).andReturn().getResponse().getContentAsString());
+        var first=board.path("series").get(0).path("window").path("points");
+        var second=board.path("series").get(1).path("window").path("points");
+        for(int i=0;i<2;i++){
+            var a=first.get(i).path("result");var b=second.get(i).path("result");
+            assertEquals(history.path("points").get(i).path("anchor"),first.get(i).path("anchor"));
+            assertEquals(a.path("sourceRevision"),b.path("sourceRevision"));
+            assertEquals(a.path("observedAt"),b.path("observedAt"));
+            assertEquals(a.path("period"),b.path("period"));
+            assertTrue(a.path("value").isNull());assertTrue(b.path("value").isNull());
+            assertEquals("MISSING",a.path("quality").asText());
+            assertEquals("MISSING",b.path("quality").asText());
+        }
+        assertEquals(first.get(0).path("result").path("observedAt"),first.get(1).path("result").path("observedAt"));
+        mvc.perform(post.apply(root+"/dashboard",dashboard.replace(other,scope))).andExpect(status().isBadRequest());
+        mvc.perform(post.apply(root+"/dashboard",dashboard.replace(other,other.replace("\"period\":\"D\"","\"period\":\"M\""))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post.apply(root.replace(tenant.toString(),UUID.randomUUID().toString())+"/dashboard",dashboard))
+            .andExpect(status().isForbidden());
     }
 }

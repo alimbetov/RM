@@ -53,7 +53,7 @@ jobs:
 
   postgres-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17
@@ -114,6 +114,11 @@ jobs:
           export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat "$RUNNER_TEMP/qr06b-classpath.txt")"
           rm -rf -- target
           mvn -B -ntp verify
+      - name: Require shared Seller Edit 38-case PostgreSQL evidence
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s .github/scripts -p 'test_rm_seller_edit_evidence.py'
+          python3 .github/scripts/rm_seller_edit_evidence.py --reports target/surefire-reports
       - name: Require I01 core and PostgreSQL qualification without skips
         run: |
           python3 - <<'PY'
@@ -158,6 +163,20 @@ jobs:
               },
               'kz.rm.iam.VirtualEnterpriseWorkforceSimulationTest': {
                   'enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer',
+              },
+              'kz.rm.autoorder.PublishedQrCheckoutQualificationTest': {
+                  'xdPublishedQrPriceVsCheckoutBothCommitOrdersPg',
+                  'xdPublishedQrHideVsCheckoutBothCommitOrdersPg',
+                  'xdPublishedQrRevokeVsCheckoutBothCommitOrdersPg',
+              },
+              'kz.rm.iam.IamNativeHttpQualificationTest': {
+                  'suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions',
+                  'readyPickerOffboardingAndRehireUseNativeHttp',
+                  'reversePickerOffboardingAndRehireUseNativeHttp',
+                  'xdTaskOffboardIndependentCommitOrdersPg',
+                  'xdCrmOffboardIndependentCommitOrdersAndKmsContinuityPg',
+                  'xdCommittedPickingDriftBlocksActivationPg',
+                  'reportDispatchRecoveryAndNativeBinaryPg',
               },
           }
           for suite, names in required.items():

@@ -31,7 +31,7 @@ public class RmNativeHttpSecurity {
             CookieCsrfTokenRepository csrf,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.qualification-enabled:false}") boolean qualification,
             @org.springframework.beans.factory.annotation.Value("${rm.security.native.origin:}") String origin) throws Exception {
-        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**","/api/v1/tenants/*/tasks/**","/api/v1/tenants/*/employees/**","/api/v1/tenants/*/intelligence/**","/api/v1/tenants/*/reports/**","/api/v1/tenants/*/radar/**")
+        http.securityMatcher("/api/v1/iam/**","/api/v1/tenants/*/iam/**","/api/v1/tenants/*/organization/**","/api/v1/tenants/*/crm/**","/api/v1/reference/kato/**","/api/v1/tenants/*/catalog/**","/api/v1/tenants/*/storefront/**","/api/v1/tenants/*/files/**","/api/v1/tenants/*/sales/**","/api/v1/tenants/*/inventory/**","/api/v1/tenants/*/fx/**","/api/v1/buyer/**","/api/v1/reference/fx/**","/api/v1/tenants/*/tasks/**","/api/v1/tenants/*/employees/**","/api/v1/tenants/*/intelligence/**","/api/v1/tenants/*/reports/**","/api/v1/tenants/*/radar/**","/api/v1/tenants/*/notifications/**")
             .csrf(c->c.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .requestCache(c->c.disable())
@@ -39,6 +39,9 @@ public class RmNativeHttpSecurity {
             .authorizeHttpRequests(a->{
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/notifications",
+                        "/api/v1/tenants/{tenantId}/notifications/unread-count",
+                        "/api/v1/tenants/{tenantId}/notifications/{notificationId}",
                         "/api/v1/tenants/{tenantId}/reports",
                         "/api/v1/tenants/{tenantId}/reports/{instanceId}",
                         "/api/v1/tenants/{tenantId}/reports/{instanceId}/content",
@@ -57,7 +60,10 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview",
                         "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/notifications/{notificationId}/read",
                         "/api/v1/tenants/{tenantId}/intelligence/metrics/query",
+                        "/api/v1/tenants/{tenantId}/intelligence/metrics/window",
+                        "/api/v1/tenants/{tenantId}/intelligence/metrics/dashboard",
                         "/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern",
                         "/api/v1/tenants/{tenantId}/intelligence/conclusions/factors").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
@@ -151,11 +157,16 @@ public class RmNativeHttpSecurity {
                     a.requestMatchers(org.springframework.http.HttpMethod.PUT,
                         "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/tenants/{tenantId}/sales/packaging-catalog",
+                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging",
+                        "/api/v1/buyer/orders/{publicRef}/packaging",
                         "/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
                         "/api/v1/reference/fx/nbrk/{currency}",
                         "/api/v1/reference/fx/nbrk/{currency}/revisions",
                         "/api/v1/tenants/{tenantId}/fx/auto/policy-revisions",
                         "/api/v1/tenants/{tenantId}/fx/auto/activations",
+                        "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration",
+                        "/api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/positions",
                         "/api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
@@ -178,17 +189,26 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/sales/orders",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
+                        "/api/v1/tenants/{tenantId}/sales/price-proposals",
                         "/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}",
                         "/api/v1/tenants/{tenantId}/inventory/positions",
                         "/api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",
                         "/api/v1/tenants/{tenantId}/inventory/movements",
+                        "/api/v1/tenants/{tenantId}/inventory/receipts",
+                        "/api/v1/tenants/{tenantId}/inventory/receipts/{receiptId}",
+                        "/api/v1/tenants/{tenantId}/inventory/transfers",
+                        "/api/v1/tenants/{tenantId}/inventory/transfers/{transferId}",
+                        "/api/v1/tenants/{tenantId}/inventory/reservations",
+                        "/api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}",
                         "/api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",
                         "/api/v1/tenants/{tenantId}/inventory/stocktakes",
                         "/api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}",
                         "/api/v1/tenants/{tenantId}/inventory/settings",
                         "/api/v1/buyer/orders",
+                        "/api/v1/buyer/price-proposals",
                         "/api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
+                        "/api/v1/tenants/{tenantId}/sales/orders",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",

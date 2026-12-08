@@ -24,6 +24,12 @@ public class AuthenticatedCrmQueries {
     public CrmCustomerService.Contact getContact(VerifiedActor actor,UUID tenant,UUID contact) {
         return service.getContact(id(actor),tenant,contact);
     }
+    /** Internal preflight only; not a controller response or a buyer identity.
+     * Must be revalidated in the actual checkout transaction.
+     */
+    public CrmCustomerService.Contact manualOrderContact(VerifiedActor actor,UUID tenant,UUID customer,UUID contact) {
+        return service.manualOrderContact(id(actor),tenant,customer,contact);
+    }
     public boolean hasEmailConsent(VerifiedActor actor,UUID tenant,UUID contact,String purpose) {
         return service.hasEmailConsent(id(actor),tenant,contact,purpose);
     }

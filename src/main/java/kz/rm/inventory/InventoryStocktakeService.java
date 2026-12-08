@@ -1,5 +1,6 @@
 package kz.rm.inventory;
 
+import kz.rm.validation.RmValidationRules;
 import kz.rm.inventory.dto.InventoryStocktakeDto;
 import org.springframework.jdbc.core.JdbcTemplate;
 import kz.rm.intelligence.CanonicalFactAppender;
@@ -14,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -98,8 +98,7 @@ class InventoryStocktakeService {
     InventoryStocktakeDto count(UUID tenant,UUID id,UUID item,BigDecimal counted,
                                 long expectedLineVersion,UUID actor) {
         if(tenant==null||id==null||item==null||actor==null||expectedLineVersion<0
-                ||counted==null||counted.signum()<0||counted.scale()>4
-                ||counted.precision()>19)
+                ||!RmValidationRules.fitsNumeric19_4(counted)||counted.signum()<0)
             throw new IllegalArgumentException("Invalid counted physical quantity");
         Header header=lockHeader(tenant,id);
         if(!"OPEN".equals(header.status()))
@@ -281,16 +280,7 @@ class InventoryStocktakeService {
     private void requestLock(UUID tenant,String key) {
         if(key==null||!key.matches("[A-Za-z0-9_-]{8,100}"))
             throw new IllegalArgumentException("Invalid stocktake key");
-        int stripe;
-        try {
-            stripe=Math.floorMod(Arrays.hashCode(MessageDigest.getInstance("SHA-256")
-                    .digest((tenant+":"+key).getBytes(StandardCharsets.UTF_8))),64);
-        }catch(java.security.NoSuchAlgorithmException e){
-            throw new IllegalStateException("SHA-256 unavailable",e);
-        }
-        jdbc.queryForObject("""
-                SELECT bucket FROM crm.inv_movement_request_lock WHERE bucket=? FOR UPDATE
-                """,Integer.class,stripe);
+        InventoryRequestLocks.lock(jdbc,tenant,key);
     }
     private static String fingerprint(UUID location,List<UUID> ordered) {
         StringBuilder b=new StringBuilder(location.toString());

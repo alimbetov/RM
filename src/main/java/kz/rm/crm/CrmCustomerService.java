@@ -148,6 +148,34 @@ public class CrmCustomerService {
     }
 
     /**
+     * Internal seller order contact admission. No IAM identity is asserted by a
+     * CRM contact or address. For an independent preflight, release this
+     * transaction before acquiring IAM email stripes and checkout locks.
+     * A future checkout must repeat this admission after its exclusive
+     * workspace fence; never upgrade this method's workspace SHARE lock.
+     */
+    @Transactional
+    Contact manualOrderContact(UUID actorId,UUID tenantId,UUID customerId,UUID contactId) {
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.SALES_ORDER_CREATE);
+        authorization.requireForCommand(actorId,tenantId,DomainPermission.CRM_PII_READ);
+        if(customerId==null||contactId==null)throw new IllegalArgumentException("Customer and contact required");
+        String customerState=jdbc.query("""
+            SELECT status FROM crm.customer WHERE tenant_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenantId,customerId);
+        if(!"ACTIVE".equals(customerState))
+            throw new CrmNotFoundException(CrmNotFoundException.Code.CUSTOMER_NOT_FOUND,"Customer not found in tenant");
+        String contactState=jdbc.query("""
+            SELECT status FROM crm.contact WHERE tenant_id=? AND customer_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?rs.getString(1):null,tenantId,customerId,contactId);
+        if(!"ACTIVE".equals(contactState))
+            throw new CrmNotFoundException(CrmNotFoundException.Code.CONTACT_NOT_FOUND,"Contact not found in tenant");
+        Contact contact=getContact(actorId,tenantId,contactId);
+        if(!customerId.equals(contact.customerId())||contact.email()==null||contact.email().isBlank())
+            throw new IllegalArgumentException("Active customer email contact required");
+        return contact;
+    }
+
+    /**
      * Append-only consent evidence. Never assume creating a contact implies marketing consent.
      * Campaign dispatch still needs a fresh, locked eligibility check and an outbox.
      */

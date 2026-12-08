@@ -570,4 +570,181 @@ class CatalogQualificationTest {
                 .getContent().getFirst().amount()).isEqualByComparingTo("1");
     }
 
+
+    @Test void sellerEditR0EnforcedOwnerHasNoImplicitCatalogWriteOrPriceGrant() {
+        var t=tenant(); UUID editorId=user(); member(t,editorId);
+        grant(t,editorId,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE);
+        var editor=verified(editorId); var owner=verified(t.owner());
+        var product=commands.createDraft(editor,t.tenant(),"R0-OWNER-GRANTS",
+                CatalogItem.Kind.PRODUCT,"ru","Explicit grants",null);
+        assertThatThrownBy(()->commands.createDraft(owner,t.tenant(),"R0-OWNER-DENIED",
+                CatalogItem.Kind.PRODUCT,"ru","Denied",null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->commands.addPriceRevision(owner,t.tenant(),product.id(),
+                BigDecimal.ONE,"KZT",Instant.parse("2026-11-01T00:00:00Z"),0))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->groups.appendNode(owner,t.tenant(),CatalogItem.Kind.PRODUCT,
+                "R0-OWNER-GROUP","Denied",null,0)).isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item WHERE tenant_id=?",
+                Integer.class,t.tenant())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                Long.class,t.tenant(),product.id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_price WHERE tenant_id=?",
+                Integer.class,t.tenant())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_node WHERE tenant_id=?",
+                Integer.class,t.tenant())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+                Integer.class,t.tenant(),product.id())).isEqualTo(1);
+        // The explicit employee grant, not membership ownership, permits pricing.
+        assertThat(commands.addPriceRevision(editor,t.tenant(),product.id(),
+                BigDecimal.ONE,"KZT",Instant.parse("2026-11-01T00:00:00Z"),0).rowVersion()).isEqualTo(1);
+    }
+
+
+    @Test void sellerEditR0PgCatalogNumericBoundariesRejectBeforeSqlWithoutVersionChange() throws Exception {
+        try(var connection=java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(
+                    connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=tenant(); UUID staff=user(); member(t,staff);
+        grant(t,staff,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE);
+        var actor=verified(staff);
+        var item=commands.createDraft(actor,t.tenant(),"R0-NUMERIC",CatalogItem.Kind.PRODUCT,"ru","Numeric",null);
+        BigDecimal max=new BigDecimal("999999999999999.9999");
+        var priced=commands.addPriceRevision(actor,t.tenant(),item.id(),max,"KZT",
+                Instant.parse("2026-11-01T00:00:00Z"),0);
+        assertThat(priced.rowVersion()).isEqualTo(1);
+        for(BigDecimal invalid:java.util.List.of(new BigDecimal("1000000000000000"),
+                new BigDecimal("1E+15"),new BigDecimal("0.00001"),new BigDecimal("-0.0001"),
+                new BigDecimal(java.math.BigInteger.ONE,Integer.MIN_VALUE))) {
+            assertThatThrownBy(()->commands.addPriceRevision(actor,t.tenant(),item.id(),invalid,"KZT",
+                    Instant.parse("2026-11-02T00:00:00Z"),1))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid effective price");
+        }
+        assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
+                BigDecimal.class,t.tenant(),item.id())).isEqualByComparingTo(max);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                Long.class,t.tenant(),item.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_item_event WHERE tenant_id=? AND item_id=?",
+                Integer.class,t.tenant(),item.id())).isEqualTo(2);
+        assertThat(commands.addPriceRevision(actor,t.tenant(),item.id(),BigDecimal.ZERO,"KZT",
+                Instant.parse("2026-11-02T00:00:00Z"),1).rowVersion()).isEqualTo(2);
+    }
+
+    @Test void sellerEditR0PgHistoricalCategoryAssignmentIsNotCurrentHeadFence() throws Exception {
+        try(var connection=java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(
+                    connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+        var t=tenant(); UUID staff=user(); member(t,staff);
+        grant(t,staff,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE);
+        var actor=verified(staff);
+        var item=commands.createDraft(actor,t.tenant(),"R0-GROUP-HEAD",CatalogItem.Kind.PRODUCT,"ru","Group",null);
+        var first=groups.appendNode(actor,t.tenant(),CatalogItem.Kind.PRODUCT,"R0-HEAD","First",null,0);
+        var next=groups.appendNode(actor,t.tenant(),CatalogItem.Kind.PRODUCT,"R0-HEAD","Next",null,1);
+        // Existing ordinary contract intentionally accepts an immutable historical node.
+        // This is a characterization test, not proof that an import current-head fence exists.
+        var assigned=groups.assign(actor,t.tenant(),item.id(),first.id(),0);
+        assertThat(assigned.groupId()).isEqualTo(first.id());
+        assertThat(jdbc.queryForObject("SELECT max(revision) FROM crm.cat_group_node WHERE tenant_id=? AND kind='PRODUCT' AND group_code='R0-HEAD'",
+                Long.class,t.tenant())).isEqualTo(next.revision());
+        assertThat(jdbc.queryForObject("SELECT group_id FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND revision=1",
+                UUID.class,t.tenant(),item.id())).isEqualTo(first.id());
+    }
+
+
+    @Autowired org.springframework.transaction.PlatformTransactionManager groupFenceTx;
+
+    private void groupFencePgOnly() throws Exception {
+        try(var connection=java.util.Objects.requireNonNull(jdbc.getDataSource()).getConnection()){
+            org.junit.jupiter.api.Assumptions.assumeTrue(connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
+    }
+    private void waitGroupBlock(int waiting,int holding) throws InterruptedException {
+        long until=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+        do{
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT ? = ANY(pg_blocking_pids(?))",
+                    Boolean.class,holding,waiting)))return;
+            Thread.sleep(25);
+        }while(System.nanoTime()<until);
+        throw new AssertionError("Missing PostgreSQL group fence wait");
+    }
+    private void awaitGroupBarrier(java.util.concurrent.CountDownLatch signal){
+        try{
+            if(!signal.await(15,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Group fence barrier timeout");
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}
+    }
+    @Test void sellerR0PgCurrentGroupAssignmentWinsBeforeAppend() throws Exception {
+        groupFencePgOnly();var t=tenant();UUID x=user(),y=user();member(t,x);member(t,y);
+        grant(t,x,DomainPermission.CATALOG_WRITE);grant(t,y,DomainPermission.CATALOG_WRITE);
+        var a=verified(x);var b=verified(y);
+        var node=groups.appendNode(a,t.tenant(),CatalogItem.Kind.PRODUCT,"CURRENT-RACE-A","First",null,0);
+        var item=commands.createDraft(a,t.tenant(),"CURRENT-RACE-A",CatalogItem.Kind.PRODUCT,"ru","Product",null);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(groupFenceTx);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.setTimeout(30);
+        var held=new java.util.concurrent.CountDownLatch(1);var release=new java.util.concurrent.CountDownLatch(1);
+        var ap=new java.util.concurrent.CompletableFuture<Integer>();var bp=new java.util.concurrent.CompletableFuture<Integer>();
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var assign=pool.submit(()->tx.execute(status->{
+                ap.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                var result=groups.assignCurrent(a,t.tenant(),item.id(),node.id(),0);
+                held.countDown();awaitGroupBarrier(release);return result;
+            }));
+            awaitGroupBarrier(held);
+            var append=pool.submit(()->tx.execute(status->{
+                bp.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                return groups.appendNode(b,t.tenant(),CatalogItem.Kind.PRODUCT,"CURRENT-RACE-A","Second",null,1);
+            }));
+            waitGroupBlock(bp.get(8,java.util.concurrent.TimeUnit.SECONDS),ap.get(8,java.util.concurrent.TimeUnit.SECONDS));
+            release.countDown();
+            assertThat(assign.get(20,java.util.concurrent.TimeUnit.SECONDS).groupId()).isEqualTo(node.id());
+            assertThat(append.get(20,java.util.concurrent.TimeUnit.SECONDS).revision()).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT group_id FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=? AND revision=1",
+                    UUID.class,t.tenant(),item.id())).isEqualTo(node.id());
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+    @Test void sellerR0PgCurrentGroupAppendWinsAndStaleAssignmentDenied() throws Exception {
+        groupFencePgOnly();var t=tenant();UUID x=user(),y=user();member(t,x);member(t,y);
+        grant(t,x,DomainPermission.CATALOG_WRITE);grant(t,y,DomainPermission.CATALOG_WRITE);
+        var a=verified(x);var b=verified(y);
+        var node=groups.appendNode(a,t.tenant(),CatalogItem.Kind.PRODUCT,"CURRENT-RACE-B","First",null,0);
+        var item=commands.createDraft(a,t.tenant(),"CURRENT-RACE-B",CatalogItem.Kind.PRODUCT,"ru","Product",null);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(groupFenceTx);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tx.setTimeout(30);
+        var held=new java.util.concurrent.CountDownLatch(1);var release=new java.util.concurrent.CountDownLatch(1);
+        var ap=new java.util.concurrent.CompletableFuture<Integer>();var bp=new java.util.concurrent.CompletableFuture<Integer>();
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var append=pool.submit(()->tx.execute(status->{
+                ap.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                var result=groups.appendNode(a,t.tenant(),CatalogItem.Kind.PRODUCT,"CURRENT-RACE-B","Second",null,1);
+                held.countDown();awaitGroupBarrier(release);return result;
+            }));
+            awaitGroupBarrier(held);
+            var assign=pool.submit(()->{
+                try{
+                    tx.execute(status->{
+                        bp.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        return groups.assignCurrent(b,t.tenant(),item.id(),node.id(),0);
+                    });
+                    return false;
+                }catch(CatalogGroupConflictException e){
+                    assertThat(e.code()).isEqualTo(CatalogGroupConflictException.Code.CAT_GROUP_STALE_REVISION);return true;
+                }
+            });
+            waitGroupBlock(bp.get(8,java.util.concurrent.TimeUnit.SECONDS),ap.get(8,java.util.concurrent.TimeUnit.SECONDS));
+            release.countDown();
+            var current=append.get(20,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(assign.get(20,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_group_assignment WHERE tenant_id=? AND item_id=?",
+                    Integer.class,t.tenant(),item.id())).isZero();
+            var result=tx.execute(status->groups.assignCurrent(b,t.tenant(),item.id(),current.id(),0));
+            assertThat(result.groupId()).isEqualTo(current.id());
+            // Historical assignment remains an explicitly supported ordinary operation.
+            assertThat(groups.assign(b,t.tenant(),item.id(),node.id(),1).groupId()).isEqualTo(node.id());
+        }finally{release.countDown();pool.shutdownNow();}
+    }
+
 }

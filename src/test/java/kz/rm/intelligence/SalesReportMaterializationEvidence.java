@@ -336,6 +336,7 @@ public final class SalesReportMaterializationEvidence {
             assertThat(window.getLast().value()).isNotNull();
         }
         assertBatchParity(actor,tenant,calendar,last,accounting.currency());
+        gazOrdinaryWindowParity(actor,tenant,queries,from,last,report,gen,active.activeProof(),true);
         System.out.println("RM_R02_REAL_MIXED_ROUTE_ORACLE_PASS l0=2 l3=2 amount=225 orders=1");
         new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->
             historicalOrder(tenant,template,from,accounting.currency(),"25"));
@@ -351,10 +352,113 @@ public final class SalesReportMaterializationEvidence {
             assertThat(point.quality()).isEqualTo(DataQuality.PARTIAL);
         }
         assertBatchParity(actor,tenant,calendar,last,accounting.currency());
+        gazOrdinaryWindowParity(actor,tenant,queries,from,last,late,gen,active.activeProof(),false);
         assertThat(late.sha256()).isNotEqualTo(report.sha256());
         assertStatisticalView(late,tenant,"250");
         System.out.println("RM_R02_LATE_FACT_STALE_ROUTE_ORACLE_PASS amount=250 orders=2");
     }
+    /** Isolated qualification-only historical owner fixture; no production admission.
+     * Call after all ordinary commercial count assertions have finished. */
+    public void gazNativeDashboardL3(org.springframework.test.web.servlet.MockMvc mvc,
+            jakarta.servlet.http.Cookie owner,jakarta.servlet.http.Cookie csrf,String origin,
+            UUID tenant,long calendar,UUID template,LocalDate day)throws Exception{
+        var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
+        tx.executeWithoutResult(status->historicalOrder(tenant,template,day,"KZT","225"));
+        var gen=UUID.randomUUID();
+        var l1=context.getBean(L1ProjectionService.class);
+        var l2=context.getBean(L2ProjectionService.class);
+        var l3=context.getBean(L3RollupService.class);
+        var coverage=context.getBean(MultidimensionalCoverageService.class);
+        l1.open(tenant,gen,calendar,day,day.plusDays(1));
+        l1.advance(tenant,gen,500);l2.open(tenant,gen);l2.advance(tenant,gen,500);
+        l3.refresh(tenant,gen,PeriodResolver.Code.D,day);
+        var proof=coverage.prove(tenant,gen);
+        assertThat(proof.parity()).isTrue();
+        UUID previous=jdbc.query("SELECT generation_id FROM crm.int_active_generation WHERE tenant_id=? AND projection_code='L3'",
+            rs->rs.next()?rs.getObject(1,UUID.class):null,tenant);
+        var active=coverage.activate(tenant,gen,proof.id(),previous);
+        assertThat(coverage.status(tenant,gen,active.activeProof())).isEqualTo(MultidimensionalCoverageService.Status.CURRENT);
+        String scope="{\"metric\":\"BOOKED_ORDERS\",\"calendarVersion\":"+calendar+
+            ",\"period\":\"D\",\"anchor\":\""+day+"\",\"warehouses\":[]}";
+        String amount=scope.replace("BOOKED_ORDERS","BOOKED_AMOUNT").replace("\"warehouses\":[]","\"warehouses\":[],\"currency\":\"KZT\"");
+        String body="{\"scopes\":["+scope+","+amount+"],\"anchors\":[\""+day+"\"]}";
+        String path="/api/v1/tenants/"+tenant+"/intelligence/metrics/dashboard";
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        long priorRevision=-1;
+        for(boolean current:new boolean[]{true,false}){
+            if(!current){
+                tx.executeWithoutResult(status->historicalOrder(tenant,template,day,"KZT","25"));
+                assertThat(coverage.status(tenant,gen,active.activeProof())).isEqualTo(MultidimensionalCoverageService.Status.STALE);
+            }
+            var board=mapper.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                .secure(true).cookie(owner,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
+                .contentType("application/json").content(body))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsString());
+            var series=board.path("series");
+            assertThat(series.size()).isEqualTo(2);
+            var orders=series.get(0).path("window").path("points").get(0).path("result");
+            var money=series.get(1).path("window").path("points").get(0).path("result");
+            assertThat(orders.path("value").decimalValue()).isEqualByComparingTo(current?"1":"2");
+            assertThat(money.path("value").decimalValue()).isEqualByComparingTo(current?"225":"250");
+            assertThat(orders.path("observedAt")).isEqualTo(money.path("observedAt"));
+            assertThat(orders.path("sourceRevision")).isEqualTo(money.path("sourceRevision"));
+            long revision=orders.path("sourceRevision").asLong();
+            assertThat(revision).isGreaterThan(priorRevision);priorRevision=revision;
+            for(var result:java.util.List.of(orders,money)){
+                assertThat(result.path("quality").asText()).isEqualTo("PARTIAL");
+                assertThat(result.path("route").asText()).isEqualTo(current?"L3":"L0");
+                if(current){
+                    assertThat(result.path("generation").asText()).isEqualTo(gen.toString());
+                    assertThat(result.path("proof").asText()).isEqualTo(active.activeProof().toString());
+                }else{
+                    assertThat(result.path("reason").asText()).isEqualTo("PROOF_STALE");
+                    assertThat(result.path("generation").isNull()).isTrue();
+                    assertThat(result.path("proof").isNull()).isTrue();
+                }
+            }
+        }
+        System.out.println("RM_GAZ_NATIVE_L3_STALE_FALLBACK_CANDIDATE_PASS");
+    }
+
+    /** Ordinary dashboard reader (not report-only batch) against the qualified
+     * closed-month report and independent populated fixture expectations. */
+    private void gazOrdinaryWindowParity(VerifiedActor actor,UUID tenant,
+            java.util.List<AuthorizedAnalyticalReadService.Query> queries,LocalDate from,LocalDate last,
+            ReportSourceManifest manifest,UUID generation,UUID proof,boolean current){
+        var windows=reader.readMetricWindows(actor,tenant,queries,java.util.List.of(from,last));
+        assertThat(windows).hasSize(2);
+        var observed=windows.getFirst().getFirst().observedAt();
+        var revision=windows.getFirst().getFirst().sourceRevision();
+        for(int i=0;i<queries.size();i++){
+            var points=windows.get(i);
+            assertThat(points).hasSize(2);
+            for(int j=0;j<2;j++){
+                var point=points.get(j);
+                var expected=manifest.windows().stream().filter(w->w.getFirst().metric()==point.metric())
+                    .findFirst().orElseThrow().get(22+j);
+                assertThat(point).usingRecursiveComparison().ignoringFields("observedAt").isEqualTo(expected);
+                assertThat(point.observedAt()).isEqualTo(observed);
+                assertThat(point.sourceRevision()).isEqualTo(revision);
+            }
+            var first=points.getFirst();
+            boolean money=first.metric()==AuthorizedAnalyticalReadService.Metric.BOOKED_AMOUNT;
+            assertThat(first.value()).isEqualByComparingTo(current?(money?"225":"1"):(money?"250":"2"));
+            assertThat(first.quality()).isEqualTo(DataQuality.PARTIAL);
+            assertThat(first.route()).isEqualTo(current?AuthorizedAnalyticalReadService.Route.L3:AuthorizedAnalyticalReadService.Route.L0);
+            if(current){
+                assertThat(first.generation()).isEqualTo(generation);
+                assertThat(first.proof()).isEqualTo(proof);
+            }else{
+                assertThat(first.generation()).isNull();
+                assertThat(first.proof()).isNull();
+                assertThat(first.reason()).isEqualTo("PROOF_STALE");
+            }
+            assertThat(points.getLast().route()).isEqualTo(AuthorizedAnalyticalReadService.Route.L0);
+        }
+        System.out.printf("RM_GAZ_ORDINARY_WINDOW_PARITY_PASS current=%s revision=%d%n",current,revision);
+    }
+
     private void assertStatisticalView(ReportSourceManifest manifest,UUID tenant,String previousAmount){
         var metric=AuthorizedAnalyticalReadService.Metric.BOOKED_AMOUNT;
         var all=ReportStatisticalView.select(manifest,metric,ReportStatisticalView.Range.M24);

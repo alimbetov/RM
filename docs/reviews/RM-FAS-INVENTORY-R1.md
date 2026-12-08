@@ -33,3 +33,7 @@ Extend required ready-picker Native HTTP journey with successful cancellation, b
 
 ## R02-Q6.4A — mandatory HTTP evidence candidate
 Existing W3 PostgreSQL workflow now separately executes full reconciliation lifecycle, ready-picker journey and frozen route/Commerce parity; preserves fresh XML and SHA/run/attempt/report hash and rejects absent or skipped cases. No gate removed or weakened. Execution pending.
+
+## GAZ-01 §34.27 — InventoryStockController reviewed contract candidate
+
+Parent `e1a5f7b243b71edcfd54ce23ece3e7fe8568c93c`. Eight existing routes (4 read, 4 command) were missing from all eight authored Native documents loaded by exporter. Added Foundation authoring and mandatory record-shape/parameter parity for InventoryStockController. 8/8 static route membership and unique 100 Foundation operation IDs verified. No new routes or business effects. Historical 14 stocktake/reconciliation contracts retained; total reviewed Inventory contracts 22, not full module denominator. No local Java/PG execution or accepted exact-SHA evidence. No AUDITED promotion. FE-BPA-010–013 discovery remains open. Qualification pending.

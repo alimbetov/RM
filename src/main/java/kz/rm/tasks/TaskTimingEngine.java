@@ -359,6 +359,37 @@ final class TaskTimingEngine {
         return classify(true,dates);
     }
 
+    // Only for prepareIndexedProjection's materialized, fully admitted page.
+    // These are the same date facts as projectedRelation, computed from the
+    // already selected rows rather than querying the underlying tables again.
+    static String indexedPageRelation(){
+        String dates="""
+            SELECT k.id,k.status,k.due_at,k.row_version,k.created_at,k.title,k.assignee_user_id,
+                   k.created_by,k.tenant_id,c.evaluated_at,
+                   CASE WHEN k.completion_structural_code='VALID' AND k.completion_candidate_at>c.evaluated_at
+                        THEN 'AFTER_CUTOFF' ELSE k.completion_structural_code END AS completion_evidence,
+                   CASE WHEN k.completion_structural_code='VALID' AND k.completion_candidate_at<=c.evaluated_at
+                        THEN k.completion_candidate_at END AS completed_at,
+                   k.original_due_at,k.original_evidence,k.deadline_changed,k.selected_date
+            FROM page_keys k CROSS JOIN (SELECT CAST(? AS TIMESTAMP(6) WITH TIME ZONE) AS evaluated_at) c
+            """;
+        // The indexed candidate admits only VALID terminal EARLY_50 rows.
+        // Compute exact numeric facts once, avoiding repeated general classification.
+        return """
+            WITH indexed_facts AS MATERIALIZED (
+                SELECT dt.*, %s AS d, %s AS p, %s AS e, %s AS saved
+                FROM (%s) dt
+            )
+            SELECT f.*, 'EARLY_50' AS timeliness, 'EARLY' AS direction,
+                   saved AS magnitude_micros, CAST(NULL AS VARCHAR) AS severity,
+                   CASE WHEN original_evidence='UNKNOWN' THEN 'UNKNOWN'
+                        WHEN original_evidence='KNOWN_NO_DEADLINE' THEN 'NO_DEADLINE'
+                        WHEN completed_at>original_due_at THEN 'LATE' ELSE 'ON_TIME' END AS original_outcome
+            FROM indexed_facts f
+            """.formatted(signedMicros(true,"evaluated_at","due_at"),signedMicros(true,"created_at","due_at"),
+                signedMicros(true,"created_at","completed_at"),signedMicros(true,"completed_at","due_at"),dates);
+    }
+
     private static String originalValidity(){
         return """
             CASE WHEN ev.event_count=CAST(t.row_version AS NUMERIC(30,0))+1
@@ -390,6 +421,67 @@ final class TaskTimingEngine {
     // Owner-only point computation: no user-visible read or cutoff.
     // Binds event tenant/task, item tenant/task/version.
     static String projectionPoint(){return projectionSource(true);}
+
+    // Qualification-only delta over a previously valid, contiguous projection
+    // and the two adjacent immutable owner events. No history aggregation.
+    // Unknown/invalid evidence or a missing/stale base uses projectionPoint.
+    static String projectionDelta(){
+        return """
+            WITH scope AS MATERIALIZED (
+                SELECT CAST(? AS BIGINT) AS generation,CAST(? AS VARCHAR) AS policy_version,
+                       CAST(? AS UUID) AS tenant_id,CAST(? AS UUID) AS task_id,
+                       CAST(? AS BIGINT) AS source_version
+            ), locked_task AS MATERIALIZED (
+                SELECT t.* FROM crm.task_item t
+                WHERE t.tenant_id=(SELECT tenant_id FROM scope)
+                  AND t.id=(SELECT task_id FROM scope)
+                  AND t.row_version=(SELECT source_version FROM scope)
+                FOR UPDATE
+            ), current_event AS MATERIALIZED (
+                SELECT ev.* FROM crm.task_event ev
+                WHERE ev.tenant_id=(SELECT tenant_id FROM scope)
+                  AND ev.task_id=(SELECT task_id FROM scope)
+                  AND ev.new_version=(SELECT source_version FROM scope)
+            ), previous_event AS MATERIALIZED (
+                SELECT ev.* FROM crm.task_event ev
+                WHERE ev.tenant_id=(SELECT tenant_id FROM scope)
+                  AND ev.task_id=(SELECT task_id FROM scope)
+                  AND ev.new_version=(SELECT source_version-1 FROM scope)
+            )
+            SELECT t.row_version,
+                   CASE WHEN e.to_state IN ('COMPLETED','ARCHIVED') THEN 'VALID'
+                        ELSE 'NOT_APPLICABLE' END AS structural_code,
+                   CASE WHEN e.action_code='COMPLETED' THEN e.occurred_at
+                        WHEN e.action_code='ARCHIVED' THEN p.completion_candidate_at
+                        ELSE NULL END AS completion_candidate_at,
+                   p.original_evidence,p.original_due_at,
+                   (p.deadline_changed OR e.action_code='DUE_DATE_CHANGED') AS deadline_changed
+            FROM scope b
+            JOIN locked_task t ON t.tenant_id=b.tenant_id AND t.id=b.task_id AND t.row_version=b.source_version
+            JOIN crm.task_timing_projection p ON p.tenant_id=t.tenant_id AND p.task_id=t.id
+                AND p.generation=b.generation AND p.policy_version=b.policy_version AND p.source_version=t.row_version-1
+            JOIN current_event e ON e.tenant_id=t.tenant_id AND e.task_id=t.id
+                AND e.new_version=t.row_version
+            JOIN previous_event prior ON prior.tenant_id=t.tenant_id AND prior.task_id=t.id
+                AND prior.new_version=p.source_version
+            WHERE t.row_version>0
+              AND e.previous_version=p.source_version AND e.from_state=prior.to_state
+              AND e.to_state=t.status AND (%s)
+              AND p.original_evidence IN ('KNOWN','KNOWN_NO_DEADLINE')
+              AND p.deadline_changed IS NOT NULL
+              AND ((e.from_state IN ('OPEN','IN_PROGRESS','BLOCKED','QUEUED')
+                    AND p.completion_structural_code='NOT_APPLICABLE')
+                   OR (e.action_code='ARCHIVED' AND p.completion_structural_code='VALID'
+                       AND p.completion_candidate_at>=t.created_at))
+              AND (e.action_code<>'COMPLETED' OR e.occurred_at>=t.created_at)
+              AND ((e.action_code='DUE_DATE_CHANGED' AND e.next_due_at IS NOT NULL
+                    AND e.next_due_at IS NOT DISTINCT FROM t.due_at
+                    AND (p.deadline_changed OR e.previous_due_at IS NOT DISTINCT FROM p.original_due_at))
+                   OR (e.action_code<>'DUE_DATE_CHANGED' AND e.previous_due_at IS NULL AND e.next_due_at IS NULL
+                       AND (p.deadline_changed OR t.due_at IS NOT DISTINCT FROM p.original_due_at)))
+            """.formatted(transition());
+    }
+
     // Qualification-only tenant-wide snapshot, never the online read path.
     static String projectionTenant(){return projectionSource(false);}
     private static String projectionSource(boolean point){

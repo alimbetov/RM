@@ -208,6 +208,20 @@ class TaskCalendarPgConcurrencyQualificationTest {
         assertThat(only(t,DateBasis.DUE,false)).isEqualTo(after);
     }
     @Test void f201CompletionBothOrdersAndRollback()throws Exception{
+        // The remaining unique B-tree must be ready and valid, including its
+        // role as the projection source-version FK target. No duplicate index.
+        assertThat(jdbc.queryForObject("SELECT to_regclass('crm.idx_task_event_order') IS NULL",Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid='crm.task_event'::regclass AND c.conname='uq_task_event_version'
+              AND c.contype='u' AND c.convalidated AND i.indisunique AND i.indisvalid AND i.indisready
+            """,Long.class)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint c JOIN pg_constraint u ON u.conindid=c.conindid
+            WHERE c.conrelid='crm.task_timing_projection'::regclass AND c.contype='f'
+              AND u.conrelid='crm.task_event'::regclass AND u.conname='uq_task_event_version'
+              AND c.convalidated
+            """,Long.class)).isEqualTo(1L);
         completion(true,false);clock.at(BASE);completion(false,false);clock.at(BASE);completion(false,true);
     }
     private void archive(boolean readerFirst)throws Exception{
@@ -260,5 +274,94 @@ class TaskCalendarPgConcurrencyQualificationTest {
         assertThatThrownBy(reader::run).isInstanceOf(SecurityException.class).hasMessage("Tenant RBAC permission denied");
         assertThat(ledger(t)).isEqualTo(before);
     }
-    @Test void f205RoleRevokeBothOrdersProvesBlockingEdge()throws Exception{revoke(true);clock.at(BASE);revoke(false);}
+    @Test void f205RoleRevokeBothOrdersProvesBlockingEdge()throws Exception{
+        revoke(true);clock.at(BASE);revoke(false);
+        clock.at(BASE);hierarchyTransfer(true);
+        clock.at(BASE);hierarchyTransfer(false);
+        for(var permission:List.of(DomainPermission.TASK_MANAGE,DomainPermission.TASK_READ)){
+            clock.at(BASE);managementRevoke(true,permission);
+            clock.at(BASE);managementRevoke(false,permission);
+        }
+        clock.at(BASE);managementSplitGrants();
+    }
+
+    private void managementRevoke(boolean commandFirst,DomainPermission permission)throws Exception{
+        var t=tenant();var x=create(t,BASE.plusSeconds(100));var old=ledger(t);
+        UUID role=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+              ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code=?
+            """,UUID.class,t.id(),t.manager().userId(),permission.name());
+        String key="f2-management-"+UUID.randomUUID();
+        Runnable command=()->tasks.reschedule(t.manager(),t.id(),x.id(),BASE.plusSeconds(200),0,key);
+        Runnable revoke=()->roles.revoke(t.owner(),t.id(),role,permission);
+        if(commandFirst)blockedSchedule(command,revoke,null);
+        else blockedSchedule(revoke,command,"Tenant RBAC permission denied");
+        var after=ledger(t);
+        if(commandFirst){
+            assertThat(after.events()).hasSize(old.events().size()+1);
+            assertThat(only(t,DateBasis.DUE,false).sourceVersion()).isEqualTo(1);
+        }else assertThat(after).isEqualTo(old);
+        assertThatThrownBy(command::run).isInstanceOf(SecurityException.class)
+            .hasMessage("Tenant RBAC permission denied");
+        assertThat(ledger(t)).isEqualTo(after);
+    }
+
+    private void managementSplitGrants()throws Exception{
+        var t=tenant();var x=create(t,BASE.plusSeconds(100));
+        UUID original=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+              ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_READ'
+            """,UUID.class,t.id(),t.manager().userId());
+        roles.revoke(t.owner(),t.id(),original,DomainPermission.TASK_READ);
+        var extra=roles.createRole(t.owner(),t.id(),"TASK_SPLIT_"+UUID.randomUUID().toString().substring(0,8).toUpperCase(),"Split read");
+        roles.grant(t.owner(),t.id(),extra.id(),DomainPermission.TASK_READ);
+        roles.assign(t.owner(),t.id(),t.manager().userId(),extra.id());
+        assertThat(tasks.reschedule(t.manager(),t.id(),x.id(),BASE.plusSeconds(200),0,
+            "f2-split-"+UUID.randomUUID()).version()).isEqualTo(1);
+    }
+
+    /** A different manager gains reporting scope only after the hierarchy writer
+     * commits. The task creator's independent scope is not removed. */
+    private void hierarchyTransfer(boolean readerFirst)throws Exception{
+        var t=tenant();var x=create(t,BASE.plusSeconds(100));
+        UUID successor=users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),
+            "task-successor-"+UUID.randomUUID(),"Successor")).getId();
+        memberships.saveAndFlush(new OrganizationMembershipEntity(UUID.randomUUID(),
+            t.orgId(),successor,OrganizationMembershipEntity.Role.MANAGER));
+        UUID managerRole=jdbc.queryForObject("""
+            SELECT a.role_id FROM public.iam_tenant_user_role a JOIN public.iam_tenant_role_permission p
+            ON p.tenant_id=a.tenant_id AND p.role_id=a.role_id
+            WHERE a.tenant_id=? AND a.user_id=? AND p.permission_code='TASK_MANAGE'
+            """,UUID.class,t.id(),t.manager().userId());
+        roles.assign(t.owner(),t.id(),successor,managerRole);
+        var actor=verified(successor);var before=ledger(t);
+        Runnable reader=()->{
+            var list=tasks.managerList(actor,t.id(),null,null,null,null,1,0);
+            var managed=calendar.listManaged(actor,t.id(),filter(DateBasis.DUE,false),1,null);
+            if(readerFirst){
+                assertThat(list).isEmpty();assertThat(managed.items()).isEmpty();
+            }else{
+                assertThat(list).extracting(TaskService.Task::id).containsExactly(x.id());
+                assertThat(managed.items()).singleElement().satisfies(i->{
+                    assertThat(i.timing().taskId()).isEqualTo(x.id());
+                    assertThat(i.timing().sourceVersion()).isEqualTo(0);
+                });
+            }
+        };
+        Runnable writer=()->hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),successor,1);
+        if(readerFirst)blockedSchedule(reader,writer,null);
+        else blockedSchedule(writer,reader,null);
+        assertThat(tasks.managerDetail(actor,t.id(),x.id())).isEqualTo(x);
+        assertThat(tasks.managerHistory(actor,t.id(),x.id(),10)).extracting(TaskService.Event::action)
+            .containsExactly("CREATED");
+        assertThat(tasks.managerDetail(t.manager(),t.id(),x.id())).isEqualTo(x);
+        hierarchy.setManager(t.owner(),t.id(),t.staff().userId(),t.manager().userId(),2);
+        assertThat(tasks.managerList(actor,t.id(),null,null,null,null,1,0)).isEmpty();
+        assertThat(calendar.listManaged(actor,t.id(),filter(DateBasis.DUE,false),1,null).items()).isEmpty();
+        assertThatThrownBy(()->tasks.managerDetail(actor,t.id(),x.id())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->tasks.managerHistory(actor,t.id(),x.id(),10)).isInstanceOf(SecurityException.class);
+        assertThat(ledger(t)).isEqualTo(before);
+    }
 }

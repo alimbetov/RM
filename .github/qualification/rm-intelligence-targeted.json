@@ -484,6 +484,46 @@
     {
       "classname": "kz.rm.intelligence.AbcXyzClassifierTest",
       "name": "historicalCoverageLifecycleRejectsGapsStaleAndForeignEvidence"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerAutomaticClosedDayOwnerReplayPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIndependentJvmActivationCrashPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerDownscaleRequiresDrainAndOriginalCapRecoversPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIntradayActualHttpsFaultRecoveryPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerBlockedNightDoesNotStarveForeignIntradayPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerTwoJvmConcurrentNightOraclePg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIndependentJvmComputeReceiptCrashPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerMixedNightIntradayBoundedWorkloadPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerIndependentJvmClaimL2L3CrashPg"
+    },
+    {
+      "classname": "kz.rm.intelligence.AnalyticalJobFoundationQualificationTest",
+      "name": "schedulerTwoJvmMixedQueuePg"
     }
   ],
   "securityGate": "REQUIRED_AFTER_JUNIT"

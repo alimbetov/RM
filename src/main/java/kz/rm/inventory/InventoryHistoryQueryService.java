@@ -3,6 +3,7 @@ package kz.rm.inventory;
 import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.inventory.dto.StockBalanceDto;
+import kz.rm.inventory.dto.StockTransferDetailDto;
 import kz.rm.inventory.dto.InventoryMovementSearch;
 import kz.rm.inventory.dto.InventoryMovementDto;
 import kz.rm.inventory.dto.InventoryReservationEventDto;
@@ -144,6 +145,151 @@ class InventoryHistoryQueryService {
                   rs.getObject(4,UUID.class),rs.getTimestamp(5).toInstant()),
                   tenant,reservationId,size,(long)page*size);
         return new PageImpl<>(rows,PageRequest.of(page,size),total==null?0:total);
+    }
+
+    @Transactional
+    InventoryMovementDto receipt(UUID actor,UUID tenant,UUID id) {
+        admit(actor,tenant);
+        return jdbc.query("""
+            SELECT id,tenant_id,location_id,item_id,delta_quantity,balance_before,
+                   balance_after,movement_kind,reason_code,business_reason_code,
+                   actor_user_id,source_type,source_id,reservation_id,recorded_at
+            FROM crm.inv_stock_movement WHERE tenant_id=? AND id=? AND reason_code='RECEIPT'
+            """,rs->{
+                if(!rs.next())throw new IllegalArgumentException("Receipt not found in tenant");
+                return new InventoryMovementDto(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+                    rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),rs.getBigDecimal(5),
+                    rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getString(8),rs.getString(9),rs.getString(10),
+                    rs.getObject(11,UUID.class),rs.getString(12),rs.getObject(13,UUID.class),
+                    rs.getObject(14,UUID.class),rs.getTimestamp(15).toInstant());
+            },tenant,id);
+    }
+
+    @Transactional
+    Page<kz.rm.inventory.dto.StockTransferDto> transfers(UUID actor,UUID tenant,UUID location,UUID item,
+            Instant from,Instant before,int page,int size) {
+        admit(actor,tenant);
+        page(page,size);
+        if(from!=null&&before!=null&&!from.isBefore(before))
+            throw new IllegalArgumentException("Transfer interval must be half-open and increasing");
+        StringBuilder predicate=new StringBuilder(" WHERE tenant_id=?");
+        List<Object> args=new ArrayList<>();args.add(tenant);
+        if(location!=null){predicate.append(" AND (source_location_id=? OR target_location_id=?)");args.add(location);args.add(location);}
+        if(item!=null){predicate.append(" AND item_id=?");args.add(item);}
+        if(from!=null){predicate.append(" AND posted_at>=?");args.add(Timestamp.from(from));}
+        if(before!=null){predicate.append(" AND posted_at<?");args.add(Timestamp.from(before));}
+        long total=jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_transfer"+predicate,Long.class,args.toArray());
+        args.add(size);args.add((long)page*size);
+        var rows=jdbc.query("""
+            SELECT id,tenant_id,source_location_id,target_location_id,item_id,quantity,posted_by,posted_at
+            FROM crm.inv_stock_transfer
+            """+predicate+" ORDER BY posted_at DESC,id DESC LIMIT ? OFFSET ?",
+            (rs,n)->mapTransfer(rs),args.toArray());
+        return new PageImpl<>(rows,PageRequest.of(page,size),total);
+    }
+
+    @Transactional
+    StockTransferDetailDto transfer(UUID actor,UUID tenant,UUID id) {
+        admit(actor,tenant);
+        var header=jdbc.query("""
+            SELECT id,tenant_id,source_location_id,target_location_id,item_id,quantity,posted_by,posted_at
+            FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?
+            """,rs->{
+                if(!rs.next())throw new IllegalArgumentException("Transfer not found in tenant");
+                return mapTransfer(rs);
+            },tenant,id);
+        // Immutable journal; a third row is enough to reject unexpected cardinality.
+        var legs=jdbc.query("""
+            SELECT id,tenant_id,location_id,item_id,delta_quantity,balance_before,
+                   balance_after,movement_kind,reason_code,business_reason_code,
+                   actor_user_id,source_type,source_id,reservation_id,recorded_at
+            FROM crm.inv_stock_movement
+            WHERE tenant_id=? AND source_type='TRANSFER' AND source_id=?
+            ORDER BY id LIMIT 3
+            """,(rs,n)->new InventoryMovementDto(rs.getObject(1,UUID.class),
+                  rs.getObject(2,UUID.class),rs.getObject(3,UUID.class),
+                  rs.getObject(4,UUID.class),rs.getBigDecimal(5),rs.getBigDecimal(6),
+                  rs.getBigDecimal(7),rs.getString(8),rs.getString(9),rs.getString(10),
+                  rs.getObject(11,UUID.class),rs.getString(12),
+                  rs.getObject(13,UUID.class),rs.getObject(14,UUID.class),
+                  rs.getTimestamp(15).toInstant()),tenant,id);
+        return qualifyTransferJournal(header,legs);
+    }
+
+    // Pure validation is shared by the real SQL read path and the corruption oracle.
+    static StockTransferDetailDto qualifyTransferJournal(kz.rm.inventory.dto.StockTransferDto header,
+            List<InventoryMovementDto> legs) {
+        if(header==null || legs==null || legs.size()!=2 || legs.stream().anyMatch(java.util.Objects::isNull)
+                || legs.get(0).id()==null || legs.get(0).id().equals(legs.get(1).id()) || legs.get(1).id()==null)
+            throw new IllegalStateException("Invalid transfer journal evidence");
+        var out=legs.stream().filter(l->"TRANSFER_OUT".equals(l.reasonCode())).findFirst().orElse(null);
+        var in=legs.stream().filter(l->"TRANSFER_IN".equals(l.reasonCode())).findFirst().orElse(null);
+        if(header.id()==null || header.tenantId()==null || header.itemId()==null
+                || header.sourceLocationId()==null || header.targetLocationId()==null
+                || header.quantity()==null || header.quantity().signum()<=0
+                || header.sourceLocationId().equals(header.targetLocationId())
+                || !validTransferLeg(header,out,header.sourceLocationId(),header.quantity().negate())
+                || !validTransferLeg(header,in,header.targetLocationId(),header.quantity()))
+            throw new IllegalStateException("Invalid transfer journal evidence");
+        return StockTransferDetailDto.of(header,out,in);
+    }
+
+    private static boolean validTransferLeg(kz.rm.inventory.dto.StockTransferDto header,
+            InventoryMovementDto leg,UUID location,BigDecimal expectedDelta) {
+        return leg!=null && header.tenantId().equals(leg.tenantId())
+                && header.id().equals(leg.sourceId()) && "TRANSFER".equals(leg.sourceType())
+                && header.itemId().equals(leg.itemId()) && location.equals(leg.locationId())
+                && java.util.Objects.equals(header.postedBy(),leg.actorUserId())
+                && leg.reservationId()==null
+                && leg.delta()!=null && leg.delta().compareTo(expectedDelta)==0
+                && leg.beforeQuantity()!=null && leg.afterQuantity()!=null
+                && leg.beforeQuantity().signum()>=0 && leg.afterQuantity().signum()>=0
+                && leg.beforeQuantity().add(leg.delta()).compareTo(leg.afterQuantity())==0;
+    }
+
+    private static kz.rm.inventory.dto.StockTransferDto mapTransfer(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new kz.rm.inventory.dto.StockTransferDto(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+            rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),
+            rs.getBigDecimal(6),rs.getObject(7,UUID.class),rs.getTimestamp(8).toInstant());
+    }
+
+    @Transactional
+    Page<AuthenticatedInventoryQueries.ReservationView> reservations(UUID actor,UUID tenant,UUID location,UUID item,
+            UUID order,InventoryReservationService.State state,int page,int size) {
+        admit(actor,tenant);
+        page(page,size);
+        StringBuilder predicate=new StringBuilder(" WHERE tenant_id=?");
+        List<Object> args=new ArrayList<>();args.add(tenant);
+        if(location!=null){predicate.append(" AND location_id=?");args.add(location);}
+        if(item!=null){predicate.append(" AND item_id=?");args.add(item);}
+        if(order!=null){predicate.append(" AND order_id=?");args.add(order);}
+        if(state!=null){predicate.append(" AND state=?");args.add(state.name());}
+        long total=jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation"+predicate,Long.class,args.toArray());
+        args.add(size);args.add((long)page*size);
+        var rows=jdbc.query(RESERVATION_COLUMNS+predicate+" ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?",
+            (rs,n)->mapReservation(rs),args.toArray());
+        return new PageImpl<>(rows,PageRequest.of(page,size),total);
+    }
+
+    @Transactional
+    AuthenticatedInventoryQueries.ReservationView reservation(UUID actor,UUID tenant,UUID id) {
+        admit(actor,tenant);
+        return jdbc.query(RESERVATION_COLUMNS+" WHERE tenant_id=? AND id=?",rs->{
+            if(!rs.next())throw new IllegalArgumentException("Reservation not found in tenant");
+            return mapReservation(rs);
+        },tenant,id);
+    }
+
+    private static final String RESERVATION_COLUMNS="""
+        SELECT id,tenant_id,order_id,order_line_id,location_id,item_id,quantity,state,created_at,updated_at
+        FROM crm.inv_stock_reservation
+        """;
+
+    private static AuthenticatedInventoryQueries.ReservationView mapReservation(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new AuthenticatedInventoryQueries.ReservationView(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),
+            rs.getObject(3,UUID.class),rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class),
+            rs.getBigDecimal(7),InventoryReservationService.State.valueOf(rs.getString(8)),
+            rs.getTimestamp(9).toInstant(),rs.getTimestamp(10).toInstant());
     }
 
     private static void page(int page,int size) {

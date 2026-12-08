@@ -51,13 +51,14 @@ public class SalesReturnReceptionProofService {
         if(source==null||!source.buyer().equals(buyer.userId()))
             throw new SecurityException("RETURN_PROOF_NOT_OWNED");
         if(!"APPROVED".equals(source.state()))
-            throw new IllegalStateException("RETURN_PROOF_REQUIRES_APPROVAL");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_PROOF_REQUIRES_APPROVAL);
+        SalesReturnRequestKeyFence.proof(jdbc,tenant,key);
         Integer duplicates=jdbc.queryForObject("""
-                SELECT count(*) FROM crm.sales_return_reception_proof
+                SELECT count(*) FROM crm.sales_return_proof_key
                 WHERE tenant_id=? AND request_key=?
                 """,Integer.class,tenant,key);
         if(duplicates!=null&&duplicates!=0)
-            throw new IllegalStateException("RETURN_PROOF_RECOVERY_REQUIRED");
+            throw new CommercialConflictException(CommercialConflictException.Code.RETURN_PROOF_RECOVERY_REQUIRED);
         Integer generation=jdbc.query("""
                 SELECT generation FROM crm.sales_return_reception_proof
                 WHERE tenant_id=? AND return_id=?
@@ -75,13 +76,17 @@ public class SalesReturnReceptionProofService {
                 VALUES (?,?,?,?,?,?,?,'ISSUED',?,?)
                 """,tenant,returnId,source.warehouse(),buyer.userId(),digest,
                 next,key,Timestamp.from(now),Timestamp.from(now.plus(TTL)));
-        else jdbc.update("""
+        else if(jdbc.update("""
                 UPDATE crm.sales_return_reception_proof
                 SET digest_sha256=?,generation=?,request_key=?,state='ISSUED',
                     issued_at=?,expires_at=?,consumed_at=NULL
                 WHERE tenant_id=? AND return_id=? AND state='ISSUED'
                 """,digest,next,key,Timestamp.from(now),Timestamp.from(now.plus(TTL)),
-                tenant,returnId);
+                tenant,returnId)!=1)throw new IllegalStateException("RETURN_PROOF_ROTATION_INVARIANT");
+        jdbc.update("""
+                INSERT INTO crm.sales_return_proof_key(tenant_id,request_key,return_id,generation)
+                VALUES (?,?,?,?)
+                """,tenant,key,returnId,next);
         return new Issued(raw,now.plus(TTL),next);
     }
 
