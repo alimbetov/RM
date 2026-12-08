@@ -35,6 +35,68 @@ class UrlRouteContractTest {
         assertRoute(CrmPublicUnsubscribeController.class,"POST",ApiRoutes.COMMUNICATIONS+ApiRoutes.UNSUBSCRIBE_ALL);
     }
 
+    /** Inspect compiled controller declarations regardless of feature-flag conditions.
+     * This is a structural check, not a substitute for registered runtime mappings. */
+    @Test void allDeclaredApiOperationsUseCanonicalAddressSpace() throws Exception {
+        var resources=new org.springframework.core.io.support.PathMatchingResourcePatternResolver();
+        var readers=new org.springframework.core.type.classreading.CachingMetadataReaderFactory(resources);
+        var operations=new java.util.TreeSet<String>();
+        var controllers=new java.util.TreeSet<String>();
+        var first=new PublicUrlResolver(new RmUrlProperties("https","first.example.test",443,""));
+        var second=new PublicUrlResolver(new RmUrlProperties("https","second.example.test",8443,"/rm"));
+        var placeholder=java.util.regex.Pattern.compile("\\{([A-Za-z][A-Za-z0-9_]*)\\}");
+        for(var resource:resources.getResources("classpath*:kz/rm/**/*.class")){
+            var metadata=readers.getMetadataReader(resource).getAnnotationMetadata();
+            if(!metadata.hasAnnotation(RestController.class.getName()))continue;
+            var controller=Class.forName(metadata.getClassName(),false,getClass().getClassLoader());
+            var base=org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(controller,RequestMapping.class);
+            String[] prefixes=base==null?new String[]{""}:paths(base.value(),base.path());
+            for(var method:controller.getDeclaredMethods()){
+                var mapping=org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(method,RequestMapping.class);
+                if(mapping==null)continue;
+                for(String prefix:prefixes)for(String suffix:paths(mapping.value(),mapping.path())){
+                    String route=prefix+suffix;
+                    if(!route.startsWith("/api/v1/"))continue;
+                    controllers.add(controller.getName());
+                    assertTrue(mapping.method().length>0,()->"Unbounded HTTP method: "+route);
+                    var matcher=placeholder.matcher(route);
+                    var values=new java.util.ArrayList<Object>();
+                    while(matcher.find())values.add("sample_"+(values.size()+1));
+                    String expected=route;
+                    for(Object value:values)expected=placeholder.matcher(expected).replaceFirst(value.toString());
+                    assertEquals("https://first.example.test"+expected,first.resolve(route,values.toArray()).toString(),route);
+                    assertEquals("https://second.example.test:8443/rm"+expected,second.resolve(route,values.toArray()).toString(),route);
+                    for(var verb:mapping.method())operations.add(verb.name()+" "+route);
+                }
+            }
+        }
+        try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
+            assertNotNull(input);
+            var frozen=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+            assertEquals(361,frozen.size());
+            for(String row:frozen){
+                String key=row.substring(0,row.lastIndexOf(' '));
+                assertTrue(operations.contains(key),()->"Missing declared operation: "+key);
+            }
+        }
+        // Independent non-native contract sentinels, including conditionally enabled routes.
+        for(String operation:java.util.List.of(
+            "GET /api/v1/health",
+            "GET /api/v1/public/storefront/offers/{publicRef}",
+            "GET /api/v1/public/storefront/images/{publicRef}",
+            "GET /api/v1/public/communications/preferences/{token}",
+            "POST /api/v1/public/communications/unsubscribe/{token}",
+            "POST /api/v1/public/communications/unsubscribe-all/{token}",
+            "GET /api/v1/commercial/buyer/orders",
+            "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/confirm",
+            "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/fulfill",
+            "PUT /api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content",
+            "GET /api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content"))
+            assertTrue(operations.contains(operation),()->"Missing declared transport operation: "+operation);
+        assertTrue(operations.size()>361);
+        System.out.println("RM URL declared controllers="+controllers.size()+", operations="+operations.size());
+    }
+
     private static void assertRoute(Class<?> controller,String verb,String expected) {
         var base=controller.getAnnotation(RequestMapping.class);
         Set<String> mappings=new HashSet<>();

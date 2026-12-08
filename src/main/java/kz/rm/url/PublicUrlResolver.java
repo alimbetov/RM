@@ -26,8 +26,11 @@ public class PublicUrlResolver {
 
     public URI resolve(String route, Object... variables) {
         // Only application-owned route templates; never accept user-supplied URLs.
-        if (route == null || !route.matches("/[A-Za-z0-9_{}-]+(?:/[A-Za-z0-9_{}-]+)*"))
+        if (route == null || !route.matches("(?:/(?:[A-Za-z0-9_-]+|\\{[A-Za-z][A-Za-z0-9_]*\\}))+"))
             throw new IllegalArgumentException("Invalid RM route");
+        long expected = route.chars().filter(ch -> ch == '{').count();
+        if (variables == null || expected != variables.length)
+            throw new IllegalArgumentException("RM route variable count mismatch");
         for (Object variable : variables) {
             if (variable == null || !variable.toString().matches("[A-Za-z0-9_.~:-]+")
                     || ".".equals(variable.toString()) || "..".equals(variable.toString()))

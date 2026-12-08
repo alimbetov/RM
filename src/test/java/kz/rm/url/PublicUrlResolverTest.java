@@ -29,6 +29,11 @@ class PublicUrlResolverTest {
         assertEquals("http://localhost", resolver.baseUrl().toString());
         for (String route : new String[]{"//evil.test","https://evil.test","/api/../file","/api/%2e%2e","/api?x=1"})
             assertThrows(IllegalArgumentException.class, () -> resolver.resolve(route));
+        for (String route : new String[]{"/api/{id","/api/id}","/api/{}","/api/{bad-name}","/api/prefix{id}"})
+            assertThrows(IllegalArgumentException.class, () -> resolver.resolve(route,"x"));
+        assertThrows(IllegalArgumentException.class, () -> resolver.resolve("/api/{id}"));
+        assertThrows(IllegalArgumentException.class, () -> resolver.resolve("/api/{id}","x","extra"));
+        assertThrows(IllegalArgumentException.class, () -> resolver.resolve("/api/static","extra"));
         for (String value : new String[]{"../","a/b","%2f","a?b"})
             assertThrows(IllegalArgumentException.class, () -> resolver.resolve("/api/{id}",value));
     }

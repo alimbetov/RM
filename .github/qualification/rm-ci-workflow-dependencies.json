@@ -315,7 +315,7 @@
     },
     {
       "path": ".github/workflows/rm-manual-module-tests.yml",
-      "reviewedBlob": "421f366473e52f2c6e710a60e1b164f130841a30",
+      "reviewedBlob": "454551d563caccdbfb52d0a2fae06fc70dd7ded3",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
