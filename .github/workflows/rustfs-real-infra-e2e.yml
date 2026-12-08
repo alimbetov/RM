@@ -136,15 +136,54 @@ jobs:
       - name: Real Storefront public image qualification
         env:
           RM_CLAMAV_LIVE_E2E: "true"
+          RM_URL_MIGRATION_SEED: "true"
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/fas-storefront-real-infra
+          rm -f target/rm-url-migration-fixture.json
           printf '%s\n' "$GITHUB_SHA" > target/fas-storefront-real-infra/exact-sha.txt
           rm -f target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml
           mvn -B -ntp -Dtest=StorefrontRealMediaInfrastructureE2ETest test 2>&1 | tee target/fas-storefront-real-infra/console.log
           cp target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml target/fas-storefront-real-infra/
           python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/fas-storefront-real-infra --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --real-infra
+
+      - name: Integrated TLS hostname migration on persisted PostgreSQL and RustFS
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          command -v nginx >/dev/null || { sudo apt-get update && sudo apt-get install -y nginx; }
+          # Runner-local test proxy only; stop any default package service.
+          sudo systemctl stop nginx || true
+          python3 -m unittest discover -s scripts/qualification -p test_probe_rm_hostname_migration.py
+          bash -n scripts/qualification/run_rm_hostname_migration.sh
+          mvn -B -ntp -DskipTests package
+          mkdir -p target/rm-url-migration-evidence
+          printf '%s\n' "$GITHUB_SHA" > target/rm-url-migration-evidence/exact-sha.txt
+          bash scripts/qualification/run_rm_hostname_migration.sh target/rm-0.0.1-SNAPSHOT.jar ci-postgres-rustfs \
+            | tee target/rm-url-migration-evidence/console.log
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          lines = Path("target/rm-url-migration-evidence/console.log").read_text().splitlines()
+          reports = [json.loads(line) for line in lines if line.startswith("{")]
+          assert len(reports) == 2, "Both hostname phases required"
+          required = ("qualification", "health", "nativeCurrentOrigin", "nativePreviousOriginDenied",
+                      "csrfCookieScope", "persistedOffer", "persistedImageDigest",
+                      "revokedPublicationDenied", "privateFileDenied")
+          for report in reports:
+              assert all(report.get(key) == "PASS" for key in required), "Incomplete phase evidence"
+              assert report.get("openapiContracts") == len(list(Path("docs/api").glob("*.openapi.json")))
+          assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
+          print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
+          PY
+      - name: Preserve URL migration exact-SHA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-url-migration-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-url-migration-evidence/
+          if-no-files-found: warn
 
       - name: Seed an object for a real daemon restart
         env:

@@ -4,6 +4,24 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 jar=$(realpath "${1:?Usage: bash scripts/qualification/run_rm_hostname_migration.sh target/rm-0.0.1-SNAPSHOT.jar}")
 test -f "$jar"
+mode="${2:-h2}"
+case "$mode" in
+  h2) profile=dev; runtime_env=(); probe_args=() ;;
+  ci-postgres-rustfs)
+    # Fixed disposable CI infrastructure only. No external DB/endpoint override.
+    test "${GITHUB_ACTIONS:-}" = true
+    test "${RM_TEST_DB_URL:-}" = jdbc:postgresql://localhost:5432/rm_test
+    test "${RM_RUSTFS_E2E_ENDPOINT:-}" = http://127.0.0.1:9000
+    test "$(git -C "$root" rev-parse HEAD)" = "${GITHUB_SHA:?Exact SHA required}"
+    test -f "$root/target/rm-url-migration-fixture.json"
+    profile=test
+    runtime_env=(RM_TEST_DB_URL=jdbc:postgresql://localhost:5432/rm_test RM_TEST_DB_USERNAME=rm RM_TEST_DB_PASSWORD=rm_ci_only
+      RM_FILES_RUSTFS_ENABLED=true RM_FILES_RUSTFS_ENDPOINT=http://127.0.0.1:9000
+      RM_FILES_RUSTFS_BUCKET=rm-files-e2e RM_FILES_RUSTFS_ACCESS_KEY=rm-rustfs-ci RM_FILES_RUSTFS_SECRET_KEY=rm-rustfs-ci-only-secret
+      RM_FILES_CLAMAV_ENABLED=true RM_FILES_CLAMAV_HOST=127.0.0.1 RM_FILES_CLAMAV_PORT=3310)
+    probe_args=(--fixture "$root/target/rm-url-migration-fixture.json" --sha "$GITHUB_SHA") ;;
+  *) echo "Unsupported qualification mode"; exit 2 ;;
+esac
 for cmd in java python3 nginx openssl curl; do command -v "$cmd" >/dev/null; done
 work=$(mktemp -d)
 app_pid=
@@ -54,15 +72,15 @@ nginx -p "$work" -c "$work/nginx.conf" -g 'daemon off;' >"$work/proxy.log" 2>&1 
 proxy_pid=$!
 start_app() {
   local host=$1 prefix=$2
-  # Fresh dev H2 context, no inherited production credentials/configuration.
+  # Isolated environment; H2 default, or fixed disposable CI PostgreSQL/RustFS.
   (
     cd "$work"
     exec env -i PATH="$PATH" HOME="$work" \
-      SPRING_PROFILES_ACTIVE=dev SERVER_PORT="$backend" SERVER_ADDRESS=127.0.0.1 \
+      SPRING_PROFILES_ACTIVE="$profile" SERVER_PORT="$backend" SERVER_ADDRESS=127.0.0.1 \
       RM_HOSTNAME="$host" RM_URL_SCHEME=https RM_URL_PORT="$ingress" RM_CONTEXT_PATH="$prefix" \
       RM_URL_STRICT_DEPLOYMENT=true RM_SECURITY_NATIVE_QUALIFICATION_ENABLED=true \
       RM_SECURITY_OIDC_ENABLED=false RM_SECURITY_BINARY_QUALIFICATION_ENABLED=false \
-      RM_SECURITY_PUBLIC_STOREFRONT_QUALIFICATION_ENABLED=false \
+      RM_SECURITY_PUBLIC_STOREFRONT_QUALIFICATION_ENABLED=true \
       RM_SECURITY_PUBLIC_COMMUNICATIONS_QUALIFICATION_ENABLED=false \
       RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
@@ -71,7 +89,8 @@ start_app() {
       RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU= \
       RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= \
       RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ= \
-      java -jar "$jar"
+      RM_KMS_ROTATION_ENABLED=false RM_KMS_MIGRATION_ENABLED=false RM_KMS_ROTATION_PREPARE_ENABLED=false \
+      "${runtime_env[@]}" java -jar "$jar"
   ) >"$work/app.log" 2>&1 &
   app_pid=$!
   for n in $(seq 1 120); do
@@ -91,9 +110,9 @@ qualify() {
     python3 "$root/scripts/qualification/render_rm_openapi.py" --source "$root/docs/api" --output "$work/$output"
   python3 "$root/scripts/qualification/probe_rm_hostname_migration.py" \
     --base "https://$host:$ingress$prefix" --previous-origin "https://$previous:$ingress" \
-    --contracts "$work/$output" --ca-file "$work/cert.pem" --connect-ip 127.0.0.1
+    --contracts "$work/$output" --ca-file "$work/cert.pem" --connect-ip 127.0.0.1 "${probe_args[@]}"
   stop_app
 }
 qualify "$old" "" "$new" old-contracts
 qualify "$new" "/rm" "$old" new-contracts
-echo "RM_HOSTNAME_MIGRATION_INGRESS_PASS"
+echo "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=$mode"

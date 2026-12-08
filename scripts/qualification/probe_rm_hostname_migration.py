@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Read-only HTTPS ingress probe. Never send credentials, follow redirects or log tokens."""
 import argparse
+import hashlib
+import re
 import http.client
 import json
 import socket
@@ -108,20 +110,72 @@ def check(base, previous_origin, request, contracts):
             "nativePreviousOriginDenied": "PASS", "csrfCookieScope": "PASS"}
 
 
+def check_persisted_media(base, request, fixture, sha):
+    """Verify identical publication and bytes across actual process restarts.
+    No credentials, storage addresses or source identifiers are emitted in evidence."""
+    require(re.fullmatch(r"[0-9a-f]{40}", sha or "") is not None, "Invalid evidence SHA")
+    require(fixture.get("sha") == sha, "Fixture SHA mismatch")
+    for key in ("offerRef", "imageRef", "revokedRef"):
+        require(re.fullmatch(r"[A-Za-z0-9_-]{32}", fixture[key]) is not None, "Invalid reference")
+    for key in ("tenantId", "fileId"):
+        require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", fixture[key]) is not None,
+                "Invalid private identifier")
+    require(re.fullmatch(r"[0-9a-f]{64}", fixture["imageSha256"]) is not None, "Invalid digest")
+    require(type(fixture["imageSize"]) is int and 0 < fixture["imageSize"] <= 65536, "Invalid fixture size")
+    require(fixture["imageRef"] != fixture["revokedRef"], "Invalid publication fixture")
+    offer = "/api/v1/public/storefront/offers/" + fixture["offerRef"]
+    image = "/api/v1/public/storefront/images/" + fixture["imageRef"]
+    status, headers, body = request(offer, {"X-Forwarded-Host": "untrusted.invalid"})
+    require(status == 200, "Persisted offer unavailable")
+    card = json.loads(body)
+    require(card.get("publicRef") == fixture["offerRef"], "Offer identity changed")
+    require([x["publicRef"] for x in card["images"]] == [fixture["imageRef"]], "Image identity changed")
+    one(headers, "Cache-Control", "no-store")
+    require(set(header_values(headers, "Link")) ==
+            {f'<{base}{offer}>; rel="canonical"', f'<{base}{image}>; rel="preview"'},
+            "Canonical or preview link mismatch")
+    # Follow only a link matching the known canonical base and expected public operation.
+    preview = next(v for v in header_values(headers, "Link") if v.endswith('; rel="preview"'))
+    preview_path = preview[1:preview.index(">")][len(base):]
+    status, headers, body = request(preview_path, {})
+    require(status == 200, "Persisted image unavailable")
+    one(headers, "Content-Type", "image/png")
+    one(headers, "Cache-Control", "no-store")
+    one(headers, "X-Content-Type-Options", "nosniff")
+    require(len(body) == fixture["imageSize"], "Persisted image size changed")
+    require(hashlib.sha256(body).hexdigest() == fixture["imageSha256"], "Persisted image digest changed")
+    revoked = "/api/v1/public/storefront/images/" + fixture["revokedRef"]
+    status, headers, _ = request(revoked, {})
+    require(status == 404 and not header_values(headers, "Link"), "Revoked publication accessible")
+    private = ("/api/v1/tenants/" + fixture["tenantId"] + "/files/media/"
+               + fixture["fileId"] + "/content?scope=OWN_UPLOADS")
+    status, headers, _ = request(private, {})
+    require(status == 401 and not header_values(headers, "Link"), "Anonymous private content admitted")
+    return {"persistedOffer": "PASS", "persistedImageDigest": "PASS",
+            "revokedPublicationDenied": "PASS", "privateFileDenied": "PASS"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
     parser.add_argument("--previous-origin", required=True)
     parser.add_argument("--contracts", type=Path, required=True)
+    parser.add_argument("--fixture", type=Path)
+    parser.add_argument("--sha")
     parser.add_argument("--ca-file", help="Optional private test CA; TLS hostname verification stays enabled")
     parser.add_argument("--connect-ip", help="Optional loopback TLS fixture address; preserves SNI and Host")
     args = parser.parse_args()
     if args.connect_ip and args.connect_ip not in ("127.0.0.1", "::1"):
         parser.error("Explicit connection override is restricted to loopback")
+    if bool(args.fixture) != bool(args.sha):
+        parser.error("--fixture and --sha must be supplied together")
     context = ssl.create_default_context(cafile=args.ca_file)
     try:
-        result = check(args.base, args.previous_origin,
-                       requester(args.base, context, args.connect_ip), args.contracts)
+        request = requester(args.base, context, args.connect_ip)
+        result = check(args.base, args.previous_origin, request, args.contracts)
+        if args.fixture:
+            result.update(check_persisted_media(args.base, request,
+                json.loads(args.fixture.read_text(encoding="utf-8")), args.sha))
     except (ValueError, AssertionError, OSError, http.client.HTTPException, KeyError, TypeError):
         # Do not print exception details, response bodies, cookie values or capability URLs.
         print(json.dumps({"qualification": "FAIL"}))

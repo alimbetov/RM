@@ -210,5 +210,32 @@ class StorefrontRealMediaInfrastructureE2ETest {
         assertThat(storage.matches(src.key(),src.size(),src.hash())).isTrue();
         assertThat(jdbc.queryForObject("SELECT state FROM crm.file_catalog_public_variant WHERE tenant_id=? AND public_ref=?",
             String.class,f.tenant(),image.publicRef())).isEqualTo("REVOKED");
+        // Only the dedicated CI ingress continuation consumes this checkpoint.
+        // Keep the original FAS revocation scenario intact and seed a distinct active publication.
+        if("true".equals(System.getenv("RM_URL_MIGRATION_SEED"))){
+            assertThat(System.getenv("GITHUB_ACTIONS")).isEqualTo("true");
+            String exactSha=System.getenv("GITHUB_SHA");
+            assertThat(exactSha).matches("[0-9a-f]{40}");
+            var retained=setup();
+            UUID retainedSource=upload(retained,jpeg(),"image/jpeg");
+            var retainedImage=media.publishSanitized(retained.staff(),retained.tenant(),retained.item(),
+                retainedSource,0,"URL_MIG_"+UUID.randomUUID(),true);
+            UUID retainedDerivative=jdbc.queryForObject("""
+                SELECT derivative_file_id FROM crm.file_catalog_public_variant
+                WHERE tenant_id=? AND public_ref=? AND state='ACTIVE'
+                """,UUID.class,retained.tenant(),retainedImage.publicRef());
+            assertThat(retainedDerivative).isNotNull().isNotEqualTo(retainedSource);
+            Stored retainedBytes=cleanRustFs(retained,retainedDerivative);
+            assertThat(storage.matches(retainedBytes.key(),retainedBytes.size(),retainedBytes.hash())).isTrue();
+            var checkpoint=java.nio.file.Path.of("target/rm-url-migration-fixture.json");
+            // No storage keys, credentials, session tokens, or private source bytes are written.
+            java.nio.file.Files.writeString(checkpoint,new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                java.util.Map.of("sha",exactSha,"offerRef",retained.offerRef(),
+                    "imageRef",retainedImage.publicRef(),"revokedRef",image.publicRef(),
+                    "imageSha256",retainedBytes.hash(),"imageSize",retainedBytes.size(),
+                    "tenantId",retained.tenant().toString(),"fileId",retainedSource.toString())),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+        }
+
     }
 }
