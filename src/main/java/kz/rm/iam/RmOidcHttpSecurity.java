@@ -1,5 +1,7 @@
 package kz.rm.iam;
 
+import kz.rm.url.ApiRoutes;
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,15 +32,15 @@ public class RmOidcHttpSecurity {
         http.csrf(csrf->csrf.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth->{
-                auth.requestMatchers(HttpMethod.GET,"/api/v1/health").permitAll();
+                auth.requestMatchers(HttpMethod.GET,ApiRoutes.HEALTH).permitAll();
                 if(binaryQualification) {
                     auth.requestMatchers(HttpMethod.POST,
-                        "/api/v1/binary/tenants/{tenantId}/files/upload-intents",
+                        ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.UPLOAD_INTENTS,
                         "/api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images").authenticated();
                     auth.requestMatchers(HttpMethod.PUT,
-                        "/api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content").authenticated();
+                        ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.UPLOAD_CONTENT).authenticated();
                     auth.requestMatchers(HttpMethod.GET,
-                        "/api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content").authenticated();
+                        ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.ATTACHMENT_CONTENT).authenticated();
                     auth.requestMatchers(HttpMethod.DELETE,
                         "/api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}").authenticated();
                 }
@@ -64,7 +66,7 @@ public class RmOidcHttpSecurity {
         http.csrf(csrf->csrf.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth->auth
-                .requestMatchers(HttpMethod.GET,"/api/v1/health").permitAll()
+                .requestMatchers(HttpMethod.GET,ApiRoutes.HEALTH).permitAll()
                 .anyRequest().denyAll());
         return http.build();
     }

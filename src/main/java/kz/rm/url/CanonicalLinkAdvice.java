@@ -4,6 +4,14 @@ import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
 import kz.rm.bootstrap.HealthController;
+import kz.rm.files.AvatarReference;
+import kz.rm.evt.NativeNotificationController;
+import kz.rm.evt.NotificationDetailDto;
+import kz.rm.sales.BuyerOrderQrController;
+import kz.rm.sales.SellerOrderQrController;
+import kz.rm.sales.SalesOrderQrReferenceService;
+import kz.rm.storefront.StorefrontOfferController;
+import kz.rm.storefront.PublishedOfferQrService;
 import kz.rm.files.EnterpriseMediaController;
 import kz.rm.files.FileMetadataController;
 import kz.rm.files.FileUploadIntent;
@@ -24,7 +32,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 /** Additive navigation headers after the existing operation has admitted the actor.
  * No capability minting, arbitrary redirect, storage endpoint or DTO shape change. */
 @ControllerAdvice(assignableTypes={HealthController.class, FileMetadataController.class,
-    EnterpriseMediaController.class, NativeReportController.class, PublicStorefrontController.class})
+    EnterpriseMediaController.class, NativeReportController.class, PublicStorefrontController.class,
+    NativeNotificationController.class, BuyerOrderQrController.class, SellerOrderQrController.class,
+    StorefrontOfferController.class})
 public class CanonicalLinkAdvice implements ResponseBodyAdvice<Object> {
     private final PublicUrlResolver urls;
     private final FileUrlResolver files;
@@ -51,6 +61,33 @@ public class CanonicalLinkAdvice implements ResponseBodyAdvice<Object> {
             // Only approved public projections from the admitted snapshot.
             link(headers,business.offer(card.publicRef()),"canonical");
             for (var image : card.images()) link(headers,files.publicImage(image.publicRef()),"preview");
+        } else if (body instanceof SalesOrderQrReferenceService.Reference ref && returnType!=null) {
+            Class<?> controller=returnType.getContainingClass();
+            UUID tenant=tenant(request);
+            if (controller==BuyerOrderQrController.class) {
+                link(headers,business.buyerOrder(ref.publicRef()),"related");
+                headers.setCacheControl("no-store");
+            } else if (controller==SellerOrderQrController.class && tenant!=null) {
+                link(headers,business.sellerOrder(tenant,ref.publicRef()),"related");
+                headers.setCacheControl("no-store");
+            }
+        } else if (body instanceof PublishedOfferQrService.Reference ref
+                && ref.state()==PublishedOfferQrService.State.ACTIVE) {
+            link(headers,business.offer(ref.publicRef()),"related");
+            headers.setCacheControl("no-store");
+        } else if (body instanceof NotificationDetailDto detail && detail.target()!=null
+                && detail.target().type()==NotificationDetailDto.TargetType.SALES_ORDER) {
+            UUID tenant=tenant(request);
+            if (tenant!=null) {
+                link(headers,business.salesOrder(tenant,detail.target().id()),"related");
+                headers.setCacheControl("no-store");
+            }
+        } else if (body instanceof AvatarReference avatar && avatar.attachmentId()!=null) {
+            UUID tenant=tenant(request);
+            if (tenant!=null) {
+                link(headers,files.avatarAttachment(tenant,avatar.attachmentId()),"enclosure");
+                headers.setCacheControl("no-store");
+            }
         } else if (body instanceof NativeReportController.Card card) {
             UUID tenant=tenant(request);
             if(tenant!=null) {

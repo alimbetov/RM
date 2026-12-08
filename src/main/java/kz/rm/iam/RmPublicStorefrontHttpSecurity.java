@@ -1,5 +1,7 @@
 package kz.rm.iam;
 
+import kz.rm.url.ApiRoutes;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,13 +18,13 @@ public class RmPublicStorefrontHttpSecurity {
     @Order(9)
     SecurityFilterChain publicStorefrontChain(HttpSecurity http,
             @Value("${rm.security.public-storefront.qualification-enabled:false}") boolean enabled) throws Exception {
-        http.securityMatcher("/api/v1/public/storefront/**")
+        http.securityMatcher(ApiRoutes.STOREFRONT + "/**")
                 .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c->c.disable())
                 .authorizeHttpRequests(a->{
                     if(enabled)a.requestMatchers(HttpMethod.GET,
-                            "/api/v1/public/storefront/offers/{publicRef}",
-                            "/api/v1/public/storefront/images/{publicRef}").permitAll();
+                            ApiRoutes.STOREFRONT + ApiRoutes.PUBLIC_OFFER,
+                            ApiRoutes.STOREFRONT + ApiRoutes.PUBLIC_IMAGE).permitAll();
                     a.anyRequest().denyAll();
                 })
                 .exceptionHandling(e->e

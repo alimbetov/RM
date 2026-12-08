@@ -38,12 +38,12 @@ public class FileMetadataController {
     public record Attach(@NotNull UUID fileId,@NotNull UUID customerId,@NotBlank @Pattern(regexp="[A-Z][A-Z0-9_]{2,47}") String purpose) {}
     public record AttachmentId(UUID attachmentId) {}
 
-    @PostMapping("/upload-intents")
+    @PostMapping(ApiRoutes.UPLOAD_INTENTS)
     public FileUploadIntent begin(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Begin body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->commands.begin(a,tenantId,body.mimeType(),body.declaredSizeBytes(),body.requestKey()));
     }
 
-    @GetMapping("/upload-intents/{fileId}")
+    @GetMapping(ApiRoutes.UPLOAD_INTENT)
     public FileUploadIntent staged(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.ownStaged(a,tenantId,fileId));
     }
@@ -59,14 +59,14 @@ public class FileMetadataController {
     }
 
     public record AvatarChange(UUID fileId,@NotNull @PositiveOrZero Long expectedVersion,@NotNull Boolean remove) {}
-    @GetMapping("/avatars/{ownerType}/{ownerId}")
+    @GetMapping(ApiRoutes.AVATAR)
     public AvatarReference avatar(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId){
         return sessions.withActorAndAccounts(NativeSessionCookie.require(request),
                 ownerType==AvatarOwner.EMPLOYEE?Set.of(ownerId):Set.of(),
                 a->attachments.avatar(a,tenantId,ownerType,ownerId));
     }
-    @PutMapping("/avatars/{ownerType}/{ownerId}")
+    @PutMapping(ApiRoutes.AVATAR)
     public AvatarReference changeAvatar(HttpServletRequest request,@PathVariable UUID tenantId,
             @PathVariable AvatarOwner ownerType,@PathVariable UUID ownerId,@Valid @RequestBody AvatarChange body){
         if(body.remove()!=(body.fileId()==null))throw new IllegalArgumentException("Invalid avatar command");
@@ -75,17 +75,17 @@ public class FileMetadataController {
                 a,tenantId,ownerType,ownerId,body.fileId(),body.expectedVersion()));
     }
 
-    @PostMapping("/customer-attachments")
+    @PostMapping(ApiRoutes.ATTACHMENTS)
     public AttachmentId attach(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Attach body) {
         return sessions.withActor(NativeSessionCookie.require(request),a->new AttachmentId(attachments.attachCustomer(a,tenantId,body.fileId(),body.customerId(),body.purpose())));
     }
 
-    @GetMapping("/customers/{customerId}/attachments")
+    @GetMapping(ApiRoutes.CUSTOMER_ATTACHMENTS)
     public List<FileAttachmentSummary> list(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID customerId,@RequestParam(defaultValue="50") @Min(1) @Max(100) int limit) {
         return sessions.withActor(NativeSessionCookie.require(request),a->attachments.listCustomer(a,tenantId,customerId,limit));
     }
 
-    @DeleteMapping("/customer-attachments/{attachmentId}")
+    @DeleteMapping(ApiRoutes.ATTACHMENT)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void detach(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID attachmentId) {
         sessions.withActor(NativeSessionCookie.require(request),a->{attachments.detachCustomer(a,tenantId,attachmentId);return null;});

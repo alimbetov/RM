@@ -25,11 +25,11 @@ public class EnterpriseMediaController {
     public EnterpriseMediaController(NativeSessionService sessions,EnterpriseMediaLibrary library,NativeBinaryReads reads,MediaFileLifecycle lifecycle){
         this.sessions=sessions;this.library=library;this.reads=reads;this.lifecycle=lifecycle;
     }
-    @PostMapping("/media/upload-intents")
+    @PostMapping(ApiRoutes.MEDIA_INTENTS)
     public FileUploadIntent begin(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody FileMetadataController.Begin body){
         return sessions.withActor(NativeSessionCookie.require(request),a->library.begin(a,tenantId,body.mimeType(),body.declaredSizeBytes(),body.requestKey()));
     }
-    @GetMapping("/media")
+    @GetMapping(ApiRoutes.MEDIA)
     public BusinessHttpPage<EnterpriseMediaLibrary.Entry> search(HttpServletRequest request,@PathVariable UUID tenantId,
         @RequestParam(defaultValue="CATALOG_MEDIA") EnterpriseMediaLibrary.Scope scope,
         @RequestParam(required=false) UUID fileId,@RequestParam(required=false) @Size(max=64) String mimeType,
@@ -48,11 +48,11 @@ public class EnterpriseMediaController {
         return binary(reads.customer(NativeSessionCookie.require(request),tenantId,attachmentId));
     }
     public record DeleteMedia(@NotNull @PositiveOrZero Long expectedVersion){}
-    @GetMapping("/media/{fileId}/references")
+    @GetMapping(ApiRoutes.MEDIA_REFERENCES)
     public MediaFileLifecycle.References references(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId){
         return lifecycle.inspect(NativeSessionCookie.require(request),tenantId,fileId);
     }
-    @PostMapping("/media/{fileId}/delete")
+    @PostMapping(ApiRoutes.MEDIA_DELETE)
     public MediaFileLifecycle.Deletion delete(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID fileId,@Valid @RequestBody DeleteMedia body)throws IOException{
         return lifecycle.delete(NativeSessionCookie.require(request),tenantId,fileId,body.expectedVersion());
     }

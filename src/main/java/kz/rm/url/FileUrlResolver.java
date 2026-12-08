@@ -9,6 +9,15 @@ import org.springframework.stereotype.Component;
 public class FileUrlResolver {
     private final PublicUrlResolver urls;
     public FileUrlResolver(PublicUrlResolver urls) { this.urls = urls; }
+    public URI uploadIntent(UUID tenant, UUID file) {
+        return urls.resolve(ApiRoutes.FILES + ApiRoutes.UPLOAD_INTENT,tenant,file);
+    }
+    public URI binaryUpload(UUID tenant, UUID file) {
+        return urls.resolve(ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.UPLOAD_CONTENT,tenant,file);
+    }
+    public URI binaryAttachment(UUID tenant, UUID attachment) {
+        return urls.resolve(ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.ATTACHMENT_CONTENT,tenant,attachment);
+    }
     public URI upload(UUID tenant, UUID file) {
         return urls.resolve(ApiRoutes.FILES + ApiRoutes.UPLOAD_CONTENT, tenant, file);
     }

@@ -1,5 +1,7 @@
 package kz.rm.evt;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.*;
 import kz.rm.iam.NativeSessionCookie;
@@ -12,7 +14,7 @@ import java.util.UUID;
 
 /** Qualification transport; EVT availability is a separate fail-closed gate. */
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/notifications")
+@RequestMapping(ApiRoutes.NOTIFICATIONS)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class NativeNotificationController {
     private final NativeSessionService sessions;
@@ -36,7 +38,7 @@ public class NativeNotificationController {
     public NotificationInboxService.Unread unread(HttpServletRequest request,@PathVariable UUID tenantId){
         return sessions.withActor(NativeSessionCookie.require(request),a->service().nativeUnread(a,tenantId));
     }
-    @GetMapping("/{notificationId}")
+    @GetMapping(ApiRoutes.NOTIFICATION_DETAIL)
     public NotificationDetailDto detail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID notificationId){
         return sessions.withActor(NativeSessionCookie.require(request),a->service().nativeDetail(a,tenantId,notificationId));
     }

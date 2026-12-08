@@ -14,6 +14,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UrlRouteContractTest {
     @Test void resolvedRoutesMustMatchControllerMappings() {
+        assertRoute(kz.rm.sales.SalesOrderController.class,"GET",ApiRoutes.SALES_ORDERS+ApiRoutes.ORDER_DETAIL);
+        assertRoute(kz.rm.tasks.TaskController.class,"GET",ApiRoutes.TASKS+ApiRoutes.TASK_DETAIL);
+        assertRoute(kz.rm.evt.NativeNotificationController.class,"GET",ApiRoutes.NOTIFICATIONS+ApiRoutes.NOTIFICATION_DETAIL);
+        assertRoute(FileMetadataController.class,"GET",ApiRoutes.FILES+ApiRoutes.UPLOAD_INTENT);
+        assertRoute(FileMetadataController.class,"GET",ApiRoutes.FILES+ApiRoutes.AVATAR);
+        assertRoute(EnterpriseMediaController.class,"GET",ApiRoutes.FILES+ApiRoutes.MEDIA_REFERENCES);
         assertRoute(FileMetadataController.class,"PUT",ApiRoutes.FILES+ApiRoutes.UPLOAD_CONTENT);
         assertRoute(EnterpriseMediaController.class,"GET",ApiRoutes.FILES+ApiRoutes.ATTACHMENT_CONTENT);
         assertRoute(EnterpriseMediaController.class,"GET",ApiRoutes.FILES+ApiRoutes.MEDIA_CONTENT);

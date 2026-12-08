@@ -18,6 +18,15 @@ public class BusinessUrlResolver {
     public URI sellerOrder(UUID tenant, String ref) {
         return urls.resolve(ApiRoutes.SALES + ApiRoutes.ORDER_BY_QR, tenant, reference(ref,32));
     }
+    public URI salesOrder(UUID tenant, UUID order) {
+        return urls.resolve(ApiRoutes.SALES_ORDERS + ApiRoutes.ORDER_DETAIL,tenant,order);
+    }
+    public URI task(UUID tenant, UUID task) {
+        return urls.resolve(ApiRoutes.TASKS + ApiRoutes.TASK_DETAIL,tenant,task);
+    }
+    public URI notification(UUID tenant, UUID notification) {
+        return urls.resolve(ApiRoutes.NOTIFICATIONS + ApiRoutes.NOTIFICATION_DETAIL,tenant,notification);
+    }
     public URI gallery(UUID tenant, UUID item) {
         return urls.resolve(ApiRoutes.GALLERY,tenant,item);
     }

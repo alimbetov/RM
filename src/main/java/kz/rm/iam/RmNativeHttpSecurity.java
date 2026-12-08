@@ -1,5 +1,7 @@
 package kz.rm.iam;
 
+import kz.rm.url.ApiRoutes;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -39,12 +41,12 @@ public class RmNativeHttpSecurity {
             .authorizeHttpRequests(a->{
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
-                        "/api/v1/tenants/{tenantId}/notifications",
+                        ApiRoutes.NOTIFICATIONS,
                         "/api/v1/tenants/{tenantId}/notifications/unread-count",
-                        "/api/v1/tenants/{tenantId}/notifications/{notificationId}",
+                        ApiRoutes.NOTIFICATIONS + ApiRoutes.NOTIFICATION_DETAIL,
                         "/api/v1/tenants/{tenantId}/reports",
                         "/api/v1/tenants/{tenantId}/reports/{instanceId}",
-                        "/api/v1/tenants/{tenantId}/reports/{instanceId}/content",
+                        ApiRoutes.TENANTS + ApiRoutes.REPORT_CONTENT,
                         "/api/v1/tenants/{tenantId}/radar/reports").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
@@ -87,7 +89,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/tasks",
-                        "/api/v1/tenants/{tenantId}/tasks/{taskId}",
+                        ApiRoutes.TASKS + ApiRoutes.TASK_DETAIL,
                         "/api/v1/tenants/{tenantId}/tasks/{taskId}/history",
                         "/api/v1/tenants/{tenantId}/tasks/manager/queue",
                         "/api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/pending-reconciliation",
@@ -131,9 +133,9 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
-                        "/api/v1/buyer/orders/by-qr/{publicRef}",
+                        ApiRoutes.BUYER + ApiRoutes.ORDER_BY_QR,
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
-                        "/api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
+                        ApiRoutes.SALES + ApiRoutes.ORDER_BY_QR,
                         "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",
                         "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/current").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
@@ -187,7 +189,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/sales/orders",
-                        "/api/v1/tenants/{tenantId}/sales/orders/{orderId}",
+                        ApiRoutes.SALES_ORDERS + ApiRoutes.ORDER_DETAIL,
                         "/api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
                         "/api/v1/tenants/{tenantId}/sales/price-proposals",
                         "/api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}",
@@ -239,7 +241,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/catalog/items",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
-                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery",
+                        ApiRoutes.GALLERY,
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
                         "/api/v1/tenants/{tenantId}/storefront",
                         "/api/v1/tenants/{tenantId}/storefront/offers",
@@ -249,18 +251,18 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status",
-                        "/api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
-                        "/api/v1/tenants/{tenantId}/files/media",
-                        "/api/v1/tenants/{tenantId}/files/media/{fileId}/content",
-                        "/api/v1/tenants/{tenantId}/files/media/{fileId}/references",
-                        "/api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content",
-                        "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}",
-                        "/api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments").authenticated();
+                        ApiRoutes.FILES + ApiRoutes.AVATAR,
+                        ApiRoutes.FILES + ApiRoutes.MEDIA,
+                        ApiRoutes.FILES + ApiRoutes.MEDIA_CONTENT,
+                        ApiRoutes.FILES + ApiRoutes.MEDIA_REFERENCES,
+                        ApiRoutes.FILES + ApiRoutes.ATTACHMENT_CONTENT,
+                        ApiRoutes.FILES + ApiRoutes.UPLOAD_INTENT,
+                        ApiRoutes.FILES + ApiRoutes.CUSTOMER_ATTACHMENTS).authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,
                         "/api/v1/tenants/{tenantId}/catalog/items",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
-                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images",
-                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images/{imageId}/remove",
+                        ApiRoutes.GALLERY + ApiRoutes.GALLERY_IMAGES,
+                        ApiRoutes.GALLERY + ApiRoutes.GALLERY_REMOVE,
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive",
                         "/api/v1/tenants/{tenantId}/catalog/groups",
@@ -275,21 +277,21 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
-                        "/api/v1/tenants/{tenantId}/files/media/upload-intents",
-                        "/api/v1/tenants/{tenantId}/files/media/{fileId}/delete",
-                        "/api/v1/tenants/{tenantId}/files/upload-intents",
-                        "/api/v1/tenants/{tenantId}/files/customer-attachments").authenticated();
+                        ApiRoutes.FILES + ApiRoutes.MEDIA_INTENTS,
+                        ApiRoutes.FILES + ApiRoutes.MEDIA_DELETE,
+                        ApiRoutes.FILES + ApiRoutes.UPLOAD_INTENTS,
+                        ApiRoutes.FILES + ApiRoutes.ATTACHMENTS).authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.PUT,
-                        "/api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
-                        "/api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content",
-                        "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/order",
+                        ApiRoutes.FILES + ApiRoutes.AVATAR,
+                        ApiRoutes.FILES + ApiRoutes.UPLOAD_CONTENT,
+                        ApiRoutes.GALLERY + ApiRoutes.GALLERY_ORDER,
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
                         "/api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation",
                         "/api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price",
                         "/api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.DELETE,
-                        "/api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}").authenticated();
+                        ApiRoutes.FILES + ApiRoutes.ATTACHMENT).authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/reference/kato/regions",
                         "/api/v1/reference/kato/territories",

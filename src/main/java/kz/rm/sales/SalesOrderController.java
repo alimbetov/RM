@@ -1,5 +1,7 @@
 package kz.rm.sales;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -17,7 +19,7 @@ import kz.rm.sales.dto.*;
 @kz.rm.http.BusinessApiAudit(status=kz.rm.http.BusinessApiAudit.Status.NEEDS_REWORK,
     findings={"FE-SAL-001"},journeys={"SELLER_ORDER_LIFECYCLE"})
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/sales/orders")
+@RequestMapping(ApiRoutes.SALES_ORDERS)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class SalesOrderController {
     private final NativeSessionService sessions;
@@ -53,7 +55,7 @@ public class SalesOrderController {
         return sessions.withActor(NativeSessionCookie.require(request),a->BusinessHttpPage.from(queries.search(a,tenantId,new SalesOrderSearch(status,from,before),page,size)));
     }
 
-    @GetMapping("/{orderId}")
+    @GetMapping(ApiRoutes.ORDER_DETAIL)
     public SalesOrderDetail get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID orderId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->queries.detail(a,tenantId,orderId));
     }

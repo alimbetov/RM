@@ -22,4 +22,24 @@ public final class ApiRoutes {
     public static final String UNSUBSCRIBE = "/unsubscribe/{token}";
     public static final String PREFERENCES = "/preferences/{token}";
     public static final String UNSUBSCRIBE_ALL = "/unsubscribe-all/{token}";
+    public static final String HEALTH = API_V1 + "/health";
+    public static final String TASKS = TENANTS + "/tasks";
+    public static final String TASK_DETAIL = "/{taskId}";
+    public static final String SALES_ORDERS = SALES + "/orders";
+    public static final String ORDER_DETAIL = "/{orderId}";
+    public static final String NOTIFICATIONS = TENANTS + "/notifications";
+    public static final String NOTIFICATION_DETAIL = "/{notificationId}";
+    public static final String UPLOAD_INTENTS = "/upload-intents";
+    public static final String UPLOAD_INTENT = UPLOAD_INTENTS + "/{fileId}";
+    public static final String ATTACHMENTS = "/customer-attachments";
+    public static final String ATTACHMENT = ATTACHMENTS + "/{attachmentId}";
+    public static final String MEDIA = "/media";
+    public static final String MEDIA_INTENTS = MEDIA + "/upload-intents";
+    public static final String MEDIA_REFERENCES = MEDIA + "/{fileId}/references";
+    public static final String MEDIA_DELETE = MEDIA + "/{fileId}/delete";
+    public static final String AVATAR = "/avatars/{ownerType}/{ownerId}";
+    public static final String CUSTOMER_ATTACHMENTS = "/customers/{customerId}/attachments";
+    public static final String GALLERY_IMAGES = "/images";
+    public static final String GALLERY_REMOVE = "/images/{imageId}/remove";
+    public static final String GALLERY_ORDER = "/order";
 }
