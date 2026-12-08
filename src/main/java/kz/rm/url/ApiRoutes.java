@@ -15,4 +15,11 @@ public final class ApiRoutes {
     public static final String REPORT_CONTENT = "/reports/{instanceId}/content";
     public static final String PUBLIC_IMAGE = "/images/{publicRef}";
     public static final String PUBLIC_OFFER = "/offers/{publicRef}";
+    public static final String BUYER = API_V1 + "/buyer";
+    public static final String SALES = TENANTS + "/sales";
+    public static final String ORDER_BY_QR = "/orders/by-qr/{publicRef}";
+    public static final String COMMUNICATIONS = API_V1 + "/public/communications";
+    public static final String UNSUBSCRIBE = "/unsubscribe/{token}";
+    public static final String PREFERENCES = "/preferences/{token}";
+    public static final String UNSUBSCRIBE_ALL = "/unsubscribe-all/{token}";
 }

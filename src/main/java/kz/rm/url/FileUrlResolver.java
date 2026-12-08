@@ -18,6 +18,14 @@ public class FileUrlResolver {
     public URI media(UUID tenant, UUID file) {
         return urls.resolve(ApiRoutes.FILES + ApiRoutes.MEDIA_CONTENT, tenant, file);
     }
+    public URI media(UUID tenant, UUID file, kz.rm.files.EnterpriseMediaLibrary.Scope scope) {
+        java.util.Objects.requireNonNull(scope, "Media scope required");
+        return org.springframework.web.util.UriComponentsBuilder.fromUri(media(tenant,file))
+            .queryParam("scope",scope.name()).build(true).toUri();
+    }
+    public URI avatarAttachment(UUID tenant, UUID attachment) {
+        return attachment(tenant,attachment);
+    }
     public URI report(UUID tenant, UUID instance) {
         return urls.resolve(ApiRoutes.TENANTS + ApiRoutes.REPORT_CONTENT, tenant, instance);
     }

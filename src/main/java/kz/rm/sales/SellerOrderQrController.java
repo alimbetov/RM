@@ -1,5 +1,7 @@
 package kz.rm.sales;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -12,7 +14,7 @@ import org.springframework.http.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/sales")
+@RequestMapping(ApiRoutes.SALES)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class SellerOrderQrController {
     private final NativeSessionService sessions;
@@ -27,7 +29,7 @@ public class SellerOrderQrController {
         return sessions.withActor(NativeSessionCookie.require(request),a->ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"no-store").body(qr.sellerReprint(a,tenantId,orderId)));
     }
 
-    @GetMapping("/orders/by-qr/{publicRef}")
+    @GetMapping(ApiRoutes.ORDER_BY_QR)
     public ResponseEntity<SalesOrderQrReferenceService.OrderView> detail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable @Pattern(regexp="[A-Za-z0-9_-]{32}") String publicRef) {
         return sessions.withActor(NativeSessionCookie.require(request),a->ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"no-store").body(qr.readSeller(a,tenantId,publicRef)));
     }
