@@ -45,7 +45,7 @@ public class NativeReportController {
             cursor(afterPublishedAt,afterInstanceId),limit);
         return new Catalog(page.items().stream().map(NativeReportController::card).toList(),page.next());
     }
-    @GetMapping("/reports/{instanceId}")
+    @GetMapping(ApiRoutes.REPORT_DETAIL)
     public Card report(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID instanceId){
         return access.detailNative(sessions,NativeSessionCookie.require(request),tenantId,instanceId)
             .map(NativeReportController::card).orElseThrow(()->new SecurityException("REPORT_ACCESS_UNAVAILABLE"));
@@ -58,7 +58,7 @@ public class NativeReportController {
             .contentLength(bytes.length).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"report.xlsx\"")
             .header(HttpHeaders.CACHE_CONTROL,"no-store").header("X-Content-Type-Options","nosniff").body(bytes);
     }
-    @GetMapping("/radar/reports")
+    @GetMapping(ApiRoutes.RADAR_REPORTS)
     public ReportReadySignalProvider.Page readyReports(HttpServletRequest request,@PathVariable UUID tenantId,
         @RequestParam(required=false) String reportCode,@RequestParam(required=false) OffsetDateTime afterPublishedAt,
         @RequestParam(required=false) UUID afterInstanceId,@RequestParam(defaultValue="50") @Min(1) @Max(100) int limit){

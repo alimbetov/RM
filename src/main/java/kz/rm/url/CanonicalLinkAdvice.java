@@ -5,6 +5,10 @@ import java.util.Map;
 import java.util.UUID;
 import kz.rm.bootstrap.HealthController;
 import kz.rm.files.AvatarReference;
+import kz.rm.files.FileBinaryController;
+import kz.rm.tasks.TaskController;
+import kz.rm.tasks.TaskManagementController;
+import kz.rm.tasks.TaskService;
 import kz.rm.evt.NativeNotificationController;
 import kz.rm.evt.NotificationDetailDto;
 import kz.rm.sales.BuyerOrderQrController;
@@ -34,7 +38,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @ControllerAdvice(assignableTypes={HealthController.class, FileMetadataController.class,
     EnterpriseMediaController.class, NativeReportController.class, PublicStorefrontController.class,
     NativeNotificationController.class, BuyerOrderQrController.class, SellerOrderQrController.class,
-    StorefrontOfferController.class})
+    StorefrontOfferController.class, FileBinaryController.class, TaskController.class, TaskManagementController.class})
 public class CanonicalLinkAdvice implements ResponseBodyAdvice<Object> {
     private final PublicUrlResolver urls;
     private final FileUrlResolver files;
@@ -82,6 +86,17 @@ public class CanonicalLinkAdvice implements ResponseBodyAdvice<Object> {
                 link(headers,business.salesOrder(tenant,detail.target().id()),"related");
                 headers.setCacheControl("no-store");
             }
+        } else if (body instanceof TaskService.Task task && returnType!=null) {
+            UUID tenant=tenant(request);
+            if (tenant!=null && tenant.equals(task.tenantId())
+                    && request.getMethod()==org.springframework.http.HttpMethod.GET) {
+                Class<?> controller=returnType.getContainingClass();
+                if(controller==TaskManagementController.class)
+                    link(headers,business.managerTask(tenant,task.id()),"self");
+                else if(controller==TaskController.class)
+                    link(headers,business.task(tenant,task.id()),"self");
+                headers.setCacheControl("no-store");
+            }
         } else if (body instanceof AvatarReference avatar && avatar.attachmentId()!=null) {
             UUID tenant=tenant(request);
             if (tenant!=null) {
@@ -98,7 +113,8 @@ public class CanonicalLinkAdvice implements ResponseBodyAdvice<Object> {
                 && "NOT_SCANNED".equals(intent.scanStatus())) {
             UUID tenant=tenant(request);
             if(tenant!=null) {
-                link(headers,files.upload(tenant,intent.fileId()),"edit-media");
+                boolean binary=returnType!=null && returnType.getContainingClass()==FileBinaryController.class;
+                link(headers,binary?files.binaryUpload(tenant,intent.fileId()):files.upload(tenant,intent.fileId()),"edit-media");
                 headers.setCacheControl("no-store");
             }
         }

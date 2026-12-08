@@ -36,13 +36,13 @@ public class RmOidcHttpSecurity {
                 if(binaryQualification) {
                     auth.requestMatchers(HttpMethod.POST,
                         ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.UPLOAD_INTENTS,
-                        "/api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images").authenticated();
+                        ApiRoutes.BINARY_TENANTS+ApiRoutes.BINARY_PUBLISH_IMAGE).authenticated();
                     auth.requestMatchers(HttpMethod.PUT,
                         ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.UPLOAD_CONTENT).authenticated();
                     auth.requestMatchers(HttpMethod.GET,
                         ApiRoutes.BINARY_TENANTS + "/files" + ApiRoutes.ATTACHMENT_CONTENT).authenticated();
                     auth.requestMatchers(HttpMethod.DELETE,
-                        "/api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}").authenticated();
+                        ApiRoutes.BINARY_TENANTS+ApiRoutes.BINARY_REVOKE_IMAGE).authenticated();
                 }
                 auth.requestMatchers("/api/v1/binary/**").denyAll();
                 auth.anyRequest().authenticated();

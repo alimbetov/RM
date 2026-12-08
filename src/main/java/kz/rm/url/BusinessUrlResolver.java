@@ -24,6 +24,9 @@ public class BusinessUrlResolver {
     public URI task(UUID tenant, UUID task) {
         return urls.resolve(ApiRoutes.TASKS + ApiRoutes.TASK_DETAIL,tenant,task);
     }
+    public URI managerTask(UUID tenant, UUID task) {
+        return urls.resolve(ApiRoutes.TASK_MANAGER+ApiRoutes.TASK_DETAIL,tenant,task);
+    }
     public URI notification(UUID tenant, UUID notification) {
         return urls.resolve(ApiRoutes.NOTIFICATIONS + ApiRoutes.NOTIFICATION_DETAIL,tenant,notification);
     }

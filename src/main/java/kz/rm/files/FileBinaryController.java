@@ -44,7 +44,7 @@ public class FileBinaryController {
         return identity.resolve(jwt.getTokenValue());
     }
 
-    @PostMapping(value="/files/upload-intents",consumes=MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value="/files"+ApiRoutes.UPLOAD_INTENTS,consumes=MediaType.APPLICATION_JSON_VALUE)
     public FileUploadIntent begin(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @Valid @RequestBody Begin body) {
         return commands.begin(actor(jwt),tenantId,body.mimeType(),body.declaredSizeBytes(),body.requestKey());
@@ -73,14 +73,14 @@ public class FileBinaryController {
                 .header("X-Content-Type-Options","nosniff").body(sink.toByteArray());
     }
 
-    @PostMapping(value="/catalog/items/{itemId}/public-images",consumes=MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value=ApiRoutes.BINARY_PUBLISH_IMAGE,consumes=MediaType.APPLICATION_JSON_VALUE)
     public CatalogPublicProductMedia.Image publish(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID itemId,@Valid @RequestBody PublishImage body) throws IOException {
         return media.publishSanitized(actor(jwt),tenantId,itemId,body.sourceFileId(),body.sortOrder(),
                 body.requestKey(),body.sellerApproved());
     }
 
-    @DeleteMapping("/catalog/public-images/{publicRef}")
+    @DeleteMapping(ApiRoutes.BINARY_REVOKE_IMAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable @Pattern(regexp="[A-Za-z0-9_-]{32}") String publicRef) {

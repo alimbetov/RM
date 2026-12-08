@@ -45,9 +45,9 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/notifications/unread-count",
                         ApiRoutes.NOTIFICATIONS + ApiRoutes.NOTIFICATION_DETAIL,
                         "/api/v1/tenants/{tenantId}/reports",
-                        "/api/v1/tenants/{tenantId}/reports/{instanceId}",
+                        ApiRoutes.TENANTS+ApiRoutes.REPORT_DETAIL,
                         ApiRoutes.TENANTS + ApiRoutes.REPORT_CONTENT,
-                        "/api/v1/tenants/{tenantId}/radar/reports").authenticated();
+                        ApiRoutes.TENANTS+ApiRoutes.RADAR_REPORTS).authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
                         "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
@@ -77,7 +77,7 @@ public class RmNativeHttpSecurity {
                         "/api/v1/tenants/{tenantId}/tasks/manager/calendar",
                         "/api/v1/tenants/{tenantId}/tasks/manager/overdue",
                         "/api/v1/tenants/{tenantId}/employees/{userId}/manager",
-                        "/api/v1/tenants/{tenantId}/tasks/manager/{taskId}",
+                        ApiRoutes.TASK_MANAGER+ApiRoutes.TASK_DETAIL,
                         "/api/v1/tenants/{tenantId}/tasks/manager/{taskId}/history",
                         "/api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/responsibility").authenticated();
                     a.requestMatchers(org.springframework.http.HttpMethod.POST,

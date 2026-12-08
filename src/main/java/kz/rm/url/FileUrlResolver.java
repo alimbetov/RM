@@ -9,6 +9,43 @@ import org.springframework.stereotype.Component;
 public class FileUrlResolver {
     private final PublicUrlResolver urls;
     public FileUrlResolver(PublicUrlResolver urls) { this.urls = urls; }
+    public URI beginUpload(UUID tenant) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.UPLOAD_INTENTS,tenant);
+    }
+    public URI beginMediaUpload(UUID tenant) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.MEDIA_INTENTS,tenant);
+    }
+    public URI beginBinaryUpload(UUID tenant) {
+        return urls.resolve(ApiRoutes.BINARY_TENANTS+"/files"+ApiRoutes.UPLOAD_INTENTS,tenant);
+    }
+    public URI avatar(UUID tenant, kz.rm.files.AvatarOwner owner, UUID id) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.AVATAR,tenant,java.util.Objects.requireNonNull(owner).name(),id);
+    }
+    public URI attach(UUID tenant) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.ATTACHMENTS,tenant);
+    }
+    public URI detach(UUID tenant, UUID attachment) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.ATTACHMENT,tenant,attachment);
+    }
+    public URI customerAttachments(UUID tenant, UUID customer) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.CUSTOMER_ATTACHMENTS,tenant,customer);
+    }
+    public URI mediaLibrary(UUID tenant, kz.rm.files.EnterpriseMediaLibrary.Scope scope) {
+        return org.springframework.web.util.UriComponentsBuilder.fromUri(urls.resolve(ApiRoutes.FILES+ApiRoutes.MEDIA,tenant))
+            .queryParam("scope",java.util.Objects.requireNonNull(scope).name()).build(true).toUri();
+    }
+    public URI mediaReferences(UUID tenant, UUID file) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.MEDIA_REFERENCES,tenant,file);
+    }
+    public URI deleteMedia(UUID tenant, UUID file) {
+        return urls.resolve(ApiRoutes.FILES+ApiRoutes.MEDIA_DELETE,tenant,file);
+    }
+    public URI reportDetail(UUID tenant, UUID instance) {
+        return urls.resolve(ApiRoutes.TENANTS+ApiRoutes.REPORT_DETAIL,tenant,instance);
+    }
+    public URI radarReports(UUID tenant) {
+        return urls.resolve(ApiRoutes.TENANTS+ApiRoutes.RADAR_REPORTS,tenant);
+    }
     public URI uploadIntent(UUID tenant, UUID file) {
         return urls.resolve(ApiRoutes.FILES + ApiRoutes.UPLOAD_INTENT,tenant,file);
     }
