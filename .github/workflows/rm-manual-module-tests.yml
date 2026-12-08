@@ -36,6 +36,7 @@ on:
       - 'pom.xml'
       - '.github/workflows/rm-manual-module-tests.yml'
       - 'scripts/qualification/*rm_openapi.py'
+      - 'scripts/qualification/*rm_public_urls.py'
       - 'docs/api/*.openapi.json'
   pull_request:
     paths:
@@ -45,6 +46,7 @@ on:
       - 'pom.xml'
       - '.github/workflows/rm-manual-module-tests.yml'
       - 'scripts/qualification/*rm_openapi.py'
+      - 'scripts/qualification/*rm_public_urls.py'
       - 'docs/api/*.openapi.json'
 
 permissions:
@@ -72,21 +74,25 @@ jobs:
         run: |
           case "$MODULE" in
             UR-R3)       suites='UserRoleMatrixR31QualificationTest' ;;
-            UR-R3.2)     suites='UserRoleMatrixR31QualificationTest,SalesInventoryRbacQualificationTest,CrmR1aQualificationTest,FilesR10bQualificationTest,OrganizationLocationLifecycleQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest' ;;
+            UR-R3.2)     suites='UserRoleMatrixR31QualificationTest,SalesInventoryRbacQualificationTest,CrmR1aQualificationTest,FilesR10bQualificationTest,OrganizationLocationLifecycleQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest,ApiOperationUrlResolverTest,CrmCommunicationUrlServiceTest' ;;
             UR-R3.3)     suites='TenantRbacRevocationQualificationTest,CommercialCoreE2EQualificationTest,InventoryTransferStocktakeQualificationTest' ;;
             R4-W0.1)     suites='R4FirstTenantOnboardingQualificationTest,R4LocalJwksIntegrationQualificationTest,IamInitialEmailRegistrationQualificationTest,IamUserOnboardingProcessQualificationTest' ;;
             SALES)       suites='SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest' ;;
             INVENTORY)   suites='InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest' ;;
             CRM)         suites='CrmR1aQualificationTest,CrmInteractionQualificationTest' ;;
-            FILES)       suites='FilesR10aQualificationTest,FilesR10bQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest' ;;
+            FILES)       suites='FilesR10aQualificationTest,FilesR10bQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest,ApiOperationUrlResolverTest,CrmCommunicationUrlServiceTest' ;;
             ORGANIZATION) suites='OrganizationLocationLifecycleQualificationTest,OrganizationLocationQueryQualificationTest,OrganizationLocationR11ConcurrencyQualificationTest' ;;
-            ALL)         suites='UserRoleMatrixR31QualificationTest,SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest,InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest,CrmR1aQualificationTest,CrmInteractionQualificationTest,FilesR10aQualificationTest,FilesR10bQualificationTest,OrganizationLocationLifecycleQualificationTest,OrganizationLocationQueryQualificationTest,OrganizationLocationR11ConcurrencyQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest' ;;
+            ALL)         suites='UserRoleMatrixR31QualificationTest,SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest,InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest,CrmR1aQualificationTest,CrmInteractionQualificationTest,FilesR10aQualificationTest,FilesR10bQualificationTest,OrganizationLocationLifecycleQualificationTest,OrganizationLocationQueryQualificationTest,OrganizationLocationR11ConcurrencyQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest,ApiOperationUrlResolverTest,CrmCommunicationUrlServiceTest' ;;
             *) echo "::error::Unsupported test module: $MODULE"; exit 2 ;;
           esac
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
           echo "Selected: $suites"
       - name: Qualify deployment OpenAPI rendering
         run: python3 -m unittest discover -s scripts/qualification -p test_render_rm_openapi.py
+      - name: Inventory public URL construction
+        run: |
+          python3 -m unittest discover -s scripts/qualification -p test_audit_rm_public_urls.py
+          python3 scripts/qualification/audit_rm_public_urls.py --output target/rm-url-audit.json
       - name: Execute JUnit against H2 in-memory
         env:
           SPRING_PROFILES_ACTIVE: dev
@@ -100,7 +106,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rm-module-h2-surefire
-          path: target/surefire-reports/
+          path: |
+            target/surefire-reports/
+            target/rm-url-audit.json
           if-no-files-found: warn
 
   module-postgresql:
@@ -140,9 +148,9 @@ jobs:
             SALES)       suites='SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest' ;;
             INVENTORY)   suites='InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest' ;;
             CRM)         suites='CrmR1aQualificationTest,CrmInteractionQualificationTest' ;;
-            FILES)       suites='FilesR10aQualificationTest,FilesR10bQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest' ;;
+            FILES)       suites='FilesR10aQualificationTest,FilesR10bQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest,ApiOperationUrlResolverTest,CrmCommunicationUrlServiceTest' ;;
             ORGANIZATION) suites='OrganizationLocationLifecycleQualificationTest,OrganizationLocationQueryQualificationTest,OrganizationLocationR11ConcurrencyQualificationTest' ;;
-            ALL)         suites='UserRoleMatrixR31QualificationTest,SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest,InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest,CrmR1aQualificationTest,CrmInteractionQualificationTest,FilesR10aQualificationTest,FilesR10bQualificationTest,OrganizationLocationLifecycleQualificationTest,OrganizationLocationQueryQualificationTest,OrganizationLocationR11ConcurrencyQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest' ;;
+            ALL)         suites='UserRoleMatrixR31QualificationTest,SalesInventoryRbacQualificationTest,SalesOrderQueryQualificationTest,InventoryReservationQualificationTest,InventoryMovementQualificationTest,InventoryTransferStocktakeQualificationTest,InventoryQ123QualificationTest,CrmR1aQualificationTest,CrmInteractionQualificationTest,FilesR10aQualificationTest,FilesR10bQualificationTest,OrganizationLocationLifecycleQualificationTest,OrganizationLocationQueryQualificationTest,OrganizationLocationR11ConcurrencyQualificationTest,PublicUrlResolverTest,BusinessUrlResolverTest,CanonicalLinkAdviceTest,UrlRouteContractTest,ApiOperationUrlResolverTest,CrmCommunicationUrlServiceTest' ;;
             *) echo "::error::Unsupported test module: $MODULE"; exit 2 ;;
           esac
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
