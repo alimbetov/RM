@@ -192,7 +192,7 @@
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
-      "reviewedBlob": "a4903108049ead11c5144a40fa4c2bbc8a2f07f3",
+      "reviewedBlob": "8aca7ede7a302cc3c31fa490634fbf435997ce44",
       "domainHint": "EVT",
       "mandatoryRelease": false,
       "directReview": [
@@ -206,7 +206,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "783a808081d10dccccc133744283ec0bbf969db7",
+      "reviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [

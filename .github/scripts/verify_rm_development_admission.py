@@ -81,6 +81,8 @@ def check_attempt_identity(run, attempt):
 
 
 def attempt_artifact_name(template, sha, attempt):
+    if "{attempt}" in template:
+        return template.format(sha=sha, attempt=attempt)
     name = template.format(sha=sha)
     return name if attempt == 1 else f"{name}-attempt-{attempt}"
 

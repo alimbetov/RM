@@ -1,7 +1,7 @@
 import copy
 import unittest
 import urllib.error
-from verify_rm_development_admission import ROOT, load_contract, check_gate, evaluate, retryable
+from verify_rm_development_admission import ROOT, load_contract, check_gate, evaluate, retryable, attempt_artifact_name
 
 SHA = "a" * 40
 ROW = {"path": ".github/workflows/test.yml", "name": "Test", "artifacts": ["test-{sha}"]}
@@ -18,6 +18,11 @@ ART = {"id": 4, "name": "test-" + SHA, "expired": False, "size_in_bytes": 10,
                         "repository_id": 7, "head_repository_id": 7}}
 
 class DevelopmentAdmissionTest(unittest.TestCase):
+    def test_explicit_attempt_artifact_names(self):
+        self.assertEqual("evt-"+SHA+"-attempt-1", attempt_artifact_name("evt-{sha}-attempt-{attempt}", SHA, 1))
+        self.assertEqual("url-"+SHA+"-2", attempt_artifact_name("url-{sha}-{attempt}", SHA, 2))
+        self.assertEqual("legacy-"+SHA+"-attempt-2", attempt_artifact_name("legacy-{sha}", SHA, 2))
+
     def test_repository_contract(self):
         self.assertEqual(12, len(load_contract(ROOT)))
 
