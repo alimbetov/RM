@@ -784,3 +784,7 @@ public record PageResponse<T>(List<T> items, int page, int size, long totalEleme
 
 ## Обязательное дополнение MIC-R1 (2026-11-26)
 [RM Mathematical Integrity Contract R1](RM-MATHEMATICAL-INTEGRITY-CONTRACT-R1.md). Все новые аналитические ТЗ и реализации подчиняются MIC-R1; обязательный паспорт метрики и P0 qualification.
+
+## Обязательное дополнение RM-URL-STANDARD-R1 (2026-12-08)
+
+[Единый стандарт публичных URL и deployment](../spec/RM-PUBLIC-URL-DEPLOYMENT.md) — нормативное дополнение для всех следующих разработок RM, GAZ и FAS. Один canonical public origin из rm.url; собственные абсолютные API, file и business URLs формируются через существующие resolver-компоненты, с согласованными маршрутами, security, OpenAPI, frontend и тестами. Внешние infrastructure/IdP endpoints независимы. Требования обязательны, implementation и qualification оцениваются по фактическому evidence. Scope Freeze, FAS и Exact-SHA gates сохраняются; production admission не предоставляется.

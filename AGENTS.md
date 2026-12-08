@@ -11,6 +11,15 @@ Whenever an HTTP API is added, changed or removed, review and reconcile its secu
 
 Regression lesson: FX recovery GETs at 407d1757 were omitted from the explicit Native allowlist and failed with 403 and route parity violations. Repair 23024762 registered the two authenticated GETs without weakening security. Prevent recurrence through the checklist above.
 
+## Mandatory public URL standard — all future development, GAZ and FAS
+
+Read [RM-URL-STANDARD-R1](docs/spec/RM-PUBLIC-URL-DEPLOYMENT.md) before any API, file, business-link, notification/QR, frontend, configuration or HTTP test change. This is an owner-approved normative extension of RM-PLATFORM-STANDARD-R2, not an optional refactor.
+
+- Use rm.url / RM_HOSTNAME and the existing URL resolvers for every own absolute public URL. Share relevant route constants across controllers/security/resolvers. Do not introduce hardcoded RM hostnames, request-derived public origins, duplicate URL builders or persisted deployment-dependent business links. External issuer/storage/integration endpoints remain independent.
+- New or changed operations must reconcile registered method/path, security, frozen inventory and OpenAPI, and include applicable canonical origin, alternate hostname, encoding, link target authorization and file/transport tests. Relative MockMvc route tests remain valid; absolute RM URLs and allowed browser Origin in integration tests use canonical configuration. Preserve deliberately hostile fixtures and existing tests.
+- Record URL compliance and applicable evidence in each package report; mark N/A with reason. Fix confirmed deviations or record open P0 blockers. Do not close FAS or Exact-SHA without actual evidence. Batch development without waiting for CI is permitted when owner requests it, but does not waive qualification or release gates.
+- Keep the implementation status distinct from this normative requirement; unresolved FINAL-Q coverage and architecture enforcement are still open. Do not turn on deployment or feature flags by adopting the standard.
+
 ## FAS audit tasks only
 
 For `FAS! ALL`, `FAS! <module>`, and any FAS audit/remediation task, first read:

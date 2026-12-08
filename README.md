@@ -28,6 +28,10 @@
 - `base_dev`: **single active development branch** for RM-R2 tasks (starting with Inventory), with automatic H2 + PostgreSQL checks on push.
 - Merge from `base_dev` to `main` through a reviewed pull request after exact-head CI; keep historical feature/audit branches read-only. No new feature branches unless explicitly approved for a risky or isolated experiment.
 
+## Mandatory public URL standard
+
+[RM-URL-STANDARD-R1](docs/spec/RM-PUBLIC-URL-DEPLOYMENT.md) is a mandatory extension of the platform standard for all future APIs, files, business links, frontend, OpenAPI and related tests. Configure public RM URLs through `rm.url` / `RM_HOSTNAME`; use the shared resolvers, keep external endpoints independent and preserve security and exact-SHA/FAS admission. See AGENTS.md for the change checklist. Adoption does not imply completed migration or production readiness.
+
 ## CI workflow change protocol (mandatory)
 
 - Review the workflow diff, including mandatory test commands, artifact contracts and exact-SHA checks.
