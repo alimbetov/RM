@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -29,12 +30,22 @@ public class NativeReportRequestService {
         FILE_STAGED, FILE_AVAILABLE, FILE_REJECTED, PUBLICATION_RECORDED
     }
     public record RequestStatus(UUID instanceId,OffsetDateTime createdAt,Stage stage){}
+    public record Job(UUID instanceId,OffsetDateTime createdAt,Stage stage,long calendarVersion,LocalDate lastClosedMonth){}
+    public record JobPage(List<Job> items,UUID nextAfterInstanceId){}
     private record Binding(String scope,String request){}
+    private record Provenance(UUID requester,long calendar,LocalDate month){}
     public RequestStatus register(VerifiedActor actor,UUID tenant,long calendar,LocalDate month,String key){
         var binding=admit(actor,tenant,calendar,month,key);
         UUID instance=Objects.requireNonNull(jdbc.queryForObject(
             "SELECT reporting.int_report_register_request(?,?,?,?,?,?,?)",UUID.class,
             tenant,UUID.randomUUID(),key,binding.request(),binding.scope(),"RM-R02","1"));
+        jdbc.update("""
+            INSERT INTO reporting.int_report_request_provenance(tenant_id,instance_id,requester_id,calendar_version,last_closed_month)
+            VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,instance_id) DO NOTHING
+            """,tenant,instance,actor.userId(),calendar,month);
+        var owner=provenance(tenant,instance);
+        if(!new Provenance(actor.userId(),calendar,month).equals(owner))
+            throw new SecurityException("REPORT_REQUEST_UNAVAILABLE");
         var status=find(tenant,key,binding);
         if(!instance.equals(status.instanceId()))throw new IllegalStateException("REPORT_REQUEST_BINDING");
         return status;
@@ -43,15 +54,56 @@ public class NativeReportRequestService {
     public RequestStatus status(VerifiedActor actor,UUID tenant,long calendar,LocalDate month,String key){
         return find(tenant,key,admit(actor,tenant,calendar,month,key));
     }
+    public Job detail(VerifiedActor actor,UUID tenant,UUID instance){
+        admitDiscovery(actor,tenant);
+        if(instance==null)throw new IllegalArgumentException("REPORT_REQUEST_INSTANCE");
+        var rows=jobs(actor,tenant,instance,null,1);
+        if(rows.isEmpty())throw new SecurityException("REPORT_REQUEST_UNAVAILABLE");
+        return rows.getFirst();
+    }
+    public JobPage list(VerifiedActor actor,UUID tenant,UUID afterInstanceId,int limit){
+        admitDiscovery(actor,tenant);
+        if(limit<1||limit>100)throw new IllegalArgumentException("REPORT_REQUEST_PAGE_LIMIT");
+        var rows=jobs(actor,tenant,null,afterInstanceId,limit+1);
+        var items=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
+        return new JobPage(items,rows.size()>limit?items.getLast().instanceId():null);
+    }
+    private void admitDiscovery(VerifiedActor actor,UUID tenant){
+        if(actor==null||!actor.isNativeSession())throw new SecurityException("REPORT_NATIVE_SESSION_REQUIRED");
+        if(tenant==null)throw new IllegalArgumentException("REPORT_REQUEST_TENANT");
+        requireGrants(actor,tenant);
+    }
+    private void requireGrants(VerifiedActor actor,UUID tenant){
+        for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.SALES_ORDER_READ,
+                DomainPermission.FILES_UPLOAD,DomainPermission.FILES_READ,DomainPermission.FILES_ATTACH))
+            authorization.requireForCommand(actor.userId(),tenant,permission);
+    }
+    private Provenance provenance(UUID tenant,UUID instance){
+        return jdbc.query("""
+            SELECT requester_id,calendar_version,last_closed_month
+            FROM reporting.int_report_request_provenance WHERE tenant_id=? AND instance_id=?
+            """,rs->rs.next()?new Provenance(rs.getObject(1,UUID.class),rs.getLong(2),rs.getObject(3,LocalDate.class)):null,
+            tenant,instance);
+    }
+    private List<Job> jobs(VerifiedActor actor,UUID tenant,UUID instance,UUID after,int limit){
+        // Single bounded SQL statement; no N+1, no request key or digest in DTO.
+        String sql="SELECT i.instance_id,i.created_at,"+STAGE_SQL+
+            ", b.calendar_version,b.last_closed_month FROM reporting.int_report_instance i "+
+            "JOIN reporting.int_report_request_provenance b USING(tenant_id,instance_id) "+
+            "WHERE i.tenant_id=? AND b.requester_id=? AND i.report_code='RM-R02' AND i.template_version='1' "+
+            "AND (CAST(? AS uuid) IS NULL OR i.instance_id=?) "+
+            "AND (CAST(? AS uuid) IS NULL OR i.instance_id>?) ORDER BY i.instance_id LIMIT ?";
+        return jdbc.query(sql,(rs,n)->new Job(rs.getObject(1,UUID.class),rs.getObject(2,OffsetDateTime.class),
+            Stage.valueOf(rs.getString(3)),rs.getLong(4),rs.getObject(5,LocalDate.class)),
+            tenant,actor.userId(),instance,instance,after,after,limit);
+    }
     private Binding admit(VerifiedActor actor,UUID tenant,long calendar,LocalDate month,String key){
         if(actor==null||!actor.isNativeSession())throw new SecurityException("REPORT_NATIVE_SESSION_REQUIRED");
         if(tenant==null||calendar<1||month==null||month.getDayOfMonth()!=1||key==null||key.isBlank()||key.length()>128)
             throw new IllegalArgumentException("R02_REQUEST");
         // Reuse the same owner permissions, immutable request digest and scope
         // as materialization. Native session retains its account fence.
-        for(var permission:java.util.List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,
-                DomainPermission.FILES_READ,DomainPermission.FILES_ATTACH))
-            authorization.requireForCommand(actor.userId(),tenant,permission);
+        requireGrants(actor,tenant);
         var policy=reader.admitAccountingPolicy(actor,tenant);
         var queries=SalesReportMaterializer.requestQueries(calendar,month,policy);
         reader.admitReportRecovery(actor,tenant,queries);
@@ -64,9 +116,7 @@ public class NativeReportRequestService {
         String scope=ReportSourceManifest.scopeDigest(tenant,queries);
         return new Binding(scope,SalesReportMaterializer.requestDigest(actor.userId(),scope,policy));
     }
-    private RequestStatus find(UUID tenant,String key,Binding binding){
-        var result=jdbc.query("""
-            SELECT i.instance_id,i.created_at,
+    private static final String STAGE_SQL="""
               CASE
               WHEN EXISTS(SELECT 1 FROM reporting.int_report_publication p
                   WHERE p.tenant_id=i.tenant_id AND p.instance_id=i.instance_id AND p.format_code='XLSX')
@@ -92,6 +142,9 @@ public class NativeReportRequestService {
               WHEN EXISTS(SELECT 1 FROM reporting.int_report_request_attempt l
                   WHERE l.tenant_id=i.tenant_id AND l.instance_id=i.instance_id) THEN 'DATASET_RECOVERY_REQUIRED'
               ELSE 'REGISTERED' END AS stage
+            """;
+    private RequestStatus find(UUID tenant,String key,Binding binding){
+        var result=jdbc.query("SELECT i.instance_id,i.created_at,"+STAGE_SQL+"""
             FROM reporting.int_report_instance i
             WHERE i.tenant_id=? AND i.idempotency_key=? AND i.scope_digest=? AND i.request_digest=?
               AND i.report_code='RM-R02' AND i.template_version='1'

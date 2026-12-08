@@ -10073,3 +10073,23 @@ CREATE TABLE crm.sales_manual_order_origin (
   CONSTRAINT fk_manual_origin_seller FOREIGN KEY (seller_user_id) REFERENCES public.iam_user_account(id)
 );
 --rollback DROP TABLE crm.sales_manual_order_origin;
+
+--changeset rm:0304-report-request-provenance dbms:postgresql splitStatements:false
+-- Additive immutable owner binding. Historical instances have no inferred owner.
+-- This is metadata for the existing request, not another queue or execution grant.
+CREATE TABLE reporting.int_report_request_provenance (
+ tenant_id uuid NOT NULL, instance_id uuid NOT NULL,
+ requester_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ calendar_version bigint NOT NULL CHECK(calendar_version>0),
+ last_closed_month date NOT NULL CHECK(EXTRACT(DAY FROM last_closed_month)=1),
+ PRIMARY KEY(tenant_id,instance_id),
+ FOREIGN KEY(tenant_id,instance_id) REFERENCES reporting.int_report_instance(tenant_id,instance_id),
+ FOREIGN KEY(tenant_id,calendar_version) REFERENCES crm.int_calendar_policy(tenant_id,version)
+);
+CREATE INDEX idx_int_report_request_owner ON reporting.int_report_request_provenance(tenant_id,requester_id,instance_id);
+CREATE TRIGGER trg_int_report_request_provenance_immutable BEFORE UPDATE OR DELETE ON reporting.int_report_request_provenance
+ FOR EACH ROW EXECUTE FUNCTION crm.int_reject_fact_mutation();
+CREATE TRIGGER trg_int_report_request_provenance_no_truncate BEFORE TRUNCATE ON reporting.int_report_request_provenance
+ FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
+REVOKE ALL ON reporting.int_report_request_provenance FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_REQUEST_PROVENANCE_FORWARD_ONLY'; END; $$;

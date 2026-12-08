@@ -91,6 +91,35 @@ public final class ReportDispatchEvidence {
         assertEquals(NativeReportRequestService.Stage.REGISTERED,admitted.stage());
         assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey)));
         assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.status(a,tenant,calendar,month,requestKey)));
+        var job=sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId()));
+        assertEquals(admitted.instanceId(),job.instanceId());
+        assertEquals(calendar,job.calendarVersion());
+        assertEquals(month,job.lastClosedMonth());
+        assertEquals(admitted.stage(),job.stage());
+        // Same authenticated owner, concurrent retries of one logical request.
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var start=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Callable<NativeReportRequestService.RequestStatus> retry=()->{
+                start.await();
+                return sessions.withActor(readerCookie.getValue(),a->
+                    requests.register(a,tenant,calendar,month,requestKey+"-second"));
+            };
+            var first=pool.submit(retry);var second=pool.submit(retry);start.countDown();
+            assertEquals(first.get(30,java.util.concurrent.TimeUnit.SECONDS),second.get(30,java.util.concurrent.TimeUnit.SECONDS));
+        }finally{pool.shutdownNow();}
+        var page=sessions.withActor(readerCookie.getValue(),a->requests.list(a,tenant,null,1));
+        assertEquals(1,page.items().size());assertNotNull(page.nextAfterInstanceId());
+        var next=sessions.withActor(readerCookie.getValue(),a->requests.list(a,tenant,page.nextAfterInstanceId(),1));
+        assertEquals(1,next.items().size());assertNull(next.nextAfterInstanceId());
+        assertNotEquals(page.items().getFirst().instanceId(),next.items().getFirst().instanceId());
+        assertEquals(2L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_request_provenance WHERE tenant_id=? AND requester_id=?",
+            Long.class,tenant,readerId));
+        assertThrows(IllegalArgumentException.class,()->sessions.withActor(readerCookie.getValue(),a->requests.list(a,tenant,null,101)));
+        assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,UUID.randomUUID())));
+        assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
+            "UPDATE reporting.int_report_request_provenance SET last_closed_month=? WHERE tenant_id=? AND instance_id=?",
+            month.minusMonths(1),tenant,admitted.instanceId()));
         assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
             requests.status(a,tenant,calendar,month.minusMonths(1),requestKey)));
         assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_request_attempt WHERE tenant_id=? AND instance_id=?",
@@ -102,6 +131,8 @@ public final class ReportDispatchEvidence {
         });
         assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
             requests.status(a,tenant,calendar,month,requestKey)));
+        assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->requests.list(a,tenant,null,10)));
+        assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())));
         try (var issuer = new JourneySignedActorFixture()) {
             var operator = issuer.resolve(jdbc, users, operatorId);
             var worker = issuer.resolveEvtService(jdbc, users, workerId, JourneySignedActorFixture.ServiceToken.VALID);
