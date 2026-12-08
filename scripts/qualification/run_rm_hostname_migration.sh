@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Isolated two-start TLS ingress qualification. Requires a locally built executable RM jar.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+jar=$(realpath "${1:?Usage: bash scripts/qualification/run_rm_hostname_migration.sh target/rm-0.0.1-SNAPSHOT.jar}")
+test -f "$jar"
+for cmd in java python3 nginx openssl curl; do command -v "$cmd" >/dev/null; done
+work=$(mktemp -d)
+app_pid=
+proxy_pid=
+cleanup() {
+  if [ -n "$app_pid" ]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; fi
+  if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+# Dedicated loopback ports; fail rather than reuse a pre-existing server.
+read -r backend ingress < <(python3 - <<'PY'
+import socket
+with socket.socket() as a, socket.socket() as b:
+    a.bind(("127.0.0.1", 0))
+    b.bind(("127.0.0.1", 0))
+    print(a.getsockname()[1], b.getsockname()[1])
+PY
+)
+old=rm-old.example.test
+new=rm-new.example.test
+openssl req -x509 -nodes -newkey rsa:2048 -days 1 -keyout "$work/key.pem" -out "$work/cert.pem" \
+  -subj "/CN=$old" -addext "subjectAltName=DNS:$old,DNS:$new" >/dev/null 2>&1
+cat > "$work/nginx.conf" <<EOF
+pid $work/nginx.pid;
+error_log $work/nginx-error.log;
+events { worker_connections 64; }
+http {
+  access_log off;
+  server {
+    listen 127.0.0.1:$ingress ssl;
+    server_name $old $new;
+    ssl_certificate $work/cert.pem;
+    ssl_certificate_key $work/key.pem;
+    proxy_set_header Host \$host;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-Host \$host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Port $ingress;
+    proxy_set_header X-Forwarded-Prefix "";
+    location /rm/ { proxy_pass http://127.0.0.1:$backend/; }
+    location / { proxy_pass http://127.0.0.1:$backend; }
+  }
+}
+EOF
+nginx -t -p "$work" -c "$work/nginx.conf"
+nginx -p "$work" -c "$work/nginx.conf" -g 'daemon off;' >"$work/proxy.log" 2>&1 &
+proxy_pid=$!
+start_app() {
+  local host=$1 prefix=$2
+  # Fresh dev H2 context, no inherited production credentials/configuration.
+  (
+    cd "$work"
+    exec env -i PATH="$PATH" HOME="$work" \
+      SPRING_PROFILES_ACTIVE=dev SERVER_PORT="$backend" SERVER_ADDRESS=127.0.0.1 \
+      RM_HOSTNAME="$host" RM_URL_SCHEME=https RM_URL_PORT="$ingress" RM_CONTEXT_PATH="$prefix" \
+      RM_URL_STRICT_DEPLOYMENT=true RM_SECURITY_NATIVE_QUALIFICATION_ENABLED=true \
+      RM_SECURITY_OIDC_ENABLED=false RM_SECURITY_BINARY_QUALIFICATION_ENABLED=false \
+      RM_SECURITY_PUBLIC_STOREFRONT_QUALIFICATION_ENABLED=false \
+      RM_SECURITY_PUBLIC_COMMUNICATIONS_QUALIFICATION_ENABLED=false \
+      RM_KMS_ROOT_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE= \
+      RM_IAM_NATIVE_SESSION_KEY_BASE64=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI= \
+      RM_IAM_NATIVE_RATE_KEY_BASE64=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU= \
+      RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= \
+      RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ= \
+      java -jar "$jar"
+  ) >"$work/app.log" 2>&1 &
+  app_pid=$!
+  for n in $(seq 1 120); do
+    kill -0 "$app_pid" 2>/dev/null || { echo "RM test application exited"; return 1; }
+    if curl --noproxy '*' -fsS --max-time 2 "http://127.0.0.1:$backend/api/v1/health" >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  echo "RM test application readiness timeout"
+  return 1
+}
+stop_app() { kill "$app_pid"; wait "$app_pid" || true; app_pid=; }
+qualify() {
+  local host=$1 prefix=$2 previous=$3 output=$4
+  start_app "$host" "$prefix"
+  env -i PATH="$PATH" RM_HOSTNAME="$host" RM_URL_SCHEME=https RM_URL_PORT="$ingress" \
+    RM_CONTEXT_PATH="$prefix" RM_URL_STRICT_DEPLOYMENT=true \
+    python3 "$root/scripts/qualification/render_rm_openapi.py" --source "$root/docs/api" --output "$work/$output"
+  python3 "$root/scripts/qualification/probe_rm_hostname_migration.py" \
+    --base "https://$host:$ingress$prefix" --previous-origin "https://$previous:$ingress" \
+    --contracts "$work/$output" --ca-file "$work/cert.pem" --connect-ip 127.0.0.1
+  stop_app
+}
+qualify "$old" "" "$new" old-contracts
+qualify "$new" "/rm" "$old" new-contracts
+echo "RM_HOSTNAME_MIGRATION_INGRESS_PASS"
