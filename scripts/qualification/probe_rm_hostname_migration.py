@@ -180,7 +180,8 @@ def main():
         # Do not print exception details, response bodies, cookie values or capability URLs.
         print(json.dumps({"qualification": "FAIL"}))
         return 1
-    print(json.dumps({"qualification": "PASS", **result}))
+    print(json.dumps({"qualification": "PASS", "publicBase": args.base,
+                      "previousOrigin": args.previous_origin, **result}))
     return 0
 
 

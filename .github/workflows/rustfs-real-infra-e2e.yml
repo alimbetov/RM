@@ -160,6 +160,7 @@ jobs:
           mvn -B -ntp -DskipTests package
           mkdir -p target/rm-url-migration-evidence
           printf '%s\n' "$GITHUB_SHA" > target/rm-url-migration-evidence/exact-sha.txt
+          sha256sum target/rm-0.0.1-SNAPSHOT.jar > target/rm-url-migration-evidence/jar.sha256
           bash scripts/qualification/run_rm_hostname_migration.sh target/rm-0.0.1-SNAPSHOT.jar ci-postgres-rustfs \
             | tee target/rm-url-migration-evidence/console.log
           python3 - <<'PY'
@@ -168,6 +169,13 @@ jobs:
           lines = Path("target/rm-url-migration-evidence/console.log").read_text().splitlines()
           reports = [json.loads(line) for line in lines if line.startswith("{")]
           assert len(reports) == 2, "Both hostname phases required"
+          from urllib.parse import urlsplit
+          old, new = (urlsplit(report["publicBase"]) for report in reports)
+          assert (old.scheme, old.hostname, old.path) == ("https", "rm-old.example.test", "")
+          assert (new.scheme, new.hostname, new.path) == ("https", "rm-new.example.test", "/rm")
+          assert old.port == new.port and old.port is not None
+          assert reports[0]["previousOrigin"] == "https://" + new.netloc
+          assert reports[1]["previousOrigin"] == "https://" + old.netloc
           required = ("qualification", "health", "nativeCurrentOrigin", "nativePreviousOriginDenied",
                       "csrfCookieScope", "persistedOffer", "persistedImageDigest",
                       "revokedPublicationDenied", "privateFileDenied")
@@ -177,6 +185,7 @@ jobs:
           assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
           print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
           PY
+          sha256sum --check target/rm-url-migration-evidence/jar.sha256
       - name: Preserve URL migration exact-SHA evidence
         if: always()
         uses: actions/upload-artifact@v4

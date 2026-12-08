@@ -305,3 +305,7 @@ Parent b7bfe9c3cd8a13a3fc4820768b0e68d8d3676f47. [R2](RM-GAZ-URL-COMPLIANCE-UC01
 ## RM-URL-COMPLIANCE UC.06–07 candidate navigation/test compliance (OPEN)
 
 [UC06–07 evidence plan](RM-GAZ-URL-COMPLIANCE-UC06-07.md): existing Native EVT order-target, buyer/seller QR rotation, personal/manager Tasks and Radar target HTTP scenarios now check canonical emitted links, target re-admission and denied-link absence. EVT fixture canonical origin and legacy test property gate updated. Candidate changes only; no accepted runtime results on successor SHA. CRM outbound integration not qualified, current full test review and UC08–10 remain OPEN. Historical AUDITED evidence preserved; no production admission.
+
+## RM-URL-COMPLIANCE UC.08–09 — persisted ingress candidate (OPEN)
+
+[UC08–09](RM-GAZ-URL-COMPLIANCE-UC08-09.md): integrated CI-only TLS hostname migration using retained PostgreSQL/RustFS fixture, real public offer/image read, revoked publication and unauthenticated private denial. Both phases and exact SHA evidence required. Authenticated file ingress and OIDC TLS, full runtime profile qualification, prior candidate contract crosswalk and strict FAS/Exact-SHA still OPEN. No AUDITED promotion; production HOLD.

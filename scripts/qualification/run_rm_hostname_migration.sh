@@ -22,8 +22,10 @@ case "$mode" in
     probe_args=(--fixture "$root/target/rm-url-migration-fixture.json" --sha "$GITHUB_SHA") ;;
   *) echo "Unsupported qualification mode"; exit 2 ;;
 esac
-for cmd in java python3 nginx openssl curl; do command -v "$cmd" >/dev/null; done
+for cmd in java python3 nginx openssl curl sha256sum; do command -v "$cmd" >/dev/null; done
+jar_digest=$(sha256sum "$jar" | cut -d ' ' -f1)
 work=$(mktemp -d)
+mkdir -p "$work"/{client,proxy,fastcgi,uwsgi,scgi}
 app_pid=
 proxy_pid=
 cleanup() {
@@ -51,6 +53,11 @@ error_log $work/nginx-error.log;
 events { worker_connections 64; }
 http {
   access_log off;
+  client_body_temp_path $work/client;
+  proxy_temp_path $work/proxy;
+  fastcgi_temp_path $work/fastcgi;
+  uwsgi_temp_path $work/uwsgi;
+  scgi_temp_path $work/scgi;
   server {
     listen 127.0.0.1:$ingress ssl;
     server_name $old $new;
@@ -67,8 +74,8 @@ http {
   }
 }
 EOF
-nginx -t -p "$work" -c "$work/nginx.conf"
-nginx -p "$work" -c "$work/nginx.conf" -g 'daemon off;' >"$work/proxy.log" 2>&1 &
+nginx -t -e "$work/bootstrap.log" -p "$work" -c "$work/nginx.conf"
+nginx -e "$work/bootstrap.log" -p "$work" -c "$work/nginx.conf" -g 'daemon off;' >"$work/proxy.log" 2>&1 &
 proxy_pid=$!
 start_app() {
   local host=$1 prefix=$2
@@ -104,6 +111,7 @@ start_app() {
 stop_app() { kill "$app_pid"; wait "$app_pid" || true; app_pid=; }
 qualify() {
   local host=$1 prefix=$2 previous=$3 output=$4
+  test "$(sha256sum "$jar" | cut -d ' ' -f1)" = "$jar_digest"
   start_app "$host" "$prefix"
   env -i PATH="$PATH" RM_HOSTNAME="$host" RM_URL_SCHEME=https RM_URL_PORT="$ingress" \
     RM_CONTEXT_PATH="$prefix" RM_URL_STRICT_DEPLOYMENT=true \
@@ -115,4 +123,5 @@ qualify() {
 }
 qualify "$old" "" "$new" old-contracts
 qualify "$new" "/rm" "$old" new-contracts
+test "$(sha256sum "$jar" | cut -d ' ' -f1)" = "$jar_digest"
 echo "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=$mode"
