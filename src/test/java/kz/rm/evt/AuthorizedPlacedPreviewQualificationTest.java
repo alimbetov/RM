@@ -278,7 +278,13 @@ class AuthorizedPlacedPreviewQualificationTest {
         var f=setup(user);
         roles.assign(f.owner(),f.tenant(),user,f.operatorRole());
         var draft=new EventPolicyService.DraftInput(null,"Native {{order.id}}",Set.of(user));
-        assertThrows(SecurityException.class,()->eventPolicies.nativeList(f.operator(),f.tenant(),null,10));
+        // Spring rejects a MANDATORY call before entering the service when no
+        // transaction exists. In an actual transaction the non-Native actor
+        // must independently fail the service principal check.
+        assertThrows(org.springframework.transaction.IllegalTransactionStateException.class,
+            ()->eventPolicies.nativeList(f.operator(),f.tenant(),null,10));
+        assertThrows(SecurityException.class,()->new TransactionTemplate(manager).execute(
+            tx->eventPolicies.nativeList(f.operator(),f.tenant(),null,10)));
         assertThrows(IllegalStateException.class,()->nativeSessions.withActorAndAccounts(token,Set.of(user),a->{
             eventPolicies.nativeCreate(a,f.tenant(),draft);
             throw new IllegalStateException("FORCED_NATIVE_ROLLBACK");

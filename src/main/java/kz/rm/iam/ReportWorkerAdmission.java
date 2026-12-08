@@ -85,6 +85,13 @@ public class ReportWorkerAdmission {
             SELECT enabled FROM public.iam_report_worker_scope WHERE account_id=? AND tenant_id=? FOR SHARE
             """,rs->rs.next()&&rs.getBoolean(1),id,tenant)))
             throw new SecurityException("REPORT_WORKER_SCOPE_DENIED");
+        // Match the existing EVT and intraday workload admission: fence the
+        // organization state as well as account, workspace and worker scope.
+        if(jdbc.query("""
+            SELECT o.id FROM public.org_organization o JOIN public.iam_workspace w ON w.organization_id=o.id
+            WHERE w.id=? AND o.status='ACTIVE' FOR SHARE OF o NOWAIT
+            """,(rs,n)->rs.getObject(1,UUID.class),tenant).isEmpty())
+            throw new SecurityException("REPORT_WORKER_ORG_DENIED");
         boolean valid=Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM public.iam_user_account u
               JOIN public.iam_workspace w ON w.id=?

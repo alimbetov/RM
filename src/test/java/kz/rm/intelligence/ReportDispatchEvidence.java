@@ -401,6 +401,11 @@ public final class ReportDispatchEvidence {
             var secondClaim=admission.claim(serviceActor,tenant,admitted.instanceId(),300).orElseThrow();
             assertEquals(firstClaim.token()+1,secondClaim.token());
             assertThrows(SecurityException.class,()->executor.prepare(firstClaim));
+            // Disabling the worker binding invalidates a previously issued permit.
+            assertEquals(1,jdbc.update("UPDATE public.iam_report_worker_scope SET enabled=false WHERE account_id=?",reportWorkerId));
+            assertThrows(SecurityException.class,()->executor.prepare(secondClaim));
+            assertThrows(SecurityException.class,()->admission.candidates(serviceActor,tenant,null,1));
+            assertEquals(1,jdbc.update("UPDATE public.iam_report_worker_scope SET enabled=true WHERE account_id=?",reportWorkerId));
             var resumed=executor.prepare(secondClaim);
             assertEquals(admitted.instanceId(),resumed.instance());
             // Simulate a failed upload after the sealed dataset was committed.
@@ -423,6 +428,11 @@ public final class ReportDispatchEvidence {
             assertEquals(NativeReportRequestService.Stage.PUBLICATION_RECORDED,
                 sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())).stage());
             mvc.perform(get(root+"/reports/"+admitted.instanceId()).secure(true).cookie(readerCookie)).andExpect(status().isOk());
+            try(var expected=restored.open()){
+                mvc.perform(get(root+"/reports/"+admitted.instanceId()+"/content").secure(true).cookie(readerCookie))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(content().bytes(expected.readAllBytes()));
+            }
             sessions.withActor(ownerCookie.getValue(),owner->{
                 for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH))
                     roles.revoke(owner,tenant,readerRole,permission);
