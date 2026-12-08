@@ -6,7 +6,7 @@ jar=$(realpath "${1:?Usage: bash scripts/qualification/run_rm_hostname_migration
 test -f "$jar"
 mode="${2:-h2}"
 case "$mode" in
-  h2) profile=dev; runtime_env=(); probe_args=() ;;
+  h2) profile=dev; runtime_env=(); probe_args=(); management_args=() ;;
   ci-postgres-rustfs)
     # Fixed disposable CI infrastructure only. No external DB/endpoint override.
     test "${GITHUB_ACTIONS:-}" = true
@@ -17,6 +17,8 @@ case "$mode" in
     test -f "$root/target/rm-url-native-credentials.json"
     command -v psql >/dev/null
     profile=test
+    management_args=(--rm.security.native.management-http-qualification-enabled=true
+      --rm.reporting.management.qualification-enabled=true --rm.evt.management.qualification-enabled=true)
     runtime_env=(RM_TEST_DB_URL=jdbc:postgresql://localhost:5432/rm_test RM_TEST_DB_USERNAME=rm RM_TEST_DB_PASSWORD=rm_ci_only
       RM_FILES_RUSTFS_ENABLED=true RM_FILES_RUSTFS_ENDPOINT=http://127.0.0.1:9000
       RM_FILES_RUSTFS_BUCKET=rm-files-e2e RM_FILES_RUSTFS_ACCESS_KEY=rm-rustfs-ci RM_FILES_RUSTFS_SECRET_KEY=rm-rustfs-ci-only-secret
@@ -100,7 +102,7 @@ start_app() {
       RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM= \
       RM_IAM_PHONE_LOOKUP_KEY_BASE64=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ= \
       RM_KMS_ROTATION_ENABLED=false RM_KMS_MIGRATION_ENABLED=false RM_KMS_ROTATION_PREPARE_ENABLED=false \
-      "${runtime_env[@]}" java -jar "$jar"
+      "${runtime_env[@]}" java -jar "$jar" "${management_args[@]}"
   ) >"$work/app.log" 2>&1 &
   app_pid=$!
   for n in $(seq 1 120); do

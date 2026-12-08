@@ -234,7 +234,8 @@ def native_lifecycle(base, request, credentials, state_path, phase):
         _, body = call("POST", root+"/iam/roles", owner, 200,
                        {"code": "TLS_FILES", "displayName": "TLS Files"})
         role = str(uuid.UUID(json.loads(body)["id"]))
-        for permission in ("FILES_UPLOAD", "FILES_READ"):
+        for permission in ("FILES_UPLOAD", "FILES_READ", "FILES_ATTACH", "REPORT_GENERATE",
+                           "SALES_ORDER_READ", "EVT_POLICY_MANAGE", "EVT_PREVIEW"):
             call("PUT", root+"/iam/roles/"+role+"/permissions/"+permission, owner, 204)
         call("PUT", root+"/iam/roles/"+role+"/own-working-role", owner, 204)
         intent = {"mimeType": "application/pdf", "declaredSizeBytes": len(pdf),
@@ -261,6 +262,42 @@ def native_lifecycle(base, request, credentials, state_path, phase):
         saved = json.loads(state_path.read_text())
         tenant, role, file_id = (str(uuid.UUID(saved[k])) for k in ("tenant", "role", "file"))
         root = "/api/v1/tenants/" + tenant
+    # Real TLS requests on both hostnames and the context-prefix restart.
+    # These are discovery and security probes, not worker/delivery admission.
+    management = (
+        ("/reports/templates", None, "REPORT_GENERATE"),
+        ("/reports/jobs", "items", "REPORT_GENERATE"),
+        ("/evt/policies/catalog", None, "EVT_POLICY_MANAGE"),
+        ("/evt/policies", "items", "EVT_POLICY_MANAGE"),
+    )
+    for suffix, collection, _ in management:
+        headers, body = call("GET", root+suffix, owner, 200)
+        doc = json.loads(body)
+        if collection:
+            require(doc[collection] == [], "Unexpected management fixture state")
+        else:
+            require(isinstance(doc, list) and bool(doc), "Management catalog empty")
+        call("GET", root+suffix, {}, 401)
+        call("GET", root+suffix, outsider, 403)
+        call("GET", "/api/v1/tenants/"+str(uuid.uuid4())+suffix, owner, 403)
+    for suffix in ("/reports/jobs", "/evt/policies"):
+        call("GET", root+suffix+"?limit=101", owner, 400)
+        call("POST", root+suffix, owner, 400, {})
+        no_csrf = {k: v for k, v in owner.items() if k != "X-RM-CSRF"}
+        call("POST", root+suffix, no_csrf, 403, {})
+        bad_origin = {**owner, "Origin": "https://foreign.example.test"}
+        call("POST", root+suffix, bad_origin, 403, {})
+    if phase == "new":
+        for permission in ("REPORT_GENERATE", "EVT_POLICY_MANAGE"):
+            grant = root+"/iam/roles/"+role+"/permissions/"+permission
+            call("DELETE", grant, owner, 204)
+            for suffix, _, required in management:
+                if required == permission:
+                    call("GET", root+suffix, owner, 403)
+            call("PUT", grant, owner, 204)
+            for suffix, _, required in management:
+                if required == permission:
+                    call("GET", root+suffix, owner, 200)
     expected = f"AVAILABLE|CLEAN|{digest}|{len(pdf)}|RUSTFS|ACTIVE"
     require(storage_snapshot(tenant, file_id) == expected, "Storage metadata mismatch")
     download = root+"/files/media/"+file_id+"/content?scope=OWN_UPLOADS"
@@ -282,8 +319,11 @@ def native_lifecycle(base, request, credentials, state_path, phase):
     logout(owner)
     result = {"nativeTlsLogin": "PASS", "nativePrivateDownload": "PASS",
               "nativeForeignDenied": "PASS", "nativeLogoutDenied": "PASS",
-              "nativeRustFsMetadata": "PASS"}
+              "nativeRustFsMetadata": "PASS", "managementTlsDiscovery": "PASS",
+              "managementTlsSecurity": "PASS"}
     result["nativeUploadReplay" if phase == "old" else "nativeReadRevocation"] = "PASS"
+    if phase == "new":
+        result["managementTlsRevocation"] = "PASS"
     return result
 
 

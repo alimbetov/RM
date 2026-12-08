@@ -179,12 +179,14 @@ jobs:
           required = ("qualification", "health", "nativeCurrentOrigin", "nativePreviousOriginDenied",
                       "csrfCookieScope", "persistedOffer", "persistedImageDigest",
                       "revokedPublicationDenied", "privateFileDenied", "nativeTlsLogin",
-                      "nativePrivateDownload", "nativeForeignDenied", "nativeLogoutDenied", "nativeRustFsMetadata")
+                      "nativePrivateDownload", "nativeForeignDenied", "nativeLogoutDenied", "nativeRustFsMetadata",
+                      "managementTlsDiscovery", "managementTlsSecurity")
           for report in reports:
               assert all(report.get(key) == "PASS" for key in required), "Incomplete phase evidence"
               assert report.get("openapiContracts") == len(list(Path("docs/api").glob("*.openapi.json")))
           assert reports[0].get("nativeUploadReplay") == "PASS"
           assert reports[1].get("nativeReadRevocation") == "PASS"
+          assert reports[1].get("managementTlsRevocation") == "PASS"
           assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
           print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
           PY

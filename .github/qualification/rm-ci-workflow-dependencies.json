@@ -192,7 +192,7 @@
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
-      "reviewedBlob": "0df08072ca890279c474214e5d51dccecf99090e",
+      "reviewedBlob": "95ffa4a5308f56a6beb6ef34a92accf27c9d4d7c",
       "domainHint": "EVT",
       "mandatoryRelease": false,
       "directReview": [
@@ -558,7 +558,7 @@
     },
     {
       "path": ".github/workflows/rustfs-real-infra-e2e.yml",
-      "reviewedBlob": "bbd0f2abbc4ab07f83ce74e820186394dc2f59da",
+      "reviewedBlob": "82b4c6e2625cf830ad6f2138752b490f7f89b2e4",
       "domainHint": "FILES",
       "mandatoryRelease": true,
       "workflowName": "RustFS Real Infrastructure E2E",

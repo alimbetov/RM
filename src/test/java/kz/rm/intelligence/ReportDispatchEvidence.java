@@ -494,7 +494,28 @@ public final class ReportDispatchEvidence {
                 Long.class,tenant,admitted.instanceId()));
             assertEquals(NativeReportRequestService.Stage.PUBLICATION_RECORDED,
                 sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())).stage());
-            mvc.perform(get(root+"/reports/"+admitted.instanceId()).secure(true).cookie(readerCookie)).andExpect(status().isOk());
+            if(managementHttp){
+                mvc.perform(get(stagedRoot+"/jobs/"+admitted.instanceId()).secure(true).cookie(readerCookie))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.executionState").value("COMPLETED"))
+                    .andExpect(jsonPath("$.stage").value("PUBLICATION_RECORDED"));
+                mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry").secure(true).cookie(readerCookie,csrf)
+                    .header("Origin",origin).header("X-RM-CSRF",csrf.getValue())).andExpect(status().isConflict());
+            }
+            var publishedDetail=mvc.perform(get(root+"/reports/"+admitted.instanceId()).secure(true).cookie(readerCookie))
+                .andExpect(status().isOk()).andReturn().getResponse();
+            String enclosure=publishedDetail.getHeader("Link");
+            var completedUri=ctx.getBean(kz.rm.url.FileUrlResolver.class).report(tenant,admitted.instanceId());
+            assertEquals("<"+completedUri+">; rel=\"enclosure\"",enclosure);
+            try(var expected=restored.open()){
+                byte[] bytes=expected.readAllBytes();
+                var downloaded=mvc.perform(get(completedUri).secure(true).cookie(readerCookie))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                    .andExpect(content().bytes(bytes)).andReturn().getResponse().getContentAsByteArray();
+                try(var workbook=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(downloaded))){
+                    assertTrue(workbook.getNumberOfSheets()>0);
+                }
+            }
+            mvc.perform(get(completedUri).secure(true)).andExpect(status().isUnauthorized());
             try(var expected=restored.open()){
                 mvc.perform(get(root+"/reports/"+admitted.instanceId()+"/content").secure(true).cookie(readerCookie))
                     .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))

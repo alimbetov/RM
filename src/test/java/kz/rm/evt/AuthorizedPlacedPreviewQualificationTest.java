@@ -360,6 +360,10 @@ class AuthorizedPlacedPreviewQualificationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.matched").value(true))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("Native "+source.order()));
         assertEquals(beforePreview,ownerCounts(f.tenant()));
+        var other=placed(setup());
+        String foreignPreview=mapper.writeValueAsString(java.util.Map.of("revision",2,"eventId",other.event(),"recipientId",user));
+        mvc.perform(nativeWrite(mvc,rule+"/preview").cookie(cookie).content(foreignPreview)).andExpect(ok.isForbidden());
+        assertEquals(beforePreview,ownerCounts(f.tenant()));
         System.out.println("RM-MGMT-HTTP rmEvtPolicyPreview");
         mvc.perform(put.apply(rule+"/state").content("{\"expectedVersion\":1,\"state\":\"PAUSED\"}")).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.state").value("PAUSED"));
