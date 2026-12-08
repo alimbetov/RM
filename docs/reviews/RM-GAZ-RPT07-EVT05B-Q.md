@@ -36,3 +36,25 @@ The disposable CI runtime now requires nine positive operation IDs per hostname 
 
 ## RPT.08C / EVT.06C candidate runtime closure
 Observed SHA 5d4f1680b7d4e2f05789d91ae19b7f3d98701477: EVT run 48065204961 job 147473334604 PASS, 72/72, 13/13 operation markers; artifact 16170910662 digest sha256:5f49db5135982783e257d6a451a18df0da8ccf0cf8c59d3ccb611c6ecbdcfa73. RustFS run 48065204971 job 147473341816 PASS, 9 positive and 13 negative operations on both hostnames; artifact 16171540705 digest sha256:cda954457182c3a154c2bebe8cb42e5c5e3583fb470bd23d143475f9e554d366. Logs and metadata inspected, archive contents not independently downloaded. New fixture seeds calendar, actual checkout event, and two failed worker attempts via owner service and signed worker. Candidate TLS registers, discovers and retries real jobs and previews the canonical event. Between hostnames, explicit test worker executes first-phase registered and retried jobs with real RustFS/ClamAV; second hostname verifies publication, canonical enclosure, XLSX bytes and completed retry denial. Second-phase jobs remain for separate recovery qualification. All new evidence pending actual exact SHA. No production admission or canonical FAS promotion.
+
+## RPT.08D.3 / EVT.06D.2 — accepted exact-SHA candidate qualification
+
+Execution SHA `664ee59326b87789a4e1c7c7b2ad13c625b4ee9d`. [PG 48070156946 / 147490534610 attempt 1](https://github.com/alimbetov/RM/actions/runs/48070156946/job/147490534610) and [TLS 48070156089 / 147490531084 attempt 1](https://github.com/alimbetov/RM/actions/runs/48070156089/job/147490531084) both completed successfully. [PG 16172167516](https://github.com/alimbetov/RM/actions/runs/48070156946/artifacts/16172167516) SHA-256 `a8a700c8f2b65a89b9a8180d5b37908ed0d76982ff01ed0c9395142c5034fd56`; [TLS 16170828701](https://github.com/alimbetov/RM/actions/runs/48070156089/artifacts/16170828701) SHA-256 `dbf6434118cf5b28ab2e32af26f54b59d3493ca464cb8a81b3748c298c3c5b58` (independently verified). Independently downloaded and checked ZIP CRC/SHA-256, exact SHA/run/attempt, 6 XML digests and original testcase stdout markers; 104/104 passed (72 EVT PostgreSQL, 30 pure, 2 Reporting), 0 skipped, failed, errored or flaky/rerun testcases. Runtime JSON matches console reports and console digest; 13/13 positive and 13/13 negative operations in both TLS phases. Actual signed test worker publishes first-phase registered and retried jobs via PostgreSQL/RustFS/ClamAV, second phase verifies COMPLETED, canonical Link, binary size/hash, XLSX package and denied completed retry. Upgrade 2/2: [job 147490534318](https://github.com/alimbetov/RM/actions/runs/48070156946/job/147490534318), [artifact 16172765366](https://github.com/alimbetov/RM/actions/runs/48070156946/artifacts/16172765366) SHA-256 `ddc1057c097232142b3f6a8d192858c7c3aecdb00f8ef4a1bc29a3632d17204c`, verified ZIP and both XML digests. JAR digest manifest matched, binary JAR not independently available.
+
+| Operation ID | Method and path | Exact-SHA disposition |
+|---|---|---|
+| rmReportTemplates | `GET /api/v1/tenants/{tenantId}/reports/templates` | AUDITED — staged candidate |
+| rmReportJobs | `GET /api/v1/tenants/{tenantId}/reports/jobs` | AUDITED — staged candidate |
+| rmReportJobRegister | `POST /api/v1/tenants/{tenantId}/reports/jobs` | AUDITED — staged candidate |
+| rmReportJobDetail | `GET /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}` | AUDITED — staged candidate |
+| rmReportJobRetry | `POST /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}/retry` | AUDITED — staged candidate |
+| rmEvtPolicyList | `GET /api/v1/tenants/{tenantId}/evt/policies` | AUDITED — staged candidate |
+| rmEvtPolicyCreate | `POST /api/v1/tenants/{tenantId}/evt/policies` | AUDITED — staged candidate |
+| rmEvtPolicyCatalog | `GET /api/v1/tenants/{tenantId}/evt/policies/catalog` | AUDITED — staged candidate |
+| rmEvtPolicyGet | `GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}` | AUDITED — staged candidate |
+| rmEvtPolicyRevise | `PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}` | AUDITED — staged candidate |
+| rmEvtPolicyHistory | `GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/history` | AUDITED — staged candidate |
+| rmEvtPolicyTransition | `PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/state` | AUDITED — staged candidate |
+| rmEvtPolicyPreview | `POST /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/preview` | AUDITED — staged candidate |
+
+Reporting management 5/5, EVT management 8/8; two candidate controllers closed in canonical register only. All 13 entries match staged OpenAPI and do not overlap the frozen active route inventory. Prior PENDING table is historical; this acceptance supersedes it for the specified SHA. At observation 20/27 workflows successful, 7 in progress, no failed. No production activation, delivery/scheduler enablement, active OpenAPI changes or full Reporting/EVT module closure. Second-phase jobs not executed in this journey. Current release admission remains HOLD; documentation-only registration does not imply new-SHA CI success.
