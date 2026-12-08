@@ -16,6 +16,14 @@ public class PublicUrlResolver {
         return builder().build().toUri();
     }
 
+    public URI origin() {
+        return URI.create(baseUrl().getScheme() + "://" + baseUrl().getRawAuthority());
+    }
+
+    public URI apiBaseUrl() {
+        return resolve(ApiRoutes.API_V1);
+    }
+
     public URI resolve(String route, Object... variables) {
         // Only application-owned route templates; never accept user-supplied URLs.
         if (route == null || !route.matches("/[A-Za-z0-9_{}-]+(?:/[A-Za-z0-9_{}-]+)*"))

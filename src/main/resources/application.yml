@@ -22,6 +22,7 @@ rm:
     hostname: ${RM_HOSTNAME:localhost}
     port: ${RM_URL_PORT:${SERVER_PORT:8080}}
     context-path: ${RM_CONTEXT_PATH:}
+    strict-deployment: ${RM_URL_STRICT_DEPLOYMENT:false}
   cache:
     reference:
       ttl: ${RM_CACHE_REFERENCE_TTL:24h}
