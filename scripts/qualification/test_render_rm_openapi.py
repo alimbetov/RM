@@ -17,6 +17,18 @@ class RenderRmOpenApiTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 public_base(env)
 
+    def test_canonical_hostname_and_native_origin(self):
+        env = {"RM_HOSTNAME": "RM.Example.KZ", "RM_URL_SCHEME": "https",
+               "RM_URL_PORT": "443", "RM_CONTEXT_PATH": "/rm",
+               "RM_SECURITY_NATIVE_QUALIFICATION_ENABLED": "true"}
+        self.assertEqual("https://rm.example.kz/rm", public_base(env))
+        self.assertEqual("https://rm.example.kz/rm", public_base({
+            **env, "RM_SECURITY_NATIVE_ORIGIN": "https://rm.example.kz"}))
+        for other in ({"RM_SECURITY_NATIVE_ORIGIN": "https://other.example.kz"},
+                      {"RM_URL_SCHEME": "http"}):
+            with self.assertRaises(ValueError):
+                public_base({**env, **other})
+
     def test_overlay_preserves_contract_and_rejects_overwrite(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

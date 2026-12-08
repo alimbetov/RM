@@ -99,7 +99,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/qualification -p test_audit_rm_public_urls.py
           git fetch --no-tags --depth=1 origin 3da1de481887354e4f7c997ced0a28e4c548b99e
-          python3 scripts/qualification/audit_rm_public_urls.py --test-source src/test/java --baseline-ref 3da1de481887354e4f7c997ced0a28e4c548b99e --enforce-new --output target/rm-url-audit.json
+          python3 scripts/qualification/audit_rm_public_urls.py --test-source src/test/java --baseline-ref 3da1de481887354e4f7c997ced0a28e4c548b99e --enforce --enforce-new --output target/rm-url-audit.json
       - name: Execute JUnit against H2 in-memory
         env:
           SPRING_PROFILES_ACTIVE: dev

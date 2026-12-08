@@ -19,6 +19,18 @@ class PublicUrlResolverTest {
         assertEquals("/api/v1/public/storefront/images/" + "a".repeat(32), a.publicImage("a".repeat(32)).getPath());
     }
 
+    @Test void canonicalHostnameAndLegacyOriginAreIndependentOfProfile() {
+        var props=new RmUrlProperties("https","RM.Example.KZ",443,"/rm");
+        var resolver=new PublicUrlResolver(props);
+        assertEquals("rm.example.kz",props.hostname());
+        assertEquals("https://rm.example.kz/rm",resolver.baseUrl().toString());
+        assertEquals("https://rm.example.kz",UrlDeploymentGuard.canonicalNativeOrigin(resolver,""));
+        assertEquals("https://rm.example.kz",UrlDeploymentGuard.canonicalNativeOrigin(resolver,"https://rm.example.kz"));
+        assertThrows(IllegalStateException.class,()->UrlDeploymentGuard.canonicalNativeOrigin(resolver,"https://other.example.kz"));
+        assertThrows(IllegalStateException.class,()->UrlDeploymentGuard.canonicalNativeOrigin(
+            new PublicUrlResolver(new RmUrlProperties("http","localhost",8080,"")),"https://rm.example.kz"));
+    }
+
     @Test void rejectsUnsafeConfigurationAndRoutes() {
         for (String host : new String[]{"https://evil.test","good.test@evil.test","good.test/path","bad..test","bad.test:443"})
             assertThrows(IllegalArgumentException.class, () -> new RmUrlProperties("https",host,443,""));

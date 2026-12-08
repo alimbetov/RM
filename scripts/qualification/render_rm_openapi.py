@@ -20,6 +20,7 @@ def public_base(env):
         raise ValueError("Invalid RM scheme")
     if len(host) > 253 or HOST.fullmatch(host) is None:
         raise ValueError("Invalid RM hostname")
+    host = host.lower()
     if re.fullmatch(r"[0-9]+", port_text) is None or not 1 <= int(port_text) <= 65535:
         raise ValueError("Invalid RM port")
     if PREFIX.fullmatch(prefix) is None:
@@ -34,11 +35,12 @@ def public_base(env):
     port = int(port_text)
     authority = host if (scheme, port) in (("https", 443), ("http", 80)) else f"{host}:{port}"
     origin = f"{scheme}://{authority}"
-    if strict or profiles.intersection({"prod", "production"}):
-        native = env.get("RM_SECURITY_NATIVE_QUALIFICATION_ENABLED", "false").lower() == "true"
-        legacy = env.get("RM_SECURITY_NATIVE_ORIGIN", "")
-        if native and legacy.strip() and legacy != origin:
-            raise ValueError("RM native origin must match canonical deployment origin")
+    native = env.get("RM_SECURITY_NATIVE_QUALIFICATION_ENABLED", "false").lower() == "true"
+    legacy = env.get("RM_SECURITY_NATIVE_ORIGIN", "")
+    if native and scheme != "https":
+        raise ValueError("Native HTTP requires canonical HTTPS origin")
+    if native and legacy.strip() and legacy != origin:
+        raise ValueError("RM native origin must match canonical deployment origin")
     return origin + prefix
 
 

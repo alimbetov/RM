@@ -442,7 +442,7 @@ public class RmNativeHttpSecurity {
             .exceptionHandling(e->e
                 .authenticationEntryPoint((request,response,ex)->RmSecurityProblems.write(response,401,"INVALID_SESSION"))
                 .accessDeniedHandler((request,response,ex)->RmSecurityProblems.write(response,403,"ACCESS_DENIED")));
-        if(qualification)http.addFilterBefore(new NativeCookieAuthenticationFilter(sessions,new NativeOriginPolicy(origin.isBlank() ? urls.origin().toString() : origin)),
+        if(qualification)http.addFilterBefore(new NativeCookieAuthenticationFilter(sessions,new NativeOriginPolicy(kz.rm.url.UrlDeploymentGuard.canonicalNativeOrigin(urls,origin))),
                 org.springframework.security.web.csrf.CsrfFilter.class);
         return http.build();
     }

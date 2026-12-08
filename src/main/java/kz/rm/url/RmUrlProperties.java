@@ -10,6 +10,7 @@ public record RmUrlProperties(String scheme, String hostname, int port, String c
         if (hostname == null || hostname.length() > 253 ||
             !hostname.matches("(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*"))
             throw new IllegalArgumentException("Invalid RM hostname");
+        hostname = hostname.toLowerCase(java.util.Locale.ROOT);
         if (port < 1 || port > 65535)
             throw new IllegalArgumentException("Invalid RM public port");
         contextPath = contextPath == null ? "" : contextPath;

@@ -14,7 +14,7 @@ RM_CONTEXT_PATH=
 RM_URL_STRICT_DEPLOYMENT=true
 ```
 
-Пример условного production-домена, не реальные deployment credentials. Стандартные HTTP/HTTPS порты исключаются из адреса. Origin = scheme + host + optional port; public base = origin + external context prefix; API base = public base + /api/v1. Не удваивать prefix и /api/v1. Strict deployment/prod/production требует HTTPS и DNS hostname, исключает localhost и конфликтующий native origin. Legacy native origin допускается только как совместимый переходный параметр; новые deployments используют canonical origin. Не выводить публичный адрес из Host, Forwarded или X-Forwarded-*.
+Пример условного production-домена, не реальные deployment credentials. Стандартные HTTP/HTTPS порты исключаются из адреса. Origin = scheme + host + optional port; public base = origin + external context prefix; API base = public base + /api/v1. Не удваивать prefix и /api/v1. Strict deployment/prod/production требует HTTPS и DNS hostname, исключает localhost и конфликтующий native origin. Hostname нормализуется к lowercase при binding и при offline OpenAPI rendering. Legacy native origin допускается только как проверка равенства canonical origin во всех профилях с Native HTTP; он никогда не выбирает альтернативный origin. Native HTTP требует canonical HTTPS, независимо от strict deployment. Не выводить публичный адрес из Host, Forwarded или X-Forwarded-*.
 
 ## 2. Обязательные компоненты и границы
 
