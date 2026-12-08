@@ -1,0 +1,992 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Native EVT management — staged G2 candidate",
+    "version": "1.0.0-candidate",
+    "description": "Not admitted, not included in active native contract export. Both qualification flags are required for registration; security denies the namespace even when registered. No activation or delivery."
+  },
+  "x-rm-admission": "HOLD",
+  "security": [
+    {
+      "nativeSession": []
+    }
+  ],
+  "paths": {
+    "/api/v1/tenants/{tenantId}/evt/policies": {
+      "get": {
+        "operationId": "rmEvtPolicyList",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "afterRuleId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "rmEvtPolicyCreate",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/evt/policies/catalog": {
+      "get": {
+        "operationId": "rmEvtPolicyCatalog",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/evt/policies/{ruleId}": {
+      "get": {
+        "operationId": "rmEvtPolicyGet",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "rmEvtPolicyRevise",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Revision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "409": {
+            "description": "EVT_VERSION_CONFLICT, EVT_DRAFT_REQUIRED or EVT_RULE_TRANSITION"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/evt/policies/{ruleId}/history": {
+      "get": {
+        "operationId": "rmEvtPolicyHistory",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "afterVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": -1,
+              "default": -1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/evt/policies/{ruleId}/state": {
+      "put": {
+        "operationId": "rmEvtPolicyTransition",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_POLICY_MANAGE",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Transition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "409": {
+            "description": "EVT_VERSION_CONFLICT, EVT_DRAFT_REQUIRED or EVT_RULE_TRANSITION"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/evt/policies/{ruleId}/preview": {
+      "post": {
+        "operationId": "rmEvtPolicyPreview",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "x-rm-domain-permission": "EVT_PREVIEW plus operator and recipient source read scope",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate success after G2 admission",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or absent Native session"
+          },
+          "403": {
+            "description": "Denied or unavailable resource; current namespace is denied"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nativeSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-rm-session"
+      }
+    },
+    "schemas": {
+      "Draft": {
+        "type": "object",
+        "properties": {
+          "exactOrderId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          },
+          "conditionExpression": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eventKind": {
+            "type": "string",
+            "enum": [
+              "ORDER_PLACED",
+              "ORDER_CONFIRMED",
+              "ORDER_COMPLETED",
+              "ORDER_CANCELLED",
+              "STOCK_MOVEMENT"
+            ]
+          }
+        },
+        "required": [
+          "body",
+          "recipients",
+          "eventKind"
+        ]
+      },
+      "Revision": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "draft"
+        ]
+      },
+      "Transition": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PAUSED",
+              "ARCHIVED"
+            ]
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "state"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipientId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "revision",
+          "eventId",
+          "recipientId"
+        ]
+      },
+      "PreviewResult": {
+        "type": "object",
+        "properties": {
+          "matched": {
+            "type": "boolean"
+          },
+          "plainText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "matched",
+          "plainText"
+        ]
+      },
+      "Summary": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currentRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PAUSED",
+              "ARCHIVED"
+            ]
+          }
+        },
+        "required": [
+          "ruleId",
+          "currentRevision",
+          "rowVersion",
+          "state"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currentRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PAUSED",
+              "ARCHIVED"
+            ]
+          },
+          "selectedRevision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          }
+        },
+        "required": [
+          "ruleId",
+          "currentRevision",
+          "rowVersion",
+          "state",
+          "selectedRevision",
+          "draft"
+        ]
+      },
+      "PolicyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            }
+          },
+          "nextAfterRuleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextAfterRuleId"
+        ]
+      },
+      "PolicyEvent": {
+        "type": "object",
+        "properties": {
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actionCode": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "REVISED",
+              "PAUSED",
+              "REOPENED",
+              "ARCHIVED"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PAUSED",
+              "ARCHIVED"
+            ]
+          }
+        },
+        "required": [
+          "rowVersion",
+          "revision",
+          "actorId",
+          "actionCode",
+          "state"
+        ]
+      },
+      "HistoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyEvent"
+            }
+          },
+          "nextAfterVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextAfterVersion"
+        ]
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "UUID",
+              "TEXT",
+              "INTEGER",
+              "MONEY"
+            ]
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "EQ",
+                "NE",
+                "GT",
+                "GE",
+                "LT",
+                "LE"
+              ]
+            }
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "operators"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "enum": [
+              "SALES",
+              "INVENTORY"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ORDER_PLACED",
+              "ORDER_CONFIRMED",
+              "ORDER_COMPLETED",
+              "ORDER_CANCELLED",
+              "STOCK_MOVEMENT"
+            ]
+          },
+          "schemaVersion": {
+            "type": "integer"
+          },
+          "ruleSupported": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          }
+        },
+        "required": [
+          "owner",
+          "kind",
+          "schemaVersion",
+          "ruleSupported",
+          "fields"
+        ]
+      }
+    }
+  }
+}

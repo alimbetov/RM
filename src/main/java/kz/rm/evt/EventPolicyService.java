@@ -89,7 +89,7 @@ public class EventPolicyService {
         validateNewCurrencyLiterals(draft);
         var before=repository.lock(tenant,rule,true);
         requireVersion(before,expectedVersion);
-        if(before.state()!=State.DRAFT)throw new IllegalStateException("EVT_DRAFT_REQUIRED");
+        if(before.state()!=State.DRAFT)throw new EventPolicyConflict(EventPolicyConflict.Code.EVT_DRAFT_REQUIRED);
         var after=new Head(Math.addExact(before.revision(),1),Math.addExact(before.version(),1),State.DRAFT);
         repository.append(tenant,rule,after.revision(),draft);
         repository.advance(tenant,rule,before,after);
@@ -112,7 +112,7 @@ public class EventPolicyService {
         var before=repository.lock(tenant,rule,true);
         requireVersion(before,expectedVersion);
         if(target==null || before.state()==State.ARCHIVED || before.state()==target)
-            throw new IllegalStateException("EVT_RULE_TRANSITION");
+            throw new EventPolicyConflict(EventPolicyConflict.Code.EVT_RULE_TRANSITION);
         var after=new Head(before.revision(),Math.addExact(before.version(),1),target);
         repository.advance(tenant,rule,before,after);
         repository.evidence(tenant,rule,after,actor.userId(),switch(target){
@@ -211,6 +211,6 @@ public class EventPolicyService {
                 .forEach(kz.rm.organization.TenantCurrencyPolicyService::requireKnownCurrency);
     }
     private static void requireVersion(Head head,long expected){
-        if(head.version()!=expected)throw new IllegalStateException("EVT_VERSION_CONFLICT");
+        if(head.version()!=expected)throw new EventPolicyConflict(EventPolicyConflict.Code.EVT_VERSION_CONFLICT);
     }
 }
