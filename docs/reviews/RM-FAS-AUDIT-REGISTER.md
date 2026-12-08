@@ -309,3 +309,29 @@ Parent b7bfe9c3cd8a13a3fc4820768b0e68d8d3676f47. [R2](RM-GAZ-URL-COMPLIANCE-UC01
 ## RM-URL-COMPLIANCE UC.08–09 — persisted ingress candidate (OPEN)
 
 [UC08–09](RM-GAZ-URL-COMPLIANCE-UC08-09.md): integrated CI-only TLS hostname migration using retained PostgreSQL/RustFS fixture, real public offer/image read, revoked publication and unauthenticated private denial. Both phases and exact SHA evidence required. Authenticated file ingress and OIDC TLS, full runtime profile qualification, prior candidate contract crosswalk and strict FAS/Exact-SHA still OPEN. No AUDITED promotion; production HOLD.
+
+
+## RM-URL-COMPLIANCE UC.10-RQ.5 — bounded actual evidence registration (OPEN)
+
+Execution SHA `39859e15ecc14c69b685b1920de61313db81a05a` on base_dev: 25/25 observed push workflows SUCCESS after targeted Maven Central HTTP 429 retries. This registration is historical evidence for that execution SHA, not acceptance of the documentation successor. [RustFS run 47992684177 / job 147228467639](https://github.com/alimbetov/RM/actions/runs/47992684177/job/147228467639), [Domain Security run 47992684710](https://github.com/alimbetov/RM/actions/runs/47992684710), [EVT run 47992684522](https://github.com/alimbetov/RM/actions/runs/47992684522).
+
+Independently recomputed ZIP SHA-256 and CRC integrity checked:
+- URL migration artifact 16138875433: `5fc2447d20237f4b4112c555b07b3a5ee26ad93addd0f969f6d2ee79cabf83df`.
+- Storefront real infrastructure artifact 16138477150: `51045a072fb53469c373e09499abf193d8c29149bae1f2bc7ed7744086fa3624`.
+- RustFS Surefire artifact 16138153439: `95ab13747ad4f776c1a6383ca10ae92475bf86d06d8465da66dd0bf9d3b3efa5`.
+- Native PostgreSQL Surefire artifact 16138144057: `c8187de0fb22e0ef93b6abe6c3df0707a97c2d4e8bb67fd1e18aed4f243fa8f2`.
+- H2 Surefire artifact 16138436406: `2230c38776853506a7585ae56ad53f362d5a8f891b4134718fffd659b337539a`.
+- EVT Preview artifact 16137343473: `d3ae99e15781947cb3999484431fd86646800ab83fe013def48953b4fc4e7e73`.
+- Diagnostic exact-SHA manifest artifact 16137098575: `e6d8ec8e53bbdf8aa37afc842852a98166310736226f1d047d0088e7d9c78c46`.
+
+Migration archive exact-sha.txt matches execution SHA. Two PASS JSON reports: HTTPS old hostname root context and new hostname /rm context, same port, reciprocal previous Origin denial, health, 19 rendered contracts each, CSRF cookie scope, retained offer, image digest, revoked publication denial, anonymous private file denial. CI reports JAR checksum OK; archive records SHA-256 `441f8f4e7c129e155b77696b6cdbc6c23a2e61fc95d372469e376bdde0b15c1c` (JAR bytes not independently available).
+
+| Operation | Bounded URL-specific disposition | Evidence / residual |
+|---|---|---|
+| GET /api/v1/health | RUNTIME_EVIDENCE_VERIFIED | Actual HTTPS ingress health in both contexts; no full release admission. |
+| GET /api/v1/public/storefront/offers/{publicRef} | RUNTIME_EVIDENCE_VERIFIED | Retained publication lookup in both phases; complete individual contract and link assertions still require crosswalk. |
+| GET /api/v1/public/storefront/images/{publicRef} | RUNTIME_EVIDENCE_VERIFIED | Retained PNG digest and revoked publication denial in both phases; full operation crosswalk remains open. |
+
+Native PG IAM XML: 47 cases, 45 passed, 2 skipped, no errors/failures. H2 IAM XML: 47 cases, 32 passed, 15 skipped, no errors/failures. Both contain actual PASS for allNativeRoutesMatchFrozenSecurityInventoryAndCommerceOpenApi, exportCompleteNativeOpenApiStructuralContract, everyNativeRouteRejectsInvalidAdmissionWithStableProblems, anonymousOriginAndCsrfAreEnforced and sensitiveNativeDtoWireShapesUseApplicationJackson. PG also contains actual PASS for nativeUploadFencesSessionAcrossScanAndRequiresExactReplay, avatarNativeHttpReturnsExactBytesAndRejectsDetachedOrRevokedReferences, avatarContactAndEmployeeNativeHttpRespectOwnerLifecycle, reportDispatchRecoveryAndNativeBinaryPg. EVT artifact IAM XML independently confirms reportDispatchRecoveryAndNativeBinaryPg PASS. These are scenario pointers, not blanket acceptance of related operations or proof of authenticated TLS ingress. Historical AUDITED rows unchanged; zero new AUDITED promotions.
+
+Diagnostic manifest at 2026-12-08T05:20:59.823Z predates final retries: workflowGate FAIL / TERMINAL_EVIDENCE_FAILURE, admission HOLD. No workflow_dispatch run observed for this execution SHA. Strict dispatch with require_release=false remains required; production HOLD. Remaining: full legacy validator review, current runtime contract crosswalk, authenticated file and OIDC real TLS, CRM outbound integration, complete runtime profiles and per-operation acceptance. No code, workflow, security or acceptance criteria changed by this registration.
