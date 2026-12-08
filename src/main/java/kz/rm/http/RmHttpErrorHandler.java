@@ -123,6 +123,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> eventPolicyConflict(kz.rm.evt.EventPolicyConflict error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.intelligence.ReportJobConflict.class)
+    ResponseEntity<ProblemDetail> reportJobConflict(kz.rm.intelligence.ReportJobConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
+    }
     @ExceptionHandler(IllegalStateException.class)
     ResponseEntity<ProblemDetail> internal(IllegalStateException ignored) {
         return RmProblems.response(HttpStatus.INTERNAL_SERVER_ERROR,"INTERNAL_ERROR");

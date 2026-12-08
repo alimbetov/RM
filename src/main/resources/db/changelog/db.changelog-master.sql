@@ -10093,3 +10093,38 @@ CREATE TRIGGER trg_int_report_request_provenance_no_truncate BEFORE TRUNCATE ON 
  FOR EACH STATEMENT EXECUTE FUNCTION crm.int_reject_fact_mutation();
 REVOKE ALL ON reporting.int_report_request_provenance FROM PUBLIC;
 --rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_REQUEST_PROVENANCE_FORWARD_ONLY'; END; $$;
+
+--changeset rm:0305-report-execution-lease dbms:postgresql splitStatements:false
+-- Dedicated workload scope; no human RBAC grants or user credential delegation.
+CREATE TABLE public.iam_report_worker_scope (
+ account_id uuid PRIMARY KEY REFERENCES public.iam_user_account(id),
+ tenant_id uuid NOT NULL REFERENCES public.iam_workspace(id),
+ enabled boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE FUNCTION public.iam_report_worker_scope_guard() RETURNS trigger LANGUAGE plpgsql
+ SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP IN ('DELETE','TRUNCATE') THEN RAISE EXCEPTION 'REPORT_WORKER_SCOPE_DISABLE_ONLY'; END IF;
+ IF (NEW.account_id,NEW.tenant_id,NEW.created_at) IS DISTINCT FROM
+    (OLD.account_id,OLD.tenant_id,OLD.created_at)
+ THEN RAISE EXCEPTION 'REPORT_WORKER_SCOPE_IMMUTABLE'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_iam_report_worker_scope_guard BEFORE UPDATE OR DELETE ON public.iam_report_worker_scope
+ FOR EACH ROW EXECUTE FUNCTION public.iam_report_worker_scope_guard();
+CREATE TRIGGER trg_iam_report_worker_scope_no_truncate BEFORE TRUNCATE ON public.iam_report_worker_scope
+ FOR EACH STATEMENT EXECUTE FUNCTION public.iam_report_worker_scope_guard();
+-- One execution lease per existing logical request; publication remains the receipt oracle.
+CREATE TABLE reporting.int_report_execution (
+ tenant_id uuid NOT NULL, instance_id uuid NOT NULL,
+ worker_id uuid NOT NULL REFERENCES public.iam_user_account(id),
+ run_id uuid NOT NULL, token bigint NOT NULL CHECK(token>0),
+ state varchar(16) NOT NULL CHECK(state IN ('RUNNING','FAILED','PENDING','COMPLETED')),
+ lease_until timestamptz,
+ CHECK((state='RUNNING')=(lease_until IS NOT NULL)),
+ PRIMARY KEY(tenant_id,instance_id),
+ FOREIGN KEY(tenant_id,instance_id) REFERENCES reporting.int_report_request_provenance(tenant_id,instance_id)
+);
+REVOKE ALL ON public.iam_report_worker_scope,reporting.int_report_execution FROM PUBLIC;
+--rollback DO $$ BEGIN RAISE EXCEPTION 'REPORT_EXECUTION_LEASE_FORWARD_ONLY'; END; $$;

@@ -94,6 +94,40 @@ public class AuthorizedAnalyticalReadService {
             new L3DerivedSeriesService.Filter(q.region(),q.group(),q.sku(),q.warehouses(),q.currency()));
         actor.userId();
     }
+    // The alternate authority is restricted to one immutable R02 request.
+    void admitReportRecoveryAuthorized(ReportExecutionAuthority actor,UUID tenant,List<Query> queries){
+        if(actor.humanActor()!=null){admitReportRecovery(actor.humanActor(),tenant,queries);return;}
+        actor.assertCurrent(tenant,null);
+        actor.verifyScope(tenant,ReportSourceManifest.scopeDigest(tenant,queries));
+    }
+    AccountingPolicy admitAccountingPolicyAuthorized(ReportExecutionAuthority actor,UUID tenant){
+        if(actor.humanActor()!=null)return admitAccountingPolicy(actor.humanActor(),tenant);
+        actor.assertCurrent(tenant,null);
+        return accountingPolicy(tenant,true);
+    }
+    ReportSourceManifest readAccountingReportMonthsAuthorized(ReportExecutionAuthority actor,UUID tenant,List<Query> queries,AccountingPolicy accounting){
+        if(actor.humanActor()!=null)return readAccountingReportMonths(actor.humanActor(),tenant,queries,accounting);
+        if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("ANALYTICAL_OWN_TRANSACTION");
+        var qs=List.copyOf(queries).stream().sorted(Comparator.comparing(x->x.metric().name())).toList();
+        actor.verifyScope(tenant,ReportSourceManifest.scopeDigest(tenant,qs));
+        var end=qs.getFirst().anchor();
+        var dates=java.util.stream.IntStream.range(0,24).mapToObj(i->end.minusMonths(23-i)).toList();
+        var admission=new TransactionTemplate(manager);
+        admission.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);admission.setTimeout(180);
+        var read=Objects.requireNonNull(admission.execute(outer->{
+            admitReportRecoveryAuthorized(actor,tenant,qs);
+            requireAccountingPolicy(tenant,accounting,true);
+            var snapshot=new TransactionTemplate(manager);
+            snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            snapshot.setReadOnly(true);snapshot.setTimeout(120);
+            var result=snapshot.execute(inner->readReportSnapshot(tenant,qs,dates,accounting));
+            actor.assertCurrent(tenant,null);
+            return result;
+        }));
+        return ReportSourceManifest.from(tenant,qs,read.windows(),read.evidence(),accounting);
+    }
+
     /** Actual tenant policy, not global defaults or arbitrary client currency. */
     record AccountingPolicy(String country,String currency,long version){
         AccountingPolicy{

@@ -35,6 +35,7 @@ public final class ReportDispatchEvidence {
         var tenant = UUID.randomUUID();
         var operatorId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-op-"+tenant, "Report operator")).getId();
         var workerId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-worker-"+tenant, "Report worker")).getId();
+        var reportWorkerId = users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), "report-execution-"+tenant, "Report execution worker")).getId();
         var readerId = sessions.withActor(readerCookie.getValue(), VerifiedActor::userId);
         var org = sessions.withActor(ownerCookie.getValue(), owner -> {
             var onboarded = ctx.getBean(SelfServiceTenantOnboardingService.class)
@@ -42,10 +43,11 @@ public final class ReportDispatchEvidence {
             return onboarded.organizationId();
         });
         // Synthetic membership fixtures, grants and current admission through the owner services.
-        for (var id : List.of(operatorId, workerId, readerId))
+        for (var id : List.of(operatorId, workerId, readerId, reportWorkerId))
             ctx.getBean(OrganizationMembershipRepository.class).saveAndFlush(new OrganizationMembershipEntity(
                 UUID.randomUUID(), org, id, OrganizationMembershipEntity.Role.MEMBER));
         assertEquals(1, jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",workerId));
+        assertEquals(1, jdbc.update("UPDATE public.iam_user_account SET principal_kind='SERVICE' WHERE id=?",reportWorkerId));
         var readerRole = sessions.withActor(ownerCookie.getValue(), owner -> {
             var operatorRole = roles.createRole(owner, tenant, "REPORT_OPERATOR", "Reporting operator").id();
             for (var p : List.of(DomainPermission.REPORT_GENERATE, DomainPermission.FILES_ATTACH,
@@ -65,6 +67,7 @@ public final class ReportDispatchEvidence {
             return role;
         });
         jdbc.update("INSERT INTO public.iam_evt_worker_scope(account_id,tenant_id,enabled) VALUES(?,?,true)",workerId,tenant);
+        jdbc.update("INSERT INTO public.iam_report_worker_scope(account_id,tenant_id,enabled) VALUES(?,?,true)",reportWorkerId,tenant);
         var calendar = sessions.withActor(ownerCookie.getValue(), owner -> {
             ctx.getBean(TenantCurrencyPolicyService.class).initialize(owner, tenant);
             return ctx.getBean(CalendarPolicyService.class).append(owner, tenant, "Etc/UTC", 0).version();
@@ -99,7 +102,11 @@ public final class ReportDispatchEvidence {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(stagedRoot+"/jobs")
             .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
             .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry")
+            .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue()))
+            .andExpect(status().isForbidden());
         var job=sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId()));
+        assertEquals(NativeReportRequestService.ExecutionState.NOT_CLAIMED,job.executionState());
         assertEquals(admitted.instanceId(),job.instanceId());
         assertEquals(calendar,job.calendarVersion());
         assertEquals(month,job.lastClosedMonth());
@@ -361,16 +368,56 @@ public final class ReportDispatchEvidence {
             assertThrows(SecurityException.class,()->execution.prepare(signedReader,isolated,admitted.instanceId()));
             assertThrows(IllegalStateException.class,()->sessions.withActor(readerCookie.getValue(),a->
                 execution.prepare(a,tenant,admitted.instanceId())));
-            // First prepare materializes the registered request. The qualification
-            // uploader verifies actual bytes against this immutable artifact.
-            var resumed=execution.prepare(signedReader,tenant,admitted.instanceId());
+            // Actual distinct workload identity, not a user principal or an EVT permit.
+            var admission=ctx.getBean(ReportWorkerAdmission.class);
+            var serviceActor=issuer.resolveReportService(jdbc,users,reportWorkerId,JourneySignedActorFixture.ServiceToken.VALID);
+            assertThrows(SecurityException.class,()->issuer.resolveReportService(jdbc,users,reportWorkerId,JourneySignedActorFixture.ServiceToken.WRONG_CLIENT));
+            assertThrows(SecurityException.class,()->admission.claim(worker,tenant,admitted.instanceId(),300));
+            assertThrows(SecurityException.class,()->admission.candidates(serviceActor,isolated,null,1));
+            assertTrue(admission.candidates(serviceActor,tenant,null,16).contains(admitted.instanceId()));
+            var executor=new ReportJobWorker(admission,ctx.getBean(AuthorizedAnalyticalReadService.class),jdbc,manager,lifecycle);
+            // Independent worker transactions contend for one durable lease.
+            var contenders=java.util.concurrent.Executors.newFixedThreadPool(2);
+            ReportWorkerAdmission.Permit firstClaim;
+            try{
+                var barrier=new java.util.concurrent.CountDownLatch(1);
+                java.util.concurrent.Callable<java.util.Optional<ReportWorkerAdmission.Permit>> claim=()->{
+                    barrier.await();return admission.claim(serviceActor,tenant,admitted.instanceId(),300);
+                };
+                var leftClaim=contenders.submit(claim);var rightClaim=contenders.submit(claim);barrier.countDown();
+                var l=leftClaim.get(30,java.util.concurrent.TimeUnit.SECONDS);
+                var r=rightClaim.get(30,java.util.concurrent.TimeUnit.SECONDS);
+                assertTrue(l.isPresent()^r.isPresent());firstClaim=l.orElseGet(r::orElseThrow);
+            }finally{contenders.shutdownNow();}
+            assertEquals(NativeReportRequestService.ExecutionState.RUNNING,
+                sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())).executionState());
+            assertThrows(ReportJobConflict.class,()->sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId())));
+            // Fault injection: process disappears before doing work.
+            jdbc.update("UPDATE reporting.int_report_execution SET lease_until=clock_timestamp()-interval '1 second' WHERE tenant_id=? AND instance_id=?",tenant,admitted.instanceId());
+            assertThrows(SecurityException.class,()->executor.prepare(firstClaim));
+            var pending=sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId()));
+            assertEquals(NativeReportRequestService.ExecutionState.RETRY_PENDING,pending.executionState());
+            assertEquals(pending,sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId())));
+            var secondClaim=admission.claim(serviceActor,tenant,admitted.instanceId(),300).orElseThrow();
+            assertEquals(firstClaim.token()+1,secondClaim.token());
+            assertThrows(SecurityException.class,()->executor.prepare(firstClaim));
+            var resumed=executor.prepare(secondClaim);
             assertEquals(admitted.instanceId(),resumed.instance());
-            var recovered=execution.execute(signedReader,tenant,admitted.instanceId(),
-                ReportUploadQualificationEvidence.uploaderFor(ctx,resumed),lifecycle,UUID.randomUUID());
+            // Simulate a failed upload after the sealed dataset was committed.
+            admission.finish(secondClaim,false);
+            assertEquals(NativeReportRequestService.ExecutionState.FAILED,
+                sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())).executionState());
+            sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId()));
+            var thirdClaim=admission.claim(serviceActor,tenant,admitted.instanceId(),300).orElseThrow();
+            var restored=executor.prepare(thirdClaim);
+            assertEquals(resumed.dataset(),restored.dataset());
+            assertEquals(resumed.sha256(),restored.sha256());
+            var recovered=executor.executeClaim(thirdClaim,ReportUploadQualificationEvidence.uploaderFor(ctx,restored));
             assertEquals(admitted.instanceId(),recovered.instanceId());
-            assertEquals(recovered,new RegisteredReportExecution(jdbc,auth,ctx.getBean(AuthorizedAnalyticalReadService.class),manager)
-                .execute(issuer.resolve(jdbc,users,readerId),tenant,admitted.instanceId(),
-                    ReportUploadQualificationEvidence.uploaderFor(ctx,resumed),lifecycle,UUID.randomUUID()));
+            assertTrue(admission.claim(serviceActor,tenant,admitted.instanceId(),300).isEmpty());
+            assertEquals(NativeReportRequestService.ExecutionState.COMPLETED,
+                sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId())).executionState());
+            assertThrows(ReportJobConflict.class,()->sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId())));
             assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",
                 Long.class,tenant,admitted.instanceId()));
             assertEquals(NativeReportRequestService.Stage.PUBLICATION_RECORDED,
@@ -382,6 +429,10 @@ public final class ReportDispatchEvidence {
                 return null;
             });
             assertThrows(SecurityException.class,()->execution.prepare(signedReader,tenant,admitted.instanceId()));
+            // Revoked owner cannot claim the remaining unexecuted registered request.
+            UUID remaining=page.items().getFirst().instanceId().equals(admitted.instanceId())?
+                next.items().getFirst().instanceId():page.items().getFirst().instanceId();
+            assertThrows(SecurityException.class,()->admission.claim(serviceActor,tenant,remaining,300));
             var version = jdbc.queryForObject("""
                 SELECT row_version FROM public.iam_org_membership WHERE organization_id=? AND user_id=?
                 """, Long.class, org, readerId);

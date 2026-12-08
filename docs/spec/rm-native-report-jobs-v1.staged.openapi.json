@@ -3,7 +3,7 @@
   "info": {
     "title": "RM Native Reporting job management — staged candidate",
     "version": "1.0.0-candidate",
-    "description": "Not admitted. Registration does not schedule or execute a report. Retry and autonomous worker are not implemented. Existing published report access unchanged."
+    "description": "Not admitted. Registered requests are candidates for the separately gated workload worker. Retry requests another durable attempt; it never promises publication. Existing published report access unchanged."
   },
   "x-rm-admission": "HOLD",
   "security": [
@@ -255,6 +255,75 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/reports/jobs/{instanceId}/retry": {
+      "post": {
+        "operationId": "rmReportJobRetry",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Durable retry state or already pending retry. Does not indicate publication.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid session"
+          },
+          "403": {
+            "description": "Unavailable or denied; namespace currently closed"
+          },
+          "409": {
+            "description": "Request is not retryable or attempt budget exhausted."
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -385,6 +454,24 @@
           "lastClosedMonth": {
             "type": "string",
             "format": "date"
+          },
+          "executionState": {
+            "type": "string",
+            "enum": [
+              "NOT_CLAIMED",
+              "RUNNING",
+              "RECOVERY_REQUIRED",
+              "RETRY_PENDING",
+              "FAILED",
+              "EXHAUSTED",
+              "COMPLETED"
+            ]
+          },
+          "attempt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 5
           }
         },
         "required": [
@@ -392,7 +479,9 @@
           "createdAt",
           "stage",
           "calendarVersion",
-          "lastClosedMonth"
+          "lastClosedMonth",
+          "executionState",
+          "attempt"
         ]
       },
       "JobPage": {

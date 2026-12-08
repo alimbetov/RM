@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /** Verified workload identity, never a user command credential. */
 public final class VerifiedServiceActor {
-    enum Purpose { INT_INTRADAY, EVT_DISCOVERY }
+    enum Purpose { INT_INTRADAY, EVT_DISCOVERY, REPORT_EXECUTION }
     private final Purpose purpose;
     private final UUID account;
     private final String subject;

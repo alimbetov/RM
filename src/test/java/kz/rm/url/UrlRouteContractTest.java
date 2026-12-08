@@ -116,7 +116,8 @@ class UrlRouteContractTest {
             "GET /api/v1/tenants/{tenantId}/reports/templates",
             "POST /api/v1/tenants/{tenantId}/reports/jobs",
             "GET /api/v1/tenants/{tenantId}/reports/jobs",
-            "GET /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}")){
+            "GET /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}",
+            "POST /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}/retry")){
             assertTrue(expectedOperations.add(operation),()->"Duplicate staged operation: "+operation);
         }
         assertEquals(expectedOperations,operations,"Complete declared API inventory drift");
@@ -170,7 +171,7 @@ class UrlRouteContractTest {
             assertTrue(ids.add(op.getValue().path("operationId").asText()));
             documented.add(op.getKey().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
         }
-        assertEquals(4,documented.size());
+        assertEquals(5,documented.size());
         assertEquals(declared,documented);
         try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
             assertNotNull(input);

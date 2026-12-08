@@ -48,6 +48,10 @@ public class NativeReportJobController {
     public ResponseEntity<NativeReportRequestService.Job> detail(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID instanceId){
         return noStore(sessions.withActor(NativeSessionCookie.require(request),a->requests.detail(a,tenantId,instanceId)));
     }
+    @PostMapping(ApiRoutes.REPORT_JOB_RETRY)
+    public ResponseEntity<NativeReportRequestService.Job> retry(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID instanceId){
+        return noStore(sessions.withActor(NativeSessionCookie.require(request),a->requests.retry(a,tenantId,instanceId)));
+    }
     private static <T> ResponseEntity<T> noStore(T value){
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"no-store").body(value);
     }

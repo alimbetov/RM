@@ -30,7 +30,9 @@ public class NativeReportRequestService {
         FILE_STAGED, FILE_AVAILABLE, FILE_REJECTED, PUBLICATION_RECORDED
     }
     public record RequestStatus(UUID instanceId,OffsetDateTime createdAt,Stage stage){}
-    public record Job(UUID instanceId,OffsetDateTime createdAt,Stage stage,long calendarVersion,LocalDate lastClosedMonth){}
+    public enum ExecutionState { NOT_CLAIMED, RUNNING, RECOVERY_REQUIRED, RETRY_PENDING, FAILED, EXHAUSTED, COMPLETED }
+    public record Job(UUID instanceId,OffsetDateTime createdAt,Stage stage,long calendarVersion,LocalDate lastClosedMonth,
+                      ExecutionState executionState,long attempt){}
     public record JobPage(List<Job> items,UUID nextAfterInstanceId){}
     public record Template(String reportCode,String templateVersion,String format,int months){}
     public List<Template> templates(VerifiedActor actor,UUID tenant){
@@ -74,6 +76,26 @@ public class NativeReportRequestService {
         var items=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
         return new JobPage(items,rows.size()>limit?items.getLast().instanceId():null);
     }
+    /** Owner retry is a durable state transition, not a fabricated publication. */
+    public Job retry(VerifiedActor actor,UUID tenant,UUID instance){
+        var before=detail(actor,tenant,instance);
+        if(before.stage()==Stage.PUBLICATION_RECORDED||before.stage()==Stage.FILE_REJECTED)
+            throw new ReportJobConflict(ReportJobConflict.Code.REPORT_RETRY_NOT_ALLOWED);
+        if(before.executionState()==ExecutionState.RETRY_PENDING)return before;
+        if(before.executionState()!=ExecutionState.FAILED&&before.executionState()!=ExecutionState.RECOVERY_REQUIRED)
+            throw new ReportJobConflict(ReportJobConflict.Code.REPORT_RETRY_NOT_ALLOWED);
+        int changed=jdbc.update("""
+            UPDATE reporting.int_report_execution e SET state='PENDING',lease_until=NULL
+            WHERE e.tenant_id=? AND e.instance_id=? AND e.token=? AND e.token<5
+              AND (e.state='FAILED' OR (e.state='RUNNING' AND e.lease_until<=clock_timestamp()))
+              AND NOT EXISTS(SELECT 1 FROM reporting.int_report_publication p
+                    WHERE p.tenant_id=e.tenant_id AND p.instance_id=e.instance_id)
+            """,tenant,instance,before.attempt());
+        var after=detail(actor,tenant,instance);
+        if(changed!=1&&after.executionState()!=ExecutionState.RETRY_PENDING)
+            throw new ReportJobConflict(ReportJobConflict.Code.REPORT_RETRY_NOT_ALLOWED);
+        return after;
+    }
     private void admitDiscovery(VerifiedActor actor,UUID tenant){
         if(actor==null||!actor.isNativeSession())throw new SecurityException("REPORT_NATIVE_SESSION_REQUIRED");
         if(tenant==null)throw new IllegalArgumentException("REPORT_REQUEST_TENANT");
@@ -94,13 +116,16 @@ public class NativeReportRequestService {
     private List<Job> jobs(VerifiedActor actor,UUID tenant,UUID instance,UUID after,int limit){
         // Single bounded SQL statement; no N+1, no request key or digest in DTO.
         String sql="SELECT i.instance_id,i.created_at,"+STAGE_SQL+
-            ", b.calendar_version,b.last_closed_month FROM reporting.int_report_instance i "+
+            ", b.calendar_version,b.last_closed_month,"+EXECUTION_SQL+
+            ",coalesce(e.token,0) FROM reporting.int_report_instance i "+
             "JOIN reporting.int_report_request_provenance b USING(tenant_id,instance_id) "+
+            "LEFT JOIN reporting.int_report_execution e USING(tenant_id,instance_id) "+
             "WHERE i.tenant_id=? AND b.requester_id=? AND i.report_code='RM-R02' AND i.template_version='1' "+
             "AND (CAST(? AS uuid) IS NULL OR i.instance_id=?) "+
             "AND (CAST(? AS uuid) IS NULL OR i.instance_id>?) ORDER BY i.instance_id LIMIT ?";
         return jdbc.query(sql,(rs,n)->new Job(rs.getObject(1,UUID.class),rs.getObject(2,OffsetDateTime.class),
-            Stage.valueOf(rs.getString(3)),rs.getLong(4),rs.getObject(5,LocalDate.class)),
+            Stage.valueOf(rs.getString(3)),rs.getLong(4),rs.getObject(5,LocalDate.class),
+            ExecutionState.valueOf(rs.getString(6)),rs.getLong(7)),
             tenant,actor.userId(),instance,instance,after,after,limit);
     }
     private Binding admit(VerifiedActor actor,UUID tenant,long calendar,LocalDate month,String key){
@@ -122,6 +147,16 @@ public class NativeReportRequestService {
         String scope=ReportSourceManifest.scopeDigest(tenant,queries);
         return new Binding(scope,SalesReportMaterializer.requestDigest(actor.userId(),scope,policy));
     }
+    private static final String EXECUTION_SQL="""
+        CASE WHEN EXISTS(SELECT 1 FROM reporting.int_report_publication p
+            WHERE p.tenant_id=i.tenant_id AND p.instance_id=i.instance_id) THEN 'COMPLETED'
+          WHEN e.token IS NULL THEN 'NOT_CLAIMED'
+          WHEN e.state='RUNNING' AND e.lease_until>clock_timestamp() THEN 'RUNNING'
+          WHEN e.token>=5 THEN 'EXHAUSTED'
+          WHEN e.state='RUNNING' THEN 'RECOVERY_REQUIRED'
+          WHEN e.state='PENDING' THEN 'RETRY_PENDING'
+          ELSE 'FAILED' END AS execution_state
+        """;
     private static final String STAGE_SQL="""
               CASE
               WHEN EXISTS(SELECT 1 FROM reporting.int_report_publication p

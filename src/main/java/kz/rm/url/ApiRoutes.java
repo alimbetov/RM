@@ -52,6 +52,7 @@ public final class ApiRoutes {
     public static final String REPORT_TEMPLATES = "/reports/templates";
     public static final String REPORT_JOBS = "/reports/jobs";
     public static final String REPORT_JOB_DETAIL = REPORT_JOBS + "/{instanceId}";
+    public static final String REPORT_JOB_RETRY = REPORT_JOB_DETAIL + "/retry";
     public static final String REPORT_DETAIL = "/reports/{instanceId}";
     public static final String RADAR_REPORTS = "/radar/reports";
     public static final String BINARY_PUBLISH_IMAGE = "/catalog/items/{itemId}/public-images";

@@ -31,6 +31,10 @@ final class ReportDatasetBatchStore {
 
     int append(UUID tenant, UUID dataset, LocalDate date, UUID worker, long token,
                List<ReportDatasetDigest.Row> input) {
+        return appendAuthorized(tenant,dataset,date,worker,token,input,()->{});
+    }
+    int appendAuthorized(UUID tenant, UUID dataset, LocalDate date, UUID worker, long token,
+               List<ReportDatasetDigest.Row> input,Runnable admission) {
         Objects.requireNonNull(tenant);Objects.requireNonNull(dataset);
         Objects.requireNonNull(date);Objects.requireNonNull(worker);
         if(token<1 || TransactionSynchronizationManager.isActualTransactionActive())
@@ -43,6 +47,7 @@ final class ReportDatasetBatchStore {
         return Objects.requireNonNull(tx.execute(status->{
             jdbc.execute("SET LOCAL lock_timeout = '2s'");
             jdbc.execute("SET LOCAL statement_timeout = '20s'");
+            admission.run();
             jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock_shared(1380794706,?::date-DATE '1970-01-01')",
                 Integer.class,date);
             Integer inserted=jdbc.queryForObject("SELECT reporting.int_report_append_batch(?,?,?,?,?,?::jsonb)",
