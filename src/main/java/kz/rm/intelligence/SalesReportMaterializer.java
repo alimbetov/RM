@@ -56,6 +56,22 @@ final class SalesReportMaterializer {
         return uploader.upload(actor,prepareFile(actor,tenant,calendar,lastClosedMonth,key));
     }
 
+    /**
+     * Owner-side manual R02 request and retry. A repeated key reuses the sealed
+     * dataset and trusted rendered file; upload and publication retain their
+     * own durable claims and replay checks. Never join a Native session transaction.
+     * This is not a runtime bean, a worker identity bridge or HTTP admission.
+     */
+    ReportPublicationCommit.Receipt materializeAndPublish(VerifiedActor actor,UUID tenant,long calendar,
+            LocalDate lastClosedMonth,String key,kz.rm.files.TrustedReportUpload uploader,
+            ReportPublicationLifecycle publication,UUID worker)throws java.io.IOException {
+        Objects.requireNonNull(uploader);Objects.requireNonNull(publication);Objects.requireNonNull(worker);
+        if(TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("R02_OWN_TRANSACTION");
+        var report=prepareFile(actor,tenant,calendar,lastClosedMonth,key);
+        return publication.uploadAndPublish(actor,report,uploader,worker);
+    }
+
     TrustedReportFile prepareFile(VerifiedActor actor,UUID tenant,long calendar,LocalDate lastClosedMonth,String key){
         var prepared=new java.util.concurrent.atomic.AtomicReference<TrustedReportFile>();
         materialize(actor,tenant,calendar,lastClosedMonth,null,key,prepared::set);

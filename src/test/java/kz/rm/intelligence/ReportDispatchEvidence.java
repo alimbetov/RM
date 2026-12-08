@@ -76,8 +76,27 @@ public final class ReportDispatchEvidence {
             var materializer = new SalesReportMaterializer(ctx.getBean(AuthorizedAnalyticalReadService.class), jdbc, manager);
             var report = materializer.prepareFile(operator, tenant, calendar,
                 LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1), "dispatch-"+tenant);
-            var publication = new ReportPublicationLifecycle(jdbc, ctx.getBean(ReportFilePublicationGate.class), manager)
-                .uploadAndPublish(operator, report, ReportUploadQualificationEvidence.uploaderFor(ctx, report), UUID.randomUUID());
+            var lifecycle = new ReportPublicationLifecycle(jdbc, ctx.getBean(ReportFilePublicationGate.class), manager);
+            var uploader = ReportUploadQualificationEvidence.uploaderFor(ctx, report);
+            var publication = materializer.materializeAndPublish(operator,tenant,calendar,
+                LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1),"dispatch-"+tenant,
+                uploader,lifecycle,UUID.randomUUID());
+            // Reconstruct the owner components after a lost response. No second
+            // publication, consumer, intent or attachment may be created.
+            var restarted = new SalesReportMaterializer(ctx.getBean(AuthorizedAnalyticalReadService.class),jdbc,manager);
+            assertEquals(publication,restarted.materializeAndPublish(operator,tenant,calendar,
+                LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1),"dispatch-"+tenant,
+                ReportUploadQualificationEvidence.uploaderFor(ctx,report),
+                new ReportPublicationLifecycle(jdbc,ctx.getBean(ReportFilePublicationGate.class),manager),UUID.randomUUID()));
+            assertEquals(report.instance(),publication.instanceId());
+            assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_publication WHERE tenant_id=? AND instance_id=?",
+                Long.class,tenant,report.instance()));
+            assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_file_intent WHERE tenant_id=? AND instance_id=?",
+                Long.class,tenant,report.instance()));
+            assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_consumer WHERE tenant_id=? AND instance_id=?",
+                Long.class,tenant,report.instance()));
+            assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM crm.file_attachment WHERE tenant_id=? AND file_id=?",
+                Long.class,tenant,publication.fileId()));
             UUID event = publication.eventId();
             var dispatch = new ReportInAppDispatch(jdbc, auth, ctx.getBean(PublishedReportAccess.class), manager);
             assertThrows(SecurityException.class, () -> dispatch.approve(operator, tenant, event, readerId));
@@ -196,8 +215,9 @@ public final class ReportDispatchEvidence {
             var second = materializer.prepareFile(operator, tenant, calendar,
                 LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1), "dispatch-second-"+tenant);
             assertNotEquals(report.instance(),second.instance());
-            new ReportPublicationLifecycle(jdbc, ctx.getBean(ReportFilePublicationGate.class), manager)
-                .uploadAndPublish(operator, second, ReportUploadQualificationEvidence.uploaderFor(ctx, second), UUID.randomUUID());
+            materializer.materializeAndPublish(operator,tenant,calendar,
+                LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1),"dispatch-second-"+tenant,
+                ReportUploadQualificationEvidence.uploaderFor(ctx,second),lifecycle,UUID.randomUUID());
             var ordered=jdbc.query("""
                 SELECT instance_id,published_at FROM reporting.int_report_publication
                 WHERE tenant_id=? ORDER BY published_at DESC,instance_id DESC
