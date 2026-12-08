@@ -4106,6 +4106,63 @@ class IamNativeHttpQualificationTest {
             var movementsBeforeDiagnostic=jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",tenant);
             var reservesBeforeDiagnostic=jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? ORDER BY id",tenant);
             try {
+                // Populated diagnostic read routes use the same intentional drift fixture.
+                // Compare keyset traversal with independently selected persisted keys.
+                String positions=runs.substring(0,runs.length()-"/runs".length())+"/positions";
+                String diagnosticPosition=positions+"/"+warehouse+"/"+itemId;
+                var expectedPositions=jdbc.queryForList("""
+                    SELECT location_id,item_id FROM (
+                      SELECT location_id,item_id FROM crm.inv_stock_balance WHERE tenant_id=?
+                      UNION SELECT location_id,item_id FROM crm.inv_stock_reservation WHERE tenant_id=?
+                      UNION SELECT location_id,item_id FROM crm.inv_stock_movement WHERE tenant_id=?
+                    ) p ORDER BY location_id,item_id
+                    """,tenant,tenant,tenant);
+                assertThat(expectedPositions).isNotEmpty();
+                mvc.perform(get(diagnosticPosition).secure(true).cookie(owner)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.locationId").value(warehouse.toString()))
+                    .andExpect(jsonPath("$.itemId").value(itemId.toString()))
+                    .andExpect(jsonPath("$.finding").value("RESERVED_MISMATCH"))
+                    .andExpect(jsonPath("$.reserved").value(1))
+                    .andExpect(jsonPath("$.activeReservations").value(0));
+                String afterLocation=null,afterItem=null;
+                int targetFindings=0;
+                for(int index=0;index<expectedPositions.size();index++){
+                    var scanRequest=get(positions).secure(true).cookie(owner).param("size","1");
+                    if(afterLocation!=null)scanRequest.param("afterLocationId",afterLocation).param("afterItemId",afterItem);
+                    var scanPage=mapper.readTree(mvc.perform(scanRequest).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+                    assertThat(scanPage.get("inspected").asInt()).isEqualTo(1);
+                    boolean more=index+1<expectedPositions.size();
+                    assertThat(scanPage.get("hasMore").asBoolean()).isEqualTo(more);
+                    var expectedKey=expectedPositions.get(index);
+                    for(var finding:scanPage.get("findings")){
+                        assertThat(finding.get("locationId").asText()).isEqualTo(expectedKey.get("location_id").toString());
+                        assertThat(finding.get("itemId").asText()).isEqualTo(expectedKey.get("item_id").toString());
+                        if(finding.get("locationId").asText().equals(warehouse.toString())
+                                &&finding.get("itemId").asText().equals(itemId.toString())){
+                            assertThat(finding.get("finding").asText()).isEqualTo("RESERVED_MISMATCH");
+                            targetFindings++;
+                        }
+                    }
+                    if(more){
+                        var cursor=scanPage.get("nextCursor");
+                        afterLocation=cursor.get("locationId").asText();afterItem=cursor.get("itemId").asText();
+                        assertThat(afterLocation).isEqualTo(expectedKey.get("location_id").toString());
+                        assertThat(afterItem).isEqualTo(expectedKey.get("item_id").toString());
+                    }else assertThat(scanPage.path("nextCursor").isNull()||scanPage.path("nextCursor").isMissingNode()).isTrue();
+                }
+                assertThat(targetFindings).isEqualTo(1);
+                for(String readPath:java.util.List.of(positions,diagnosticPosition)){
+                    mvc.perform(get(readPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+                    mvc.perform(get(readPath.replace(tenant.toString(),UUID.randomUUID().toString()))
+                        .secure(true).cookie(owner)).andExpect(status().isForbidden());
+                }
+                String diagnosticGrant=root+"/roles/"+role+"/permissions/INVENTORY_STOCK_READ";
+                mvc.perform(write(delete(diagnosticGrant),owner,oc)).andExpect(status().isNoContent());
+                try{
+                    mvc.perform(get(positions).secure(true).cookie(owner)).andExpect(status().isForbidden());
+                    mvc.perform(get(diagnosticPosition).secure(true).cookie(owner)).andExpect(status().isForbidden());
+                }finally{mvc.perform(write(put(diagnosticGrant),owner,oc)).andExpect(status().isNoContent());}
                 String run=mapper.readTree(mvc.perform(write(post(runs),owner,oc)).andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString()).get("id").asText();
                 mvc.perform(write(post(runs+"/"+run+"/advance"),owner,oc).content("{\"size\":20}"))
@@ -4117,6 +4174,27 @@ class IamNativeHttpQualificationTest {
                     .andExpect(jsonPath("$[0].itemId").value(itemId.toString()))
                     .andExpect(jsonPath("$[0].reserved").value(1))
                     .andExpect(jsonPath("$[0].activeReservations").value(0));
+                var persistedRun=jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_run WHERE tenant_id=? AND id=?",tenant,UUID.fromString(run));
+                var persistedFindings=jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_finding WHERE tenant_id=? AND run_id=? ORDER BY location_id,item_id",tenant,UUID.fromString(run));
+                assertThat(persistedFindings).hasSize(1);
+                mvc.perform(get(runs+"/"+run).secure(true).cookie(owner))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
+                    .andExpect(jsonPath("$.findingCount").value(1));
+                mvc.perform(get(runs+"/"+run+"/findings").secure(true).cookie(owner).param("size","1").param("page","1"))
+                    .andExpect(status().isOk()).andExpect(content().json("[]"));
+                for(String readPath:java.util.List.of(runs+"/"+run,runs+"/"+run+"/findings")){
+                    mvc.perform(get(readPath).secure(true).cookie(buyer)).andExpect(status().isForbidden());
+                    mvc.perform(get(readPath.replace(tenant.toString(),UUID.randomUUID().toString()))
+                        .secure(true).cookie(owner)).andExpect(status().isForbidden());
+                }
+                mvc.perform(write(delete(diagnosticGrant),owner,oc)).andExpect(status().isNoContent());
+                try{
+                    mvc.perform(get(runs+"/"+run+"/findings").secure(true).cookie(owner)).andExpect(status().isForbidden());
+                    mvc.perform(write(post(runs+"/"+run+"/advance"),owner,oc).content("{\"size\":20}"))
+                        .andExpect(status().isForbidden());
+                }finally{mvc.perform(write(put(diagnosticGrant),owner,oc)).andExpect(status().isNoContent());}
+                assertThat(jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_run WHERE tenant_id=? AND id=?",tenant,UUID.fromString(run))).isEqualTo(persistedRun);
+                assertThat(jdbc.queryForList("SELECT * FROM crm.inv_reconciliation_finding WHERE tenant_id=? AND run_id=? ORDER BY location_id,item_id",tenant,UUID.fromString(run))).isEqualTo(persistedFindings);
                 mvc.perform(write(post(runs+"/"+run+"/advance"),owner,oc).content("{\"size\":20}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.newFindings").isEmpty());
                 assertThat(jdbc.queryForList("SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY location_id,item_id",tenant)).isEqualTo(balanceBeforeDiagnostic);
@@ -4368,6 +4446,16 @@ class IamNativeHttpQualificationTest {
                 mvc.perform(write(post(commandPath+"/confirm"),owner,oc).content("{}"))
                     .andExpect(status().isBadRequest());
                 NativeBusinessInvariantEvidence.unchanged(jdbc,beforeDenied,"R02 denied confirm");
+                for(String permission:java.util.List.of("SALES_ORDER_CONFIRM","INVENTORY_RESERVE")){
+                    String commandGrant=root+"/roles/"+role+"/permissions/"+permission;
+                    mvc.perform(write(delete(commandGrant),owner,oc)).andExpect(status().isNoContent());
+                    try{
+                        var deniedState=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                        mvc.perform(write(post(commandPath+"/confirm"),owner,oc).content(confirmBody))
+                            .andExpect(status().isForbidden());
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,deniedState,"R02 revoked "+permission);
+                    }finally{mvc.perform(write(put(commandGrant),owner,oc)).andExpect(status().isNoContent());}
+                }
                 mvc.perform(write(post(commandPath+"/confirm"),owner,oc).content(confirmBody))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"))
                     .andExpect(jsonPath("$.affectedLines").value(1));
@@ -4410,6 +4498,21 @@ class IamNativeHttpQualificationTest {
                 var bookedBeforeTerminal=NativeBusinessInvariantEvidence.postgres(jdbc)
                     ? gazBookedLifecycleValues(tenant,standard,owner,oc):null;
                 String terminal=cancel?"cancel":"fulfill", terminalState=cancel?"CANCELLED":"COMPLETED";
+                var beforeTerminalDenial=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                mvc.perform(write(post(commandPath+"/"+terminal),buyer,bc)).andExpect(status().isForbidden());
+                mvc.perform(write(post(commandPath.replace(tenant.toString(),UUID.randomUUID().toString())+"/"+terminal),owner,oc))
+                    .andExpect(status().isForbidden());
+                NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTerminalDenial,"R02 terminal buyer/foreign denial");
+                for(String permission:cancel?java.util.List.of("SALES_ORDER_CANCEL","INVENTORY_RELEASE"):
+                        java.util.List.of("SALES_ORDER_FULFILL","INVENTORY_FULFILL")){
+                    String terminalGrant=root+"/roles/"+role+"/permissions/"+permission;
+                    mvc.perform(write(delete(terminalGrant),owner,oc)).andExpect(status().isNoContent());
+                    try{
+                        var deniedState=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                        mvc.perform(write(post(commandPath+"/"+terminal),owner,oc)).andExpect(status().isForbidden());
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,deniedState,"R02 revoked "+permission);
+                    }finally{mvc.perform(write(put(terminalGrant),owner,oc)).andExpect(status().isNoContent());}
+                }
                 mvc.perform(write(post(commandPath+"/"+terminal),owner,oc))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(terminalState))
                     .andExpect(jsonPath("$.affectedLines").value(1));

@@ -2143,3 +2143,8 @@ GAZ-01 remains `gaz in process`. Accepted execution `bdc951996b9d4fdb9b47c8f505a
 ### GAZ BACKEND-FINAL.06N — Native ordered history candidate
 
 GAZ-01 remains `gaz in process`. Parent `561116cf76d6496076d401cb63cf674386e6ce86` already accepts Reporting 4/4 and Native seller detail, while OIDC ordered history, reconciliation and manual 404 await actual CI. Extend Native seller history qualification using existing real owner journey and independent PostgreSQL event ordering, bounded paging and current grant denial/restore; reviewed OpenAPI live offset semantics clarified, no route or security change. See [Sales report](../reviews/RM-FAS-SALES-R1.md#final06n--native-ordered-history-and-grant-fence-candidate). No new AUDITED or BSR closure; current exact-SHA required.
+
+
+### GAZ BACKEND-FINAL.06P–06R — reconciliation and Native command residual qualification
+
+GAZ-01 remains `gaz in process`. Intermediate `561116cf76d6496076d401cb63cf674386e6ce86`: verified Module H2 122 PASS / 22 skipped, no failures. Parallel `5635fdfa82c7b3b84df12d5dc2ffebd895f830ab` contains Native ordered history candidate; preserve it and add only residual populated reconciliation reads/checkpoint and paired command grant denials/no-effect tests. [Inventory](../reviews/RM-FAS-INVENTORY-R1.md), [Sales](../reviews/RM-FAS-SALES-R1.md) and canonical register updated. Current SHA acceptance required for Manual Order 404, OIDC/Native history, eight reconciliation operations and three Native Sales commands. No new AUDITED or BSR closure, no production change.
