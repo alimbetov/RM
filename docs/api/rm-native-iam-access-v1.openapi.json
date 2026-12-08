@@ -1,0 +1,4458 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Native IAM access, profile and management",
+    "version": "1.0.0-qualification",
+    "description": "Source-reconciled candidate; all routes require current Native session, unsafe methods require CSRF and canonical Origin. Existing tenant, actor, RBAC, version and lifecycle constraints remain authoritative. Response field inventory follows declared DTOs; nullability and Jackson serialization require runtime verification. No production admission."
+  },
+  "security": [
+    {
+      "nativeSession": []
+    }
+  ],
+  "paths": {
+    "/api/v1/iam/me/tenants": {
+      "get": {
+        "operationId": "rmIamOwnTenants",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IamTenant"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "post": {
+        "operationId": "rmIamCreateTenant",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamTenantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamOnboardedTenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/global-roles": {
+      "get": {
+        "operationId": "rmIamOwnGlobalRoles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/invitations": {
+      "get": {
+        "operationId": "rmIamOwnInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IamPendingInvitation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/tenants/{tenantId}/select": {
+      "post": {
+        "operationId": "rmIamSelectTenant",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamTenant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/{userId}/personnel": {
+      "get": {
+        "operationId": "rmIamPersonnel",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEmployee"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "put": {
+        "operationId": "rmIamSavePersonnel",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamPersonnelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEmployee"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/search": {
+      "post": {
+        "operationId": "rmIamSearchPersonnel",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamEmployeeSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEmployeesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "get": {
+        "operationId": "rmIamSearchMembers",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INVITED",
+                "ACTIVE",
+                "SUSPENDED",
+                "LEFT"
+              ]
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OWNER",
+                "ADMIN",
+                "MANAGER",
+                "MEMBER",
+                "VIEWER"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamMembersPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/readiness/prepare": {
+      "post": {
+        "operationId": "rmIamPrepareReadiness",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamReadiness"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/invitation-code": {
+      "post": {
+        "operationId": "rmIamIssueInvitationCode",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "tenantId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamShareCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamRevokeInvitationCode",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/invitations/redeem-code": {
+      "post": {
+        "operationId": "rmIamRedeemInvitationCode",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEnrollmentMember"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/{userId}": {
+      "get": {
+        "operationId": "rmIamMemberDetail",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamMemberDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access": {
+      "get": {
+        "operationId": "rmIamMemberEffectiveAccess",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamMemberAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/page": {
+      "get": {
+        "operationId": "rmIamRolesPage",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamRolesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/assignments/page": {
+      "get": {
+        "operationId": "rmIamAssignmentsPage",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamAssignmentsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/management-audit": {
+      "get": {
+        "operationId": "rmIamManagementAudit",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RBAC",
+                "WAREHOUSE",
+                "PERSONNEL"
+              ]
+            }
+          },
+          {
+            "name": "actionCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{0,79}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamManagementAuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes": {
+      "get": {
+        "operationId": "rmIamMemberWarehouseScopes",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "REVOKED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamScopesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff": {
+      "get": {
+        "operationId": "rmIamWarehouseStaff",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "REVOKED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamScopesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/ownership-transfers/current": {
+      "get": {
+        "operationId": "rmIamCurrentOwnership",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IamOwnershipView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}": {
+      "get": {
+        "operationId": "rmIamOwnershipDetail",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamOwnershipView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamCancelOwnership",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/audit-events": {
+      "get": {
+        "operationId": "rmIamAuditEvents",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "targetUserId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "actionCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{0,39}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamAuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/me/access": {
+      "get": {
+        "operationId": "rmIamOwnEffectiveAccess",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEffectiveAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/me/roles": {
+      "get": {
+        "operationId": "rmIamOwnFunctionalRoles",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members": {
+      "get": {
+        "operationId": "rmIamMembers",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IamEnrollmentMember"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/invitations": {
+      "post": {
+        "operationId": "rmIamInviteMember",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "userId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEnrollmentMember"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/invitations/accept": {
+      "post": {
+        "operationId": "rmIamAcceptInvitation",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEnrollmentMember"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/{userId}/suspend": {
+      "post": {
+        "operationId": "rmIamSuspendMember",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/members/{userId}/restore": {
+      "post": {
+        "operationId": "rmIamRestoreMember",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/suspend": {
+      "post": {
+        "operationId": "rmIamSuspendTenant",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/restore": {
+      "post": {
+        "operationId": "rmIamRestoreTenant",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/ownership-transfers": {
+      "post": {
+        "operationId": "rmIamRequestOwnership",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "successorUserId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "successorUserId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamOwnershipTransfer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept": {
+      "post": {
+        "operationId": "rmIamAcceptOwnership",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamOwnershipTransfer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/profile": {
+      "get": {
+        "operationId": "rmIamProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "put": {
+        "operationId": "rmIamSaveProfile",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamProfileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/email-verification": {
+      "get": {
+        "operationId": "rmIamEmailVerification",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEmailVerification"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/password/change": {
+      "post": {
+        "operationId": "rmIamChangePassword",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamPasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Clears host-only native session cookie; never log value."
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/email-change-requests": {
+      "post": {
+        "operationId": "rmIamRequestEmailChange",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamEmailChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamCancelEmailChange",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/iam/me/email-change-confirmations": {
+      "post": {
+        "operationId": "rmIamConfirmEmailChange",
+        "parameters": [
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamEmailProof"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Clears host-only native session cookie; never log value."
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles": {
+      "get": {
+        "operationId": "rmIamListRoles",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IamTenantRole"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "post": {
+        "operationId": "rmIamCreateRole",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IamRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IamTenantRole"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/{roleId}/active": {
+      "put": {
+        "operationId": "rmIamSetRoleActive",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "active"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions": {
+      "get": {
+        "operationId": "rmIamRolePermissions",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "TENANT_RBAC_MANAGE",
+                      "CRM_READ",
+                      "ORGANIZATION_LOCATION_READ",
+                      "INVENTORY_STOCK_READ",
+                      "SALES_ORDER_READ",
+                      "SALES_ORDER_CREATE",
+                      "SALES_PROPOSAL_RESPOND",
+                      "SALES_ORDER_CONFIRM",
+                      "SALES_ORDER_CANCEL",
+                      "SALES_ORDER_FULFILL",
+                      "SALES_RETURN_REVIEW",
+                      "SALES_RETURN_RECEIVE",
+                      "SALES_RETURN_INSPECT",
+                      "SALES_RETURN_POST",
+                      "SALES_PACKAGING_MANAGE",
+                      "INVENTORY_RECEIVE",
+                      "INVENTORY_ADJUST",
+                      "INVENTORY_RESERVE",
+                      "INVENTORY_RELEASE",
+                      "INVENTORY_FULFILL",
+                      "CRM_PII_READ",
+                      "CRM_WRITE",
+                      "ORGANIZATION_LOCATION_WRITE",
+                      "INVENTORY_SETTINGS_MANAGE",
+                      "FILES_UPLOAD",
+                      "FILES_READ",
+                      "FILES_ATTACH",
+                      "FILES_DETACH",
+                      "FILES_DELETE",
+                      "CATALOG_READ",
+                      "CATALOG_WRITE",
+                      "CATALOG_PRICE_MANAGE",
+                      "CATALOG_PUBLISH",
+                      "STOREFRONT_OFFER_MANAGE",
+                      "STOREFRONT_OFFER_PUBLISH",
+                      "TASK_READ",
+                      "TASK_MANAGE",
+                      "TASK_EXECUTE",
+                      "REPORT_READ",
+                      "REPORT_GENERATE",
+                      "REPORT_AUDIENCE_MANAGE",
+                      "REPORT_RETENTION_MANAGE",
+                      "EVT_PREVIEW",
+                      "EVT_POLICY_MANAGE",
+                      "EVT_SIMULATE",
+                      "EVT_INAPP_QUALIFY",
+                      "EVT_INBOX_READ",
+                      "EVT_WORKER_DISCOVER",
+                      "EVT_OBSERVE"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}": {
+      "put": {
+        "operationId": "rmIamGrantPermission",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TENANT_RBAC_MANAGE",
+                "CRM_READ",
+                "ORGANIZATION_LOCATION_READ",
+                "INVENTORY_STOCK_READ",
+                "SALES_ORDER_READ",
+                "SALES_ORDER_CREATE",
+                "SALES_PROPOSAL_RESPOND",
+                "SALES_ORDER_CONFIRM",
+                "SALES_ORDER_CANCEL",
+                "SALES_ORDER_FULFILL",
+                "SALES_RETURN_REVIEW",
+                "SALES_RETURN_RECEIVE",
+                "SALES_RETURN_INSPECT",
+                "SALES_RETURN_POST",
+                "SALES_PACKAGING_MANAGE",
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST",
+                "INVENTORY_RESERVE",
+                "INVENTORY_RELEASE",
+                "INVENTORY_FULFILL",
+                "CRM_PII_READ",
+                "CRM_WRITE",
+                "ORGANIZATION_LOCATION_WRITE",
+                "INVENTORY_SETTINGS_MANAGE",
+                "FILES_UPLOAD",
+                "FILES_READ",
+                "FILES_ATTACH",
+                "FILES_DETACH",
+                "FILES_DELETE",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH",
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH",
+                "TASK_READ",
+                "TASK_MANAGE",
+                "TASK_EXECUTE",
+                "REPORT_READ",
+                "REPORT_GENERATE",
+                "REPORT_AUDIENCE_MANAGE",
+                "REPORT_RETENTION_MANAGE",
+                "EVT_PREVIEW",
+                "EVT_POLICY_MANAGE",
+                "EVT_SIMULATE",
+                "EVT_INAPP_QUALIFY",
+                "EVT_INBOX_READ",
+                "EVT_WORKER_DISCOVER",
+                "EVT_OBSERVE"
+              ]
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamRevokePermission",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TENANT_RBAC_MANAGE",
+                "CRM_READ",
+                "ORGANIZATION_LOCATION_READ",
+                "INVENTORY_STOCK_READ",
+                "SALES_ORDER_READ",
+                "SALES_ORDER_CREATE",
+                "SALES_PROPOSAL_RESPOND",
+                "SALES_ORDER_CONFIRM",
+                "SALES_ORDER_CANCEL",
+                "SALES_ORDER_FULFILL",
+                "SALES_RETURN_REVIEW",
+                "SALES_RETURN_RECEIVE",
+                "SALES_RETURN_INSPECT",
+                "SALES_RETURN_POST",
+                "SALES_PACKAGING_MANAGE",
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST",
+                "INVENTORY_RESERVE",
+                "INVENTORY_RELEASE",
+                "INVENTORY_FULFILL",
+                "CRM_PII_READ",
+                "CRM_WRITE",
+                "ORGANIZATION_LOCATION_WRITE",
+                "INVENTORY_SETTINGS_MANAGE",
+                "FILES_UPLOAD",
+                "FILES_READ",
+                "FILES_ATTACH",
+                "FILES_DETACH",
+                "FILES_DELETE",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH",
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH",
+                "TASK_READ",
+                "TASK_MANAGE",
+                "TASK_EXECUTE",
+                "REPORT_READ",
+                "REPORT_GENERATE",
+                "REPORT_AUDIENCE_MANAGE",
+                "REPORT_RETENTION_MANAGE",
+                "EVT_PREVIEW",
+                "EVT_POLICY_MANAGE",
+                "EVT_SIMULATE",
+                "EVT_INAPP_QUALIFY",
+                "EVT_INBOX_READ",
+                "EVT_WORKER_DISCOVER",
+                "EVT_OBSERVE"
+              ]
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/assignments": {
+      "get": {
+        "operationId": "rmIamRoleAssignments",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IamRoleAssignment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}": {
+      "put": {
+        "operationId": "rmIamAssignRole",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamUnassignRole",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role": {
+      "put": {
+        "operationId": "rmIamAssignOwnRole",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamUnassignOwnRole",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}": {
+      "put": {
+        "operationId": "rmIamAssignWarehouseStaff",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmIamRevokeWarehouseStaff",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "401": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "403": {
+            "description": "Request rejected; consult actual typed error. Transport and domain admission remain independent."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nativeSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-rm-session"
+      }
+    },
+    "schemas": {
+      "IamTenant": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "membershipRole": {
+            "type": "string"
+          },
+          "rbacEnforced": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamPendingInvitation": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "IamEffectiveAccess": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "membershipRole": {
+            "type": "string"
+          },
+          "rbacEnforced": {
+            "type": "boolean"
+          },
+          "functionalRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TENANT_RBAC_MANAGE",
+                "CRM_READ",
+                "ORGANIZATION_LOCATION_READ",
+                "INVENTORY_STOCK_READ",
+                "SALES_ORDER_READ",
+                "SALES_ORDER_CREATE",
+                "SALES_PROPOSAL_RESPOND",
+                "SALES_ORDER_CONFIRM",
+                "SALES_ORDER_CANCEL",
+                "SALES_ORDER_FULFILL",
+                "SALES_RETURN_REVIEW",
+                "SALES_RETURN_RECEIVE",
+                "SALES_RETURN_INSPECT",
+                "SALES_RETURN_POST",
+                "SALES_PACKAGING_MANAGE",
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST",
+                "INVENTORY_RESERVE",
+                "INVENTORY_RELEASE",
+                "INVENTORY_FULFILL",
+                "CRM_PII_READ",
+                "CRM_WRITE",
+                "ORGANIZATION_LOCATION_WRITE",
+                "INVENTORY_SETTINGS_MANAGE",
+                "FILES_UPLOAD",
+                "FILES_READ",
+                "FILES_ATTACH",
+                "FILES_DETACH",
+                "FILES_DELETE",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH",
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH",
+                "TASK_READ",
+                "TASK_MANAGE",
+                "TASK_EXECUTE",
+                "REPORT_READ",
+                "REPORT_GENERATE",
+                "REPORT_AUDIENCE_MANAGE",
+                "REPORT_RETENTION_MANAGE",
+                "EVT_PREVIEW",
+                "EVT_POLICY_MANAGE",
+                "EVT_SIMULATE",
+                "EVT_INAPP_QUALIFY",
+                "EVT_INBOX_READ",
+                "EVT_WORKER_DISCOVER",
+                "EVT_OBSERVE"
+              ]
+            }
+          }
+        }
+      },
+      "IamEnrollmentMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "membershipRole": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "IamInvitation": {
+        "type": "object",
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IamAvatarReference": {
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fileId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mimeType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamManagementMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "membershipRole": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "joinedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IamAvatarReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IamAssignedRole": {
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamMemberDetail": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/IamManagementMember"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamAssignedRole"
+            }
+          },
+          "latestInvitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IamInvitation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IamWarehouseScope": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "warehouseStatus": {
+            "type": "string"
+          },
+          "grantedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grantedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamOwnershipView": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamAuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actionCode": {
+            "type": "string"
+          },
+          "targetUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissionCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IamManagementEvent": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actionCode": {
+            "type": "string"
+          },
+          "targetUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entityId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissionCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IamMemberAccess": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "membershipStatus": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "effective": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IamEffectiveAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IamEmployee": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "middleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membershipRole": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IamAvatarReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IamReadiness": {
+        "type": "object",
+        "properties": {
+          "kmsReady": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamShareCode": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Opaque capability; never log"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IamOwnershipTransfer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "IamProfile": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phoneE164": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamEmailVerification": {
+        "type": "object",
+        "properties": {
+          "emailVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamEmailChange": {
+        "type": "object",
+        "properties": {
+          "currentEmailVerified": {
+            "type": "boolean"
+          },
+          "pendingEmailVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamTenantRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IamRoleAssignment": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleCode": {
+            "type": "string"
+          }
+        }
+      },
+      "IamOnboardedTenant": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerUserId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "IamMembersPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamManagementMember"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamEmployeesPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamEmployee"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamRolesPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamTenantRole"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamAssignmentsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamRoleAssignment"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamManagementAuditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamManagementEvent"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamScopesPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamWarehouseScope"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamAuditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IamAuditEvent"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IamPersonnelRequest": {
+        "type": "object",
+        "properties": {
+          "employeeNumber": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "middleName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "employeeNumber",
+          "lastName",
+          "firstName",
+          "expectedVersion"
+        ]
+      },
+      "IamEmployeeSearch": {
+        "type": "object",
+        "properties": {
+          "employeeNumber": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fullName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 302
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "INVITED",
+                  "ACTIVE",
+                  "SUSPENDED",
+                  "LEFT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OWNER",
+                  "ADMIN",
+                  "MANAGER",
+                  "MEMBER",
+                  "VIEWER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "page",
+          "size"
+        ]
+      },
+      "IamProfileRequest": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "phoneE164": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "displayName",
+          "expectedVersion"
+        ]
+      },
+      "IamPasswordChange": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "oldPassword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "writeOnly": true
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 15,
+            "maxLength": 256,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "oldPassword",
+          "newPassword"
+        ]
+      },
+      "IamEmailRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "minLength": 1,
+            "maxLength": 320
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "IamEmailProof": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proof": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 256,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "challengeId",
+          "proof"
+        ]
+      },
+      "IamRoleRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "code",
+          "displayName"
+        ]
+      },
+      "IamTenantRequest": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "legalName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "additional": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tenantId",
+          "legalName",
+          "displayName",
+          "countryCode",
+          "additional"
+        ]
+      }
+    }
+  }
+}
