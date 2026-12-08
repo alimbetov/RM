@@ -141,7 +141,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/fas-storefront-real-infra
-          rm -f target/rm-url-migration-fixture.json
+          rm -f target/rm-url-migration-fixture.json target/rm-url-native-credentials.json
           printf '%s\n' "$GITHUB_SHA" > target/fas-storefront-real-infra/exact-sha.txt
           rm -f target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml
           mvn -B -ntp -Dtest=StorefrontRealMediaInfrastructureE2ETest test 2>&1 | tee target/fas-storefront-real-infra/console.log
@@ -152,7 +152,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          command -v nginx >/dev/null || { sudo apt-get update && sudo apt-get install -y nginx; }
+          command -v nginx >/dev/null && command -v psql >/dev/null || { sudo apt-get update && sudo apt-get install -y nginx postgresql-client; }
           # Runner-local test proxy only; stop any default package service.
           sudo systemctl stop nginx || true
           python3 -m unittest discover -s scripts/qualification -p test_probe_rm_hostname_migration.py
@@ -178,14 +178,20 @@ jobs:
           assert reports[1]["previousOrigin"] == "https://" + old.netloc
           required = ("qualification", "health", "nativeCurrentOrigin", "nativePreviousOriginDenied",
                       "csrfCookieScope", "persistedOffer", "persistedImageDigest",
-                      "revokedPublicationDenied", "privateFileDenied")
+                      "revokedPublicationDenied", "privateFileDenied", "nativeTlsLogin",
+                      "nativePrivateDownload", "nativeForeignDenied", "nativeLogoutDenied", "nativeRustFsMetadata")
           for report in reports:
               assert all(report.get(key) == "PASS" for key in required), "Incomplete phase evidence"
               assert report.get("openapiContracts") == len(list(Path("docs/api").glob("*.openapi.json")))
+          assert reports[0].get("nativeUploadReplay") == "PASS"
+          assert reports[1].get("nativeReadRevocation") == "PASS"
           assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
           print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
           PY
           sha256sum --check target/rm-url-migration-evidence/jar.sha256
+      - name: Remove transient Native TLS fixture credentials
+        if: always()
+        run: rm -f target/rm-url-native-credentials.json
       - name: Preserve URL migration exact-SHA evidence
         if: always()
         uses: actions/upload-artifact@v4

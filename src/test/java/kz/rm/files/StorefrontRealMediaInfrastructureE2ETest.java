@@ -228,7 +228,21 @@ class StorefrontRealMediaInfrastructureE2ETest {
             Stored retainedBytes=cleanRustFs(retained,retainedDerivative);
             assertThat(storage.matches(retainedBytes.key(),retainedBytes.size(),retainedBytes.hash())).isTrue();
             var checkpoint=java.nio.file.Path.of("target/rm-url-migration-fixture.json");
-            // No storage keys, credentials, session tokens, or private source bytes are written.
+            // Separate owner-only transient credentials; never publish as evidence.
+            var credentials=java.nio.file.Path.of("target/rm-url-native-credentials.json");
+            var identity=new java.util.LinkedHashMap<String,String>();
+            for(String kind:java.util.List.of("owner","outsider")){
+                String email="tls-"+UUID.randomUUID()+"@example.kz";
+                String password=UUID.randomUUID().toString()+UUID.randomUUID();
+                NativeTlsIdentityFixture.register(web.getBean(EmailIdentityService.class),
+                    web.getBean(EmailIdentityCrypto.class),jdbc,email,password);
+                identity.put(kind+"Email",email);
+                identity.put(kind+"Password",password);
+            }
+            java.nio.file.Files.createFile(credentials,java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+            java.nio.file.Files.writeString(credentials,new tools.jackson.databind.ObjectMapper().writeValueAsString(identity));
+            // Public checkpoint contains no credentials, tokens or private bytes.
             java.nio.file.Files.writeString(checkpoint,new tools.jackson.databind.ObjectMapper().writeValueAsString(
                 java.util.Map.of("sha",exactSha,"offerRef",retained.offerRef(),
                     "imageRef",retainedImage.publicRef(),"revokedRef",image.publicRef(),

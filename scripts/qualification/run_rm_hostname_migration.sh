@@ -14,6 +14,8 @@ case "$mode" in
     test "${RM_RUSTFS_E2E_ENDPOINT:-}" = http://127.0.0.1:9000
     test "$(git -C "$root" rev-parse HEAD)" = "${GITHUB_SHA:?Exact SHA required}"
     test -f "$root/target/rm-url-migration-fixture.json"
+    test -f "$root/target/rm-url-native-credentials.json"
+    command -v psql >/dev/null
     profile=test
     runtime_env=(RM_TEST_DB_URL=jdbc:postgresql://localhost:5432/rm_test RM_TEST_DB_USERNAME=rm RM_TEST_DB_PASSWORD=rm_ci_only
       RM_FILES_RUSTFS_ENABLED=true RM_FILES_RUSTFS_ENDPOINT=http://127.0.0.1:9000
@@ -31,6 +33,7 @@ proxy_pid=
 cleanup() {
   if [ -n "$app_pid" ]; then kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true; fi
   if [ -n "$proxy_pid" ]; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; fi
+  if [ "$mode" = ci-postgres-rustfs ]; then rm -f "$root/target/rm-url-native-credentials.json"; fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -116,9 +119,14 @@ qualify() {
   env -i PATH="$PATH" RM_HOSTNAME="$host" RM_URL_SCHEME=https RM_URL_PORT="$ingress" \
     RM_CONTEXT_PATH="$prefix" RM_URL_STRICT_DEPLOYMENT=true \
     python3 "$root/scripts/qualification/render_rm_openapi.py" --source "$root/docs/api" --output "$work/$output"
+  local native_args=()
+  if [ "$mode" = ci-postgres-rustfs ]; then
+    native_args=(--native-credentials "$root/target/rm-url-native-credentials.json"
+      --native-state "$work/native-state.json" --native-phase "${output%-contracts}")
+  fi
   python3 "$root/scripts/qualification/probe_rm_hostname_migration.py" \
     --base "https://$host:$ingress$prefix" --previous-origin "https://$previous:$ingress" \
-    --contracts "$work/$output" --ca-file "$work/cert.pem" --connect-ip 127.0.0.1 "${probe_args[@]}"
+    --contracts "$work/$output" --ca-file "$work/cert.pem" --connect-ip 127.0.0.1 "${probe_args[@]}" "${native_args[@]}"
   stop_app
 }
 qualify "$old" "" "$new" old-contracts

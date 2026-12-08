@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only HTTPS ingress probe. Never send credentials, follow redirects or log tokens."""
+"""HTTPS ingress probe; authenticated mode restricted to disposable loopback CI."""
 import argparse
+import os
+import subprocess
+import uuid
 import hashlib
 import re
 import http.client
@@ -46,10 +49,10 @@ class DirectTLS(http.client.HTTPSConnection):
 def requester(base, context, connect_ip=None):
     parsed = parse_base(base)
 
-    def request(path, headers):
+    def request(path, headers, method='GET', body=None):
         conn = DirectTLS(parsed.hostname, parsed.port or 443, context, connect_ip)
         try:
-            conn.request("GET", parsed.path + path, headers=headers)
+            conn.request(method, parsed.path + path, body=body, headers=headers)
             response = conn.getresponse()
             body = response.read(65537)
             if len(body) > 65536:
@@ -155,6 +158,135 @@ def check_persisted_media(base, request, fixture, sha):
             "revokedPublicationDenied": "PASS", "privateFileDenied": "PASS"}
 
 
+
+def native_lifecycle(base, request, credentials, state_path, phase):
+    origin = "https://" + parse_base(base).netloc
+    def cookie(headers, name, http_only=False):
+        jar = SimpleCookie()
+        for value in header_values(headers, "Set-Cookie"):
+            jar.load(value)
+        item = jar.get(name)
+        require(item is not None and item["secure"] and item["path"] == "/"
+                and not item["domain"] and item["samesite"].lower() == "strict"
+                and (not http_only or item["httponly"]), "Cookie contract")
+        require(bool(item.value), "Empty cookie")
+        return item.value
+
+    def login(kind):
+        status, headers, _ = request("/api/v1/iam/auth/csrf", {"Origin": origin})
+        require(status == 200, "Login CSRF")
+        csrf = cookie(headers, "__Host-rm-csrf")
+        status, headers, _ = request("/api/v1/iam/auth/login", {
+            "Origin": origin, "Cookie": "__Host-rm-csrf=" + csrf,
+            "X-RM-CSRF": csrf, "Content-Type": "application/json"}, "POST",
+            json.dumps({"email": credentials[kind+"Email"],
+                        "password": credentials[kind+"Password"]}).encode())
+        require(status == 204, "Native login")
+        session = cookie(headers, "__Host-rm-session", True)
+        status, headers, _ = request("/api/v1/iam/auth/csrf", {
+            "Origin": origin, "Cookie": "__Host-rm-session=" + session})
+        require(status == 200, "Session CSRF")
+        csrf = cookie(headers, "__Host-rm-csrf")
+        return {"Origin": origin, "Cookie": "__Host-rm-session=" + session
+                + "; __Host-rm-csrf=" + csrf, "X-RM-CSRF": csrf}
+
+    def call(method, path, auth, expected, payload=None, binary=None):
+        headers = dict(auth)
+        body = None
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(payload).encode()
+        if binary is not None:
+            headers["Content-Type"] = "application/octet-stream"
+            body = binary
+        status, headers, result = request(path, headers, method, body)
+        require(status == expected, "Native operation status: " + method + " expected " + str(expected) + " got " + str(status))
+        if expected in (401, 403):
+            require(not header_values(headers, "Link"), "Denied operation leaked link")
+        return headers, result
+
+    def logout(auth):
+        call("POST", "/api/v1/iam/auth/logout", auth, 204)
+        call("GET", "/api/v1/iam/me/tenants", auth, 401)
+
+    def storage_snapshot(tenant, file_id):
+        tenant, file_id = str(uuid.UUID(tenant)), str(uuid.UUID(file_id))
+        sql = ("SELECT f.state,f.scan_status,f.sha256,f.size_bytes,s.provider,s.state "
+               "FROM crm.file_object f JOIN crm.file_storage s "
+               "ON s.tenant_id=f.tenant_id AND s.file_id=f.id "
+               "WHERE f.tenant_id='"+tenant+"' AND f.id='"+file_id+"' AND s.state='ACTIVE'")
+        result = subprocess.run(["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1",
+            "-h", "127.0.0.1", "-U", "rm", "-d", "rm_test", "-c", sql],
+            env={**os.environ, "PGPASSWORD": "rm_ci_only"}, capture_output=True,
+            text=True, timeout=10, check=True)
+        return result.stdout.strip()
+
+    owner = login("owner")
+    outsider = login("outsider")
+    pdf = b"%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF\n"
+    digest = hashlib.sha256(pdf).hexdigest()
+    if phase == "old":
+        tenant = str(uuid.uuid4())
+        call("POST", "/api/v1/iam/me/tenants", owner, 200, {
+            "tenantId": tenant, "legalName": "TLS Files LLP", "displayName": "TLS Files",
+            "countryCode": "KZ", "additional": False})
+        root = "/api/v1/tenants/" + tenant
+        _, body = call("POST", root+"/iam/roles", owner, 200,
+                       {"code": "TLS_FILES", "displayName": "TLS Files"})
+        role = str(uuid.UUID(json.loads(body)["id"]))
+        for permission in ("FILES_UPLOAD", "FILES_READ"):
+            call("PUT", root+"/iam/roles/"+role+"/permissions/"+permission, owner, 204)
+        call("PUT", root+"/iam/roles/"+role+"/own-working-role", owner, 204)
+        intent = {"mimeType": "application/pdf", "declaredSizeBytes": len(pdf),
+                  "requestKey": "tls_"+uuid.uuid4().hex}
+        headers, body = call("POST", root+"/files/upload-intents", owner, 200, intent)
+        doc = json.loads(body)
+        file_id = str(uuid.UUID(doc["fileId"]))
+        require(doc["state"] == "STAGED", "Upload not staged")
+        upload = root+"/files/upload-intents/"+file_id+"/content"
+        one(headers, "Link", f'<{base}{upload}>; rel="edit-media"')
+        headers, body = call("GET", root+"/files/upload-intents/"+file_id, owner, 200)
+        require(json.loads(body)["scanStatus"] == "NOT_SCANNED", "Staged scan state")
+        one(headers, "Link", f'<{base}{upload}>; rel="edit-media"')
+        for _ in range(2):
+            _, body = call("PUT", upload, owner, 200, binary=pdf)
+            doc = json.loads(body)
+            require(doc["fileId"] == file_id and doc["state"] == "AVAILABLE"
+                    and doc["scanStatus"] == "CLEAN", "Real upload state")
+        changed = bytearray(pdf)
+        changed[10] ^= 1
+        call("PUT", upload, owner, 400, binary=bytes(changed))
+        state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id}))
+    else:
+        saved = json.loads(state_path.read_text())
+        tenant, role, file_id = (str(uuid.UUID(saved[k])) for k in ("tenant", "role", "file"))
+        root = "/api/v1/tenants/" + tenant
+    expected = f"AVAILABLE|CLEAN|{digest}|{len(pdf)}|RUSTFS|ACTIVE"
+    require(storage_snapshot(tenant, file_id) == expected, "Storage metadata mismatch")
+    download = root+"/files/media/"+file_id+"/content?scope=OWN_UPLOADS"
+    headers, body = call("GET", download, owner, 200)
+    require(body == pdf, "Authenticated byte mismatch")
+    one(headers, "Content-Type", "application/octet-stream")
+    one(headers, "Cache-Control", "no-store")
+    one(headers, "X-Content-Type-Options", "nosniff")
+    call("GET", download, {}, 401)
+    call("GET", download, outsider, 403)
+    if phase == "new":
+        call("DELETE", root+"/iam/roles/"+role+"/permissions/FILES_READ", owner, 204)
+        call("GET", download, owner, 403)
+        call("PUT", root+"/iam/roles/"+role+"/permissions/FILES_READ", owner, 204)
+        _, body = call("GET", download, owner, 200)
+        require(body == pdf, "Restored access byte mismatch")
+    require(storage_snapshot(tenant, file_id) == expected, "Denied/replay storage mutation")
+    logout(outsider)
+    logout(owner)
+    result = {"nativeTlsLogin": "PASS", "nativePrivateDownload": "PASS",
+              "nativeForeignDenied": "PASS", "nativeLogoutDenied": "PASS",
+              "nativeRustFsMetadata": "PASS"}
+    result["nativeUploadReplay" if phase == "old" else "nativeReadRevocation"] = "PASS"
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
@@ -162,6 +294,9 @@ def main():
     parser.add_argument("--contracts", type=Path, required=True)
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--sha")
+    parser.add_argument("--native-credentials", type=Path)
+    parser.add_argument("--native-state", type=Path)
+    parser.add_argument("--native-phase", choices=("old", "new"))
     parser.add_argument("--ca-file", help="Optional private test CA; TLS hostname verification stays enabled")
     parser.add_argument("--connect-ip", help="Optional loopback TLS fixture address; preserves SNI and Host")
     args = parser.parse_args()
@@ -169,6 +304,10 @@ def main():
         parser.error("Explicit connection override is restricted to loopback")
     if bool(args.fixture) != bool(args.sha):
         parser.error("--fixture and --sha must be supplied together")
+    native_args = (args.native_credentials, args.native_state, args.native_phase)
+    if any(native_args) and not (all(native_args) and args.fixture and args.ca_file
+            and args.connect_ip == "127.0.0.1" and os.environ.get("GITHUB_ACTIONS") == "true"):
+        parser.error("Authenticated probe requires disposable loopback CI")
     context = ssl.create_default_context(cafile=args.ca_file)
     try:
         request = requester(args.base, context, args.connect_ip)
@@ -176,7 +315,12 @@ def main():
         if args.fixture:
             result.update(check_persisted_media(args.base, request,
                 json.loads(args.fixture.read_text(encoding="utf-8")), args.sha))
-    except (ValueError, AssertionError, OSError, http.client.HTTPException, KeyError, TypeError):
+        if args.native_credentials:
+            require(args.native_credentials.stat().st_mode & 0o077 == 0, "Credential permissions")
+            result.update(native_lifecycle(args.base, request,
+                json.loads(args.native_credentials.read_text()), args.native_state, args.native_phase))
+    except (ValueError, AssertionError, OSError, http.client.HTTPException, KeyError, TypeError,
+            subprocess.SubprocessError):
         # Do not print exception details, response bodies, cookie values or capability URLs.
         print(json.dumps({"qualification": "FAIL"}))
         return 1

@@ -558,7 +558,7 @@
     },
     {
       "path": ".github/workflows/rustfs-real-infra-e2e.yml",
-      "reviewedBlob": "bc6a6a6bc86508f7299c375eef6d3d318e8235e9",
+      "reviewedBlob": "bbd0f2abbc4ab07f83ce74e820186394dc2f59da",
       "domainHint": "FILES",
       "mandatoryRelease": true,
       "workflowName": "RustFS Real Infrastructure E2E",
