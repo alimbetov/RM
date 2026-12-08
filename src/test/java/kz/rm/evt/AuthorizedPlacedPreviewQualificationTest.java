@@ -297,6 +297,37 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(SecurityException.class,()->nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)));
     }
 
+    @Test void stagedPolicyHttpNamespaceDeniesEvenAuthorizedNativeOperatorPg() throws Exception {
+        pgOnly();
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(nativeWeb)
+            .addFilters(nativeWeb.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+        String token=nativeRecipient(mvc);
+        UUID user=nativeSessions.withActor(token,VerifiedActor::userId);
+        var f=setup(user);
+        roles.assign(f.owner(),f.tenant(),user,f.operatorRole());
+        var root="/api/v1/tenants/"+f.tenant()+"/evt/policies";
+        var cookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,token);
+        var csrf=nativeCsrf(mvc);
+        var rule=UUID.randomUUID();
+        var before=ownerCounts(f.tenant());
+        for(String suffix:List.of("","/catalog","/"+rule,"/"+rule+"/history")){
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+suffix)
+                .secure(true).cookie(cookie)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        }
+        for(String suffix:List.of("","/"+rule+"/preview")){
+            mvc.perform(nativeWrite(mvc,root+suffix).cookie(cookie).content("{}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        }
+        for(String suffix:List.of("/"+rule,"/"+rule+"/state")){
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(root+suffix)
+                .secure(true).cookie(cookie,csrf).header("Origin",canonicalUrls.origin().toString())
+                .header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content("{}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        }
+        assertEquals(before,ownerCounts(f.tenant()));
+        assertTrue(nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)).items().isEmpty());
+    }
+
     @Test void concurrentPolicyRevisionHasOneWinnerPg() throws Exception {
         pgOnly();
         Fixture f=setup();

@@ -162,6 +162,7 @@ jobs:
               'policyLifecycleAndHistoryAreDatabaseFencedPg',
               'policyDiscoveryAndHistoryAreBoundedAndTenantScopedPg',
               'nativePolicyManagementRetainsSessionTransactionPg',
+              'stagedPolicyHttpNamespaceDeniesEvenAuthorizedNativeOperatorPg',
               'concurrentPolicyRevisionHasOneWinnerPg',
               'simulationEnqueueIsIdempotentAndTenantAuthorizedPg',
               'simulationOffboardingBeforeClaimAndCompletionPg',

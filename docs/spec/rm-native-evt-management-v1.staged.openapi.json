@@ -613,7 +613,8 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4096
+            "maxLength": 4096,
+            "description": "Nonblank plain-text template; owner validation also limits UTF-8 encoding to 4096 bytes."
           },
           "recipients": {
             "type": "array",
@@ -623,7 +624,7 @@
             },
             "minItems": 1,
             "maxItems": 100,
-            "uniqueItems": true
+            "description": "Set of eligible active tenant users; duplicate JSON entries may be normalized by deserialization."
           },
           "conditionExpression": {
             "anyOf": [
@@ -719,7 +720,8 @@
         "type": "object",
         "properties": {
           "matched": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True only when a preview is rendered; false does not distinguish non-match from unknown."
           },
           "plainText": {
             "anyOf": [
@@ -970,7 +972,8 @@
             "type": "integer"
           },
           "ruleSupported": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Draft/preview support only; does not indicate delivery or activation admission."
           },
           "fields": {
             "type": "array",
