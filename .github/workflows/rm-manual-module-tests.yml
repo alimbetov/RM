@@ -35,6 +35,8 @@ on:
       - 'src/main/resources/**'
       - 'pom.xml'
       - '.github/workflows/rm-manual-module-tests.yml'
+      - 'scripts/qualification/*rm_openapi.py'
+      - 'docs/api/*.openapi.json'
   pull_request:
     paths:
       - 'src/main/java/**'
@@ -42,6 +44,8 @@ on:
       - 'src/main/resources/**'
       - 'pom.xml'
       - '.github/workflows/rm-manual-module-tests.yml'
+      - 'scripts/qualification/*rm_openapi.py'
+      - 'docs/api/*.openapi.json'
 
 permissions:
   contents: read
@@ -81,6 +85,8 @@ jobs:
           esac
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
           echo "Selected: $suites"
+      - name: Qualify deployment OpenAPI rendering
+        run: python3 -m unittest discover -s scripts/qualification -p test_render_rm_openapi.py
       - name: Execute JUnit against H2 in-memory
         env:
           SPRING_PROFILES_ACTIVE: dev

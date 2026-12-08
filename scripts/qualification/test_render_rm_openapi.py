@@ -38,6 +38,22 @@ class RenderRmOpenApiTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render(source, source / "child", {})
 
+    def test_all_reviewed_contracts_keep_paths_and_schemas(self):
+        source = Path(__file__).resolve().parents[2] / "docs" / "api"
+        files = sorted(source.glob("*.openapi.json"))
+        self.assertTrue(files)
+        before = {p.name: p.read_bytes() for p in files}
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "deployed"
+            env = {"RM_HOSTNAME": "rm.example.kz", "RM_URL_SCHEME": "https",
+                   "RM_URL_PORT": "8443", "RM_CONTEXT_PATH": "/rm"}
+            self.assertEqual(len(files), render(source, output, env))
+            for p in files:
+                self.assertEqual(before[p.name], p.read_bytes())
+                expected = json.loads(before[p.name])
+                expected["servers"] = [{"url": "https://rm.example.kz:8443/rm"}]
+                self.assertEqual(expected, json.loads((output / p.name).read_text()))
+
     def test_override_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
