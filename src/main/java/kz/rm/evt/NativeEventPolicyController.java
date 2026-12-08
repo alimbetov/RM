@@ -14,11 +14,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Staged G2 candidate. Reserved namespace remains denied by the Native
- * security chain until explicit admission; no activation or delivery. */
+/** Opt-in G2 HTTP qualification candidate; no activation or delivery. */
 @RestController
 @RequestMapping(ApiRoutes.EVT_POLICIES)
-@ConditionalOnProperty(name={"rm.security.native.qualification-enabled","rm.evt.management.qualification-enabled"},havingValue="true")
+@ConditionalOnProperty(name={"rm.security.native.qualification-enabled","rm.evt.management.qualification-enabled","rm.security.native.management-http-qualification-enabled"},havingValue="true")
 public class NativeEventPolicyController {
     private final NativeSessionService sessions;
     private final EventPolicyService policies;

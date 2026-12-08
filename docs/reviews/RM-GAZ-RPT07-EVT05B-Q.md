@@ -20,3 +20,8 @@ Candidate-only opt-in; production and active contract remain HOLD. No delivery, 
 | `POST /evt/policies/{ruleId}/preview` | Pinned owner source, read-only | PENDING_ACTUAL_EXACT_SHA |
 
 Required evidence: NativeReportManagementHttpQualificationTest.candidateReportManagementHttpLifecyclePg, AuthorizedPlacedPreviewQualificationTest.candidatePolicyManagementHttpLifecyclePg, PostgreSQL, no skipped tests, exact SHA XML digests and artifact provenance. Active contract remains unchanged. Canonical FAS acceptance requires subsequent per-operation artifact review, URL/TLS and business coverage; source or workflow success alone is insufficient.
+
+## Q2 evidence hardening
+The candidate gate requires all three flags for controller registration and security admission. Reporting-only tests deny all eight EVT routes. Both management journeys additionally verify missing CSRF and foreign Origin. The EVT PostgreSQL workflow requires 13 unique operation markers attached to the corresponding successful testcase and records method, path, testcase, scope and SHA-bound XML digests. Markers do not imply real network/TLS or production admission. Actual evidence and canonical FAS acceptance remain pending.
+
+CI regression at `5814b0e7d38cb257a35212d45d43b6db5e2e7565`: workflow inventory drift for rm-evt-ie06-preview.yml; impact-shadow job 147463822400 failed with INVENTORY_INVALID. Reconcile the changed workflow blob only; retain advisory-only and EXECUTE_REQUIRED policy.

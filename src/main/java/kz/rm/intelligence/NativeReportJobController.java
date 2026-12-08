@@ -17,7 +17,7 @@ import java.util.UUID;
  * Existing published-report endpoints remain owned by NativeReportController. */
 @RestController
 @RequestMapping(ApiRoutes.TENANTS)
-@ConditionalOnProperty(name={"rm.security.native.qualification-enabled","rm.reporting.management.qualification-enabled"},havingValue="true")
+@ConditionalOnProperty(name={"rm.security.native.qualification-enabled","rm.reporting.management.qualification-enabled","rm.security.native.management-http-qualification-enabled"},havingValue="true")
 public class NativeReportJobController {
     private final NativeSessionService sessions;
     private final NativeReportRequestService requests;

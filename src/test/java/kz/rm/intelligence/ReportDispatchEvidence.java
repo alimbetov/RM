@@ -98,6 +98,7 @@ public final class ReportDispatchEvidence {
                 "reportCode","RM-R02","calendarVersion",calendar,"lastClosedMonth",month.toString(),"requestKey",requestKey));
             mvc.perform(get(stagedRoot+"/templates").secure(true).cookie(readerCookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].reportCode").value("RM-R02")).andExpect(header().string("Cache-Control","no-store"));
+            System.out.println("RM-MGMT-HTTP rmReportTemplates");
             var first=mvc.perform(post(stagedRoot+"/jobs").secure(true).cookie(readerCookie,csrf)
                 .header("Origin",origin).header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content(payload))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.stage").value("REGISTERED"))
@@ -106,6 +107,9 @@ public final class ReportDispatchEvidence {
                 .header("Origin",origin).header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content(payload))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             assertEquals(first,second);
+            assertEquals(1L,jdbc.queryForObject("SELECT count(*) FROM reporting.int_report_instance WHERE tenant_id=? AND idempotency_key=?",
+                Long.class,tenant,requestKey));
+            System.out.println("RM-MGMT-HTTP rmReportJobRegister");
         }
         var admitted=sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey));
         assertEquals(NativeReportRequestService.Stage.REGISTERED,admitted.stage());
@@ -115,8 +119,10 @@ public final class ReportDispatchEvidence {
         if(managementHttp){
             mvc.perform(get(stagedRoot+"/jobs").secure(true).cookie(readerCookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].instanceId").value(admitted.instanceId().toString()));
+            System.out.println("RM-MGMT-HTTP rmReportJobs");
             mvc.perform(get(stagedRoot+"/jobs/"+admitted.instanceId()).secure(true).cookie(readerCookie))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.executionState").value("NOT_CLAIMED"));
+            System.out.println("RM-MGMT-HTTP rmReportJobDetail");
             mvc.perform(get(stagedRoot+"/jobs").secure(true)).andExpect(status().isUnauthorized());
             mvc.perform(get(stagedRoot+"/jobs").secure(true).cookie(readerCookie).param("limit","101")).andExpect(status().isBadRequest());
             mvc.perform(get("/api/v1/tenants/"+UUID.randomUUID()+"/reports/jobs").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
@@ -126,6 +132,11 @@ public final class ReportDispatchEvidence {
             mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry").secure(true).cookie(readerCookie,csrf)
                 .header("Origin",origin).header("X-RM-CSRF",csrf.getValue())).andExpect(status().isConflict());
             mvc.perform(get(stagedRoot+"/jobs/"+admitted.instanceId()+"/unknown").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+            mvc.perform(post(stagedRoot+"/jobs").secure(true).cookie(readerCookie).header("Origin",origin)
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+            mvc.perform(post(stagedRoot+"/jobs").secure(true).cookie(readerCookie,csrf)
+                .header("Origin","https://foreign.example.test").header("X-RM-CSRF",csrf.getValue())
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         }else{
             for(String suffix:List.of("/templates","/jobs","/jobs/"+admitted.instanceId())){
                 mvc.perform(get(stagedRoot+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
@@ -137,7 +148,18 @@ public final class ReportDispatchEvidence {
                 .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue()))
                 .andExpect(status().isForbidden());
         }
-        mvc.perform(get("/api/v1/tenants/"+tenant+"/evt/policies").secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+        // EVT candidate stays closed in both Reporting contexts.
+        String evtRoot="/api/v1/tenants/"+tenant+"/evt/policies";
+        String evtRule=evtRoot+"/"+UUID.randomUUID();
+        for(String path:List.of(evtRoot,evtRoot+"/catalog",evtRule,evtRule+"/history"))
+            mvc.perform(get(path).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+        for(String path:List.of(evtRoot,evtRule+"/preview"))
+            mvc.perform(post(path).secure(true).cookie(readerCookie,csrf).header("Origin",origin)
+                .header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        for(String path:List.of(evtRule,evtRule+"/state"))
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).secure(true)
+                .cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         var job=sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId()));
         assertEquals(NativeReportRequestService.ExecutionState.NOT_CLAIMED,job.executionState());
         assertEquals(admitted.instanceId(),job.instanceId());
@@ -438,6 +460,7 @@ public final class ReportDispatchEvidence {
                 mvc.perform(post(stagedRoot+"/jobs/"+admitted.instanceId()+"/retry").secure(true).cookie(readerCookie,csrf)
                     .header("Origin",origin).header("X-RM-CSRF",csrf.getValue())).andExpect(status().isOk())
                     .andExpect(jsonPath("$.executionState").value("RETRY_PENDING"));
+                System.out.println("RM-MGMT-HTTP rmReportJobRetry");
             }
             var pending=sessions.withActor(readerCookie.getValue(),a->requests.retry(a,tenant,admitted.instanceId()));
             assertEquals(NativeReportRequestService.ExecutionState.RETRY_PENDING,pending.executionState());

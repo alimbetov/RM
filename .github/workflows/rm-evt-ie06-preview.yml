@@ -309,6 +309,133 @@ jobs:
               assert all(int(suite.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures')), cls
               files.append(path)
           assert all(int(reporting.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures'))
+          # Require every declared operation marker in its own successful testcase.
+          # A suite-level PASS or a service-only testcase cannot satisfy management evidence.
+          management_ops = {}
+          for file, case in (
+              ('rm-native-report-jobs-v1.staged.openapi.json', candidate_cases[0]),
+              ('rm-native-evt-management-v1.staged.openapi.json',
+               next(c for c in cases if c.get('name') == 'candidatePolicyManagementHttpLifecyclePg')),
+          ):
+              spec = json.loads(Path('docs/spec', file).read_text())
+              expected_ops = {op['operationId']: (method.upper(), path)
+                  for path, methods in spec['paths'].items()
+                  for method, op in methods.items() if method in ('get','post','put','delete','patch')}
+              output = '\n'.join(case.itertext())
+              observed = re.findall(r'(?m)^RM-MGMT-HTTP (\w+)\s*, 'run_id': os.environ['GITHUB_RUN_ID'],
+              'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'mandatory_cases': len(cases), 'pure_cases': sum(map(len, pure.values())) + 14,
+              'report_http_cases': len(report_cases),
+              'candidate_report_http_cases': len(candidate_cases),
+              'management_operations': management_ops,
+              'xml_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
+          }
+          Path('target/evt-preview-evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print('EVT mandatory PostgreSQL test cases:', len(cases))
+          print('EVT pure test cases:', evidence['pure_cases'])
+          PY
+      - name: Publish EVT exact-SHA test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evt-ie06-preview-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: |
+            target/surefire-reports/TEST-kz.rm.evt.*.xml
+            target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+            target/surefire-reports/TEST-kz.rm.iam.NativeReportManagementHttpQualificationTest.xml
+            target/report-dispatch-*.log
+            target/evt-preview-evidence.json
+          if-no-files-found: error
+
+  evt-recipient-populated-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Populate disposable PostgreSQL before actual 0294 changeset
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/main/resources/db/changelog/db.changelog-master.sql')
+          text = p.read_text()
+          marker = '--changeset rm:0294-evt-simulation-recipient-lifecycle '
+          assert text.count(marker) == 1
+          p.write_text(text.split(marker)[0])
+          PY
+          mvn -B -ntp -Drm.evt.upgrade.fixture="$RUNNER_TEMP/evt-recipient-fixture.csv" '-Dtest=EvtRecipientPopulatedUpgradeIT#seedBefore0294Pg' clean test
+          mkdir -p "$RUNNER_TEMP/evt-upgrade-evidence"
+          cp target/surefire-reports/TEST-kz.rm.evt.EvtRecipientPopulatedUpgradeIT.xml "$RUNNER_TEMP/evt-upgrade-evidence/seed.xml"
+      - name: Restore exact changelog and apply populated upgrade
+        run: |
+          set -euo pipefail
+          git restore --source="$GITHUB_SHA" -- src/main/resources/db/changelog/db.changelog-master.sql
+          git diff --exit-code
+          mvn -B -ntp -Drm.evt.upgrade.fixture="$RUNNER_TEMP/evt-recipient-fixture.csv" '-Dtest=EvtRecipientPopulatedUpgradeIT#historicalIntentsFailClosedAfter0294Pg' clean test
+          cp target/surefire-reports/TEST-kz.rm.evt.EvtRecipientPopulatedUpgradeIT.xml "$RUNNER_TEMP/evt-upgrade-evidence/upgrade.xml"
+      - name: Require both upgrade cases executed without skips
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          p = Path(os.environ['RUNNER_TEMP']) / 'evt-upgrade-evidence'
+          for name, case in [('seed.xml','seedBefore0294Pg'),('upgrade.xml','historicalIntentsFailClosedAfter0294Pg')]:
+              root = ET.parse(p / name).getroot()
+              cases = root.findall('testcase')
+              assert len(cases) == 1 and cases[0].get('name') == case
+              assert all(cases[0].find(tag) is None for tag in ('skipped','error','failure'))
+          (p / 'sha.txt').write_text(os.environ['GITHUB_SHA'] + '\n')
+          import hashlib, json
+          (p / 'evidence.json').write_text(json.dumps({
+              'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
+              'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'xml_sha256': {name: hashlib.sha256((p / name).read_bytes()).hexdigest()
+                             for name in ('seed.xml', 'upgrade.xml')},
+          }, indent=2) + '\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evt-recipient-populated-upgrade-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evt-upgrade-evidence/
+          if-no-files-found: error
+, output)
+              assert len(observed) == len(set(observed)) and set(observed) == set(expected_ops), (file, observed)
+              for op, (method, path) in expected_ops.items():
+                  assert op not in management_ops
+                  management_ops[op] = {'method': method, 'path': path,
+                      'testClass': case.get('classname'), 'testMethod': case.get('name'),
+                      'result': 'PASS', 'scope': 'CANDIDATE_MOCKMVC_POSTGRESQL_ONLY'}
+          assert len(management_ops) == 13
           evidence = {
               'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
               'attempt': os.environ['GITHUB_RUN_ATTEMPT'],

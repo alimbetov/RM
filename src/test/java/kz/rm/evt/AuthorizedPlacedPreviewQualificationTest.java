@@ -331,34 +331,52 @@ class AuthorizedPlacedPreviewQualificationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(0));
         mvc.perform(get.apply(root+"/catalog")).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$").isArray());
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyCatalog");
         mvc.perform(nativeWrite(mvc,root).cookie(cookie).content("{}")).andExpect(ok.isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root).secure(true)
+            .cookie(cookie).header("Origin",canonicalUrls.origin().toString()).contentType("application/json").content(draft))
+            .andExpect(ok.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root).secure(true)
+            .cookie(cookie,csrf).header("Origin","https://foreign.example.test").header("X-RM-CSRF",csrf.getValue())
+            .contentType("application/json").content(draft)).andExpect(ok.isForbidden());
+        assertTrue(nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)).items().isEmpty());
         var created=mapper.readTree(mvc.perform(nativeWrite(mvc,root).cookie(cookie).content(draft))
             .andExpect(ok.isCreated()).andReturn().getResponse().getContentAsString());
         String rule=root+"/"+created.get("ruleId").asText();
         assertEquals("DRAFT",created.get("state").asText());
         assertEquals(0L,created.get("rowVersion").asLong());
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyCreate");
         mvc.perform(get.apply(rule)).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.currentRevision").value(1));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyGet");
         String revision=mapper.writeValueAsString(java.util.Map.of("expectedVersion",0,"draft",mapper.readTree(draft)));
         mvc.perform(put.apply(rule).content(revision)).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.currentRevision").value(2));
         mvc.perform(put.apply(rule).content(revision)).andExpect(ok.isConflict());
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyRevise");
         String preview=mapper.writeValueAsString(java.util.Map.of("revision",2,"eventId",source.event(),"recipientId",user));
         var beforePreview=ownerCounts(f.tenant());
         mvc.perform(nativeWrite(mvc,rule+"/preview").cookie(cookie).content(preview)).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.matched").value(true))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("Native "+source.order()));
         assertEquals(beforePreview,ownerCounts(f.tenant()));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyPreview");
         mvc.perform(put.apply(rule+"/state").content("{\"expectedVersion\":1,\"state\":\"PAUSED\"}")).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.state").value("PAUSED"));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyTransition");
         mvc.perform(get.apply(rule+"/history")).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(3));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyHistory");
         mvc.perform(get.apply(root)).andExpect(ok.isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(1));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyList");
         mvc.perform(get.apply(root).param("limit","101")).andExpect(ok.isBadRequest());
         mvc.perform(get.apply("/api/v1/tenants/"+UUID.randomUUID()+"/evt/policies")).andExpect(ok.isForbidden());
         mvc.perform(get.apply(root+"/unknown/route")).andExpect(ok.isForbidden());
         mvc.perform(get.apply("/api/v1/tenants/"+f.tenant()+"/reports/jobs")).andExpect(ok.isForbidden());
+        String foreignRoot="/api/v1/tenants/"+UUID.randomUUID()+"/evt/policies";
+        mvc.perform(get.apply(foreignRoot+"/"+created.get("ruleId").asText())).andExpect(ok.isForbidden());
+        mvc.perform(get.apply(rule+"/history").param("limit","0")).andExpect(ok.isBadRequest());
         roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
         mvc.perform(get.apply(root)).andExpect(ok.isForbidden());
         mvc.perform(nativeWrite(mvc,root).cookie(cookie).content(draft)).andExpect(ok.isForbidden());
