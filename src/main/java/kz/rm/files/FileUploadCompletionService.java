@@ -48,6 +48,18 @@ public class FileUploadCompletionService {
         },tenant,fileId,binary,null,false);
     }
 
+    /** OIDC HTTP, unlike the legacy internal service, requires exact body replay. */
+    public FileUploadIntent acceptOidcHttp(VerifiedActor actor,UUID tenant,UUID fileId,
+                                         long contentLength,InputStream binary) throws IOException {
+        requireNoTransaction();
+        if(actor==null || actor.isNativeSession())throw new SecurityException("Verified OIDC actor required");
+        if(contentLength<1 || contentLength>MAX_TRANSPORT_BYTES || binary==null)
+            throw new IllegalArgumentException("Invalid binary length");
+        return complete(new Admission(){
+            public <T> T execute(Function<UUID,T> command){return command.apply(actor.userId());}
+        },tenant,fileId,binary,contentLength,false);
+    }
+
     /** No ambient transaction: neither streaming nor scanning may hold IAM locks. */
     public FileUploadIntent acceptNative(String sessionToken,UUID tenant,UUID fileId,
                                          long contentLength,InputStream binary) throws IOException {
@@ -90,7 +102,7 @@ public class FileUploadCompletionService {
                                        InputStream binary,Long nativeLength,boolean derivative) throws IOException {
         boolean nativeUpload=nativeLength!=null;
         Claimed admitted=admission.execute(user->{
-            var claim=claim(user,tenant,fileId,derivative);
+            var claim=nativeUpload&&!derivative?metadata.claimWithLength(user,tenant,fileId,nativeLength):claim(user,tenant,fileId,derivative);
             if(nativeUpload && nativeLength.longValue()!=claim.intent().declaredSizeBytes())
                 throw new IllegalArgumentException("Binary length does not match upload intent");
             return new Claimed(user,claim);

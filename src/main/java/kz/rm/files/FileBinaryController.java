@@ -57,7 +57,7 @@ public class FileBinaryController {
         if(length<1 || length>26214400)throw new IllegalArgumentException("Invalid binary length");
         var actor=actor(jwt);
         try(var input=request.getInputStream()) {
-            return uploads.acceptAndComplete(actor,tenantId,fileId,input);
+            return uploads.acceptOidcHttp(actor,tenantId,fileId,length,input);
         }
     }
 

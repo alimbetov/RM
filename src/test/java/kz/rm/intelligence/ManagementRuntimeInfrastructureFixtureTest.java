@@ -174,7 +174,7 @@ class ManagementRuntimeInfrastructureFixtureTest {
                 UUID id=roles.createRole(a,tenant,"TLS_OIDC","OIDC TLS staff").id();
                 for(var perm:List.of(DomainPermission.CRM_READ,DomainPermission.CRM_WRITE,DomainPermission.CRM_PII_READ,
                     DomainPermission.FILES_READ,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH,
-                    DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE,
+                    DomainPermission.FILES_DETACH,DomainPermission.SALES_ORDER_READ,DomainPermission.CATALOG_READ,DomainPermission.CATALOG_WRITE,DomainPermission.CATALOG_PRICE_MANAGE,
                     DomainPermission.CATALOG_PUBLISH,DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH))
                     roles.grant(a,tenant,id,perm);
                 return id;
@@ -225,6 +225,8 @@ class ManagementRuntimeInfrastructureFixtureTest {
             secrets.put("sha",System.getenv("GITHUB_SHA"));
             secrets.put("tenant",tenant.toString());secrets.put("foreignTenant",foreignTenant.toString());
             secrets.put("role",role.toString());secrets.put("order",order.toString());
+            secrets.put("item",item.id().toString());secrets.put("offer",offer.id().toString());
+            secrets.put("publicOffer",publicRef);
             secrets.put("attachment",attachment.toString());secrets.put("file",intent.fileId().toString());
             secrets.put("size",pdf.length);secrets.put("digest",digest);
             secrets.put("staff",staffToken);secrets.put("buyer",buyerToken);

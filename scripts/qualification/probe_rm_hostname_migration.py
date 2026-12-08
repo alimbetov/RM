@@ -219,6 +219,131 @@ def check_oidc_tls(base, request, fixture, native_admin, change_grant, storage_s
             "oidcTlsRustFsMetadata": "PASS", "oidcBuyerPageKeys": page_keys}
 
 
+def check_oidc_extended(base, request, fixture, change_grant, storage_snapshot):
+    """Four binary writes and two seller reads; the QR order is never fulfilled by the generic command."""
+    import struct
+    import zlib
+    tenant, foreign, item, offer, order, role = (str(uuid.UUID(fixture[k])) for k in
+        ("tenant","foreignTenant","item","offer","order","role"))
+    require(re.fullmatch(r"[A-Za-z0-9_-]{32}", fixture["publicOffer"]) is not None, "Public offer reference")
+    staff = {"Authorization": "Bearer "+fixture["staff"]}
+    buyer = {"Authorization": "Bearer "+fixture["buyer"]}
+    root = "/api/v1/binary/tenants/"+tenant
+    seller = "/api/v1/commercial/seller/tenants/"+tenant+"/orders/"+order
+    positive = []
+    denied = []
+    def call(method, path, actor, expected, payload=None, data=None):
+        headers = dict(actor)
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(payload).encode()
+        elif data is not None:
+            headers["Content-Type"] = "application/octet-stream"
+        status, response_headers, body = request(path, headers, method, data)
+        require(status == expected, "OIDC extended status")
+        if expected >= 400:
+            require(not header_values(response_headers, "Link"), "Denied navigation")
+        return response_headers, body
+    def deny_route(operation, method, path, payload=None, data=None):
+        call(method,path,{},401,payload,data)
+        call(method,path,buyer,403,payload,data)
+        foreign_path=path.replace("/tenants/"+tenant+"/","/tenants/"+foreign+"/",1)
+        require(foreign_path != path, "Foreign route scope")
+        call(method,foreign_path,staff,403,payload,data)
+        denied.append(operation)
+
+    _, body = call("GET",seller,staff,200)
+    detail = json.loads(body)
+    require(detail["order"]["id"] == order and detail["order"]["status"] == "PLACED"
+            and detail["order"]["currency"] == "KZT" and detail["order"]["totalAmount"] == 100, "Seller order snapshot")
+    require(len(detail["lines"]) == 1 and detail["lines"][0]["offerId"] == offer
+            and detail["lines"][0]["catalogItemId"] == item and detail["lines"][0]["quantity"] == 1
+            and detail["lines"][0]["unitPriceSnapshot"] == 100, "Seller immutable line")
+    require(set(detail) == {"order","lines"} and set(detail["order"]) ==
+            {"id","status","totalAmount","currency","createdAt","rowVersion"}, "Seller privacy shape")
+    positive.append("rmOidcSellerOrderDetail")
+    deny_route("rmOidcSellerOrderDetail","GET",seller)
+    events = seller+"/events?page=0&size=20"
+    _, body = call("GET",events,staff,200)
+    history = json.loads(body)
+    require(len(history) == 1 and history[0]["eventType"] == "PLACED", "Seller initial history")
+    require(set(history[0]) == {"id","eventType","occurredAt"}, "Seller history shape")
+    _, body = call("GET",seller+"/events?page=1&size=20",staff,200)
+    require(json.loads(body) == [], "Seller history page")
+    positive.append("rmOidcSellerStatusHistory")
+    deny_route("rmOidcSellerStatusHistory","GET",events)
+    grant = "/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/SALES_ORDER_READ"
+    change_grant("DELETE",grant)
+    call("GET",seller,staff,403)
+    call("GET",events,staff,403)
+    change_grant("PUT",grant)
+    _, body = call("GET",seller,staff,200)
+    require(json.loads(body) == detail, "Seller unchanged after denial")
+
+    # Deterministic 2x2 RGB PNG, with a fresh request key for each hostname.
+    def chunk(kind, data):
+        return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    png = b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",2,2,8,2,0,0,0))
+    png += chunk(b"IDAT",zlib.compress(b"\x00\xff\x00\x00\x00\xff\x00\x00\x00\x00\xff\xff\xff\xff"))+chunk(b"IEND",b"")
+    begin = root+"/files/upload-intents"
+    intent = {"mimeType":"image/png","declaredSizeBytes":len(png),"requestKey":"oidc_tls_"+uuid.uuid4().hex}
+    headers, body = call("POST",begin,staff,200,intent)
+    doc = json.loads(body)
+    source = str(uuid.UUID(doc["fileId"]))
+    require(doc["state"] == "STAGED" and doc["scanStatus"] == "NOT_SCANNED", "OIDC staged upload")
+    upload = begin+"/"+source+"/content"
+    one(headers,"Link",f'<{base}{upload}>; rel="edit-media"')
+    _, body = call("POST",begin,staff,200,intent)
+    require(json.loads(body)==doc,"OIDC intent replay")
+    positive.append("rmBinaryBeginUpload")
+    deny_route("rmBinaryBeginUpload","POST",begin,{**intent,"requestKey":"oidc_deny_"+uuid.uuid4().hex})
+    # First invalid length must not leave an active claim or block the next valid upload.
+    call("PUT",upload,staff,400,data=png[:-1])
+    for _ in range(2):
+        _, body = call("PUT",upload,staff,200,data=png)
+        ready=json.loads(body)
+        require(ready["fileId"]==source and ready["state"]=="AVAILABLE" and ready["scanStatus"]=="CLEAN","OIDC available upload")
+    changed=bytearray(png);changed[-1]^=1
+    call("PUT",upload,staff,400,data=bytes(changed))
+    call("PUT",upload,staff,400,data=png[:-1])
+    expected=f"AVAILABLE|CLEAN|{hashlib.sha256(png).hexdigest()}|{len(png)}|RUSTFS|ACTIVE"
+    require(storage_snapshot(tenant,source)==expected,"OIDC immutable source")
+    positive.append("rmBinaryUploadContent")
+    deny_route("rmBinaryUploadContent","PUT",upload,data=png)
+    publish=root+"/catalog/items/"+item+"/public-images"
+    publication={"sourceFileId":source,"sortOrder":0,"requestKey":"oidc_img_"+uuid.uuid4().hex,"sellerApproved":True}
+    _, body=call("POST",publish,staff,200,publication)
+    image=json.loads(body)
+    public_ref=image["publicRef"]
+    require(re.fullmatch(r"[A-Za-z0-9_-]{32}",public_ref) is not None and image["mimeType"]=="image/png"
+            and image["width"]==2 and image["height"]==2 and image["sortOrder"]==0,"OIDC publication")
+    _, body=call("POST",publish,staff,200,publication)
+    require(json.loads(body)==image,"OIDC publication replay")
+    positive.append("rmBinaryPublishImage")
+    deny_route("rmBinaryPublishImage","POST",publish,{**publication,"requestKey":"oidc_deny_"+uuid.uuid4().hex})
+    public_path="/api/v1/public/storefront/images/"+public_ref
+    offer_path="/api/v1/public/storefront/offers/"+fixture["publicOffer"]
+    headers, body=call("GET",offer_path,{},200)
+    require([x["publicRef"] for x in json.loads(body)["images"]]==[public_ref],"OIDC public image discovery")
+    require(f'<{base}{public_path}>; rel="preview"' in header_values(headers,"Link"),"OIDC canonical preview")
+    headers, data=call("GET",public_path,{},200)
+    one(headers,"Content-Type","image/png")
+    require(data.startswith(b"\x89PNG\r\n\x1a\n"),"OIDC derivative bytes")
+    revoke=root+"/catalog/public-images/"+public_ref
+    deny_route("rmBinaryRevokeImage","DELETE",revoke)
+    for _ in range(2):
+        call("DELETE",revoke,staff,204)
+    positive.append("rmBinaryRevokeImage")
+    call("GET",public_path,{},404)
+    _, body=call("GET",offer_path,{},200)
+    require(json.loads(body)["images"]==[],"OIDC revoked discovery")
+    require(storage_snapshot(tenant,source)==expected,"OIDC source retained")
+    _, body=call("GET",seller,staff,200)
+    require(json.loads(body)==detail,"OIDC order unaffected")
+    return {"oidcExtendedPositiveOperations":sorted(positive),"oidcExtendedDeniedOperations":sorted(denied),
+            "oidcUploadExactReplay":"PASS","oidcPublicImageLifecycle":"PASS","oidcSellerReadRevocation":"PASS"}
+
+
 def native_lifecycle(base, request, credentials, state_path, phase, management_fixture, completion, oidc_fixture):
     origin = "https://" + parse_base(base).netloc
     def cookie(headers, name, http_only=False):
@@ -496,6 +621,8 @@ def native_lifecycle(base, request, credentials, state_path, phase, management_f
     oidc_admin = login("oidcAdmin")
     oidc = check_oidc_tls(base, request, oidc_fixture, oidc_admin,
         lambda method, path: call(method, path, oidc_admin, 204), storage_snapshot)
+    oidc.update(check_oidc_extended(base, request, oidc_fixture,
+        lambda method, path: call(method, path, oidc_admin, 204), storage_snapshot))
     logout(oidc_admin)
     if phase == "old":
         state_path.write_text(json.dumps({"tenant": tenant, "role": role, "file": file_id,

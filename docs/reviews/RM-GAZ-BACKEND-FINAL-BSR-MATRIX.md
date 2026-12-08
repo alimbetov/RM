@@ -96,3 +96,12 @@ Parent 3e52fb81c7c01aa79fab5c92cae266ba241802b4. Reuse mandatory real RustFS wor
 | CORE-SAL-07 / SAL-P05 PCK-P04/P06 | Existing cancellation/physical recovery are distinct transitions; qualify both orders; no generic cancellation endpoint. |
 
 No confirmed production defect repaired in this bounded slice; FINAL.04 remains open, no new endpoint, no production enablement.
+
+
+## FINAL.02C–04B — actual two-operation evidence and six-operation successor
+
+Execution SHA `b0bd0daf976300c2191ac269e347b15a2a5ab37c`: [RustFS workflow 48073200425 / job 147501315006](https://github.com/alimbetov/RM/actions/runs/48073200425/job/147501315006) SUCCESS. [Archive 16173224561](https://github.com/alimbetov/RM/actions/runs/48073200425/artifacts/16173224561) SHA-256 `4fe9223d1907eb7dcae7fb5c8218fc661c7af387cebe0daa98a334b4c7cc53e4`, independently downloaded/CRC/SHA verified, exact SHA/run/attempt 1, console digest and phase equality verified. Seed verdict PASS with recorded XML hash (raw seed XML not archived in this ZIP); JAR hash recorded, binary unavailable. Both HTTPS phases: rmOidcBuyerOrderHistory and rmBinaryDownloadAttachment PASS, invalid JWT, transport separation, foreign denial, grant revoke/regrant, RustFS metadata PASS. Buyer page actual top-level keys: content, empty, first, last, number, numberOfElements, pageable, size, sort, totalElements, totalPages. Full semantic Page schema and concurrent lifecycle not yet admitted. Bounded RUNTIME_EVIDENCE_VERIFIED; not blanket AUDITED.
+
+Confirmed defect BSR-FILES-01: OIDC PUT previously used legacy service replay returning persisted intent without checking new body. New HTTP-specific path validates declared length under lock before claim and requires exact SHA/body replay with fresh authorization; internal legacy service API unchanged. Extend two-host probe to six additional operations: four binary writes (begin/upload/publish/revoke) and seller detail/history; actual source and public derivative lifecycle, wrong length before first commit, changed replay, public Link, revocation, seller immutable line/page and RBAC. No artificial positive fulfill of proof-required QR order.
+
+Remaining: rmOidcSellerConfirm / rmOidcSellerFulfill require distinct STANDARD order and actual warehouse/stock reservation owner flow with no oversell/double debit; QR proof denial separate. No new API; all six successor cases await actual CI, no FAS promotion on successor. BSR-FILES-01 repaired candidate; CORE-SAL-01/08 and CORE-QR-01/02 transport checks extended, not scenario closures.

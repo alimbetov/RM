@@ -365,3 +365,8 @@ Accepted execution SHA `664ee59326b87789a4e1c7c7b2ad13c625b4ee9d`: 13/13 managem
 ## RM-GAZ-BACKEND-FINAL.02B–04A — candidate OIDC TLS (OPEN)
 
 [Supporting matrix](RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) records signed HTTPS JWKS candidate and actual verified checkout/CRM attachment fixtures. Required real TLS on both hostnames, own history and bytes, denial/revoke matrix. No new AUDITED, active contract or production promotion pending actual exact-SHA artifacts. Previous staged 13 operation/2 controller qualification retained.
+
+
+## FINAL.02C–04B — bounded OIDC actual evidence (OPEN)
+
+Execution SHA `b0bd0daf976300c2191ac269e347b15a2a5ab37c`, RustFS run 48073200425 job 147501315006 PASS, artifact 16173224561 SHA-256 `4fe9223d1907eb7dcae7fb5c8218fc661c7af387cebe0daa98a334b4c7cc53e4` independently checked ZIP/CRC/SHA, run/attempt, console and both phase reports. rmOidcBuyerOrderHistory and rmBinaryDownloadAttachment RUNTIME_EVIDENCE_VERIFIED on both hostname contexts; invalid token, cross-transport/tenant denial, sequential revoke/restore and persisted bytes verified. Seed XML/JAR hashes recorded, raw bytes unavailable in this archive. See [matrix](RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md). No new AUDITED promotion: full semantic contract and applicable lifecycle/concurrency evidence remain open. Successor repairs OIDC HTTP upload exact replay and extends six operations; pending execution. Existing staged management acceptance unchanged.

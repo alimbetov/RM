@@ -242,6 +242,11 @@ jobs:
               assert report.get("managementTlsRevocation") == "PASS"
               assert report.get("oidcTlsPositiveOperations") == ["rmBinaryDownloadAttachment", "rmOidcBuyerOrderHistory"]
               assert "content" in report.get("oidcBuyerPageKeys", [])
+              extended = sorted({"rmBinaryBeginUpload", "rmBinaryUploadContent", "rmBinaryPublishImage",
+                                 "rmBinaryRevokeImage", "rmOidcSellerOrderDetail", "rmOidcSellerStatusHistory"})
+              assert report.get("oidcExtendedPositiveOperations") == extended
+              assert report.get("oidcExtendedDeniedOperations") == extended
+              assert all(report.get(key) == "PASS" for key in ("oidcUploadExactReplay", "oidcPublicImageLifecycle", "oidcSellerReadRevocation"))
           assert reports[0]["oidcBuyerPageKeys"] == reports[1]["oidcBuyerPageKeys"]
           assert reports[0].get("managementTlsPersistedPolicy") == "SEEDED"
           assert reports[1].get("managementTlsPersistedPolicy") == "PASS"
