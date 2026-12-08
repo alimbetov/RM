@@ -17,7 +17,7 @@ class CanonicalLinkAdviceTest {
     private final PublicUrlResolver urls=new PublicUrlResolver(new RmUrlProperties("https","rm.example.kz",443,"/rm"));
     private final CanonicalLinkAdvice advice=new CanonicalLinkAdvice(urls,new FileUrlResolver(urls),new BusinessUrlResolver(urls));
 
-    @Test void healthAndUploadIgnoreRequestHost() {
+    @Test void healthAndUploadIgnoreRequestHost() throws Exception {
         var request=new MockHttpServletRequest();
         request.addHeader("Host","evil.example");
         request.addHeader("X-Forwarded-Host","evil.example");
@@ -46,10 +46,10 @@ class CanonicalLinkAdviceTest {
         assertThrows(IllegalStateException.class,()->UrlDeploymentGuard.validate(p,urls,true,"https://other.example.kz"));
     }
 
-    private Object write(Object body,MockHttpServletRequest request,MockHttpServletResponse response) {
+    private Object write(Object body,MockHttpServletRequest request,MockHttpServletResponse response) throws Exception {
         var out=new ServletServerHttpResponse(response);
         Object result=advice.beforeBodyWrite(body,null,MediaType.APPLICATION_JSON,null,new ServletServerHttpRequest(request),out);
-        try { out.flush(); } catch (java.io.IOException failure) { throw new AssertionError(failure); }
+        out.flush();
         return result;
     }
 }
