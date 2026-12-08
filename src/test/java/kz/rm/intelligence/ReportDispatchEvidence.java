@@ -91,6 +91,14 @@ public final class ReportDispatchEvidence {
         assertEquals(NativeReportRequestService.Stage.REGISTERED,admitted.stage());
         assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.register(a,tenant,calendar,month,requestKey)));
         assertEquals(admitted,sessions.withActor(readerCookie.getValue(),a->requests.status(a,tenant,calendar,month,requestKey)));
+        assertEquals("RM-R02",sessions.withActor(readerCookie.getValue(),a->requests.templates(a,tenant)).getFirst().reportCode());
+        String stagedRoot="/api/v1/tenants/"+tenant+"/reports";
+        for(String suffix:List.of("/templates","/jobs","/jobs/"+admitted.instanceId())){
+            mvc.perform(get(stagedRoot+suffix).secure(true).cookie(readerCookie)).andExpect(status().isForbidden());
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(stagedRoot+"/jobs")
+            .secure(true).cookie(readerCookie,csrf).header("Origin",origin).header("X-RM-CSRF",csrf.getValue())
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         var job=sessions.withActor(readerCookie.getValue(),a->requests.detail(a,tenant,admitted.instanceId()));
         assertEquals(admitted.instanceId(),job.instanceId());
         assertEquals(calendar,job.calendarVersion());

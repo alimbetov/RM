@@ -39,6 +39,11 @@ public class RmNativeHttpSecurity {
             .requestCache(c->c.disable())
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{
+                // Staged report management must not fall through to the existing
+                // GET /reports/{instanceId} matcher. Reserve the namespace first.
+                a.requestMatchers(ApiRoutes.TENANTS+ApiRoutes.REPORT_TEMPLATES,
+                    ApiRoutes.TENANTS+ApiRoutes.REPORT_JOBS,
+                    ApiRoutes.TENANTS+ApiRoutes.REPORT_JOBS+"/**").denyAll();
                 if(qualification) {
                     a.requestMatchers(org.springframework.http.HttpMethod.GET,
                         ApiRoutes.NOTIFICATIONS,

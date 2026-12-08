@@ -112,6 +112,13 @@ class UrlRouteContractTest {
             "POST /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/preview")){
             assertTrue(expectedOperations.add(operation),()->"Duplicate staged operation: "+operation);
         }
+        for(String operation:java.util.List.of(
+            "GET /api/v1/tenants/{tenantId}/reports/templates",
+            "POST /api/v1/tenants/{tenantId}/reports/jobs",
+            "GET /api/v1/tenants/{tenantId}/reports/jobs",
+            "GET /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}")){
+            assertTrue(expectedOperations.add(operation),()->"Duplicate staged operation: "+operation);
+        }
         assertEquals(expectedOperations,operations,"Complete declared API inventory drift");
         System.out.println("RM URL declared controllers="+controllers.size()+", operations="+operations.size());
     }
@@ -136,6 +143,34 @@ class UrlRouteContractTest {
             documented.add(op.getKey().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
         }
         assertEquals(8,documented.size());
+        assertEquals(declared,documented);
+        try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
+            assertNotNull(input);
+            var admitted=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+            for(String operation:documented)assertFalse(admitted.lines().anyMatch(row->row.startsWith(operation+" ")));
+        }
+        verifyLocalRefs(doc,doc);
+    }
+
+    @Test void stagedReportManagementContractMatchesController() throws Exception {
+        var doc=new tools.jackson.databind.ObjectMapper().readTree(java.nio.file.Files.readString(
+            java.nio.file.Path.of("docs/spec/rm-native-report-jobs-v1.staged.openapi.json")));
+        assertEquals("HOLD",doc.path("x-rm-admission").asText());
+        var declared=new java.util.TreeSet<String>();
+        for(var method:kz.rm.intelligence.NativeReportJobController.class.getDeclaredMethods()){
+            var mapping=org.springframework.core.annotation.AnnotatedElementUtils.findMergedAnnotation(method,RequestMapping.class);
+            if(mapping==null)continue;
+            for(var verb:mapping.method())for(String suffix:paths(mapping.value(),mapping.path()))
+                declared.add(verb.name()+" "+ApiRoutes.TENANTS+suffix);
+        }
+        var documented=new java.util.TreeSet<String>();
+        var ids=new HashSet<String>();
+        for(var path:doc.path("paths").properties())for(var op:path.getValue().properties()){
+            assertEquals("STAGED_NOT_ADMITTED",op.getValue().path("x-rm-contract-status").asText());
+            assertTrue(ids.add(op.getValue().path("operationId").asText()));
+            documented.add(op.getKey().toUpperCase(java.util.Locale.ROOT)+" "+path.getKey());
+        }
+        assertEquals(4,documented.size());
         assertEquals(declared,documented);
         try(var input=getClass().getResourceAsStream("/contracts/native-v1.routes")){
             assertNotNull(input);

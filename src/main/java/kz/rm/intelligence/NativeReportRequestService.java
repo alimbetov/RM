@@ -32,6 +32,12 @@ public class NativeReportRequestService {
     public record RequestStatus(UUID instanceId,OffsetDateTime createdAt,Stage stage){}
     public record Job(UUID instanceId,OffsetDateTime createdAt,Stage stage,long calendarVersion,LocalDate lastClosedMonth){}
     public record JobPage(List<Job> items,UUID nextAfterInstanceId){}
+    public record Template(String reportCode,String templateVersion,String format,int months){}
+    public List<Template> templates(VerifiedActor actor,UUID tenant){
+        admitDiscovery(actor,tenant);
+        // Candidate templates only; does not assert data coverage or execution readiness.
+        return List.of(new Template("RM-R02","1","XLSX",24));
+    }
     private record Binding(String scope,String request){}
     private record Provenance(UUID requester,long calendar,LocalDate month){}
     public RequestStatus register(VerifiedActor actor,UUID tenant,long calendar,LocalDate month,String key){
