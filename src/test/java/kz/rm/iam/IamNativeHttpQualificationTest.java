@@ -282,10 +282,20 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         String laterReceipt=mapper.writeValueAsString(java.util.Map.of("locationId",to,"itemId",item,
             "quantity",2,"requestKey","gaz-later-receive-"+UUID.randomUUID()));
-        mvc.perform(write(post(receipts),t.owner(),t.csrf()).content(laterReceipt)).andExpect(status().isOk());
         String reverseBody=mapper.writeValueAsString(java.util.Map.of("sourceLocationId",to,"targetLocationId",from,
             "itemId",item,"quantity",1,"requestKey","gaz-reverse-"+UUID.randomUUID()));
-        mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(reverseBody)).andExpect(status().isOk());
+        NativeBusinessInvariantEvidence.withInventoryInsertTimestampTie(jdbc,t.tenant(),item,UUID.fromString(receiptId),
+            UUID.fromString(transferId),()->{
+                mvc.perform(write(post(receipts),t.owner(),t.csrf()).content(laterReceipt)).andExpect(status().isOk());
+                mvc.perform(write(post(transfers),t.owner(),t.csrf()).content(reverseBody)).andExpect(status().isOk());
+                return null;
+            });
+        assertThat(jdbc.queryForObject("""
+            SELECT count(DISTINCT recorded_at) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=? AND reason_code='RECEIPT'
+            """,Long.class,t.tenant(),item)).as("FC03 forced persisted timestamp tie").isEqualTo(1L);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(DISTINCT posted_at) FROM crm.inv_stock_transfer WHERE tenant_id=? AND item_id=?
+            """,Long.class,t.tenant(),item)).as("FC04 forced persisted timestamp tie").isEqualTo(1L);
         var afterLaterWrite=NativeBusinessInvariantEvidence.capture(jdbc,t.tenant(),true);
         var afterLaterInventory=gazInventoryReadFingerprint(t.tenant());
         // SQL ordering is the independent oracle, including ties in persisted timestamp.
@@ -308,6 +318,7 @@ class IamNativeHttpQualificationTest {
                 "SELECT recorded_at FROM crm.inv_stock_movement WHERE tenant_id=? AND id=?":
                 "SELECT posted_at FROM crm.inv_stock_transfer WHERE tenant_id=? AND id=?";
             var boundary=jdbc.queryForObject(timeSql,java.sql.Timestamp.class,t.tenant(),ids.getFirst()).toInstant();
+            assertThat(jdbc.queryForObject(timeSql,java.sql.Timestamp.class,t.tenant(),ids.getLast()).toInstant()).isEqualTo(boundary);
             var included=jdbc.queryForList(receipt?
                 "SELECT id FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=? AND reason_code='RECEIPT' AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at DESC,id DESC":
                 "SELECT id FROM crm.inv_stock_transfer WHERE tenant_id=? AND item_id=? AND posted_at>=? AND posted_at<? ORDER BY posted_at DESC,id DESC",
@@ -315,6 +326,7 @@ class IamNativeHttpQualificationTest {
             var page=mapper.readTree(mvc.perform(get(path).secure(true).cookie(t.owner()).param("itemId",item.toString())
                 .param("from",boundary.toString()).param("before",boundary.plusSeconds(1).toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(included).containsExactlyElementsOf(ids);
             assertThat(page.path("totalElements").asLong()).isEqualTo(included.size());
             assertThat(page.path("items").size()).isEqualTo(included.size());
             for(int index=0;index<included.size();index++)
@@ -375,6 +387,7 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isBadRequest());
         assertThat(gazInventoryReadFingerprint(t.tenant())).isEqualTo(archivedInventory);
         NativeBusinessInvariantEvidence.unchanged(jdbc,archived,"FC03/04 archived SKU and closed warehouse history");
+        System.out.println("RM_GAZ_FC03_FC04_TIMESTAMP_TIE_PASS");
     }
 
     @Test void notificationTransportFailsClosedWithoutEvtAdmission() throws Exception {
@@ -4077,7 +4090,7 @@ class IamNativeHttpQualificationTest {
                     tenant,warehouse,itemId);
             }
 
-            assertPairedQuoteAdmission(tenant,card.get("publicRef").asText(),owner,oc,buyer,bc,buyerId);
+            assertPairedQuoteAdmission(tenant,card.get("publicRef").asText(),owner,oc,buyer,bc,buyerId,role);
             // R02-Q6: real seller manual checkout, then the existing order lifecycle.
             String standardRoot=prefix+"/sales/orders";
             String confirmBody=mapper.writeValueAsString(java.util.Map.of("warehouseId",warehouse));
@@ -4102,6 +4115,33 @@ class IamNativeHttpQualificationTest {
                 if(cancel){
                     var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                     byte[] lookup=context.getBean(EmailIdentityCrypto.class).lookup(manualEmail);
+                    long contactVersion=contact.get("rowVersion").asLong();
+                    String staleContact=manualBody.replace("\"expectedContactVersion\":"+contactVersion,
+                        "\"expectedContactVersion\":"+(contactVersion+1));
+                    assertThat(staleContact).isNotEqualTo(manualBody);
+                    mvc.perform(write(post(standardRoot),owner,oc).content(staleContact)).andExpect(status().isBadRequest());
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 stale contact version");
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",
+                        Integer.class,lookup)).isZero();
+                    // A cryptographically verified bearer is not a Native session,
+                    // including when attached to an otherwise valid owner request.
+                    var oidcUsers=context.getBean(UserAccountRepository.class);
+                    String transportSubject="manual-transport-"+UUID.randomUUID();
+                    UUID transportUser=oidcUsers.saveAndFlush(new UserAccountEntity(UUID.randomUUID(),transportSubject,"Transport probe")).getId();
+                    try(var issuer=SignedJwtTestAuthority.start()){
+                        String bearer=issuer.access(transportSubject);
+                        assertThat(new OidcActorResolver(issuer.decoder(),oidcUsers).resolve(bearer).userId()).isEqualTo(transportUser);
+                        mvc.perform(post(standardRoot).secure(true).header("Origin",ORIGIN)
+                            .header("Authorization","Bearer "+bearer).cookie(oc).header("X-RM-CSRF",oc.getValue())
+                            .contentType("application/json").content(manualBody))
+                            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SESSION"));
+                        mvc.perform(write(post(standardRoot),owner,oc).header("Authorization","Bearer "+bearer).content(manualBody))
+                            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_SESSION"));
+                    }
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 signed bearer cannot enter native checkout");
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM public.iam_email_identity WHERE lookup_hmac=?",
+                        Integer.class,lookup)).isZero();
+                    System.out.println("RM_GAZ_FC01_CONTACT_AND_NATIVE_TRANSPORT_PASS");
                     String stale=manualBody.replace("\"expectedOfferVersion\":"+manualOfferVersion,
                         "\"expectedOfferVersion\":"+(manualOfferVersion+1));
                     assertThat(stale).isNotEqualTo(manualBody);
@@ -4389,7 +4429,7 @@ class IamNativeHttpQualificationTest {
     }
 
     /** Native HTTP and signed OIDC service paths share the same negotiated-price ledger. */
-    private void assertPairedQuoteAdmission(UUID tenant,String publicRef,Cookie owner,Cookie oc,Cookie buyer,Cookie bc,UUID buyerId) throws Exception {
+    private void assertPairedQuoteAdmission(UUID tenant,String publicRef,Cookie owner,Cookie oc,Cookie buyer,Cookie bc,UUID buyerId,String role) throws Exception {
         var mapper=new tools.jackson.databind.ObjectMapper();
         String proposalBody="{\"publicRef\":\""+publicRef+"\",\"quantity\":1,\"proposedUnitPrice\":90,\"currency\":\"KZT\",\"requestKey\":\"paired_native_proposal\"}";
         var submitted=mapper.readTree(mvc.perform(write(post("/api/v1/buyer/price-proposals"),buyer,bc).content(proposalBody))
@@ -4417,6 +4457,25 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.current.state").value("AWAITING_SELLER"));
         assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal WHERE tenant_id=? AND id=?",tenant,discoveredUuid)).isEqualTo(beforeDiscovery);
         assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal_event WHERE tenant_id=? AND proposal_id=? ORDER BY revision",tenant,discoveredUuid)).isEqualTo(beforeEvents);
+        String proposalGrant="/api/v1/tenants/"+tenant+"/iam/roles/"+role+"/permissions/SALES_PROPOSAL_RESPOND";
+        mvc.perform(write(delete(proposalGrant),owner,oc)).andExpect(status().isNoContent());
+        try{
+            var revokedProposal=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+            mvc.perform(get(sellerDiscovery).secure(true).cookie(owner)).andExpect(status().isForbidden());
+            mvc.perform(get(sellerRoot+discoveredId).secure(true).cookie(owner)).andExpect(status().isForbidden());
+            mvc.perform(get(buyerDiscovery).secure(true).cookie(buyer).param("size","100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.hasItem(discoveredId)));
+            assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal WHERE tenant_id=? AND id=?",tenant,discoveredUuid)).isEqualTo(beforeDiscovery);
+            assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal_event WHERE tenant_id=? AND proposal_id=? ORDER BY revision",tenant,discoveredUuid)).isEqualTo(beforeEvents);
+            NativeBusinessInvariantEvidence.unchanged(jdbc,revokedProposal,"FC02 revoked seller discovery");
+        }finally{
+            mvc.perform(write(put(proposalGrant),owner,oc)).andExpect(status().isNoContent());
+        }
+        mvc.perform(get(sellerDiscovery).secure(true).cookie(owner).param("size","100"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[*].current.proposalId").value(org.hamcrest.Matchers.hasItem(discoveredId)));
+        mvc.perform(get(sellerRoot+discoveredId).secure(true).cookie(owner)).andExpect(status().isOk());
         String accept="{\"expectedRevision\":"+submitted.get("revision").asLong()+",\"action\":\"ACCEPT\",\"requestKey\":\"paired_native_accept\"}";
         var agreed=mapper.readTree(mvc.perform(write(post(sellerRoot+submitted.get("proposalId").asText()+"/respond"),owner,oc).content(accept))
             .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AGREED")).andReturn().getResponse().getContentAsString());
@@ -4484,6 +4543,44 @@ class IamNativeHttpQualificationTest {
             }
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_checkout_receipt WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(3);
+
+        // Synthetic expiry setup only: use the existing service-test clock fixture,
+        // then prove that both real list endpoints project EXPIRED without materializing it.
+        var expired=mapper.readTree(mvc.perform(write(post(buyerDiscovery),buyer,bc)
+            .content(proposalBody.replace("paired_native_proposal","paired_native_expired")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        UUID expiredId=UUID.fromString(expired.path("proposalId").asText());
+        var past=java.time.Instant.now().minusSeconds(5);
+        assertThat(jdbc.update("""
+            UPDATE crm.sales_price_proposal SET created_at=?,expires_at=?,updated_at=?
+            WHERE tenant_id=? AND id=?
+            """,java.sql.Timestamp.from(past.minusSeconds(3600)),java.sql.Timestamp.from(past),
+            java.sql.Timestamp.from(past.minusSeconds(3600)),tenant,expiredId)).isEqualTo(1);
+        var expiredBefore=jdbc.queryForList("SELECT * FROM crm.sales_price_proposal WHERE tenant_id=? AND id=?",tenant,expiredId);
+        var expiredEvents=jdbc.queryForList("SELECT * FROM crm.sales_price_proposal_event WHERE tenant_id=? AND proposal_id=? ORDER BY revision",tenant,expiredId);
+        var expiredReceipts=jdbc.queryForList("SELECT * FROM crm.sales_proposal_command_receipt WHERE tenant_id=?",tenant);
+        var beforeExpired=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+        String expiredFilter="$.items[?(@.current.proposalId == '"+expiredId+"')].current";
+        for(String listPath:java.util.List.of(sellerDiscovery,buyerDiscovery)){
+            Cookie reader=listPath.equals(sellerDiscovery)?owner:buyer;
+            mvc.perform(get(listPath).secure(true).cookie(reader).param("size","100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(expiredFilter+".state").value(org.hamcrest.Matchers.contains("EXPIRED")))
+                .andExpect(jsonPath(expiredFilter+".nextActor").value(org.hamcrest.Matchers.contains("NONE")));
+        }
+        mvc.perform(get(sellerRoot+expiredId).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.current.state").value("EXPIRED"));
+        mvc.perform(get("/api/v1/buyer/tenants/"+tenant+"/price-proposals/"+expiredId).secure(true).cookie(buyer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.current.state").value("EXPIRED"));
+        mvc.perform(write(post(sellerRoot+expiredId+"/respond"),owner,oc)
+            .content("{\"expectedRevision\":"+expired.path("revision").asLong()+",\"action\":\"ACCEPT\",\"requestKey\":\"paired_expired_accept\"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROPOSAL_EXPIRED"));
+        assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal WHERE tenant_id=? AND id=?",tenant,expiredId)).isEqualTo(expiredBefore);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.sales_price_proposal_event WHERE tenant_id=? AND proposal_id=? ORDER BY revision",tenant,expiredId)).isEqualTo(expiredEvents);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.sales_proposal_command_receipt WHERE tenant_id=?",tenant)).containsExactlyInAnyOrderElementsOf(expiredReceipts);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_accepted_quote WHERE tenant_id=? AND proposal_id=?",Integer.class,tenant,expiredId)).isZero();
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeExpired,"FC02 expired discovery and response denial");
+        System.out.println("RM_GAZ_FC02_DISCOVERY_EXPIRY_AND_REVOCATION_PASS");
     }
 
     @Test void fasPickingOpenApiMatchesNativeHandlers() throws Exception {

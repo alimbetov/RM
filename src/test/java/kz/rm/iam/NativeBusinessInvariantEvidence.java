@@ -204,6 +204,40 @@ final class NativeBusinessInvariantEvidence {
         failAfterInsert(jdbc,"crm.sales_order_qr_reference",body,command);
     }
 
+    /** Force equal persisted sort keys at insertion in a disposable PG fixture.
+     * No historical row is updated; each real HTTP command still writes its own
+     * balance, receipt, legs and canonical facts. Only the named tenant/SKU is affected.
+     */
+    static void withInventoryInsertTimestampTie(JdbcTemplate jdbc,UUID tenant,UUID item,UUID receipt,
+            UUID transfer,Callable<Void> commands) throws Exception {
+        outside();
+        assertThat(postgres(jdbc)).isTrue();
+        String scope="NEW.tenant_id='"+tenant+"'::uuid AND NEW.item_id='"+item+"'::uuid";
+        String receiptTime="(SELECT recorded_at FROM crm.inv_stock_movement WHERE tenant_id=NEW.tenant_id AND id='"+receipt+"'::uuid AND reason_code='RECEIPT')";
+        String transferTime="(SELECT posted_at FROM crm.inv_stock_transfer WHERE tenant_id=NEW.tenant_id AND id='"+transfer+"'::uuid)";
+        String header="IF "+scope+" THEN NEW.posted_at := "+transferTime+"; END IF;";
+        String movement="IF "+scope+" THEN "+
+            "IF NEW.reason_code='RECEIPT' THEN NEW.recorded_at := "+receiptTime+"; NEW.occurred_at := NEW.recorded_at; "+
+            "ELSIF NEW.source_type='TRANSFER' THEN NEW.recorded_at := (SELECT posted_at FROM crm.inv_stock_transfer WHERE tenant_id=NEW.tenant_id AND id=NEW.source_id); NEW.occurred_at := NEW.recorded_at; "+
+            "END IF; END IF;";
+        withBeforeInsert(jdbc,"crm.inv_stock_transfer",header,()->{
+            withBeforeInsert(jdbc,"crm.inv_stock_movement",movement,commands);
+            return null;
+        });
+    }
+
+    private static void withBeforeInsert(JdbcTemplate jdbc,String table,String body,Callable<Void> commands) throws Exception {
+        String suffix=UUID.randomUUID().toString().replace("-","");
+        String fn="gaz_tie_"+suffix,tr="gaz_tr_"+suffix;
+        jdbc.execute("CREATE FUNCTION crm."+fn+"() RETURNS trigger LANGUAGE plpgsql AS $gaz$ "+
+            "BEGIN "+body+" RETURN NEW; END; $gaz$");
+        try{
+            jdbc.execute("CREATE TRIGGER "+tr+" BEFORE INSERT ON "+table+" FOR EACH ROW EXECUTE FUNCTION crm."+fn+"()");
+            try{commands.call();}
+            finally{jdbc.execute("DROP TRIGGER IF EXISTS "+tr+" ON "+table);}
+        }finally{jdbc.execute("DROP FUNCTION IF EXISTS crm."+fn+"()");}
+    }
+
     private static void failAfterInsert(JdbcTemplate jdbc,String table,String body,
                                         Callable<MvcResult> command) throws Exception {
         outside();
