@@ -40,6 +40,13 @@ on:
       - 'docs/spec/rm-native-report-jobs-v1.staged.openapi.json'
       - 'docs/spec/rm-native-evt-management-v1.staged.openapi.json'
       - '.github/scripts/*rm_management_http_evidence.py'
+      - 'src/main/java/kz/rm/intelligence/ReportWorkerAdmission.java'
+      - 'src/main/java/kz/rm/intelligence/ReportJobWorker.java'
+      - 'src/main/java/kz/rm/intelligence/RegisteredReportExecution.java'
+      - 'scripts/qualification/probe_rm_hostname_migration.py'
+      - 'scripts/qualification/test_probe_rm_hostname_migration.py'
+      - 'scripts/qualification/run_rm_hostname_migration.sh'
+      - '.github/workflows/rustfs-real-infra-e2e.yml'
       - '.github/workflows/rm-evt-ie06-preview.yml'
 
 permissions:
