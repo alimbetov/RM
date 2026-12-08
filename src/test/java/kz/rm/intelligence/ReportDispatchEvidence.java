@@ -355,18 +355,18 @@ public final class ReportDispatchEvidence {
                         roles.grant(owner,tenant,readerRole,permission);return null;
                     }));
             }
-            // Resume the previously Native-registered request with a genuinely
-            // signed human credential; never manufacture a principal from provenance.
+            // Native registration does not provision an OIDC identity. A signed
+            // JWT alone cannot authorize this requester; the separate Reporting
+            // workload below is the actual execution path.
             var execution=new RegisteredReportExecution(jdbc,auth,ctx.getBean(AuthorizedAnalyticalReadService.class),manager);
             assertThrows(SecurityException.class,()->execution.prepare(operator,tenant,admitted.instanceId()));
-            var signedReader=issuer.resolve(jdbc,users,readerId);
-            assertThrows(SecurityException.class,()->execution.prepare(signedReader,tenant,admitted.instanceId()));
+            assertThrows(SecurityException.class,()->issuer.resolve(jdbc,users,readerId));
             sessions.withActor(ownerCookie.getValue(),owner->{
                 for(var permission:List.of(DomainPermission.REPORT_GENERATE,DomainPermission.FILES_UPLOAD,DomainPermission.FILES_ATTACH))
                     roles.grant(owner,tenant,readerRole,permission);
                 return null;
             });
-            assertThrows(SecurityException.class,()->execution.prepare(signedReader,isolated,admitted.instanceId()));
+            assertThrows(SecurityException.class,()->execution.prepare(operator,isolated,admitted.instanceId()));
             assertThrows(IllegalStateException.class,()->sessions.withActor(readerCookie.getValue(),a->
                 execution.prepare(a,tenant,admitted.instanceId())));
             // Actual distinct workload identity, not a user principal or an EVT permit.
@@ -439,7 +439,8 @@ public final class ReportDispatchEvidence {
                     roles.revoke(owner,tenant,readerRole,permission);
                 return null;
             });
-            assertThrows(SecurityException.class,()->execution.prepare(signedReader,tenant,admitted.instanceId()));
+            assertThrows(SecurityException.class,()->sessions.withActor(readerCookie.getValue(),a->
+                requests.detail(a,tenant,admitted.instanceId())));
             // Revoked owner cannot claim the remaining unexecuted registered request.
             UUID remaining=page.items().getFirst().instanceId().equals(admitted.instanceId())?
                 next.items().getFirst().instanceId():page.items().getFirst().instanceId();

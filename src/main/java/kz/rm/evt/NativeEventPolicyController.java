@@ -27,10 +27,10 @@ public class NativeEventPolicyController {
         this.sessions=sessions;this.policies=policies;this.previews=previews;
     }
     public record Draft(UUID exactOrderId,@NotBlank @Size(max=4096) String body,
-        @NotEmpty @Size(max=100) Set<@NotNull UUID> recipients,
+        @NotEmpty @Size(max=100) List<@NotNull UUID> recipients,
         @Size(max=4096) String conditionExpression,@NotNull CanonicalFactKey.Kind eventKind){
         EventPolicyService.DraftInput input(){
-            return new EventPolicyService.DraftInput(exactOrderId,body,recipients,conditionExpression,eventKind);
+            return new EventPolicyService.DraftInput(exactOrderId,body,Set.copyOf(recipients),conditionExpression,eventKind);
         }
     }
     public record Revision(@NotNull @PositiveOrZero Long expectedVersion,@NotNull @Valid Draft draft){}
@@ -59,13 +59,13 @@ public class NativeEventPolicyController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public EventPolicyService.Snapshot create(HttpServletRequest request,@PathVariable UUID tenantId,@Valid @RequestBody Draft body){
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),body.recipients(),
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.copyOf(body.recipients()),
             a->policies.nativeCreate(a,tenantId,body.input()));
     }
     @PutMapping(ApiRoutes.EVT_RULE)
     public EventPolicyService.Snapshot revise(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID ruleId,
         @Valid @RequestBody Revision body){
-        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),body.draft().recipients(),
+        return sessions.withActorAndAccounts(NativeSessionCookie.require(request),Set.copyOf(body.draft().recipients()),
             a->policies.nativeRevise(a,tenantId,ruleId,body.expectedVersion(),body.draft().input()));
     }
     @GetMapping(ApiRoutes.EVT_HISTORY)

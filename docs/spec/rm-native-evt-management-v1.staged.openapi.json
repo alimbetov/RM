@@ -624,7 +624,7 @@
             },
             "minItems": 1,
             "maxItems": 100,
-            "description": "Set of eligible active tenant users; duplicate JSON entries may be normalized by deserialization."
+            "description": "Bounded array of 1–100 eligible active tenant user UUIDs; duplicates count toward the wire limit and are normalized to a set before owner admission."
           },
           "conditionExpression": {
             "anyOf": [
