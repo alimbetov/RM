@@ -2123,3 +2123,8 @@ POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard accepts scopes (1
 ### GAZ E.5 — populated analytics and cross-domain discovery
 
 Existing native R02-Q6 actual manual order now supplies PostgreSQL dashboard/window candidate with independent owner-table count and amount, same-snapshot metadata and future nulls; buyer denial, revoked SALES_ORDER_READ and authorized/foreign warehouse query. No runtime contract change. Radar source inventory distinguishes admitted report/task targets, separate EVT SALES_ORDER inbox target, and internal conditional I01 evaluator without Radar transport. Remaining inventory signal transport requires explicit scope/admission. PACK-F source matrix in ../reviews/RM-FAS-CROSS-DOMAIN-R1.md; no operation accepted at current SHA.
+
+
+### GAZ BACKEND-FINAL.01–03 — accepted staged evidence / candidate crosswalk
+
+The 13 management operations and two qualification-only controllers were registered by parallel commit `531f4c16074a8a01808070d0008ca9a28202bb40` at execution SHA 664ee593; preserve their bounded disposition. [FINAL.02–03 matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) adds 59/59 BSR candidate anchors and residual OIDC/transport qualification. No new BSR closure or active admission; GAZ-01 remains in process. Next: actual OIDC TLS fixture and action/contract-level sufficiency.
