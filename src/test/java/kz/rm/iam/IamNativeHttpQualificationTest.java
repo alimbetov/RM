@@ -1084,9 +1084,14 @@ class IamNativeHttpQualificationTest {
         for(Cookie viewer:java.util.List.of(owner,employee)){
             mvc.perform(get(taskPath).secure(true).cookie(viewer).param("state","OPEN").param("limit","1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(firstTaskId.toString()));
-            mvc.perform(get(taskPath+"/"+firstTaskId).secure(true).cookie(viewer))
+            var taskResponse=mvc.perform(get(taskPath+"/"+firstTaskId).secure(true).cookie(viewer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(firstTaskId.toString()))
-                .andExpect(jsonPath("$.version").value(0));
+                .andExpect(jsonPath("$.version").value(0)).andReturn().getResponse();
+            var personalUri=requiredCanonicalLink(taskResponse,"self",taskPath+"/"+firstTaskId);
+            mvc.perform(get(personalUri).secure(true).cookie(viewer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(firstTaskId.toString()));
+            mvc.perform(get(personalUri).secure(true)).andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Link"));
             mvc.perform(get(taskPath+"/"+firstTaskId+"/history").secure(true).cookie(viewer).param("limit","1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].action").value("CREATED"))
                 .andExpect(jsonPath("$[0].newVersion").value(0));
@@ -1166,14 +1171,23 @@ class IamNativeHttpQualificationTest {
         var signal=signals.path("items").get(0);
         String radarTarget=taskPath+"/"+signal.path("taskId").asText();
         var beforeTarget=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
-        mvc.perform(get(radarTarget).secure(true).cookie(employee)).andExpect(status().isOk())
+        var radarResponse=mvc.perform(get(radarTarget).secure(true).cookie(employee)).andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(signal.path("taskId").asText()))
-            .andExpect(jsonPath("$.version").value(signal.path("sourceVersion").asLong()));
+            .andExpect(jsonPath("$.version").value(signal.path("sourceVersion").asLong())).andReturn().getResponse();
+        var radarUri=requiredCanonicalLink(radarResponse,"self",radarTarget);
+        mvc.perform(get(radarUri).secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(signal.path("taskId").asText()));
         mvc.perform(get(radarTarget+"/history").secure(true).cookie(employee)).andExpect(status().isOk());
-        mvc.perform(get(taskPath+"/manager/"+signal.path("taskId").asText()).secure(true).cookie(owner))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(signal.path("sourceVersion").asLong()));
-        mvc.perform(get(taskPath+"/manager/"+signal.path("taskId").asText()).secure(true).cookie(employee))
-            .andExpect(status().isForbidden());
+        String managerPath=taskPath+"/manager/"+signal.path("taskId").asText();
+        var managerResponse=mvc.perform(get(managerPath).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(signal.path("sourceVersion").asLong()))
+            .andReturn().getResponse();
+        var managerUri=requiredCanonicalLink(managerResponse,"self",managerPath);
+        assertThat(managerUri).isNotEqualTo(radarUri);
+        mvc.perform(get(managerUri).secure(true).cookie(owner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(signal.path("taskId").asText()));
+        mvc.perform(get(managerUri).secure(true).cookie(employee))
+            .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Link"));
         mvc.perform(get(radarTarget.replace(tenant.toString(),UUID.randomUUID().toString())).secure(true).cookie(employee))
             .andExpect(status().isForbidden());
         NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTarget,"FC10 Radar task target reopen");

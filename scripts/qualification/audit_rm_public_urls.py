@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HTTP = re.compile(r'https?://', re.IGNORECASE)
 ABSOLUTE_API = re.compile(r'https?://[^"\s]*?/api/v1(?:[/?"\s]|$)', re.IGNORECASE)
 REQUEST_BASE = re.compile(r'\bServletUriComponentsBuilder\s*\.\s*from(?:CurrentRequest(?:Uri)?|Request(?:Uri)?|ContextPath|CurrentContextPath)\s*\(')
-LEGACY_TEST_ORIGIN = re.compile(r'(?:"(?:--)?rm\.security\.native\.origin\s*=|"RM_SECURITY_NATIVE_ORIGIN"\s*,)')
+LEGACY_TEST_ORIGIN = re.compile(r'(?:"(?:--)?rm\.security\.native\.origin\s*=|"rm\.security\.native\.origin"\s*,|"RM_SECURITY_NATIVE_ORIGIN"\s*,)')
 BUILDER = re.compile(r'\bUriComponentsBuilder\b')
 REQUEST_ADDRESS = re.compile(r'\b(?:getRequestURL|getServerName|getServerPort|getScheme)\s*\(')
 FORWARDED = re.compile(r'getHeader\s*\(\s*"(?:Host|Forwarded|X-Forwarded-(?:Host|Proto|Port|Prefix))"', re.IGNORECASE)

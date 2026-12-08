@@ -301,3 +301,7 @@ Parent 909db18013597a1f09136728d636c67b7a99c671; [UC.03–05](RM-GAZ-URL-COMPLIA
 ## RM-URL-COMPLIANCE UC.01-R2–R4 — static operation inventory complete (OPEN)
 
 Parent b7bfe9c3cd8a13a3fc4820768b0e68d8d3676f47. [R2](RM-GAZ-URL-COMPLIANCE-UC01-R2.md), [R3](RM-GAZ-URL-COMPLIANCE-UC01-R3.md), [R4](RM-GAZ-URL-COMPLIANCE-UC01-R4.md): 22 + 55 + 17 new static source-reconciled candidate contracts; 378/378 method/path coverage, empty pending list. No new AUDITED entries, runtime export/serialization/error/security contract review and strict exact-SHA remain open. Prior evidence preserved. Production HOLD.
+
+## RM-URL-COMPLIANCE UC.06–07 candidate navigation/test compliance (OPEN)
+
+[UC06–07 evidence plan](RM-GAZ-URL-COMPLIANCE-UC06-07.md): existing Native EVT order-target, buyer/seller QR rotation, personal/manager Tasks and Radar target HTTP scenarios now check canonical emitted links, target re-admission and denied-link absence. EVT fixture canonical origin and legacy test property gate updated. Candidate changes only; no accepted runtime results on successor SHA. CRM outbound integration not qualified, current full test review and UC08–10 remain OPEN. Historical AUDITED evidence preserved; no production admission.
