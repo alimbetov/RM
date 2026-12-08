@@ -465,8 +465,54 @@ def check_oidc_commercial(base, request, fixture, phase, change_grant):
     require(detail["order"]["id"]==order and detail["order"]["status"]=="COMPLETED"
             and detail["order"]["totalAmount"]==100 and detail["order"]["currency"]=="KZT"
             and len(detail["lines"])==1 and detail["lines"][0]["catalogItemId"]==item,"Commercial reopen")
-    history=call("GET",root+order+"/events",staff,200)
-    require(sorted(e["eventType"] for e in history)==["COMPLETED","CONFIRMED","PLACED"],"Commercial HTTP history")
+    # Read-only oracle for the immutable event stream, not an HTTP-derived ordering.
+    from datetime import datetime, timezone
+    def history_oracle(target):
+        return sql(f"""SELECT coalesce(json_agg(json_build_object(
+            'id',id,'eventType',event_type,'occurredAt',occurred_at)
+            ORDER BY occurred_at DESC,id DESC),'[]'::json)
+            FROM crm.sales_order_status_event WHERE tenant_id='{tenant}' AND order_id='{target}'""")
+    def normalized(rows):
+        values=[]
+        for row in rows:
+            require(set(row)=={"id","eventType","occurredAt"},"Seller event wire fields")
+            instant=datetime.fromisoformat(row["occurredAt"].replace("Z","+00:00"))
+            require(instant.tzinfo is not None,"Seller event timezone missing")
+            values.append((str(uuid.UUID(row["id"])),row["eventType"],instant.astimezone(timezone.utc)))
+        require(len({row[0] for row in values})==len(values),"Duplicate seller history event")
+        return values
+    def verify_history(target, kinds):
+        path=root+target+"/events"
+        expected=normalized(history_oracle(target))
+        require(sorted(row[1] for row in expected)==sorted(kinds),"Persisted event lifecycle")
+        require(normalized(call("GET",path,staff,200))==expected,"Seller default history SQL order")
+        for size in (1,2,100):
+            pages=(len(expected)+size-1)//size
+            gathered=[]
+            for page in range(pages+1):
+                actual=normalized(call("GET",path+f"?page={page}&size={size}",staff,200))
+                require(actual==expected[page*size:(page+1)*size],"Seller ordered history page")
+                gathered.extend(actual)
+            require(gathered==expected,"Seller full history traversal")
+        require(normalized(history_oracle(target))==expected,"Seller history read changed persisted events")
+        return expected
+    history_path=root+order+"/events"
+    expected_history=verify_history(order,["PLACED","CONFIRMED","COMPLETED"])
+    verify_history(competing,["PLACED"])
+    verify_history(other_order,["PLACED","CONFIRMED","COMPLETED"] if phase=="new" else ["PLACED"])
+    for suffix in ("?page=-1&size=1","?page=0&size=0","?page=0&size=101"):
+        call("GET",history_path+suffix,staff,400)
+    call("GET",history_path,{},401)
+    call("GET",history_path,buyer,403)
+    call("GET",history_path.replace("/tenants/"+tenant+"/","/tenants/"+foreign+"/",1),staff,403)
+    call("GET",root+str(uuid.uuid4())+"/events",staff,404)
+    change_grant("DELETE",grant("SALES_ORDER_READ"))
+    try:
+        call("GET",history_path+"?page=1&size=1",staff,403)
+    finally:
+        change_grant("PUT",grant("SALES_ORDER_READ"))
+    require(normalized(call("GET",history_path,staff,200))==expected_history,"Seller history after grant restore")
+    require(normalized(history_oracle(order))==expected_history,"Denied seller history changed events")
     require(snapshot(warehouse,order,competing)==completed,"Reopen no effect")
     require(snapshot(other_warehouse,other_order,other_competing)==other_before,"Independent hostname scope")
     return {"oidcCommercialPositiveOperations":["rmOidcSellerConfirm","rmOidcSellerFulfill"],
@@ -474,6 +520,7 @@ def check_oidc_commercial(base, request, fixture, phase, change_grant):
             "oidcCommercialStockOracle":"PASS","oidcCommercialReplay":"PASS",
             "oidcCommercialOversell":"PASS","oidcCommercialPickupProofFence":"PASS",
             "oidcCommercialGrantRevocation":"PASS","oidcCommercialReopen":"PASS",
+            "oidcCommercialHistoryPagination":"PASS",
             "oidcCommercialPriorHostname":"PASS" if phase=="new" else "NOT_YET_APPLICABLE"}
 
 

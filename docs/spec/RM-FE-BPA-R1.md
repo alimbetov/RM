@@ -2133,3 +2133,8 @@ The 13 management operations and two qualification-only controllers were registe
 ### GAZ BACKEND-FINAL.06E–06G — actual OIDC and bounded FAS advancement
 
 GAZ-01 remains `gaz in process`. Parent execution `06ccde8a4fa8701d74fd09797cfb8203cd5f3189`: 10/10 signed OIDC TLS with Binary Read Fence, H2 owner revoke/detach 26/26 FilesR10b; strict W2-W5 PG 32/32 verified. [BSR/evidence matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md), [Sales](../reviews/RM-FAS-SALES-R1.md), [Reporting](../reviews/RM-RP-C-SAFE.md) and canonical register updated. One bounded seller detail operation admitted; add remaining Report Download 503/controller-advice and header qualification without production changes. Full unit/PG evidence and current exact-SHA admission remain pending; no BSR closure or MVP expansion.
+
+
+### GAZ BACKEND-FINAL.06K–06M — actual green and bounded native acceptance
+
+GAZ-01 remains `gaz in process`. Accepted execution `bdc951996b9d4fdb9b47c8f505a8eb7232fcd81f`: 27/27 push workflows SUCCESS, verified manifest PASS for workflow/QA01B/development/management; business/production HOLD. Binary Fence 5/5 + FilesR10b 26/26. NativeReportController 4/4, getSellerOrder bounded AUDITED. [Matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) and canonical register updated. Ordered OIDC history, confirmed Manual Order 404 mapping repair and reconciliation residual HTTP checks integrated, no new product scope. Actual successor CI required. Next: Manual Order and ordered history acceptance, reconciliation and remaining native route promotion.

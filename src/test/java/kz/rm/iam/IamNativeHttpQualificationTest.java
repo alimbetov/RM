@@ -4152,6 +4152,29 @@ class IamNativeHttpQualificationTest {
                 if(cancel){
                     var before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                     byte[] lookup=context.getBean(EmailIdentityCrypto.class).lookup(manualEmail);
+                    String missingCustomer=manualBody.replace(manualCustomer.toString(),UUID.randomUUID().toString());
+                    String missingContact=manualBody.replace(contactId.toString(),UUID.randomUUID().toString());
+                    assertThat(missingCustomer).isNotEqualTo(manualBody);
+                    assertThat(missingContact).isNotEqualTo(manualBody);
+                    mvc.perform(write(post(standardRoot),owner,oc).content(missingCustomer))
+                        .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CUSTOMER_NOT_FOUND"));
+                    mvc.perform(write(post(standardRoot),owner,oc).content(missingContact))
+                        .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("CONTACT_NOT_FOUND"));
+                    mvc.perform(write(post(standardRoot.replace(tenant.toString(),UUID.randomUUID().toString())),owner,oc)
+                        .content(manualBody)).andExpect(status().isForbidden());
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,before,"FC01 scoped missing/foreign contact");
+                    String piiGrant=root+"/roles/"+role+"/permissions/CRM_PII_READ";
+                    mvc.perform(write(delete(piiGrant),owner,oc)).andExpect(status().isNoContent());
+                    try{
+                        var noPii=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
+                        mvc.perform(write(post(standardRoot),owner,oc).content(manualBody)).andExpect(status().isForbidden());
+                        NativeBusinessInvariantEvidence.unchanged(jdbc,noPii,"FC01 missing PII grant");
+                    }finally{
+                        mvc.perform(write(put(piiGrant),owner,oc)).andExpect(status().isNoContent());
+                    }
+                    // Role grant changes are legitimate; compare business state before and after
+                    // missing customer/contact and foreign denial independently of the grant change.
+                    before=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
                     long contactVersion=contact.get("rowVersion").asLong();
                     String staleContact=manualBody.replace("\"expectedContactVersion\":"+contactVersion,
                         "\"expectedContactVersion\":"+(contactVersion+1));
@@ -6418,6 +6441,8 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$[0].id").value(next));
         mvc.perform(get(path+"/"+next).secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RUNNING"));
+        mvc.perform(get(path+"/"+first).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
         mvc.perform(write(post(path+"/"+next+"/fail"),owner,oc))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"));
         mvc.perform(write(post(path+"/"+next+"/advance"),owner,oc).content("{\"size\":1}"))
@@ -6434,14 +6459,22 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isBadRequest());
         mvc.perform(get(positions+"/"+UUID.randomUUID()+"/"+UUID.randomUUID()).secure(true).cookie(owner))
             .andExpect(status().isBadRequest());
+        var expectedRunIds=jdbc.queryForList(
+            "SELECT id FROM crm.inv_reconciliation_run WHERE tenant_id=? ORDER BY started_at DESC,id DESC",
+            UUID.class,tenant);
         var found=new java.util.HashSet<String>();
         for(int page=0;page<2;page++){
             var response=mapper.readTree(mvc.perform(get(path).secure(true).cookie(owner)
                 .param("size","1").param("page",Integer.toString(page))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1)).andReturn().getResponse().getContentAsString());
+            assertThat(response.get(0).get("id").asText()).isEqualTo(expectedRunIds.get(page).toString());
             assertThat(found.add(response.get(0).get("id").asText())).isTrue();
         }
         assertThat(found).containsExactlyInAnyOrder(first,next);
+        mvc.perform(get(path).secure(true).cookie(owner).param("size","1").param("page","2"))
+            .andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get(path+"/"+next).secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"));
         mvc.perform(get(path).secure(true).cookie(owner).param("size","101")).andExpect(status().isBadRequest());
         mvc.perform(get(path).secure(true).cookie(owner).param("status","INVALID")).andExpect(status().isBadRequest());
         mvc.perform(get(second).secure(true).cookie(owner)).andExpect(status().isOk()).andExpect(content().json("[]"));
@@ -6460,6 +6493,11 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isNoContent());
         mvc.perform(get(path).secure(true).cookie(owner)).andExpect(status().isForbidden());
         mvc.perform(get(positions).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(path+"/"+next).secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(get(path+"/"+next+"/findings").secure(true).cookie(owner)).andExpect(status().isForbidden());
+        mvc.perform(write(post(path),owner,oc)).andExpect(status().isForbidden());
+        mvc.perform(write(post(path+"/"+next+"/fail"),owner,oc)).andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_reconciliation_run WHERE tenant_id=?",Integer.class,tenant)).isEqualTo(2);
         mvc.perform(write(post(path+"/"+first+"/advance"),owner,oc).content("{\"size\":1}"))
             .andExpect(status().isForbidden());
     }

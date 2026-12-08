@@ -129,6 +129,7 @@
     "/api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/events": {
       "get": {
         "operationId": "rmOidcSellerStatusHistory",
+        "description": "Tenant-scoped immutable order events sorted by occurredAt descending, then id descending. Offset pagination is live across requests; no cross-request snapshot is promised.",
         "parameters": [
           {
             "name": "tenantId",
