@@ -2944,7 +2944,8 @@
               "format": "uuid"
             },
             "maxItems": 100,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "x-rm-null-elements": "REJECT"
           },
           "currency": {
             "anyOf": [
@@ -3076,7 +3077,8 @@
             },
             "minItems": 1,
             "maxItems": 12,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "x-rm-null-elements": "REJECT"
           }
         },
         "required": [
@@ -3094,7 +3096,8 @@
               "$ref": "#/components/schemas/IntMetricInput"
             },
             "minItems": 1,
-            "maxItems": 3
+            "maxItems": 3,
+            "x-rm-null-elements": "REJECT"
           },
           "anchors": {
             "type": "array",
@@ -3104,7 +3107,8 @@
             },
             "minItems": 1,
             "maxItems": 12,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "x-rm-null-elements": "REJECT"
           }
         },
         "required": [

@@ -7070,35 +7070,54 @@ class IamNativeHttpQualificationTest {
         assertThat(anchors.get("items").get("format").asText()).isEqualTo("date");
         assertThat(anchors.get("x-rm-null-elements").asText()).isEqualTo("REJECT");
         assertThat(analytical.get("properties").get("scope").get("additionalProperties").asBoolean()).isFalse();
-        var metricResponse=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/query")
-            .get("post").get("responses").get("200").get("content").get("application/json").get("schema");
+        // Reviewed contracts use local schema refs; never assume the structural draft's inline shape.
+        java.util.function.UnaryOperator<tools.jackson.databind.JsonNode> resolveMetricSchema = schema -> {
+            assertThat(schema).isNotNull();
+            if(!schema.has("$ref"))return schema;
+            String reference=schema.get("$ref").asText();
+            String prefix="#/components/schemas/";
+            assertThat(reference).startsWith(prefix);
+            var resolved=spec.get("components").get("schemas").get(reference.substring(prefix.length()));
+            assertThat(resolved).as(reference).isNotNull();
+            assertThat(resolved.isObject()).as(reference).isTrue();
+            assertThat(resolved.has("$ref")).as(reference+" unexpected chained reference").isFalse();
+            return resolved;
+        };
+        var metricResponse=resolveMetricSchema.apply(paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/query")
+            .get("post").get("responses").get("200").get("content").get("application/json").get("schema"));
         assertThat(metricResponse.get("properties").get("value").get("anyOf").get(1).get("type").asText()).isEqualTo("null");
         var windowOperation=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/window").get("post");
-        var windowInput=windowOperation.get("requestBody").get("content").get("application/json").get("schema");
+        var windowInput=resolveMetricSchema.apply(windowOperation.get("requestBody").get("content").get("application/json").get("schema"));
         assertThat(windowInput.get("properties").get("anchors").get("maxItems").asInt()).isEqualTo(12);
         assertThat(windowInput.get("properties").get("anchors").get("items").get("format").asText()).isEqualTo("date");
-        var windowResult=windowOperation.get("responses").get("200").get("content").get("application/json").get("schema")
-            .get("properties").get("points").get("items").get("properties").get("result").get("properties");
+        assertThat(windowInput.get("properties").get("anchors").get("x-rm-null-elements").asText()).isEqualTo("REJECT");
+        var windowSchema=resolveMetricSchema.apply(windowOperation.get("responses").get("200").get("content").get("application/json").get("schema"));
+        var windowPoint=resolveMetricSchema.apply(windowSchema.get("properties").get("points").get("items"));
+        var windowResult=resolveMetricSchema.apply(windowPoint.get("properties").get("result")).get("properties");
         assertThat(windowResult.get("value").get("anyOf").get(1).get("type").asText()).isEqualTo("null");
         assertThat(windowResult.has("sourceRevision")).isTrue();
+        assertThat(windowResult).isEqualTo(metricResponse.get("properties"));
         var dashboardOperation=paths.get("/api/v1/tenants/{tenantId}/intelligence/metrics/dashboard").get("post");
-        var dashboardInput=dashboardOperation.get("requestBody").get("content").get("application/json").get("schema");
+        var dashboardInput=resolveMetricSchema.apply(dashboardOperation.get("requestBody").get("content").get("application/json").get("schema"));
         assertThat(dashboardInput.get("properties").get("scopes").get("maxItems").asInt()).isEqualTo(3);
         assertThat(dashboardInput.get("properties").get("anchors").get("maxItems").asInt()).isEqualTo(12);
         var scopes=dashboardInput.get("properties").get("scopes");
         assertThat(scopes.get("minItems").asInt()).isEqualTo(1);
         assertThat(scopes.get("x-rm-null-elements").asText()).isEqualTo("REJECT");
-        assertThat(scopes.get("items").get("additionalProperties").asBoolean()).isFalse();
+        assertThat(resolveMetricSchema.apply(scopes.get("items")).get("additionalProperties").asBoolean()).isFalse();
         assertThat(dashboardInput.get("additionalProperties").asBoolean()).isFalse();
-        var dashboardResult=dashboardOperation.get("responses").get("200").get("content").get("application/json").get("schema")
-            .get("properties").get("series").get("items").get("properties").get("window").get("properties")
-            .get("points").get("items").get("properties").get("result").get("properties");
+        var dashboardSchema=resolveMetricSchema.apply(dashboardOperation.get("responses").get("200").get("content").get("application/json").get("schema"));
+        var dashboardSeries=resolveMetricSchema.apply(dashboardSchema.get("properties").get("series").get("items"));
+        var dashboardWindow=resolveMetricSchema.apply(dashboardSeries.get("properties").get("window"));
+        var dashboardPoint=resolveMetricSchema.apply(dashboardWindow.get("properties").get("points").get("items"));
+        var dashboardResult=resolveMetricSchema.apply(dashboardPoint.get("properties").get("result")).get("properties");
         assertThat(dashboardResult).isEqualTo(windowResult);
         for(String suffix:java.util.List.of("query","window","dashboard")){
             String path="/api/v1/tenants/{tenantId}/intelligence/metrics/"+suffix;
             var op=paths.get(path).get("post");
             assertThat(op.get("x-rm-admission").asText()).isEqualTo("SESSION");
-            assertThat(reconciliation.get("operations").has("POST "+path)).isTrue();
+            assertThat(op.get("x-rm-contract-status").asText()).isEqualTo("REVIEWED_DOCUMENT");
+            assertThat(reconciliation.get("operations").get("POST "+path).get("contractStatus").asText()).isEqualTo("REVIEWED_DOCUMENT");
             for(String status:java.util.List.of("400","401","403")){
                 assertThat(op.path("responses").has(status)).as(path+" explicit response "+status).isTrue();
                 assertThat(op.path("responses").path(status).path("content").has("application/problem+json"))
