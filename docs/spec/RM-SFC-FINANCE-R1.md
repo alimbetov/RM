@@ -28,3 +28,8 @@
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+
+## Owner decision 2026-12-09 — scoped Finance MVP
+
+[CR-MVP-FINANCE-FOCUS-01](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md) supersedes the prior full deferral only for [RM-FINANCE-MVP-FOCUS-R1](RM-FINANCE-MVP-FOCUS-R1.md). Preserve BSR-FIN-01 negative finance invariant and historic BSR-FIN-02 classification until explicit variant reconciliation; no PASS inferred. New FIN-01..04 require independent evidence and exact-SHA admission. Production HOLD.

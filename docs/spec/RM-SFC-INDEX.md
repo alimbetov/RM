@@ -31,13 +31,15 @@
 | Radar — контроль сроков | — | [RM-SFC-RADAR-R1.md](RM-SFC-RADAR-R1.md) |
 | Reporting — отчётность | — | [RM-SFC-REPORTING-R1.md](RM-SFC-REPORTING-R1.md) |
 | EVT — Event Builder (first-class business automation) | — | [RM-SFC-EVT-R1.md](RM-SFC-EVT-R1.md) |
-| Marketing — post-MVP | — | [RM-SFC-MARKETING-R1.md](RM-SFC-MARKETING-R1.md) |
-| Subscription — post-MVP | — | [RM-SFC-SUBSCRIPTION-R1.md](RM-SFC-SUBSCRIPTION-R1.md) |
 | **Всего базовых BSR** | **59** | 15 групп, остальные модули вне данного знаменателя |
 
 **Текущий приоритет:** [IAM](RM-SFC-IAM-R1.md) — завершить фактическую PostgreSQL-квалификацию и исправить подтверждённые дефекты. [Organization](RM-SFC-ORG-R1.md) после IAM closure. [Reporting](RM-SFC-REPORTING-R1.md) сохраняет независимый P4.1A.5-Q → P4.2 после GREEN. 6 частично проверенных / 53 ожидают аудита / 0 новых полностью квалифицированных. Это прогресс аудита, не процент реализованного функционала.
 
 Исторический знаменатель 59/64, две BUS-TASK addendum variants, 383 master records, 75 R3 и все existing registries сохранены без изменения scope/evidence. Глобальная семантика NOT_MEASURED и Production HOLD. Дополнительные модули не увеличивают базовые 59 и не разрешают post-MVP работу.
+
+### Активный scope — CR-MVP-FINANCE-FOCUS-01 (2026-12-09)
+
+Marketing и Subscription исключены из активной карты; [Marketing (архив)](RM-SFC-MARKETING-R1.md), [Subscription (архив)](RM-SFC-SUBSCRIPTION-R1.md) остаются историей решений. Активный R3 product view: 69 требований / 14 доменов, исторический baseline 75/16 сохранён для CI. 59 обязательных BSR не сокращаются. Finance: [узкий MVP](RM-FINANCE-MVP-FOCUS-R1.md), сначала owner contract и qualification existing invariant; Tasks — закрытие текущих API и BSR. Production HOLD.
 
 ## Общий стандарт (перенос из исходного ТЗ)
 

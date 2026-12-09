@@ -18,3 +18,8 @@
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+
+## Owner decision 2026-12-09 — PARKED
+
+Excluded from active product development and active maturity denominator by [CR-MVP-FINANCE-FOCUS-01](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md). This document is historical, not an implementation instruction. No reactivation without explicit owner decision. Existing migration history and shared security/consent obligations remain unchanged.

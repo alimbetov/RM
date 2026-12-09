@@ -22,3 +22,8 @@
 
 ## Owner roadmap decision 2026-12-03
 Advertising campaigns are an explicit future product target. Marketing owns campaign intent, segments and campaign lifecycle; CRM owns contact/consent and suppression; EVT owns rule execution and notification delivery orchestration. Reuse approved provider adapter when admitted. Purpose-specific consent and unsubscribe checked at send time; tenant-scoped audit, quotas and idempotency required. POST_MVP remains; no external send authorization or new baseline BSR.
+
+
+## Owner decision 2026-12-09 — PARKED
+
+Excluded from active product development and active maturity denominator by [CR-MVP-FINANCE-FOCUS-01](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md). This document is historical, not an implementation instruction. No reactivation without explicit owner decision. Existing migration history and shared security/consent obligations remain unchanged.
