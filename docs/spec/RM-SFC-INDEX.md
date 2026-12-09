@@ -39,7 +39,7 @@
 
 ### Активный scope — CR-MVP-FINANCE-FOCUS-01 (2026-12-09)
 
-Marketing и Subscription исключены из активной карты; [Marketing (архив)](RM-SFC-MARKETING-R1.md), [Subscription (архив)](RM-SFC-SUBSCRIPTION-R1.md) остаются историей решений. Активный R3 product view: 69 требований / 14 доменов, исторический baseline 75/16 сохранён для CI. 59 обязательных BSR не сокращаются. Finance: [узкий MVP](RM-FINANCE-MVP-FOCUS-R1.md), сначала owner contract и qualification existing invariant; Tasks — закрытие текущих API и BSR. Production HOLD.
+Marketing и Subscription исключены из активной карты; [Marketing (архив)](RM-SFC-MARKETING-R1.md), [Subscription (архив)](RM-SFC-SUBSCRIPTION-R1.md) остаются историей решений. Активный R3 product view после уточнения R1: 64 требования / 13 доменов, исторический baseline 75/16 сохранён для CI. 59 обязательных BSR не сокращаются. Finance: [только обзор существующих данных](RM-FINANCE-MVP-FOCUS-R1.md); FIN-01..04 и SAL-07 PARKED, никаких новых финансовых сервисов; Tasks — закрытие текущих API и BSR. Production HOLD.
 
 ## Общий стандарт (перенос из исходного ТЗ)
 

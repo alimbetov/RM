@@ -220,7 +220,8 @@ def render(root):
     # Owner-approved product scope is a projection, never a waiver of the
     # historical 75-capability validation or any mandatory execution gate.
     parked = {"MARKETING": {"MKT-01", "MKT-02", "MKT-03"},
-              "SUBSCRIPTION": {"SUB-01", "SUB-02", "SUB-03"}}
+              "SUBSCRIPTION": {"SUB-01", "SUB-02", "SUB-03"},
+              "FINANCE": {"FIN-01", "FIN-02", "FIN-03", "FIN-04"}}
     for domain_id, requirement_ids in parked.items():
         domain = next(x for x in rows if x["domainId"] == domain_id)
         require(set(domain["unimplementedIds"]) == requirement_ids
@@ -228,17 +229,33 @@ def render(root):
                 and domain["roleCaseCoverage"]["required"] == 0
                 and domain["concurrencyCoverage"]["required"] == 0,
                 "Parked scope changed; explicit owner review required: " + domain_id)
-    active = [x for x in rows if x["domainId"] not in parked]
+    # SAL-07 is a settlement requirement, not existing order/history reads.
+    # Only a planned, unverified requirement with no linked role/race case may be parked.
+    settlement = "SAL-07"
+    require(not any(settlement in x["requirementIds"] for x in cases + race),
+            "Settlement has linked role/race evidence; explicit owner review required")
+    active = [dict(x) for x in rows if x["domainId"] not in parked]
+    sales = next(x for x in active if x["domainId"] == "SALES_AUTOORDER")
+    require(settlement in sales["unimplementedIds"] and sales["planned"] >= 1,
+            "Settlement scope changed; explicit owner review required")
+    sales["unimplementedIds"] = [x for x in sales["unimplementedIds"] if x != settlement]
+    sales["requirements"] -= 1
+    sales["planned"] -= 1
+    sales["implementationPct"] = round(100 * sales["implemented"] / sales["requirements"], 2)
+    sales["verifiedCapabilityPct"] = round(100 * sales["verifiedCapabilities"] / sales["requirements"], 2)
     active_total = sum(x["requirements"] for x in active)
     active_implemented = sum(x["implemented"] for x in active)
     active_verified = sum(x["verifiedCapabilities"] for x in active)
-    require(active_total == 69 and len(active) == 14, "Unexpected active scope")
+    require(active_total == 64 and len(active) == 13, "Unexpected active scope")
     report["activeProductScope"] = {
-        "decision": "CR-MVP-FINANCE-FOCUS-01",
+        "decision": "CR-MVP-FINANCE-FOCUS-01-R1",
         "status": "ACTIVE_PRODUCT_VIEW_NOT_RELEASE_GATE",
         "domains": active,
         "parkedDomains": sorted(parked),
-        "parkedRequirementIds": sorted(set().union(*parked.values())),
+        "parkedRequirementIds": sorted(set().union(*parked.values(), {settlement})),
+        "financeView": {"status": "EXISTING_READ_ONLY_REVIEW",
+                        "owners": ["Money", "FX", "Sales", "Intelligence"],
+                        "qualification": "SEPARATE_FAS_BSR_EVIDENCE_REQUIRED"},
         "summary": {
             "domains": len(active), "totalRequirements": active_total,
             "implemented": active_implemented, "verifiedCapabilities": active_verified,
@@ -258,7 +275,7 @@ def markdown(report):
         "# RM — Unified maturity report (UR-R3.5)", "",
         "**Exact SHA:** `" + report["gitSha"] + "` | **RM-QA-01B:** PASS | **Production:** HOLD", "",
         "Active product view: **" + str(a["totalRequirements"]) + " requirements, " + str(a["domains"]) + " domains**.",
-        "Historical R3-v1 evidence baseline remains **75 requirements, 16 domains**; six planned requirements are parked, not passed.",
+        "Historical R3-v1 evidence baseline remains **75 requirements, 16 domains**; eleven planned requirements are parked, not passed.",
         "This is internal service qualification, NOT product completeness, independent security approval, user OIDC E2E or release admission.", "",
         f"Active functional: **{a['implemented']}/{a['totalRequirements']} implemented ({a['implementationPct']}%)**, "
         f"**{a['verifiedCapabilities']}/{a['totalRequirements']} exact-SHA verified ({a['verifiedCapabilityPct']}%)**, **{a['planned']} planned**.",
@@ -292,7 +309,8 @@ def markdown(report):
         if x["unimplementedIds"]:
             lines.append("- **" + x["domainName"] + "**: " + ", ".join(x["unimplementedIds"]))
     lines += ["", "## Parked product scope (not qualified)", "",
-              "Marketing and Subscription: " + ", ".join(active["parkedRequirementIds"]) + ".",
+              "Marketing, Subscription and financial settlement: " + ", ".join(active["parkedRequirementIds"]) + ".",
+              "Finance remains an existing read-only view of Money, FX, Sales and Intelligence; no settlement development or new Finance API.",
               "No change to historical R3, BSR, CI obligations or production admission.",
               "", "JSON source: `rm-r3-maturity-report.json`.", ""]
     return "\n".join(lines)

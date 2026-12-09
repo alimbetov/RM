@@ -90,4 +90,4 @@ The next delivery stage must record a contract/owner, DB migration impact, tenan
 
 ## Active scope overlay — 2026-12-09
 
-[CR-MVP-FINANCE-FOCUS-01](RM-MVP-CLOSURE-FREEZE-R1.md): W4 and six planned MKT/SUB IDs are PARKED; not active implementation tasks, not completed requirements. Historical R4 29-item dependency baseline and verifier preserved. Active backlog contains 23 planned R3 requirements; focus on existing MVP gap closure and scoped FIN-01..04. No automatic change of R3 delivery status or existing mandatory checks.
+[CR-MVP-FINANCE-FOCUS-01](RM-MVP-CLOSURE-FREEZE-R1.md): W4 and six planned MKT/SUB IDs are PARKED; not active implementation tasks, not completed requirements. Historical R4 29-item dependency baseline and verifier preserved. Owner clarification R1 additionally parks FIN-01..04 and SAL-07 settlement, leaving 18 planned R3 requirements in the active view. Finance remains read-only existing owner data review, no new functionality; focus on existing MVP gap closure. No automatic change of R3 delivery status or existing mandatory checks.

@@ -30,6 +30,6 @@
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
 
 
-## Owner decision 2026-12-09 — scoped Finance MVP
+## Owner decision 2026-12-09 — existing read-only Finance overview
 
-[CR-MVP-FINANCE-FOCUS-01](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md) supersedes the prior full deferral only for [RM-FINANCE-MVP-FOCUS-R1](RM-FINANCE-MVP-FOCUS-R1.md). Preserve BSR-FIN-01 negative finance invariant and historic BSR-FIN-02 classification until explicit variant reconciliation; no PASS inferred. New FIN-01..04 require independent evidence and exact-SHA admission. Production HOLD.
+[CR-MVP-FINANCE-FOCUS-01-R1](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md) cancels the earlier settlement proposal. Only existing Money, FX rate/revisions, currency policy, Sales price/history and BOOKED analytics are reviewed. No new Finance service, API or DDL. FIN-01..04 and SAL-07 stay parked; BSR-FIN-01 remains mandatory and BSR-FIN-02 remains POST_MVP. [Finance focus](RM-FINANCE-MVP-FOCUS-R1.md). Production HOLD.
