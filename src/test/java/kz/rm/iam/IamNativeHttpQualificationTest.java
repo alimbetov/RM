@@ -1855,13 +1855,71 @@ class IamNativeHttpQualificationTest {
         }finally{
             mvc.perform(write(put(staffRead),owner,ownerCsrf)).andExpect(status().isNoContent());
         }
-        mvc.perform(write(post(tasksRoot+"/"+followupId+"/start"),employee,employeeCsrf)
-            .content("{\"expectedVersion\":0,\"requestKey\":\"journey_followup_start\"}")).andExpect(status().isOk());
-        mvc.perform(write(post(tasksRoot+"/"+followupId+"/complete"),employee,employeeCsrf)
-            .content("{\"expectedVersion\":1,\"requestKey\":\"journey_followup_complete\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"));
+        // BSR-TASK-01: the SAME linked task traverses assignment, execution,
+        // reschedule and completion; CRM is a source, never a second task owner.
+        UUID linkedTaskId=UUID.fromString(followupId);
+        UUID linkedInteractionId=UUID.fromString(interactionId);
+        String linkedTaskPath=tasksRoot+"/"+followupId;
+        var beforeLinkedLifecycle=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(interactions+"/"+UUID.randomUUID()+"/tasks"),owner,ownerCsrf)
+            .content(followupBody.replace("journey_crm_followup_001","bsr_t01_invalid_source")))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_CRM_INTERACTION_NOT_ACTIVE"));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,beforeLinkedLifecycle,"BSR-TASK-01 invalid source no effects");
+        long sourceVersionBefore=jdbc.queryForObject("SELECT row_version FROM crm.customer_interaction WHERE tenant_id=? AND id=?",
+            Long.class,tenant,linkedInteractionId);
+        long sourceEventsBefore=jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?",
+            Long.class,tenant,linkedInteractionId);
+        String linkedAssignOwner=mapper.writeValueAsString(java.util.Map.of("assigneeUserId",ownerId.toString(),
+            "expectedVersion",0,"requestKey","bsr_t01_assign_owner"));
+        mvc.perform(write(put(linkedTaskPath+"/assignee"),owner,ownerCsrf).content(linkedAssignOwner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+            .andExpect(jsonPath("$.assigneeUserId").value(ownerId.toString()));
+        mvc.perform(get(radarLink).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        String linkedAssignStaff=mapper.writeValueAsString(java.util.Map.of("assigneeUserId",employeeId.toString(),
+            "expectedVersion",1,"requestKey","bsr_t01_assign_staff"));
+        mvc.perform(write(put(linkedTaskPath+"/assignee"),owner,ownerCsrf).content(linkedAssignStaff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.assigneeUserId").value(employeeId.toString()));
+        mvc.perform(write(post(linkedTaskPath+"/start"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":2,\"requestKey\":\"journey_followup_start\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        var linkedDue=java.time.Instant.parse(due).plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        String linkedReschedule=mapper.writeValueAsString(java.util.Map.of("dueAt",linkedDue.toString(),
+            "expectedVersion",3,"requestKey","bsr_t01_reschedule"));
+        mvc.perform(write(put(linkedTaskPath+"/due-at"),owner,ownerCsrf).content(linkedReschedule))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+        String linkedComplete="{\"expectedVersion\":4,\"requestKey\":\"journey_followup_complete\"}";
+        mvc.perform(write(post(linkedTaskPath+"/complete"),employee,employeeCsrf).content(linkedComplete))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("COMPLETED"))
+            .andExpect(jsonPath("$.version").value(5));
+        var linkedFinal=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(post(linkedTaskPath+"/complete"),employee,employeeCsrf).content(linkedComplete))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(5));
+        mvc.perform(get(linkedTaskPath+"/history").secure(true).cookie(employee))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(6));
+        mvc.perform(get(radarLink).secure(true).cookie(employee)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.interactionId").value(interactionId));
         assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
-            String.class,tenant,UUID.fromString(followupId))).isEqualTo("COMPLETED");
+            String.class,tenant,linkedTaskId)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,linkedTaskId)).isEqualTo(5L);
+        assertThat(jdbc.queryForObject("SELECT due_at FROM crm.task_item WHERE tenant_id=? AND id=?",
+            java.sql.Timestamp.class,tenant,linkedTaskId).toInstant()).isEqualTo(linkedDue);
+        assertThat(jdbc.queryForList("""
+            SELECT action_code FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version
+            """,String.class,tenant,linkedTaskId)).containsExactly("CREATED","ASSIGNED","ASSIGNED","STARTED","DUE_DATE_CHANGED","COMPLETED");
+        assertThat(jdbc.queryForList("""
+            SELECT new_version FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version
+            """,Long.class,tenant,linkedTaskId)).containsExactly(0L,1L,2L,3L,4L,5L);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.task_crm_followup WHERE tenant_id=? AND task_id=? AND interaction_id=?
+            """,Long.class,tenant,linkedTaskId,linkedInteractionId)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.customer_interaction WHERE tenant_id=? AND id=?",
+            Long.class,tenant,linkedInteractionId)).isEqualTo(sourceVersionBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?",
+            Long.class,tenant,linkedInteractionId)).isEqualTo(sourceEventsBefore);
+        NativeBusinessInvariantEvidence.unchanged(jdbc,linkedFinal,"BSR-TASK-01 linked lifecycle replay and reads");
+        System.out.println("BSR_TASK_01_LINKED_LIFECYCLE PASS");
 
         // A second, real tenant with the same owner and CRM permissions must not
         // resolve or mutate an interaction belonging to the first tenant.
