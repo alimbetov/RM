@@ -189,3 +189,8 @@ Execution SHA `f637464a9d189c7a76d5788d959b27a6672beb36`; [QR full PG 4823721537
 Atomic bounded FAS 98 -> 106 (93 active +13 staged); Tasks 29/29 per established module accounting. Controller count remains 10 pending full owner-journey qualification. BSR-TASK-01/02 remain partial; CRM cancellation × task completion/assignment both orders and retry/restart T00 snapshot variant coverage not inferred from operation acceptance. No production Java, schema, route, source annotation or gate change. Feature Freeze ACTIVE; production HOLD.
 
 See [actual eight-operation evidence](RM-FAS-TASKS-FINAL.11.md). Existing 59 scenario baseline and normative variants unchanged.
+
+
+## FINAL.12-RQ actual evidence
+
+Four BSR-TASK-02 same-owner commit orders and separate T00/restore evidence accepted at `fbfc9f5ebe1417b7f052ba715346a7c47ecd1986`; [actual report](RM-FAS-TASKS-FINAL.12.md). BSR-TASK-01/02 full variant reconciliation remains PARTIAL; no change to normative 59-scenario baseline.
