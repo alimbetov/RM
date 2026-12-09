@@ -1205,6 +1205,36 @@ class IamNativeHttpQualificationTest {
         }
 
         String mine=taskPath+"/overdue";
+        var overdueBefore=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        var managedFirst=mapper.readTree(mvc.perform(get(overdue).secure(true).cookie(owner)
+            .param("dateFrom",from).param("dateTo",to).param("limit","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()))
+            .andExpect(jsonPath("$.nextCursor.actorId").doesNotExist())
+            .andExpect(jsonPath("$.nextCursor.tenantId").doesNotExist())
+            .andReturn().getResponse().getContentAsString());
+        var managedCursor=managedFirst.get("nextCursor");
+        var managedNext=mapper.readTree(mvc.perform(get(overdue).secure(true).cookie(owner)
+            .param("dateFrom",from).param("dateTo",to).param("limit","1")
+            .param("afterDueAt",managedCursor.get("afterDueAt").asText())
+            .param("afterTaskId",managedCursor.get("afterTaskId").asText()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].taskId").value(secondId))
+            .andReturn().getResponse().getContentAsString());
+        for(var point:java.util.List.of(managedFirst.get("items").get(0),managedNext.get("items").get(0))){
+            UUID task=UUID.fromString(point.get("taskId").asText());
+            assertThat(point.get("sourceVersion").asLong()).isEqualTo(jdbc.queryForObject(
+                "SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",Long.class,tenant,task));
+            assertThat(java.time.Instant.parse(point.get("dueAt").asText())).isEqualTo(jdbc.queryForObject(
+                "SELECT due_at FROM crm.task_item WHERE tenant_id=? AND id=?",java.sql.Timestamp.class,tenant,task).toInstant());
+        }
+        mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to)
+            .param("afterDueAt",pastDue.toString())).andExpect(status().isBadRequest());
+        mvc.perform(get(mine).secure(true).cookie(employee).param("afterTaskId",firstTaskId.toString()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(mine).secure(true).cookie(employee).param("afterDueAt",pastDue.toString()))
+            .andExpect(status().isBadRequest());
+        NativeBusinessInvariantEvidence.unchanged(jdbc,overdueBefore,"Tasks overdue cursor and SQL parity");
         var signals=mapper.readTree(mvc.perform(get(mine).secure(true).cookie(employee).param("limit","1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].taskId").value(firstTaskId.toString()))
             .andExpect(jsonPath("$.nextCursor.actorId").doesNotExist())
@@ -1468,6 +1498,10 @@ class IamNativeHttpQualificationTest {
         mvc.perform(write(post(item+"/stop"),owner,ownerCsrf).content(stop.replace(employeeId.toString(),ownerId.toString())))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
         NativeBusinessInvariantEvidence.unchanged(jdbc,stopCommitted,"Tasks stop replay and wrong assignee");
+        assertRecoveryCommandGrantFence(tenant,firstTaskId,item+"/stop",false,stop,"BLOCKED","BLOCKED",2,
+            "stop_recovery",owner,ownerCsrf,root+"/roles/"+managerRole+"/permissions/");
+        assertManagementReadGrantFence(tenant,queue,managerList,taskPath+"/manager/queue",overdue,from,to,
+            owner,ownerCsrf,root+"/roles/"+managerRole+"/permissions/");
         mvc.perform(write(post(item+"/requeue"),owner,ownerCsrf)
             .content("{\"expectedVersion\":1,\"requestKey\":\"stale_queue\"}")).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TASK_STALE_VERSION"));
@@ -1479,6 +1513,9 @@ class IamNativeHttpQualificationTest {
             .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
         NativeBusinessInvariantEvidence.unchanged(jdbc,requeueCommitted,"Tasks recovery requeue replay");
+        assertRecoveryCommandGrantFence(tenant,firstTaskId,item+"/requeue",false,
+            "{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}","QUEUED","REQUEUED",3,
+            "requeue_recovery",owner,ownerCsrf,root+"/roles/"+managerRole+"/permissions/");
         mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
         // FAS Tasks FINAL.2E: the ordinary management queue, not the recovery queue.
@@ -1506,6 +1543,9 @@ class IamNativeHttpQualificationTest {
             .content("{\"expectedVersion\":2,\"requestKey\":\"requeue_recovery\"}"))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_RECEIPT_SUPERSEDED"));
         NativeBusinessInvariantEvidence.unchanged(jdbc,recoveryAssigned,"Tasks recovery assignment replay and superseded requeue");
+        assertRecoveryCommandGrantFence(tenant,firstTaskId,item+"/assignee",true,
+            "{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":3,\"requestKey\":\"assign_recovery\"}",
+            "OPEN","ASSIGNED",4,"assign_recovery",owner,ownerCsrf,root+"/roles/"+managerRole+"/permissions/");
         mvc.perform(write(post(root+"/members/"+employeeId+"/restore"),owner,ownerCsrf)).andExpect(status().isNoContent());
         mvc.perform(get(taskPath+"/manager/queue").secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
@@ -1731,6 +1771,25 @@ class IamNativeHttpQualificationTest {
             .andExpect(jsonPath("$.assigneeUserId").value(employeeId.toString()));
         mvc.perform(write(post(tasksRoot+"/"+pending+"/start"),employee,employeeCsrf)
             .content("{\"expectedVersion\":2,\"requestKey\":\"rehired_old_task_denied\"}")).andExpect(status().isForbidden());
+        // Fresh working grants and a new reporting line do not grant owner recovery authority.
+        var afterRehireRecovery=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        String leftRecovery=queue+"/"+pending;
+        mvc.perform(get(queue).secure(true).cookie(employee)).andExpect(status().isForbidden());
+        mvc.perform(write(post(leftRecovery+"/stop"),employee,employeeCsrf)
+            .content("{\"expectedAssigneeUserId\":\""+ownerId+"\",\"expectedVersion\":2,\"requestKey\":\"rehire_stop_denied\"}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(post(leftRecovery+"/requeue"),employee,employeeCsrf)
+            .content("{\"expectedVersion\":0,\"requestKey\":\"left_requeue_001\"}"))
+            .andExpect(status().isForbidden());
+        String leftAssignBody="{\"assigneeUserId\":\""+ownerId+"\",\"expectedVersion\":1,\"requestKey\":\"left_assign_001\"}";
+        mvc.perform(write(put(leftRecovery+"/assignee"),employee,employeeCsrf).content(leftAssignBody))
+            .andExpect(status().isForbidden());
+        mvc.perform(write(put(leftRecovery+"/assignee"),owner,ownerCsrf).content(leftAssignBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+            .andExpect(jsonPath("$.assigneeUserId").value(ownerId.toString()));
+        mvc.perform(get(queue).secure(true).cookie(owner).param("assigneeUserId",employeeId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,afterRehireRecovery,"Tasks rehire does not revive recovery authority");
 
         // CRM -> linked task -> execution, using the recovered interaction and current reporting line.
         String followupBody=mapper.writeValueAsString(java.util.Map.of("title","Review order",
@@ -1834,6 +1893,19 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get(secondRoot+"/tasks/manager/queue").secure(true).cookie(owner))
             .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(secondRoot+"/iam/responsibility/tasks").secure(true).cookie(owner)
+            .param("assigneeUserId",employeeId.toString())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(0));
+        // A client cursor is only a position, never a transferable permission.
+        mvc.perform(get(secondRoot+"/tasks/overdue").secure(true).cookie(owner).param("limit","1")
+            .param("afterDueAt",pastDue.toString()).param("afterTaskId",firstTaskId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(secondRoot+"/tasks/manager/overdue").secure(true).cookie(owner)
+            .param("dateFrom",from).param("dateTo",to).param("afterDueAt",pastDue.toString())
+            .param("afterTaskId",firstTaskId.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get(secondRoot+"/tasks/manager").secure(true).cookie(owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         for(String foreignRead:java.util.List.of(foreignTask,foreignTask+"/history"))
             mvc.perform(get(foreignRead).secure(true).cookie(owner))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
@@ -1867,6 +1939,10 @@ class IamNativeHttpQualificationTest {
             mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isForbidden());
             var oidcTask=taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey);
             assertThat(taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey)).isEqualTo(oidcTask);
+            var peerQueueTask=taskService.create(oidc,tenant,"Review order",employeeId,deadline,"paired_oidc_queue_001");
+            var peerQueued=taskService.requeue(oidc,tenant,peerQueueTask.id(),peerQueueTask.version(),"paired_oidc_requeue_001");
+            assertThat(peerQueued.state()).isEqualTo(kz.rm.tasks.TaskState.QUEUED);
+            assertThat(taskService.scopedManagerQueue(oidc,tenant,100,null).items()).contains(peerQueued);
             String transferredDetail=tasksRoot+"/manager/"+oidcTask.id();
             // Neither creator nor current supervisor: no managed point/history access.
             var beforeTransferRead=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
@@ -1881,6 +1957,10 @@ class IamNativeHttpQualificationTest {
             mvc.perform(get(tasksRoot+"/manager/"+pending).secure(true).cookie(owner))
                 .andExpect(status().isOk());
             NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTransferRead,"Tasks current manager scope before hierarchy transfer");
+            mvc.perform(get(tasksRoot+"/manager/queue").secure(true).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.id == '"+peerQueued.id()+"')]").isEmpty());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,beforeTransferRead,"Tasks peer-manager queue isolation");
             mvc.perform(write(put(line),owner,ownerCsrf)
                 .content("{\"managerUserId\":\""+ownerId+"\",\"expectedVersion\":6}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(7));
@@ -1895,6 +1975,10 @@ class IamNativeHttpQualificationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '"+oidcTask.id()+"')]").isNotEmpty());
             NativeBusinessInvariantEvidence.unchanged(jdbc,afterTransferRead,"Tasks current manager scope after hierarchy transfer");
+            mvc.perform(get(tasksRoot+"/manager/queue").secure(true).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.id == '"+peerQueued.id()+"')]").isEmpty());
+            NativeBusinessInvariantEvidence.unchanged(jdbc,afterTransferRead,"Tasks queued peer ownership does not transfer with former assignee");
             org.assertj.core.api.Assertions.assertThatThrownBy(()->taskService.create(oidc,tenant,"Review order",employeeId,deadline,oidcKey))
                 .isInstanceOf(SecurityException.class);
             mvc.perform(write(post(tasksRoot),owner,ownerCsrf).content(newTask)).andExpect(status().isOk());
@@ -2098,6 +2182,54 @@ class IamNativeHttpQualificationTest {
         if(Boolean.getBoolean("rm.radar.r5.native")){
             assertRadarProjectionVersions(tenant);
             System.out.println("RADAR_R5_NATIVE_LIFECYCLE projection-enabled PASS");
+        }
+    }
+
+    private void assertRecoveryCommandGrantFence(UUID tenant,UUID taskId,String route,boolean assignment,
+            String body,String state,String action,long version,String key,Cookie owner,Cookie csrf,String grantRoot) throws Exception {
+        assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+            String.class,tenant,taskId)).isEqualTo(state);
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",
+            Long.class,tenant,taskId)).isEqualTo(version);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?
+                AND request_key=? AND action_code=? AND new_version=?
+            """,Long.class,tenant,taskId,key,action,version)).isEqualTo(1L);
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ")){
+            String grant=grantRoot+permission;
+            mvc.perform(write(delete(grant),owner,csrf)).andExpect(status().isNoContent());
+            try{
+                var revoked=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+                mvc.perform(write(assignment?put(route):post(route),owner,csrf).content(body))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                NativeBusinessInvariantEvidence.unchanged(jdbc,revoked,"Tasks recovery revoked "+permission+" "+route);
+            }finally{
+                mvc.perform(write(put(grant),owner,csrf)).andExpect(status().isNoContent());
+            }
+        }
+        var restored=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+        mvc.perform(write(assignment?put(route):post(route),owner,csrf).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.state").value(state))
+            .andExpect(jsonPath("$.version").value(version));
+        NativeBusinessInvariantEvidence.unchanged(jdbc,restored,"Tasks recovery restored exact replay");
+    }
+
+    private void assertManagementReadGrantFence(UUID tenant,String recovery,String managerList,String queue,
+            String overdue,String from,String to,Cookie owner,Cookie csrf,String grantRoot) throws Exception {
+        for(String permission:java.util.List.of("TASK_MANAGE","TASK_READ")){
+            String grant=grantRoot+permission;
+            mvc.perform(write(delete(grant),owner,csrf)).andExpect(status().isNoContent());
+            try{
+                var revoked=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+                for(String path:java.util.List.of(recovery,managerList,queue))
+                    mvc.perform(get(path).secure(true).cookie(owner))
+                        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                mvc.perform(get(overdue).secure(true).cookie(owner).param("dateFrom",from).param("dateTo",to))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                NativeBusinessInvariantEvidence.unchanged(jdbc,revoked,"Tasks managed reads revoked "+permission);
+            }finally{
+                mvc.perform(write(put(grant),owner,csrf)).andExpect(status().isNoContent());
+            }
         }
     }
 
