@@ -614,7 +614,75 @@ class SalesInventoryRbacQualificationTest {
                 assertThatThrownBy(confirm::run).isInstanceOf(SecurityException.class).hasMessage("Tenant RBAC permission denied");
                 assertThat(JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),id,c.location(),c.item())).isEqualTo(after);
             }
+            qualifyRemainingPairedPermissionRevocations(issuer);
         }
+    }
+
+    /**
+     * CORE-SAL-10 supporting role-permission evidence: each remaining paired
+     * grant is revoked in both actual PostgreSQL commit orders. The existing
+     * test above independently covers SALES_ORDER_CONFIRM. Warehouse-scope
+     * revocation under strict MVP mode is a different obligation.
+     */
+    private void qualifyRemainingPairedPermissionRevocations(JourneySignedActorFixture issuer) throws Exception {
+        for(var permission:List.of(DomainPermission.INVENTORY_RESERVE,
+                DomainPermission.SALES_ORDER_CANCEL,DomainPermission.INVENTORY_RELEASE,
+                DomainPermission.SALES_ORDER_FULFILL,DomainPermission.INVENTORY_FULFILL)){
+            for(boolean revokeFirst:List.of(false,true)){
+                Context c=context(10);
+                UUID id=order(c,3);
+                allow(c,DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.INVENTORY_RESERVE,
+                    DomainPermission.SALES_ORDER_CANCEL,DomainPermission.INVENTORY_RELEASE,
+                    DomainPermission.SALES_ORDER_FULFILL,DomainPermission.INVENTORY_FULFILL);
+                UUID role=jdbc.queryForObject("SELECT id FROM public.iam_tenant_role WHERE tenant_id=? AND role_code LIKE 'OPS_%'",
+                    UUID.class,c.tenant());
+                var owner=issuer.resolve(jdbc,users,c.owner());
+                var staff=issuer.resolve(jdbc,users,c.staff());
+                boolean confirming=permission==DomainPermission.INVENTORY_RESERVE;
+                boolean cancelling=permission==DomainPermission.SALES_ORDER_CANCEL || permission==DomainPermission.INVENTORY_RELEASE;
+                if(!confirming)assertThat(authenticatedCommands.confirm(staff,c.tenant(),id,c.location()).affectedLines()).isEqualTo(1);
+                String success=confirming?"CONFIRMED":cancelling?"CANCELLED":"COMPLETED";
+                Runnable command=()->{
+                    var result=confirming?authenticatedCommands.confirm(staff,c.tenant(),id,c.location()):
+                        cancelling?authenticatedCommands.cancel(staff,c.tenant(),id):authenticatedCommands.fulfill(staff,c.tenant(),id);
+                    assertThat(result.status()).isEqualTo(success);
+                    assertThat(result.affectedLines()).isEqualTo(1);
+                };
+                Runnable revoke=()->roles.revoke(owner,c.tenant(),role,permission);
+                var before=pairedPermissionBusinessSnapshot(c,id);
+                var invoices=JourneySqlEvidence.invoices(jdbc,c.tenant());
+                PgCommitOrderEvidence.run(jdbc,transactionManager,revokeFirst?revoke:command,
+                    revokeFirst?command:revoke,revokeFirst?"Tenant RBAC permission denied":null);
+                if(revokeFirst){
+                    assertThat(pairedPermissionBusinessSnapshot(c,id)).isEqualTo(before);
+                }
+                assertThat(status(c,id)).isEqualTo(revokeFirst?(confirming?"PLACED":"CONFIRMED"):success);
+                assertThat(scalar(c,"on_hand")).isEqualByComparingTo(!revokeFirst&&!confirming&&!cancelling?"7":"10");
+                assertThat(scalar(c,"reserved")).isEqualByComparingTo(revokeFirst?(confirming?"0":"3"):(confirming?"3":"0"));
+                assertThat(reservationCount(c,id,"ACTIVE")).isEqualTo(revokeFirst?(confirming?0:1):(confirming?1:0));
+                assertThat(reservationCount(c,id,"RELEASED")).isEqualTo(!revokeFirst&&cancelling?1:0);
+                assertThat(reservationCount(c,id,"FULFILLED")).isEqualTo(!revokeFirst&&!confirming&&!cancelling?1:0);
+                assertThat(fulfillmentMovementCount(c,id)).isEqualTo(!revokeFirst&&!confirming&&!cancelling?1:0);
+                assertThat(eventCount(c,id,"CONFIRMED")).isEqualTo(confirming&&revokeFirst?0:1);
+                assertThat(eventCount(c,id,"CANCELLED")).isEqualTo(!revokeFirst&&cancelling?1:0);
+                assertThat(eventCount(c,id,"COMPLETED")).isEqualTo(!revokeFirst&&!confirming&&!cancelling?1:0);
+                if(revokeFirst)CheckoutCanonicalEvidence.assertAbsent(jdbc,c.tenant(),id,success);
+                else CheckoutCanonicalEvidence.assertStatus(jdbc,c.tenant(),id,success);
+                assertThat(JourneySqlEvidence.invoices(jdbc,c.tenant())).isEqualTo(invoices);
+                var after=pairedPermissionBusinessSnapshot(c,id);
+                assertThatThrownBy(command::run).isInstanceOf(SecurityException.class)
+                    .hasMessage("Tenant RBAC permission denied");
+                assertThat(pairedPermissionBusinessSnapshot(c,id)).isEqualTo(after);
+                System.out.printf("CORE-SAL-10 paired permission %s revokeFirst=%s SQL oracle PASS%n",permission,revokeFirst);
+            }
+        }
+    }
+
+    private List<Object> pairedPermissionBusinessSnapshot(Context c,UUID orderId) {
+        return List.of(JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),orderId,c.location(),c.item()),
+            jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? ORDER BY id",
+                c.tenant(),orderId),
+            jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",c.tenant()));
     }
 
     @Test void postgresSalesConfirmationFencesActualMembershipSuspension() throws Exception {
