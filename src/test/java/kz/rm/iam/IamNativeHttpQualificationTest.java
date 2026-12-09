@@ -769,7 +769,8 @@ class IamNativeHttpQualificationTest {
     }
 
     private Cookie registeredSession(String source) throws Exception {
-        String email="fc-http-"+UUID.randomUUID()+"@example.kz",password="long http password 123";
+        // Positive fixtures must not randomly collide with an exhausted subject bucket.
+        String email=unusedLifecycleMailbox(-1),password="long http password 123";
         emails.registerNativeEmail(email);
         var proof=jdbc.query("""
             SELECT c.id,c.token_envelope FROM public.iam_email_verification_challenge c
