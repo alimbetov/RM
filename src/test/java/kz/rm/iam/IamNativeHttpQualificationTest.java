@@ -2134,6 +2134,88 @@ class IamNativeHttpQualificationTest {
                 WHERE tenant_id=? AND task_id=? AND generation=1
                 """,String.class,tenant,UUID.fromString(reconcileId))).isEqualTo("NOT_APPLICABLE");
         }
+        // BSR-TASK-02: real CRM source cancellation and linked task commands,
+        // with both committed orders on PostgreSQL. Use the same admitted owner
+        // to exercise the shared authorization fence, not an artificial SQL lock.
+        if(NativeBusinessInvariantEvidence.postgres(jdbc)){
+            for(boolean assignCommand:java.util.List.of(false,true)){
+                for(boolean crmFirst:java.util.List.of(false,true)){
+                    String variant="bsr_t02_"+(assignCommand?"assign":"complete")+"_"+(crmFirst?"crm_first":"task_first");
+                    UUID source=UUID.fromString(mapper.readTree(mvc.perform(write(post(interactions),owner,ownerCsrf)
+                        .content(interactionBody.replace("offboard_crm_001",variant+"_crm")))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(0))
+                        .andReturn().getResponse().getContentAsString()).get("id").asText());
+                    String sourcePath=interactions+"/"+source;
+                    String assignee=assignCommand?employeeId.toString():ownerId.toString();
+                    String linkedBody=mapper.writeValueAsString(java.util.Map.of("title","Review order",
+                        "assigneeUserId",assignee,"dueAt",due,"requestKey",variant+"_create"));
+                    UUID task=UUID.fromString(mapper.readTree(mvc.perform(write(post(sourcePath+"/tasks"),owner,ownerCsrf)
+                        .content(linkedBody)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0))
+                        .andReturn().getResponse().getContentAsString()).get("id").asText());
+                    String target=tasksRoot+"/"+task;
+                    if(!assignCommand)
+                        mvc.perform(write(post(target+"/start"),owner,ownerCsrf)
+                            .content(mapper.writeValueAsString(java.util.Map.of("expectedVersion",0,"requestKey",variant+"_start"))))
+                            .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+                    long expected=assignCommand?0L:1L;
+                    String state=assignCommand?"OPEN":"COMPLETED";
+                    String action=assignCommand?"ASSIGNED":"COMPLETED";
+                    String body=assignCommand
+                        ?mapper.writeValueAsString(java.util.Map.of("expectedVersion",expected,"requestKey",variant+"_command",
+                            "assigneeUserId",ownerId.toString()))
+                        :mapper.writeValueAsString(java.util.Map.of("expectedVersion",expected,"requestKey",variant+"_command"));
+                    java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> cancelSource=()->
+                        mvc.perform(write(post(sourcePath+"/cancel"),owner,ownerCsrf)
+                            .content("{\"expectedVersion\":0}")).andExpect(status().isOk())
+                            .andExpect(jsonPath("$.status").value("CANCELLED")).andReturn();
+                    java.util.concurrent.Callable<org.springframework.test.web.servlet.MvcResult> taskCommand=()->
+                        mvc.perform(write(assignCommand?put(target+"/assignee"):post(target+"/complete"),owner,ownerCsrf)
+                            .content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value(state))
+                            .andExpect(jsonPath("$.version").value((int)(expected+1))).andReturn();
+                    var raceResult=crmFirst?orderedNativeHttpRace(cancelSource,taskCommand,false)
+                        :orderedNativeHttpRace(taskCommand,cancelSource,false);
+                    assertThat(raceResult.getResponse().getStatus()).isEqualTo(200);
+                    assertThat(jdbc.queryForObject("SELECT status FROM crm.customer_interaction WHERE tenant_id=? AND id=?",
+                        String.class,tenant,source)).isEqualTo("CANCELLED");
+                    assertThat(jdbc.queryForObject("SELECT row_version FROM crm.customer_interaction WHERE tenant_id=? AND id=?",
+                        Long.class,tenant,source)).isEqualTo(1L);
+                    UUID cancellationEvent=jdbc.queryForObject("""
+                        SELECT id FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?
+                          AND action_code='CANCELLED' AND previous_version=0 AND new_version=1
+                        """,UUID.class,tenant,source);
+                    assertThat(cancellationEvent).isNotNull();
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?",
+                        Long.class,tenant,source)).isEqualTo(2L);
+                    assertThat(jdbc.queryForObject("SELECT status FROM crm.task_item WHERE tenant_id=? AND id=?",
+                        String.class,tenant,task)).isEqualTo(state);
+                    assertThat(jdbc.queryForObject("SELECT row_version FROM crm.task_item WHERE tenant_id=? AND id=?",
+                        Long.class,tenant,task)).isEqualTo(expected+1);
+                    assertThat(jdbc.queryForObject("SELECT assignee_user_id FROM crm.task_item WHERE tenant_id=? AND id=?",
+                        UUID.class,tenant,task)).isEqualTo(ownerId);
+                    assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=? AND action_code=?
+                          AND request_key=? AND new_version=?
+                        """,Long.class,tenant,task,action,variant+"_command",expected+1)).isEqualTo(1L);
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=? AND task_id=?",
+                        Long.class,tenant,task)).isEqualTo(expected+2);
+                    assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM crm.task_crm_followup WHERE tenant_id=? AND task_id=? AND interaction_id=?
+                        """,Long.class,tenant,task,source)).isEqualTo(1L);
+                    var stable=NativeBusinessInvariantEvidence.capture(jdbc,tenant,false);
+                    taskCommand.call();
+                    mvc.perform(write(post(sourcePath+"/cancel"),owner,ownerCsrf)
+                        .content("{\"expectedVersion\":0}")).andExpect(status().isConflict());
+                    mvc.perform(get(target+"/crm-link").secure(true).cookie(owner)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.interactionId").value(source.toString()));
+                    NativeBusinessInvariantEvidence.unchanged(jdbc,stable,"BSR-TASK-02 committed replay "+variant);
+                    assertThat(jdbc.queryForObject("""
+                        SELECT id FROM crm.customer_interaction_event WHERE tenant_id=? AND interaction_id=?
+                          AND action_code='CANCELLED'
+                        """,UUID.class,tenant,source)).isEqualTo(cancellationEvent);
+                    System.out.println("BSR_TASK_02_COMMIT_ORDER "+variant+" PASS");
+                }
+            }
+        }
         // F2.2A/B: actual employee commands commit before waiting offboard.
         if(NativeBusinessInvariantEvidence.postgres(jdbc)){
             UUID xdRaceTask=UUID.fromString(mapper.readTree(mvc.perform(write(post(tasksRoot),owner,ownerCsrf)
