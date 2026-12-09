@@ -543,6 +543,19 @@
       "decision": "EXECUTE_REQUIRED"
     },
     {
+      "path": ".github/workflows/rm-unified-pg-shadow.yml",
+      "reviewedBlob": "a499527af801de7a7231120cb21e105fc38f22bc",
+      "domainHint": "CI",
+      "mandatoryRelease": false,
+      "directReview": [
+        "SHADOW_FULL_PG_EXECUTION_ONLY",
+        "ISOLATED_POSTGRESQL_17",
+        "SHADOW_EVIDENCE_SEAL_NOT_ADMITTED"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED"
+    },
+    {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",
       "reviewedBlob": "ec6c84beba3d332bc413683232af595c349192eb",
       "domainHint": "FILES",
