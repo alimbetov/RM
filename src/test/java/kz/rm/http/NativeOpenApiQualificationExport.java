@@ -195,6 +195,18 @@ public final class NativeOpenApiQualificationExport {
                 require(frozen.containsKey(candidateKey),"Candidate absent from Native inventory "+candidateKey);
                 require(!reviewed.containsKey(candidateKey),"Candidate collides with reviewed contract "+candidateKey);
                 var candidate=map(method.getValue());
+                // Only these three existing analytical reads have been explicitly reviewed.
+                // The rest of the Intelligence candidate document stays in the candidate gate.
+                if(file.equals("rm-native-intelligence-v1.openapi.json")&&reviewedMetric(candidateKey)){
+                    require("REVIEWED_DOCUMENT".equals(candidate.get("x-rm-contract-status")),
+                        "Missing reviewed analytical contract "+candidateKey);
+                    for(var definition:definitions.entrySet()){
+                        Object old=schemas.putIfAbsent(definition.getKey(),definition.getValue());
+                        require(old==null||old.equals(definition.getValue()),"Analytical schema collision "+definition.getKey());
+                    }
+                    require(reviewed.put(candidateKey,candidate)==null,"Duplicate reviewed analytical route "+candidateKey);
+                    continue;
+                }
                 require("SOURCE_RECONCILED_CANDIDATE".equals(candidate.get("x-rm-contract-status")),"Unexpected candidate status "+candidateKey);
                 require(sourceCandidates.put(candidateKey,candidate)==null,"Duplicate candidate "+candidateKey);
                 candidateSchemas.put(candidateKey,definitions);
@@ -239,6 +251,13 @@ public final class NativeOpenApiQualificationExport {
                 require(frozen.get(key).equals("SESSION"),"Reviewed security needs explicit reconciliation "+key);
                 require(!manual.containsKey("security")||manual.get("security").equals(List.of(obj("nativeSession",List.of()))),
                     "Reviewed session override mismatch "+key);
+            }
+            if(reviewedMetric(key)){
+                require(manual!=null,"Missing reviewed analytical operation "+key);
+                // Expand the local schema refs for recursive field, requiredness, enum and format checks.
+                // Retain the authored refs in the actual exported document.
+                verifyCrmContract(key,map(expandReviewedRefs(manual,schemas,new HashSet<>())),inferred);
+                require(manual.containsKey("x-rm-domain-admission"),"Missing analytical permission scope "+key);
             }
             if(Set.of("TaskController","TaskCrmController","TaskManagementController","TaskReadModelController","TaskResponsibilityController")
                     .contains(e.getValue().getBeanType().getSimpleName())){
@@ -939,6 +958,30 @@ public final class NativeOpenApiQualificationExport {
                 require(keys.add(p.get("in")+" "+p.get("name")+" "+p.get("required")),"Duplicate Tasks binding");
         }
         return keys;
+    }
+
+    private static boolean reviewedMetric(String key){
+        return Set.of("POST /api/v1/tenants/{tenantId}/intelligence/metrics/query",
+            "POST /api/v1/tenants/{tenantId}/intelligence/metrics/window",
+            "POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard").contains(key);
+    }
+    private static Object expandReviewedRefs(Object node,Map<String,Object> definitions,Set<String> active){
+        if(node instanceof Map<?,?>){
+            var source=map(node);
+            if(source.get("$ref") instanceof String ref){
+                require(ref.startsWith(REF)&&source.size()==1,"Unsupported reviewed analytical reference "+ref);
+                String name=ref.substring(REF.length());
+                require(definitions.containsKey(name)&&active.add(name),"Missing or cyclic analytical schema "+name);
+                try{return expandReviewedRefs(definitions.get(name),definitions,active);}
+                finally{active.remove(name);}
+            }
+            var result=new LinkedHashMap<String,Object>();
+            source.forEach((k,value)->result.put(k,expandReviewedRefs(value,definitions,active)));
+            return result;
+        }
+        if(node instanceof List<?> values)
+            return values.stream().map(value->expandReviewedRefs(value,definitions,active)).toList();
+        return node;
     }
 
     private static void verifyCrmContract(String key,Map<String,Object> manual,Map<String,Object> inferred){

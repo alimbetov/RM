@@ -638,8 +638,49 @@ class IamNativeHttpQualificationTest {
             .andExpect(status().isBadRequest());
         mvc.perform(write(put(currency+"/allowed/USD/PURCHASE"),session,fresh).content("{\"enabled\":false,\"expectedVersion\":2}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.rowVersion").value(3));
+        // Read the complete persisted policy and all allowlist rows, not only count/version.
+        var policySql=jdbc.queryForList("""
+            SELECT tenant_id,accounting_currency,market_country,public_price_currency,status,row_version
+            FROM public.tenant_currency_policy WHERE tenant_id=?
+            """,tenant);
+        var allowedSql=jdbc.queryForList("""
+            SELECT trim(currency_code) AS currency,purpose,state FROM public.tenant_allowed_currency
+            WHERE tenant_id=? ORDER BY purpose,currency_code
+            """,tenant);
+        var policyEvents=jdbc.queryForList("SELECT * FROM public.tenant_currency_policy_event WHERE tenant_id=? ORDER BY revision_no",tenant);
+        var currencyMapper=new tools.jackson.databind.ObjectMapper();
+        var policyRead=currencyMapper.readTree(mvc.perform(get(currency).secure(true).cookie(session))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(policySql).hasSize(1);
+        var policyRow=policySql.getFirst();
+        assertThat(policyRead.path("tenantId").asText()).isEqualTo(tenant.toString());
+        assertThat(policyRead.path("accountingCurrency").asText()).isEqualTo(policyRow.get("accounting_currency").toString().trim());
+        assertThat(policyRead.path("marketCountry").asText()).isEqualTo(policyRow.get("market_country").toString().trim());
+        assertThat(policyRead.path("publicPriceCurrency").asText()).isEqualTo(policyRow.get("public_price_currency").toString().trim());
+        assertThat(policyRead.path("status").asText()).isEqualTo(policyRow.get("status").toString());
+        assertThat(policyRead.path("rowVersion").asLong()).isEqualTo(((Number)policyRow.get("row_version")).longValue());
+        var allowedRead=currencyMapper.readTree(mvc.perform(get(currency+"/allowed").secure(true).cookie(session))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(allowedRead.size()).isEqualTo(allowedSql.size());
+        for(int i=0;i<allowedSql.size();i++){
+            for(String field:java.util.List.of("currency","purpose","state"))
+                assertThat(allowedRead.get(i).path(field).asText()).isEqualTo(allowedSql.get(i).get(field).toString());
+        }
         String foreign="/api/v1/tenants/"+UUID.randomUUID()+"/organization";
-        mvc.perform(get(foreign+"/currency-policy").secure(true).cookie(session)).andExpect(status().isForbidden());
+        for(String suffix:java.util.List.of("","/allowed")){
+            mvc.perform(get(currency+suffix).secure(true)).andExpect(status().isUnauthorized());
+            mvc.perform(get(foreign+"/currency-policy"+suffix).secure(true).cookie(session)).andExpect(status().isForbidden());
+        }
+        assertThat(jdbc.queryForList("""
+            SELECT tenant_id,accounting_currency,market_country,public_price_currency,status,row_version
+            FROM public.tenant_currency_policy WHERE tenant_id=?
+            """,tenant)).isEqualTo(policySql);
+        assertThat(jdbc.queryForList("""
+            SELECT trim(currency_code) AS currency,purpose,state FROM public.tenant_allowed_currency
+            WHERE tenant_id=? ORDER BY purpose,currency_code
+            """,tenant)).isEqualTo(allowedSql);
+        assertThat(jdbc.queryForList("SELECT * FROM public.tenant_currency_policy_event WHERE tenant_id=? ORDER BY revision_no",tenant))
+            .isEqualTo(policyEvents);
         mvc.perform(get(foreign+"/locations/"+id).secure(true).cookie(session)).andExpect(status().isForbidden());
         mvc.perform(put(currency+"/allowed/USD/PURCHASE").secure(true).cookie(session).header("Origin",ORIGIN)
             .contentType("application/json").content("{\"enabled\":true,\"expectedVersion\":3}"))
@@ -5189,6 +5230,27 @@ class IamNativeHttpQualificationTest {
         assertThat(a.get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedOrders);
         assertThat(b.get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedAmount);
         assertThat(history.path("points").get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedOrders);
+        // Independent owner-table comparisons for all three existing BOOKED HTTP operations.
+        var directOrders=mapper.readTree(mvc.perform(write(post(metrics+"/query"),owner,oc).content(scope))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var directAmount=mapper.readTree(mvc.perform(write(post(metrics+"/query"),owner,oc).content(amount))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(directOrders.path("value").decimalValue()).isEqualByComparingTo(expectedOrders);
+        assertThat(directAmount.path("value").decimalValue()).isEqualByComparingTo(expectedAmount);
+        assertThat(directAmount.path("currency").asText()).isEqualTo("KZT");
+        String amountWindow="{\"scope\":"+amount+",\"anchors\":"+anchors+"}";
+        var amountHistory=mapper.readTree(mvc.perform(write(post(metrics+"/window"),owner,oc).content(amountWindow))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(amountHistory.path("points").get(0).path("result").path("value").decimalValue()).isEqualByComparingTo(expectedAmount);
+        assertThat(amountHistory.path("points").get(1).path("result").path("value").isNull()).isTrue();
+        mvc.perform(write(post(metrics+"/query"),buyer,bc).content(amount)).andExpect(status().isForbidden());
+        mvc.perform(write(post(metrics+"/window"),buyer,bc).content(amountWindow)).andExpect(status().isForbidden());
+        mvc.perform(write(post(metrics+"/query"),owner,oc).content(scope.replace("BOOKED_ORDERS","BOOKED_AMOUNT")))
+            .andExpect(status().isBadRequest());
+        String foreignMetrics="/api/v1/tenants/"+UUID.randomUUID()+"/intelligence/metrics";
+        mvc.perform(write(post(foreignMetrics+"/query"),owner,oc).content(amount)).andExpect(status().isForbidden());
+        mvc.perform(write(post(foreignMetrics+"/window"),owner,oc).content(amountWindow)).andExpect(status().isForbidden());
+        mvc.perform(write(post(foreignMetrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isForbidden());
         for(var points:java.util.List.of(a,b)){
             assertThat(points.get(0).path("result").path("quality").asText()).isEqualTo("PARTIAL");
             assertThat(points.get(1).path("result").path("value").isNull()).isTrue();
@@ -5223,6 +5285,8 @@ class IamNativeHttpQualificationTest {
         try{
             var revoked=NativeBusinessInvariantEvidence.capture(jdbc,tenant,true);
             mvc.perform(write(post(metrics+"/window"),owner,oc).content(window)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/query"),owner,oc).content(amount)).andExpect(status().isForbidden());
+            mvc.perform(write(post(metrics+"/window"),owner,oc).content(amountWindow)).andExpect(status().isForbidden());
             mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(dashboard)).andExpect(status().isForbidden());
             mvc.perform(write(post(metrics+"/query"),owner,oc).content(stock)).andExpect(status().isOk());
             mvc.perform(write(post(metrics+"/dashboard"),owner,oc).content(mixed)).andExpect(status().isForbidden());

@@ -3,7 +3,7 @@
   "info": {
     "title": "RM Native Intelligence, Customer and Warehouse Analytics",
     "version": "1.0.0-qualification",
-    "description": "Source-reconciled candidate. Native Session, CSRF for analytical POST and domain/tenant/warehouse authorization remain mandatory. Response quality, nullability, exact numerical and JSON serialization and error mappings require existing analytical HTTP qualification. No production admission."
+    "description": "Three metrics POST contracts reviewed; remaining intelligence operations are source-reconciled candidates. Native Session, CSRF, tenant/permission/warehouse admission. No FAS or production admission inferred."
   },
   "security": [
     {
@@ -976,6 +976,23 @@
               "type": "string"
             },
             "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -997,22 +1014,110 @@
                   "$ref": "#/components/schemas/IntMetricResult"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
             }
           },
           "400": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Invalid DTO, scope, period, dates or input; INVALID_REQUEST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Missing or invalid native session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Denied tenant, permission, warehouse scope or CSRF/Origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable where applicable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "default": {
-            "description": "Other applicable domain or transport errors"
+            "description": "Other typed error; inspect Problem.code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         },
-        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+        "x-rm-contract-status": "REVIEWED_DOCUMENT",
+        "x-rm-domain-admission": "Current tenant membership and metric-specific domain permission; BOOKED requires SALES_ORDER_READ; non-BOOKED requires explicit warehouse scope and applicable permission.",
+        "description": "Qualification-only read. Native session and trusted Origin/CSRF. BOOKED is a placed order cohort, not paid revenue or cash flow. BOOKED scope excludes region and warehouses; monetary metrics require currency, nonmonetary metrics forbid it. Explicit distinct warehouses required for non-BOOKED; SKU required for SKU_QUANTITY. No writes, decision execution or production admission."
       }
     },
     "/api/v1/tenants/{tenantId}/intelligence/metrics/window": {
@@ -1036,6 +1141,23 @@
               "type": "string"
             },
             "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -1057,22 +1179,110 @@
                   "$ref": "#/components/schemas/IntMetricWindow"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
             }
           },
           "400": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Invalid DTO, scope, period, dates or input; INVALID_REQUEST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Missing or invalid native session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Denied tenant, permission, warehouse scope or CSRF/Origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable where applicable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "default": {
-            "description": "Other applicable domain or transport errors"
+            "description": "Other typed error; inspect Problem.code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         },
-        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+        "x-rm-contract-status": "REVIEWED_DOCUMENT",
+        "x-rm-domain-admission": "Current tenant membership and metric-specific domain permission; BOOKED requires SALES_ORDER_READ; non-BOOKED requires explicit warehouse scope and applicable permission.",
+        "description": "Qualification-only read. Native session and trusted Origin/CSRF. BOOKED is a placed order cohort, not paid revenue or cash flow. BOOKED scope excludes region and warehouses; monetary metrics require currency, nonmonetary metrics forbid it. Explicit distinct warehouses required for non-BOOKED; SKU required for SKU_QUANTITY. No writes, decision execution or production admission. Distinct resolved periods, input-order results, 1..12 anchors; dashboard has 1..3 scopes and shares sourceRevision/observedAt across the read snapshot."
       }
     },
     "/api/v1/tenants/{tenantId}/intelligence/metrics/dashboard": {
@@ -1096,6 +1306,23 @@
               "type": "string"
             },
             "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -1117,22 +1344,110 @@
                   "$ref": "#/components/schemas/IntDashboard"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
             }
           },
           "400": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Invalid DTO, scope, period, dates or input; INVALID_REQUEST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Missing or invalid native session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+            "description": "Denied tenant, permission, warehouse scope or CSRF/Origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable where applicable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           },
           "default": {
-            "description": "Other applicable domain or transport errors"
+            "description": "Other typed error; inspect Problem.code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         },
-        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+        "x-rm-contract-status": "REVIEWED_DOCUMENT",
+        "x-rm-domain-admission": "Current tenant membership and metric-specific domain permission; BOOKED requires SALES_ORDER_READ; non-BOOKED requires explicit warehouse scope and applicable permission.",
+        "description": "Qualification-only read. Native session and trusted Origin/CSRF. BOOKED is a placed order cohort, not paid revenue or cash flow. BOOKED scope excludes region and warehouses; monetary metrics require currency, nonmonetary metrics forbid it. Explicit distinct warehouses required for non-BOOKED; SKU required for SKU_QUANTITY. No writes, decision execution or production admission. Distinct resolved periods, input-order results, 1..12 anchors; dashboard has 1..3 scopes and shares sourceRevision/observedAt across the read snapshot."
       }
     },
     "/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern": {
@@ -2286,7 +2601,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Exact decimal or null when observation is missing; not paid revenue. Do not coerce null to zero."
           },
           "quality": {
             "type": "string",
@@ -2369,11 +2685,13 @@
           },
           "sourceRevision": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Source revision from the read snapshot."
           },
           "observedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Observation instant; shared by all points in a metric window/dashboard snapshot."
           }
         }
       },
@@ -2625,7 +2943,8 @@
               "type": "string",
               "format": "uuid"
             },
-            "maxItems": 100
+            "maxItems": 100,
+            "uniqueItems": true
           },
           "currency": {
             "anyOf": [
@@ -2645,7 +2964,8 @@
           "period",
           "anchor",
           "warehouses"
-        ]
+        ],
+        "additionalProperties": false
       },
       "IntEvidenceQuery": {
         "type": "object",
@@ -2755,13 +3075,15 @@
               "format": "date"
             },
             "minItems": 1,
-            "maxItems": 12
+            "maxItems": 12,
+            "uniqueItems": true
           }
         },
         "required": [
           "scope",
           "anchors"
-        ]
+        ],
+        "additionalProperties": false
       },
       "IntDashboardInput": {
         "type": "object",
@@ -2781,13 +3103,15 @@
               "format": "date"
             },
             "minItems": 1,
-            "maxItems": 12
+            "maxItems": 12,
+            "uniqueItems": true
           }
         },
         "required": [
           "scopes",
           "anchors"
-        ]
+        ],
+        "additionalProperties": false
       },
       "IntWindowPoint": {
         "type": "object",
@@ -3280,6 +3604,33 @@
             "enum": [
               "BLOCKED"
             ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
           }
         }
       }
