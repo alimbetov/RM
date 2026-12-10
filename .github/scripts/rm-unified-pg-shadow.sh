@@ -17,7 +17,7 @@ export SPRING_PROFILES_ACTIVE=test
 export SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=4 SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=1
 export JAVA_TOOL_OPTIONS='-Dspring.test.context.cache.maxSize=4'
 bash .github/scripts/test-rm-maven-preflight.sh
-bash .github/scripts/rm-maven-preflight.sh
+bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
 # One full Maven verify execution, with the existing Domain classpath retry contract.
 (
 # Generic PG qualification runs the dedicated QR-06B multi-JVM

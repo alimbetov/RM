@@ -15,11 +15,12 @@ n=$((n+1)); echo "$n" > "$MOCK_COUNT"
 mkdir target
 expected='-B -ntp'
 if [[ "$n" != 1 ]]; then expected+=' -U'; fi
-if [[ "${MOCK_PREFLIGHT_MODE:-test-compile}" == skip-tests ]]; then
-  expected+=' -DskipTests test'
-else
-  expected+=' test-compile'
-fi
+case "${MOCK_PREFLIGHT_MODE:-test-compile}" in
+  skip-tests) expected+=' -DskipTests test' ;;
+  verify-skip-tests) expected+=' -DskipTests verify' ;;
+  test-compile) expected+=' test-compile' ;;
+  *) exit 97 ;;
+esac
 [[ "$*" == "$expected" ]] || exit 99
 if [[ "$MOCK_MODE" == compile ]]; then
   echo '[ERROR] Compilation failure'; exit 7
@@ -69,4 +70,9 @@ run_case missing 9 1
 export MOCK_PREFLIGHT_MODE=skip-tests
 run_case recover 0 3
 run_case compile 7 1
-printf 'Maven preflight: 8/8 mock cases passed\n'
+export MOCK_PREFLIGHT_MODE=verify-skip-tests
+run_case recover 0 3
+run_case exhausted 8 4
+run_case compile 7 1
+run_case missing 9 1
+printf 'Maven preflight: 12/12 mock cases passed\n'

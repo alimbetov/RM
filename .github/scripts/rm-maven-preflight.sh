@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dependency/compile preflight only; never runs the qualification tests.
+# Dependency/compile/package preflight only; never runs the qualification tests.
 set -euo pipefail
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
 # Use the normal Maven lifecycle without forcing an unrelated clean-plugin download.
@@ -7,6 +7,7 @@ set -euo pipefail
 case "${1:-test-compile}" in
   test-compile) goals=(test-compile) ;;
   skip-tests) goals=(-DskipTests test) ;;
+  verify-skip-tests) goals=(-DskipTests verify) ;;
   *) echo "Unknown preflight mode: $1" >&2; exit 2 ;;
 esac
 if [[ "$#" -gt 1 || ! -f pom.xml ]]; then

@@ -77,7 +77,7 @@ jobs:
           cache: maven
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh
+        run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
       - name: Maven test (isolated PostgreSQL / test profile)
         env:
           SPRING_PROFILES_ACTIVE: test
@@ -230,7 +230,7 @@ jobs:
           cache: maven
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh
+        run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
       - name: Populate 200 synthetic IAM accounts, migrate in bounded batches, verify security
         env:
           SPRING_PROFILES_ACTIVE: test
