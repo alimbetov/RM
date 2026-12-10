@@ -3,9 +3,15 @@
 # Reviewed source: 3012b27bc5aa2a351347c608204558f99aa7caee, kms-r1-qualification.yml postgres-integration
 # and rm-qr07-r0-pg.yml qr07-full-postgresql-regression.
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 [[ "${RM_CI_SHADOW:-}" == 1 ]] || { echo 'Explicit RM_CI_SHADOW=1 required' >&2; exit 2; }
 : "${GITHUB_SHA:?exact checked-out SHA required}" "${RUNNER_TEMP:?temporary directory required}" "${PG_SERVICE_ID:?dedicated disposable PG container required}"
-[[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && -z "$(git status --porcelain)" ]] || { echo 'Clean exact-SHA checkout required' >&2; exit 2; }
+[[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo 'Exact SHA checkout required' >&2; exit 2; }
+dirty="$(git status --porcelain)"
+if [[ -n "$dirty" ]]; then
+  printf 'Clean exact-SHA checkout required; dirty paths:\n%s\n' "$dirty" >&2
+  exit 2
+fi
 [[ "${RM_TEST_DB_URL:-}" == jdbc:postgresql://localhost:5432/rm_test && "${RM_TEST_DB_USERNAME:-}" == rm && "${RM_TEST_DB_PASSWORD:-}" == rm_ci_only ]] || { echo 'Only dedicated local rm_test CI database allowed' >&2; exit 2; }
 [[ "$(docker inspect -f '{{.Config.Image}}' "$PG_SERVICE_ID")" == postgres:17 ]] || { echo 'Expected disposable postgres:17 container' >&2; exit 2; }
 docker port "$PG_SERVICE_ID" 5432/tcp | grep -Eq ':5432$'
@@ -51,6 +57,7 @@ mkdir -p target/qr07-full-pg
 cp "$RUNNER_TEMP/rm-unified-pg-shadow.log" target/qr07-full-pg/console.log
 printf '%s\n' "$GITHUB_SHA" > target/qr07-full-pg/exact-sha.txt
 docker cp docs/operations/RM-FINAL-SEC-GATE-DB-ROLE-QUALIFICATION.sql "${PG_SERVICE_ID}:/tmp/rm-role-gate.sql"
-docker exec "${PG_SERVICE_ID}" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -f /tmp/rm-role-gate.sql
+docker exec "${PG_SERVICE_ID}" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -f /tmp/rm-role-gate.sql 2>&1 | tee target/rm-pg-shard-role.log
+printf '%s\n' RM_SHARD_SQL_ROLE_GATE_PASS >> target/rm-pg-shard-role.log
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 python3 .github/scripts/rm_ci_pg_shard.py seal "$SHARD_ID"

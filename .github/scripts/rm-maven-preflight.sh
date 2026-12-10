@@ -14,7 +14,7 @@ if [[ "$#" -gt 1 || ! -f pom.xml ]]; then
   echo "Run preflight from the Maven project root" >&2
   exit 2
 fi
-for attempt in 1 2 3 4; do
+for attempt in 1 2 3 4 5 6; do
   rm -rf -- target
   update=()
   if [[ "$attempt" != 1 ]]; then update=(-U); fi
@@ -25,11 +25,13 @@ for attempt in 1 2 3 4; do
   else
     rc=$?
     cat "$log"
-    if [[ "$attempt" == 4 ]] || ! grep -Eiq 'Could not transfer artifact.*from/to central.*(status code: (429|502|503|504)|Too Many Requests \(429\)|Connection (reset|timed out)|Read timed out)' "$log"; then
+    if [[ "$attempt" == 6 ]] || ! grep -Eiq 'Could not transfer artifact.*from/to central.*(status code: (429|502|503|504)|Too Many Requests \(429\)|Connection (reset|timed out)|Read timed out)' "$log"; then
       exit "$rc"
     fi
-    delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-    echo "::warning::Maven Central transient transfer failure; retrying dependency preflight only in ${delay}s (attempt $attempt/4)"
+    base=$((30 * (1 << (attempt - 1))))
+    if (( base > 120 )); then base=120; fi
+    delay=$((base + RANDOM % 16))
+    echo "::warning::Maven Central transient transfer failure; retrying dependency preflight only in ${delay}s (attempt $attempt/6)"
     sleep "$delay"
   fi
 done

@@ -64,8 +64,9 @@ def inspect_shard(p, shard, files, sha):
     require(counts == p["expected"][shard], "Shard identity/outcome drift: " + shard)
     require(files.get("qr07-full-pg/exact-sha.txt", b"").decode().strip() == sha,
             "Shard SHA mismatch")
-    require(bool(files.get("qr07-full-pg/console.log")) and bool(files.get(ROLE)),
-            "Missing raw console or database-role evidence")
+    require(bool(files.get("qr07-full-pg/console.log")) and
+            files.get(ROLE, b"").splitlines()[-1:] == [b"RM_SHARD_SQL_ROLE_GATE_PASS"],
+            "Missing raw console or successful database-role evidence")
     native = {n for n in files if n.startswith("qr07-full-pg/native-openapi/")}
     require((shard == "pg-3") == bool(native), "Unexpected native export ownership")
     return suites, cases, counts

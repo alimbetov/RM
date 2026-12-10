@@ -31,6 +31,10 @@ fi
 if [[ "$MOCK_MODE" == recover || "$MOCK_MODE" == unavailable || "$MOCK_MODE" == timeout ]]; then
   [[ "$n" == 3 ]] && exit 0
 fi
+if [[ "$MOCK_MODE" == late-recover && "$n" == 6 ]]; then exit 0; fi
+if [[ "$MOCK_MODE" == noncentral ]]; then
+  echo '[ERROR] Could not transfer artifact p from/to other: status code: 429'; exit 10
+fi
 if [[ "$MOCK_MODE" == unavailable ]]; then
   echo '[ERROR] Could not transfer artifact p from/to central (https://repo.maven.apache.org/maven2): status code: 503'; exit 8
 fi
@@ -58,11 +62,12 @@ run_case() {
   while read -r delay; do
     (( delay >= base && delay <= base + 15 ))
     base=$((base*2))
+    if (( base > 120 )); then base=120; fi
   done < "$MOCK_DELAYS"
 }
 unset MOCK_PREFLIGHT_MODE
 run_case recover 0 3
-run_case exhausted 8 4
+run_case exhausted 8 6
 run_case compile 7 1
 run_case unavailable 0 3
 run_case timeout 0 3
@@ -72,7 +77,9 @@ run_case recover 0 3
 run_case compile 7 1
 export MOCK_PREFLIGHT_MODE=verify-skip-tests
 run_case recover 0 3
-run_case exhausted 8 4
+run_case exhausted 8 6
 run_case compile 7 1
 run_case missing 9 1
-printf 'Maven preflight: 12/12 mock cases passed\n'
+run_case late-recover 0 6
+run_case noncentral 10 1
+printf 'Maven preflight: 14/14 mock cases passed\n'

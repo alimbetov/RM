@@ -20,7 +20,7 @@ class ShardContractTests(unittest.TestCase):
             xml = ('<testsuite name="'+suite+'" tests="1" errors="0" failures="0" skipped="0">'
                    '<testcase classname="'+suite+'" name="test"/></testsuite>').encode()
             raw = {member:xml, "qr07-full-pg/exact-sha.txt":self.sha.encode(),
-                   "qr07-full-pg/console.log":b"BUILD SUCCESS", shard.ROLE:b"SQL OK"}
+                   "qr07-full-pg/console.log":b"BUILD SUCCESS", shard.ROLE:b"SQL OK\nRM_SHARD_SQL_ROLE_GATE_PASS\n"}
             if i == 3:
                 raw["qr07-full-pg/native-openapi/native.json"] = b"{}"
             counts = inspect(raw,"surefire-reports/")[2]
@@ -87,6 +87,11 @@ class ShardContractTests(unittest.TestCase):
     def test_missing_role_even_resealed(self):
         del self.archives["pg-2"][shard.ROLE]
         self.reseal("pg-2")
+        self.reject()
+
+    def test_missing_role_success_marker_even_resealed(self):
+        self.archives['pg-2'][shard.ROLE] = b'partial SQL output'
+        self.reseal('pg-2')
         self.reject()
 
     def test_missing_native_export_even_resealed(self):
