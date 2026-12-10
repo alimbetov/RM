@@ -550,7 +550,7 @@
     },
     {
       "path": ".github/workflows/rm-unified-pg-shadow.yml",
-      "reviewedBlob": "cf120ade6af836f58002942faeab37ded12ba6b1",
+      "reviewedBlob": "6f4eb6b872f2e08172478755756131a5477fca06",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -562,7 +562,8 @@
       "decision": "EXECUTE_REQUIRED",
       "preR13CLiveProjectionReviewedBlob": "d40fa9be22d763a7040289b8c9be1664f650db13",
       "preR13CH2VerifyPreflightReviewedBlob": "af802a2948178938039369e78fd9e74cb58034bc",
-      "preR13CCanonicalCutoverReviewedBlob": "536a8678cf681264354218edad8ad7f082a39258"
+      "preR13CCanonicalCutoverReviewedBlob": "536a8678cf681264354218edad8ad7f082a39258",
+      "preR14ThreeShardShadowReviewedBlob": "cf120ade6af836f58002942faeab37ded12ba6b1"
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",
