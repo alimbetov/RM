@@ -9,6 +9,9 @@ on:
       - '.github/scripts/rm_ci_single_pg_contract.py'
       - '.github/scripts/rm_ci_single_pg_live.py'
       - '.github/scripts/test_rm_ci_single_pg_live.py'
+      - '.github/workflows/kms-r1-qualification.yml'
+      - '.github/scripts/rm-maven-preflight.sh'
+      - '.github/scripts/test-rm-maven-preflight.sh'
   workflow_dispatch:
 permissions:
   contents: read

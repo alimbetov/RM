@@ -33,7 +33,7 @@ jobs:
         run: bash .github/scripts/test-rm-maven-preflight.sh
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh
+        run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
       - name: Maven test (H2 / dev profile)
         env:
           SPRING_PROFILES_ACTIVE: dev
