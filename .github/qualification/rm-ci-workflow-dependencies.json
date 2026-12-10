@@ -99,7 +99,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "35cc559d6d876662e22dde64c800f510ff62afa5",
+      "reviewedBlob": "5983004f84db8afda1166fa46051f79ea42a91d3",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -114,7 +114,8 @@
       "preSharedMavenPreflightReviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718",
       "preIntegratedRestQ1ReviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40",
       "preR13CMavenVerifyPreflightReviewedBlob": "dc33b0058fedf0cdfd4bda9dde62e9af851e249e",
-      "preR13CH2VerifyPreflightReviewedBlob": "7a2a7dfc0cd851b1645b63eee933d2bbe4b88057"
+      "preR13CH2VerifyPreflightReviewedBlob": "7a2a7dfc0cd851b1645b63eee933d2bbe4b88057",
+      "preR13CCanonicalCutoverReviewedBlob": "35cc559d6d876662e22dde64c800f510ff62afa5"
     },
     {
       "path": ".github/workflows/rm-ci-impact-shadow.yml",
@@ -208,7 +209,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "986d5ab46600937d2a2b1e37c516a7d0487f83ae",
+      "reviewedBlob": "17db52e7d990cf00b17367d9516fb29a4780996d",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -218,7 +219,8 @@
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
       "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
-      "preR13CLiveProjectionReviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515"
+      "preR13CLiveProjectionReviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515",
+      "preR13CCanonicalCutoverReviewedBlob": "986d5ab46600937d2a2b1e37c516a7d0487f83ae"
     },
     {
       "path": ".github/workflows/rm-fc40-order-execution-pg.yml",
@@ -358,7 +360,7 @@
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
-      "reviewedBlob": "ce9719074c742376d7a5276e5ba8956761cca325",
+      "reviewedBlob": "6dd77bbe64f1970e7aa5494ed017bc49eef76c5f",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": true,
       "workflowName": "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification",
@@ -368,7 +370,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preR13CCanonicalCutoverReviewedBlob": "ce9719074c742376d7a5276e5ba8956761cca325"
     },
     {
       "path": ".github/workflows/rm-qr08-r0-pg.yml",
@@ -547,7 +550,7 @@
     },
     {
       "path": ".github/workflows/rm-unified-pg-shadow.yml",
-      "reviewedBlob": "536a8678cf681264354218edad8ad7f082a39258",
+      "reviewedBlob": "cf120ade6af836f58002942faeab37ded12ba6b1",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -558,7 +561,8 @@
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
       "preR13CLiveProjectionReviewedBlob": "d40fa9be22d763a7040289b8c9be1664f650db13",
-      "preR13CH2VerifyPreflightReviewedBlob": "af802a2948178938039369e78fd9e74cb58034bc"
+      "preR13CH2VerifyPreflightReviewedBlob": "af802a2948178938039369e78fd9e74cb58034bc",
+      "preR13CCanonicalCutoverReviewedBlob": "536a8678cf681264354218edad8ad7f082a39258"
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",

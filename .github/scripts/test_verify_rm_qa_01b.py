@@ -281,6 +281,58 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         self.save()
         return gate.verify()
 
+    def test_single_pg_composition_counts_only_physical_reports(self):
+        # Historical fixture uses two physical archives. Merge their cases
+        # into one fixture; raw seal validation has separate contract tests.
+        self.assertEqual(self.verify_fixture(), 0)
+        old_manifest = json.loads(self.manifest_path.read_text())
+        sha = self.manifest["sha"]
+        domain = next(g for g in self.manifest["required"] if g["name"].startswith("RM Domain Security"))
+        qr = next(g for g in self.manifest["required"] if g["name"] == gate.RET04_WORKFLOW)
+        da = next(a for a in domain["artifacts"] if a["name"] == "kms-postgres-surefire")
+        qa = next(a for a in qr["artifacts"] if a["name"] == "qr07-full-pg-" + sha)
+        def roots(artifact):
+            with zipfile.ZipFile(io.BytesIO(self.artifact_bytes[artifact["id"]])) as z:
+                return {ET.fromstring(z.read(n)).get("name"): ET.fromstring(z.read(n))
+                        for n in z.namelist() if n.endswith(".xml")}
+        dr, qr_roots = roots(da), roots(qa)
+        added = added_skips = 0
+        for name, root in qr_roots.items():
+            if name not in dr:
+                dr[name] = root
+                added += int(root.get("tests"))
+                added_skips += int(root.get("skipped"))
+                continue
+            d = dr[name]
+            seen = {c.get("name") for c in d.findall("testcase")}
+            for c in root.findall("testcase"):
+                if c.get("name") not in seen:
+                    d.append(c)
+                    added += 1
+                    added_skips += int(c.find("skipped") is not None)
+            d.set("tests", str(len(d.findall("testcase"))))
+            d.set("skipped", str(sum(c.find("skipped") is not None for c in d.findall("testcase"))))
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as z:
+            for name, root in dr.items():
+                z.writestr("surefire-reports/TEST-" + name + ".xml", ET.tostring(root))
+        self.artifact_bytes[da["id"]] = output.getvalue()
+        old_qr = sum(int(r.get("tests")) for r in qr_roots.values())
+        old_qr_skips = sum(int(r.get("skipped")) for r in qr_roots.values())
+        qr["artifacts"].remove(qa)
+        self.manifest["evidenceProtocol"] = gate.SINGLE_PG_PROTOCOL
+        proof = {"sha": sha, "artifactId": da["id"], "countedFullExecutions": 1,
+                 "logicalConsumers": {"DOMAIN_FULL_PG": da["id"], "QR_FULL_PG": da["id"]}}
+        with mock.patch.object(gate, "verify_canonical_archive", return_value=proof) as check:
+            self.assertEqual(self.verify_fixture(), 0)
+            check.assert_called_once()
+        result = json.loads(self.manifest_path.read_text())
+        self.assertEqual(result["singlePgEvidence"]["physicalArtifactCount"], 20)
+        self.assertEqual(result["testCounts"]["tests"], old_manifest["testCounts"]["tests"] - old_qr + added)
+        self.assertEqual(result["testCounts"]["skipped"], old_manifest["testCounts"]["skipped"] - old_qr_skips + added_skips)
+        self.assertEqual(result["ret04DurableQualification"]["fullRegression"]["artifactId"], da["id"])
+        self.assertEqual(result["admission"], "HOLD")
+
     def test_archive_digest_mismatch_blocks_admission(self):
         artifact = self.manifest["required"][0]["artifacts"][0]
         self.artifact_bytes[artifact["id"]] += b"tamper"

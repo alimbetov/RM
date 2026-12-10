@@ -95,7 +95,7 @@ jobs:
               {name:'RM TASK R3.2A Populated PostgreSQL Upgrade Qualification',artifacts:['rm-task-r32a-populated-pg-'+sha]},
               {name:'RM TASK R32B T00 PostgreSQL Contract Qualification',artifacts:['rm-task-t00-postgresql-'+sha]},
               {name:'RM CUR-R2C Policy Schema PostgreSQL Qualification',artifacts:['cur-r2c-policy-pg-'+sha,'cur-r2c-populated-pg-'+sha,'cur-r2c-anchor-populated-pg-'+sha,'cur-r2c-revoke-populated-pg-'+sha]},
-              {name:'RM QR-07 R0-R2 Physical Return PostgreSQL Qualification',artifacts:['qr07-r0-r1-'+sha,'qr07-full-pg-'+sha,'returns-0300-upgrade-'+sha]},
+              {name:'RM QR-07 R0-R2 Physical Return PostgreSQL Qualification',artifacts:['qr07-r0-r1-'+sha,'returns-0300-upgrade-'+sha]},
               {name:'RM Intelligence A1 PostgreSQL Source Schema',artifacts:['rm-intelligence-a1-schema-'+sha,'rm-intelligence-populated-seal-'+sha]},
               {name:'RM MVP W2-W5 Service Journeys PostgreSQL Qualification',artifacts:['rm-mvp-w25-strict-pg-'+sha]}
             ];
@@ -103,7 +103,7 @@ jobs:
               schema:'RM-QA-01B/v2',repository:owner+'/'+repo,branch,sha,
               observed_at:new Date().toISOString(),required:[],
               // No invented test counts: detailed Surefire XML validation is a separate gate.
-              evidenceProtocol:'RM-CI-EVIDENCE-R1/v1',
+              evidenceProtocol:'RM-CI-EVIDENCE-SINGLE-PG-R1/v1',
               testCounts:'NOT_YET_AGGREGATED',migrationFingerprint:'NOT_YET_VERIFIED'
             };
             let allGreen=false;
@@ -218,21 +218,23 @@ jobs:
         run: |
           python3 .github/scripts/rm_r35_maturity_report.py
           cat rm-r3-maturity-report.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Project live unified PG evidence (advisory only)
-        id: single_pg_advisory
+      - name: Require canonical single producer accounting
         if: steps.qualify.outcome == 'success' && steps.evidence.outcome == 'success' && steps.management.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/rm_ci_single_pg_live.py
-      - name: Publish single producer advisory projection separately
-        if: steps.single_pg_advisory.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: rm-single-pg-live-projection-${{ github.sha }}-attempt-${{ github.run_attempt }}
-          path: rm-single-pg-live-projection.json
-          if-no-files-found: error
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          m = json.loads(Path("rm-exact-sha-manifest.json").read_text())
+          p = m["singlePgEvidence"]
+          assert m["sha"] == p["sha"] == os.environ["GITHUB_SHA"]
+          assert p["countedFullExecutions"] == 1
+          assert set(p["logicalConsumers"]) == {"DOMAIN_FULL_PG", "QR_FULL_PG"}
+          assert set(p["logicalConsumers"].values()) == {p["artifactId"]}
+          assert p["physicalArtifactCount"] == 20
+          assert m["qa01bGate"] == "PASS" and m["evidenceErrors"] == []
+          print("CANONICAL_SINGLE_PG_EVIDENCE_VERIFIED_ONCE", p["artifactId"])
+          PY
       - name: Enforce production release gate on explicit release request
         if: github.event_name == 'workflow_dispatch' && inputs.require_release
         run: |

@@ -221,6 +221,8 @@ def evaluate(get, required, sha, repo):
         require(current["artifactEvidence"] == prior["artifactEvidence"], "ARTIFACT_CHANGED")
         require(current["jobIds"] == prior["jobIds"], "JOB_CHANGED")
     require(get(branch)["commit"]["sha"] == sha, "STALE_SHA")
+    physical_ids = [aid for item in evidence for aid in item["artifactIds"]]
+    require(len(physical_ids) == len(set(physical_ids)), "DUPLICATE_PHYSICAL_ARTIFACT_ID")
     return evidence
 
 def retryable(exc):
@@ -234,7 +236,7 @@ def retryable(exc):
 
 def main():
     result = dict(POLICY, developmentAdmission="FAIL", evidenceScope="EXECUTION_METADATA_ONLY",
-                  selectiveExecution="DENIED", evidenceProtocol="RM-CI-EVIDENCE-R1/v1", evidence=[])
+                  selectiveExecution="DENIED", evidenceProtocol="RM-CI-EVIDENCE-SINGLE-PG-R1/v1", evidence=[])
     try:
         sha = os.environ["GITHUB_SHA"]
         repo = os.environ["GITHUB_REPOSITORY"]

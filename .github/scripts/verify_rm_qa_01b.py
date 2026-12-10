@@ -13,6 +13,7 @@ from io import BytesIO
 import xml.etree.ElementTree as ET
 
 from rm_r3_functional_coverage import assess
+from rm_ci_canonical_single_pg import PROTOCOL as SINGLE_PG_PROTOCOL, verify_canonical_archive
 from rm_user_role_qualification import assess_role_cases
 from rm_mvp_service_evidence import assess as assess_mvp_service
 from rm_seller_edit_evidence import REQUIRED_SHORT as SELLER_EDIT_CASES, REQUIRED_FULL as SELLER_EDIT_FULL
@@ -426,6 +427,11 @@ def verify():
     if manifest.get("sha") != sha or manifest.get("repository") != repo:
         problems.append("SHA/repository mismatch")
     gates = manifest.get("required", [])
+    single_pg = manifest.get("evidenceProtocol") == SINGLE_PG_PROTOCOL
+    physical_required = dict(REQUIRED)
+    if single_pg:
+        physical_required[RET04_WORKFLOW] = tuple(a for a in REQUIRED[RET04_WORKFLOW] if a != "qr07-full-pg-{sha}")
+    single_pg_proof = None
     if len(gates) != len(REQUIRED) or {g.get("name") for g in gates} != set(REQUIRED):
         problems.append("Missing/duplicate mandatory workflows")
     digest = hashlib.sha256()
@@ -460,7 +466,7 @@ def verify():
         jobs = gate.get("jobs", [])
         if not jobs or any(j.get("conclusion") != "success" for j in jobs):
             problems.append(f"{name}: missing/failed jobs")
-        expected_artifact_templates = REQUIRED.get(name)
+        expected_artifact_templates = physical_required.get(name)
         expected_artifacts = tuple(a.replace("{sha}", sha) for a in expected_artifact_templates) if expected_artifact_templates else ()
         if not expected_artifacts:
             problems.append(f"{name}: missing expected artifact configuration")
@@ -522,6 +528,9 @@ def verify():
                 # Independently re-run SQL verifiers on raw QR evidence. The
                 # source artifact PASS and test labels alone are insufficient.
                 ret04_verified = None
+                if single_pg and artifact_name == "kms-postgres-surefire":
+                    single_pg_proof = verify_canonical_archive(data, sha, gate, artifact)
+                    ret04_verified = verify_full_archive(archive, sha)
                 if name == RET04_WORKFLOW:
                     if artifact_name == "qr07-r0-r1-" + sha:
                         ret04_verified = verify_target_archive(archive, sha)
@@ -581,6 +590,9 @@ def verify():
                     group["tests"] += values["tests"]
                     group["skipped"] += values["skipped"]
                 required_cases = REQUIRED_CASES.get(artifact_name, REQUIRED_CASES.get(artifact_name.replace(sha, "{sha}"), set()))
+                if single_pg and artifact_name == "kms-postgres-surefire":
+                    # Logical coverage contracts share one physical execution.
+                    required_cases = required_cases | REQUIRED_CASES["qr07-full-pg-{sha}"]
                 if artifact_name.startswith(("rm-intelligence-", "rm-mvp-w25-strict-pg-")) and counts["skipped"]:
                     problems.append(f"{artifact_name}: canonical qualification may not skip cases")
                 if artifact_name.startswith(("rm-task-h2-", "rm-task-postgresql-", "rm-task-r32a-populated-pg-")):
@@ -637,8 +649,12 @@ def verify():
                         full_passes.setdefault(key, set()).add(artifact_name)
                     full_skips.extend((artifact_name, cls, method, reason)
                                       for cls, method, reason in qualified_skips)
+                    if single_pg and artifact_name == "kms-postgres-surefire":
+                        passed_cases["qr07-full-pg-" + sha] = executed_cases
                     if ret04_verified is not None:
-                        ret04_artifacts[artifact_name] = dict(ret04_verified,
+                        logical_name = ("qr07-full-pg-" + sha if single_pg and
+                                        artifact_name == "kms-postgres-surefire" else artifact_name)
+                        ret04_artifacts[logical_name] = dict(ret04_verified,
                             artifactId=artifact["id"], artifactSha256=hashlib.sha256(data).hexdigest())
                 gate["verifiedArtifacts"].append({
                     "name": artifact_name, "id": artifact["id"], "sha256": hashlib.sha256(data).hexdigest(),
@@ -653,6 +669,11 @@ def verify():
             if group is None or group["tests"] <= group["skipped"]:
                 problems.append(f"{name}: mandatory suite {suite} missing or entirely skipped")
         gate["suites"] = sorted(discovered_suites)
+    if single_pg:
+        if single_pg_proof is None or len(seen_artifact_ids) != 20:
+            problems.append("Missing canonical single PG producer or physical artifact inventory mismatch")
+        else:
+            manifest["singlePgEvidence"] = dict(single_pg_proof, physicalArtifactCount=len(seen_artifact_ids))
     manifest["testCounts"] = total
     collisions = {short: sorted(names) for short, names in class_identities.items()
                   if len(names) > 1}
