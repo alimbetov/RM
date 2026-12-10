@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from radar_competition_profile import percentile,plan_summary,competition,read_samples,analyze
+from radar_competition_profile import percentile,plan_summary,competition,read_samples,analyze,analyze_r6_competition
 
 
 class ProfileTest(unittest.TestCase):
@@ -53,6 +53,20 @@ class ProfileTest(unittest.TestCase):
             self.assertTrue(result["readerTailSampleWarning"])
             self.assertEqual(result["overlappingReads"],6)
             self.assertFalse(result["overlapQualified"])
+            sha="a"*40
+            (root/"runner.txt").write_text("sha="+sha+"\n")
+            for name,values in samples.items():
+                with (root/(name+"-samples.csv")).open("w",newline="") as out:
+                    w=csv.writer(out);w.writerow(["sample","nanos"])
+                    w.writerows(enumerate(values,1))
+            r6=analyze_r6_competition(root,sha)
+            self.assertEqual(r6["diagnosticStatus"],"COMPLETE")
+            self.assertAlmostEqual(r6["competition"]["commandDegradationPercent"],20)
+            self.assertFalse(r6["competition"]["commandWithinBudget"])
+            with self.assertRaisesRegex(ValueError,"SHA mismatch"):
+                analyze_r6_competition(root,"b"*40)
+            (root/"100000-command-mixed-samples.csv").unlink()
+            self.assertEqual(analyze_r6_competition(root,sha)["diagnosticStatus"],"INCOMPLETE")
             samples["100000-command-mixed"]=[1]*3000
             with self.assertRaisesRegex(ValueError,"raw blocks"):
                 competition(root,samples)

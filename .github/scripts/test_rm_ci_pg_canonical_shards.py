@@ -133,6 +133,49 @@ class CanonicalShardTests(unittest.TestCase):
         self.rejects()
         self.assertEqual(len(c.snapshot(self.get,self.sha,self.run,1,False)),3)
 
+    def test_assembly_waits_only_for_matching_pending_job(self):
+        job = self.jobs[0]
+        job.update(status="in_progress", conclusion=None)
+        def settle(seconds):
+            self.assertEqual(seconds, 5)
+            job.update(status="completed", conclusion="success")
+        sleeper = unittest.mock.Mock(side_effect=settle)
+        self.assertEqual(len(c.assembly_snapshot(self.get,self.sha,self.run,1,sleeper)),3)
+        sleeper.assert_called_once_with(5)
+
+    def test_assembly_pending_exhaustion(self):
+        self.jobs[0].update(status="in_progress", conclusion=None)
+        sleeper = unittest.mock.Mock()
+        with self.assertRaises(c.SourceJobsPending):
+            c.assembly_snapshot(self.get,self.sha,self.run,1,sleeper)
+        self.assertEqual(sleeper.call_count,6)
+
+    def test_pending_does_not_hide_wrong_identity_or_terminal_failure(self):
+        self.jobs[0].update(status="in_progress", conclusion=None)
+        sleeper = unittest.mock.Mock()
+        self.jobs[1]["head_sha"] = "f"*40
+        with self.assertRaisesRegex(ValueError,"identity"):
+            c.assembly_snapshot(self.get,self.sha,self.run,1,sleeper)
+        self.jobs[1]["head_sha"] = self.sha
+        self.jobs[1]["conclusion"] = "failure"
+        with self.assertRaisesRegex(ValueError,"state"):
+            c.assembly_snapshot(self.get,self.sha,self.run,1,sleeper)
+        sleeper.assert_not_called()
+
+    def test_admission_never_waits_on_pending_job(self):
+        self.jobs[0].update(status="in_progress", conclusion=None)
+        with self.assertRaisesRegex(ValueError,"state"):
+            self.snapshot()
+
+    def test_assembly_rechecks_branch_during_wait(self):
+        self.jobs[0].update(status="in_progress", conclusion=None)
+        original = self.get
+        with patch.object(self,"get",side_effect=original) as get:
+            def move(seconds):
+                get.side_effect = lambda path: {"commit":{"sha":"f"*40}} if path.endswith("/branches/base_dev") else original(path)
+            with self.assertRaisesRegex(ValueError,"Stale branch SHA"):
+                c.assembly_snapshot(self.get,self.sha,self.run,1,move)
+
     def test_aggregate_metadata(self):
         self.assertEqual(c.validate_aggregate(self.get,self.sha,self.run,1,200,20)["jobId"],20)
 

@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -26,6 +27,10 @@ def instant(value):
 def one(items, reason):
     require(len(items) == 1, reason)
     return items[0]
+
+class SourceJobsPending(ValueError):
+    """Only a matching, nonterminal source job is retryable during assembly."""
+
 
 def snapshot(get, sha, run_id, attempt, completed):
     """Trusted API observation; source jobs must be fresh even during assembly."""
@@ -53,12 +58,25 @@ def snapshot(get, sha, run_id, attempt, completed):
     require(jobs["total_count"] == len(jobs["jobs"]) and arts["total_count"] == len(arts["artifacts"]),
             "Incomplete source listing")
     refs, ids, job_ids = {}, set(), set()
+    source_jobs, pending = {}, []
     for shard in SHARDS:
         job = one([j for j in jobs["jobs"] if j["name"] == "pg-shard-" + shard],
                   "Missing/ambiguous shard job")
         require(job["head_sha"] == sha and job["run_id"] == run_id and job["run_attempt"] == attempt
-                and job["status"] == "completed" and job["conclusion"] == "success"
-                and positive(job["id"]) and job["id"] not in job_ids, "Invalid source job")
+                and positive(job["id"]) and job["id"] not in job_ids, "Invalid source job identity: " + shard)
+        job_ids.add(job["id"])
+        source_jobs[shard] = job
+        if (not completed and job["status"] in ("queued", "in_progress", "waiting", "pending", "requested")
+                and job["conclusion"] is None):
+            pending.append(shard)
+        else:
+            require(job["status"] == "completed" and job["conclusion"] == "success",
+                    "Invalid source job state: " + shard + " status=" + str(job["status"])
+                    + " conclusion=" + str(job["conclusion"]))
+    if pending:
+        raise SourceJobsPending("Source job metadata not terminal: " + ", ".join(pending))
+    for shard in SHARDS:
+        job = source_jobs[shard]
         execute, publish = [one([s for s in job["steps"] if s["name"] == n and s["conclusion"] == "success"],
                                 "Missing source execution/publication step")
                             for n in ("Execute isolated PostgreSQL shard", "Publish sealed shard evidence")]
@@ -77,12 +95,25 @@ def snapshot(get, sha, run_id, attempt, completed):
         require(instant(publish["started_at"]) <= instant(art["created_at"])
                 <= instant(art["updated_at"]) <= instant(job["completed_at"]),
                 "Source publication timestamp drift")
-        ids.add(art["id"]); job_ids.add(job["id"])
+        ids.add(art["id"])
         refs[shard] = {"artifactId": art["id"], "sha256": art["digest"][7:],
                        "bytes": art["size_in_bytes"], "jobId": job["id"],
                        "startedAt": job["started_at"], "completedAt": job["completed_at"],
                        "createdAt": art["created_at"], "updatedAt": art["updated_at"]}
     return refs
+
+def assembly_snapshot(get, sha, run_id, attempt, sleep=time.sleep):
+    """Bounded API convergence only; no retry for identity, failed job or archive errors."""
+    for n in range(7):
+        require(get(PREFIX + "/branches/" + BRANCH)["commit"]["sha"] == sha, "Stale branch SHA")
+        try:
+            return snapshot(get, sha, run_id, attempt, False)
+        except SourceJobsPending as exc:
+            if n == 6:
+                raise
+            print(f"Source metadata observation {n + 1}/7: {exc}; waiting 5s", flush=True)
+            sleep(5)
+
 
 def validate_aggregate(get, sha, run_id, attempt, artifact_id, aggregate_job_id):
     path = PREFIX + "/actions/runs/" + str(run_id)
@@ -192,7 +223,7 @@ def assemble():
     def fence():
         require(observe(PREFIX + "/branches/" + BRANCH)["commit"]["sha"] == sha, "Stale branch SHA")
     fence()
-    refs = snapshot(observe, sha, int(run), int(attempt), False)
+    refs = assembly_snapshot(observe, sha, int(run), int(attempt))
     projected, _ = project(plan(), refs, lambda aid: api(BASE + PREFIX + "/actions/artifacts/" + str(aid) + "/zip", token),
                            sha, int(run), int(attempt))
     require(not ROOT.exists(), "Unexpected aggregate target")
