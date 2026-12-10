@@ -6,6 +6,7 @@ on:
       - '.github/workflows/rm-unified-pg-shadow.yml'
       - '.github/scripts/rm-unified-pg-shadow.sh'
       - '.github/scripts/rm_unified_pg_shadow_manifest.py'
+      - '.github/scripts/rm_ci_single_pg_contract.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,6 +45,7 @@ jobs:
         run: |
           python3 .github/scripts/verify_rm_ci_workflow_inventory.py
           python3 .github/scripts/rm_unified_pg_shadow_manifest.py --self-test
+          python3 .github/scripts/rm_ci_single_pg_contract.py --self-test
           bash -n .github/scripts/rm-unified-pg-shadow.sh
       - name: Execute isolated unified PG shadow candidate
         env:
