@@ -31,12 +31,26 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven verify dependency cache
+        id: maven-verify-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Self-test Maven dependency preflight retry contract
         run: bash .github/scripts/test-rm-maven-preflight.sh
       - name: Preflight Maven dependencies and test compilation
         shell: bash
         run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
+      - name: Save Maven dependencies after successful verify preflight
+        if: steps.maven-verify-cache.outputs.cache-hit != 'true'
+        continue-on-error: true # Cache publication is advisory; actual qualification must still execute.
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-verify-cache.outputs.cache-primary-key }}
       - name: Maven test (H2 / dev profile)
         env:
           SPRING_PROFILES_ACTIVE: dev
@@ -194,10 +208,12 @@ jobs:
           if-no-files-found: error
 
   postgres-pii-populated:
+    # Schedule after the cache publisher; still run if H2 fails, unless the run is cancelled.
+    needs: h2-smoke
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Separate, clean PostgreSQL database: no dependencies on test ordering or
-    # previously generated fixtures from the general IAM qualification.
+    # Separate, clean PostgreSQL database: no shared fixtures or test state from H2.
     services:
       postgres:
         image: postgres:17
@@ -218,7 +234,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven verify dependency cache
+        id: maven-verify-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies and test compilation
         shell: bash
         run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
