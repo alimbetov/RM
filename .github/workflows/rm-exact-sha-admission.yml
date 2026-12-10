@@ -218,6 +218,21 @@ jobs:
         run: |
           python3 .github/scripts/rm_r35_maturity_report.py
           cat rm-r3-maturity-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Project live unified PG evidence (advisory only)
+        id: single_pg_advisory
+        if: steps.qualify.outcome == 'success' && steps.evidence.outcome == 'success' && steps.management.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/rm_ci_single_pg_live.py
+      - name: Publish single producer advisory projection separately
+        if: steps.single_pg_advisory.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-single-pg-live-projection-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: rm-single-pg-live-projection.json
+          if-no-files-found: error
       - name: Enforce production release gate on explicit release request
         if: github.event_name == 'workflow_dispatch' && inputs.require_release
         run: |

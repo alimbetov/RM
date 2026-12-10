@@ -207,7 +207,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515",
+      "reviewedBlob": "986d5ab46600937d2a2b1e37c516a7d0487f83ae",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -216,7 +216,8 @@
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f"
+      "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
+      "preR13CLiveProjectionReviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515"
     },
     {
       "path": ".github/workflows/rm-fc40-order-execution-pg.yml",
@@ -545,7 +546,7 @@
     },
     {
       "path": ".github/workflows/rm-unified-pg-shadow.yml",
-      "reviewedBlob": "d40fa9be22d763a7040289b8c9be1664f650db13",
+      "reviewedBlob": "af802a2948178938039369e78fd9e74cb58034bc",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -554,7 +555,8 @@
         "SHADOW_EVIDENCE_SEAL_NOT_ADMITTED"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preR13CLiveProjectionReviewedBlob": "d40fa9be22d763a7040289b8c9be1664f650db13"
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",

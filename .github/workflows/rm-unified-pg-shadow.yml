@@ -7,6 +7,8 @@ on:
       - '.github/scripts/rm-unified-pg-shadow.sh'
       - '.github/scripts/rm_unified_pg_shadow_manifest.py'
       - '.github/scripts/rm_ci_single_pg_contract.py'
+      - '.github/scripts/rm_ci_single_pg_live.py'
+      - '.github/scripts/test_rm_ci_single_pg_live.py'
   workflow_dispatch:
 permissions:
   contents: read
