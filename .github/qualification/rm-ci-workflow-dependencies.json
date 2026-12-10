@@ -99,7 +99,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "5983004f84db8afda1166fa46051f79ea42a91d3",
+      "reviewedBlob": "4b1729eefb371d6fcac1f39e6534c71c49ffc533",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -115,7 +115,8 @@
       "preIntegratedRestQ1ReviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40",
       "preR13CMavenVerifyPreflightReviewedBlob": "dc33b0058fedf0cdfd4bda9dde62e9af851e249e",
       "preR13CH2VerifyPreflightReviewedBlob": "7a2a7dfc0cd851b1645b63eee933d2bbe4b88057",
-      "preR13CCanonicalCutoverReviewedBlob": "35cc559d6d876662e22dde64c800f510ff62afa5"
+      "preR13CCanonicalCutoverReviewedBlob": "35cc559d6d876662e22dde64c800f510ff62afa5",
+      "preR14CCanonicalShardCutoverReviewedBlob": "5983004f84db8afda1166fa46051f79ea42a91d3"
     },
     {
       "path": ".github/workflows/rm-ci-impact-shadow.yml",
@@ -209,7 +210,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "17db52e7d990cf00b17367d9516fb29a4780996d",
+      "reviewedBlob": "df179d2c21fe01493bb99c479a532684f3dbc69b",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -220,7 +221,8 @@
       "decision": "EXECUTE_REQUIRED",
       "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
       "preR13CLiveProjectionReviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515",
-      "preR13CCanonicalCutoverReviewedBlob": "986d5ab46600937d2a2b1e37c516a7d0487f83ae"
+      "preR13CCanonicalCutoverReviewedBlob": "986d5ab46600937d2a2b1e37c516a7d0487f83ae",
+      "preR14CCanonicalShardCutoverReviewedBlob": "17db52e7d990cf00b17367d9516fb29a4780996d"
     },
     {
       "path": ".github/workflows/rm-fc40-order-execution-pg.yml",
@@ -550,7 +552,7 @@
     },
     {
       "path": ".github/workflows/rm-unified-pg-shadow.yml",
-      "reviewedBlob": "4f61f026b2ed378837b173832e953973138b2cf9",
+      "reviewedBlob": "2616e97a5ee16145fbb94e8b47bf3266faa040df",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -564,7 +566,8 @@
       "preR13CH2VerifyPreflightReviewedBlob": "af802a2948178938039369e78fd9e74cb58034bc",
       "preR13CCanonicalCutoverReviewedBlob": "536a8678cf681264354218edad8ad7f082a39258",
       "preR14ThreeShardShadowReviewedBlob": "cf120ade6af836f58002942faeab37ded12ba6b1",
-      "preR14BRecoveryReviewedBlob": "6f4eb6b872f2e08172478755756131a5477fca06"
+      "preR14BRecoveryReviewedBlob": "6f4eb6b872f2e08172478755756131a5477fca06",
+      "preR14CCanonicalShardCutoverReviewedBlob": "4f61f026b2ed378837b173832e953973138b2cf9"
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",

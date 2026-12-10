@@ -1,17 +1,6 @@
 name: RM CI Unified PostgreSQL Shadow
 on:
-  push:
-    branches: [base_dev]
-    paths:
-      - '.github/workflows/rm-unified-pg-shadow.yml'
-      - '.github/qualification/rm-pg-shard-plan.json'
-      - '.github/scripts/rm-pg-shard-*.sh'
-      - '.github/scripts/rm_ci_pg_shard.py'
-      - '.github/scripts/test_rm_ci_pg_shard.py'
-      - '.github/scripts/rm-maven-preflight.sh'
-      - '.github/scripts/test-rm-maven-preflight.sh'
-      - '.github/scripts/rm-unified-pg-shadow.sh'
-      - '.github/workflows/kms-r1-qualification.yml'
+  # Optional manual diagnostic only; canonical base_dev shards run in Domain.
   workflow_dispatch:
     inputs:
       mode:

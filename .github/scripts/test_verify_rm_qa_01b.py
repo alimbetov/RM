@@ -282,6 +282,18 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         return gate.verify()
 
     def test_single_pg_composition_counts_only_physical_reports(self):
+        self.check_single_pg_composition()
+
+    def test_sharded_composition_counts_only_union(self):
+        self.check_single_pg_composition(sharded=True)
+
+    def test_sharded_composition_rejects_source_alias(self):
+        self.check_single_pg_composition(sharded=True, alias=True)
+
+    def test_sharded_composition_rejects_invalid_source_provenance(self):
+        self.check_single_pg_composition(sharded=True, bad_source=True)
+
+    def check_single_pg_composition(self, sharded=False, alias=False, bad_source=False):
         # Historical fixture uses two physical archives. Merge their cases
         # into one fixture; raw seal validation has separate contract tests.
         self.assertEqual(self.verify_fixture(), 0)
@@ -320,14 +332,31 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
         old_qr = sum(int(r.get("tests")) for r in qr_roots.values())
         old_qr_skips = sum(int(r.get("skipped")) for r in qr_roots.values())
         qr["artifacts"].remove(qa)
-        self.manifest["evidenceProtocol"] = gate.SINGLE_PG_PROTOCOL
+        self.manifest["evidenceProtocol"] = gate.SHARDED_PG_PROTOCOL if sharded else gate.SINGLE_PG_PROTOCOL
         proof = {"sha": sha, "artifactId": da["id"], "countedFullExecutions": 1,
                  "logicalConsumers": {"DOMAIN_FULL_PG": da["id"], "QR_FULL_PG": da["id"]}}
-        with mock.patch.object(gate, "verify_canonical_archive", return_value=proof) as check:
-            self.assertEqual(self.verify_fixture(), 0)
+        if sharded:
+            proof["sourceArtifactIds"] = [da["id"] if alias else 10001, 10002, 10003]
+            proof["sourceArtifactCount"] = 3
+            check_patch = mock.patch("rm_ci_pg_canonical_shards.verify", return_value=proof,
+                                     side_effect=ValueError("Invalid source provenance") if bad_source else None)
+        else:
+            check_patch = mock.patch.object(gate, "verify_canonical_archive", return_value=proof)
+        with check_patch as check:
+            self.assertEqual(self.verify_fixture(), int(alias or bad_source))
             check.assert_called_once()
         result = json.loads(self.manifest_path.read_text())
+        if bad_source:
+            self.assertTrue(any("Invalid source provenance" in e for e in result["evidenceErrors"]))
+            self.assertEqual(result["qa01bGate"], "FAIL")
+            return
+        if alias:
+            self.assertTrue(any("shard source artifact alias" in e for e in result["evidenceErrors"]))
+            self.assertEqual(result["qa01bGate"], "FAIL")
+            return
         self.assertEqual(result["singlePgEvidence"]["physicalArtifactCount"], 20)
+        if sharded:
+            self.assertEqual(result["singlePgEvidence"]["totalSourceAndMandatoryArtifacts"], 23)
         self.assertEqual(result["testCounts"]["tests"], old_manifest["testCounts"]["tests"] - old_qr + added)
         self.assertEqual(result["testCounts"]["skipped"], old_manifest["testCounts"]["skipped"] - old_qr_skips + added_skips)
         self.assertEqual(result["ret04DurableQualification"]["fullRegression"]["artifactId"], da["id"])

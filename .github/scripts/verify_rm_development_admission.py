@@ -236,7 +236,7 @@ def retryable(exc):
 
 def main():
     result = dict(POLICY, developmentAdmission="FAIL", evidenceScope="EXECUTION_METADATA_ONLY",
-                  selectiveExecution="DENIED", evidenceProtocol="RM-CI-EVIDENCE-SINGLE-PG-R1/v1", evidence=[])
+                  selectiveExecution="DENIED", evidenceProtocol="RM-CI-EVIDENCE-CANONICAL-SHARDS-R1/v1", evidence=[])
     try:
         sha = os.environ["GITHUB_SHA"]
         repo = os.environ["GITHUB_REPOSITORY"]
@@ -246,6 +246,30 @@ def main():
         require(not subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True).strip(), "DIRTY_CHECKOUT")
         result.update(sha=sha, repository=repo)
         result["evidence"] = evaluate(lambda p: api(p, token), load_contract(ROOT), sha, repo)
+        # Reconcile the three raw source identities independently of the
+        # canonical aggregate. Source archives are lineage, not extra tests.
+        from rm_ci_pg_canonical_shards import snapshot, validate_aggregate, WORKFLOW
+        domain = next(e for e in result["evidence"] if e["path"] == WORKFLOW)
+        sources = snapshot(lambda p: api(p, token), sha, domain["runId"], domain["attempt"], True)
+        ids = {r["artifactId"] for r in sources.values()}
+        require(len(ids) == 3 and not ids.intersection(
+            aid for e in result["evidence"] for aid in e["artifactIds"]), "SHARD_SOURCE_ALIAS")
+        require({r["jobId"] for r in sources.values()} <= set(domain["jobIds"]), "SHARD_JOB_LINEAGE")
+        require(snapshot(lambda p: api(p, token), sha, domain["runId"], domain["attempt"], True) == sources,
+                "SHARD_SOURCE_CHANGED")
+        require(api("/repos/" + repo + "/branches/base_dev", token)["commit"]["sha"] == sha, "STALE_SHA")
+        jobs = api("/repos/" + repo + "/actions/runs/" + str(domain["runId"]) +
+                   "/attempts/" + str(domain["attempt"]) + "/jobs?per_page=100", token)
+        aggregate_jobs = [j for j in jobs["jobs"] if j["name"] == "postgres-integration"]
+        require(len(aggregate_jobs) == 1 and aggregate_jobs[0]["id"] in domain["jobIds"], "SHARD_AGGREGATE_JOB")
+        name = attempt_artifact_name("kms-postgres-surefire", sha, domain["attempt"])
+        artifact = next(a for a in domain["artifactEvidence"] if a["name"] == name)
+        aggregate = validate_aggregate(lambda p: api(p, token), sha, domain["runId"], domain["attempt"],
+                                       artifact["id"], aggregate_jobs[0]["id"])
+        require(aggregate["digest"] == artifact["digest"], "SHARD_AGGREGATE_DIGEST")
+        require(api("/repos/" + repo + "/branches/base_dev", token)["commit"]["sha"] == sha, "STALE_SHA")
+        result["canonicalShardSources"] = sources
+        result["canonicalShardAggregate"] = aggregate
         result["developmentAdmission"] = "PASS"
     except Exception as exc:
         result["reason"] = type(exc).__name__ + ": " + str(exc)

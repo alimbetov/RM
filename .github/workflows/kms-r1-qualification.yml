@@ -15,6 +15,9 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
   # Synthetic CI keys only, never production credentials.
@@ -51,7 +54,12 @@ jobs:
           path: target/surefire-reports/
           if-no-files-found: warn
 
-  postgres-integration:
+  postgres-execution:
+    name: ${{ matrix.shard == 'serial' && 'postgres-integration' || format('pg-shard-{0}', matrix.shard) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/base_dev' && '["pg-1","pg-2","pg-3"]' || '["serial"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     services:
@@ -79,12 +87,14 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Verify unified producer inventory and manifest self-tests
+        if: matrix.shard == 'serial'
         run: |
           python3 .github/scripts/verify_rm_ci_workflow_inventory.py
           python3 .github/scripts/rm_unified_pg_shadow_manifest.py --self-test
           python3 .github/scripts/rm_ci_single_pg_contract.py --self-test
           bash -n .github/scripts/rm-unified-pg-shadow.sh
       - name: Execute isolated unified PostgreSQL producer
+        if: matrix.shard == 'serial'
         env:
           RM_CI_SHADOW: '1'
           PG_SERVICE_ID: ${{ job.services.postgres.id }}
@@ -98,7 +108,81 @@ jobs:
           set -euo pipefail
           timeout --signal=TERM --kill-after=30s 2700s bash .github/scripts/rm-unified-pg-shadow.sh
       - name: Seal unified raw evidence
+        if: matrix.shard == 'serial'
         run: python3 .github/scripts/rm_unified_pg_shadow_manifest.py --target target
+      - name: Upload PostgreSQL test results
+        if: matrix.shard == 'serial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kms-postgres-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-unified-pg-shadow-manifest.json
+          if-no-files-found: error
+
+      - name: Verify reviewed shard plan and contract
+        if: matrix.shard != 'serial'
+        run: |
+          python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+          python3 -m unittest discover -s .github/scripts -p 'test_rm_ci_pg_shard.py' -v
+          python3 .github/scripts/rm_ci_pg_shard.py select "${{ matrix.shard }}"
+          bash -n .github/scripts/rm-pg-shard-shadow.sh
+          bash -n .github/scripts/rm-pg-shard-postchecks.sh
+      - name: Execute isolated PostgreSQL shard
+        if: matrix.shard != 'serial'
+        env:
+          SHARD_ID: ${{ matrix.shard }}
+          RM_CI_SHADOW: '1'
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+          RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+          RM_TEST_DB_USERNAME: rm
+          RM_TEST_DB_PASSWORD: rm_ci_only
+          RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+        run: timeout --signal=TERM --kill-after=30s 2100s bash .github/scripts/rm-pg-shard-shadow.sh
+      - name: Publish sealed shard evidence
+        if: matrix.shard != 'serial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-pg-shard-${{ github.sha }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-pg-shard-role.log
+            target/rm-pg-shard-seal.json
+          if-no-files-found: error
+      - name: Publish partial shard diagnostics
+        if: failure() && matrix.shard != 'serial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-pg-shard-diagnostic-${{ github.sha }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-pg-shard-role.log
+          if-no-files-found: warn
+
+  postgres-integration:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/base_dev' && 'postgres-integration' || 'postgres-aggregate-not-required' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/base_dev'
+    needs: postgres-execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify canonical shard contract
+        run: |
+          python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+          python3 -m unittest discover -s .github/scripts -p 'test_rm_ci_pg_*shard*.py' -v
+      - name: Assemble canonical source-bound PostgreSQL evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/rm_ci_pg_canonical_shards.py
       - name: Upload PostgreSQL test results
         uses: actions/upload-artifact@v4
         with:

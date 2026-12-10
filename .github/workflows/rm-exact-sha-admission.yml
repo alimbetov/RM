@@ -103,7 +103,7 @@ jobs:
               schema:'RM-QA-01B/v2',repository:owner+'/'+repo,branch,sha,
               observed_at:new Date().toISOString(),required:[],
               // No invented test counts: detailed Surefire XML validation is a separate gate.
-              evidenceProtocol:'RM-CI-EVIDENCE-SINGLE-PG-R1/v1',
+              evidenceProtocol:'RM-CI-EVIDENCE-CANONICAL-SHARDS-R1/v1',
               testCounts:'NOT_YET_AGGREGATED',migrationFingerprint:'NOT_YET_VERIFIED'
             };
             let allGreen=false;
@@ -232,6 +232,10 @@ jobs:
           assert set(p["logicalConsumers"]) == {"DOMAIN_FULL_PG", "QR_FULL_PG"}
           assert set(p["logicalConsumers"].values()) == {p["artifactId"]}
           assert p["physicalArtifactCount"] == 20
+          assert p["schema"] == m["evidenceProtocol"] == "RM-CI-EVIDENCE-CANONICAL-SHARDS-R1/v1"
+          assert p["sourceArtifactCount"] == len(set(p["sourceArtifactIds"])) == 3
+          assert p["totalSourceAndMandatoryArtifacts"] == 23
+          assert set(p["sourceProvenance"]["sources"]) == {"pg-1", "pg-2", "pg-3"}
           assert m["qa01bGate"] == "PASS" and m["evidenceErrors"] == []
           print("CANONICAL_SINGLE_PG_EVIDENCE_VERIFIED_ONCE", p["artifactId"])
           PY

@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 
 from rm_r3_functional_coverage import assess
 from rm_ci_canonical_single_pg import PROTOCOL as SINGLE_PG_PROTOCOL, verify_canonical_archive
+from rm_ci_pg_canonical_shards import PROTOCOL as SHARDED_PG_PROTOCOL
 from rm_user_role_qualification import assess_role_cases
 from rm_mvp_service_evidence import assess as assess_mvp_service
 from rm_seller_edit_evidence import REQUIRED_SHORT as SELLER_EDIT_CASES, REQUIRED_FULL as SELLER_EDIT_FULL
@@ -427,7 +428,8 @@ def verify():
     if manifest.get("sha") != sha or manifest.get("repository") != repo:
         problems.append("SHA/repository mismatch")
     gates = manifest.get("required", [])
-    single_pg = manifest.get("evidenceProtocol") == SINGLE_PG_PROTOCOL
+    sharded_pg = manifest.get("evidenceProtocol") == SHARDED_PG_PROTOCOL
+    single_pg = sharded_pg or manifest.get("evidenceProtocol") == SINGLE_PG_PROTOCOL
     physical_required = dict(REQUIRED)
     if single_pg:
         physical_required[RET04_WORKFLOW] = tuple(a for a in REQUIRED[RET04_WORKFLOW] if a != "qr07-full-pg-{sha}")
@@ -529,7 +531,15 @@ def verify():
                 # source artifact PASS and test labels alone are insufficient.
                 ret04_verified = None
                 if single_pg and artifact_name == "kms-postgres-surefire":
-                    single_pg_proof = verify_canonical_archive(data, sha, gate, artifact)
+                    if sharded_pg:
+                        from rm_ci_pg_canonical_shards import verify as verify_sharded
+                        prefix = f"https://api.github.com/repos/{repo}"
+                        single_pg_proof = verify_sharded(
+                            data, sha, gate, artifact,
+                            lambda p: json.loads(api("https://api.github.com" + p, token)),
+                            lambda aid: api(prefix + f"/actions/artifacts/{aid}/zip", token))
+                    else:
+                        single_pg_proof = verify_canonical_archive(data, sha, gate, artifact)
                     ret04_verified = verify_full_archive(archive, sha)
                 if name == RET04_WORKFLOW:
                     if artifact_name == "qr07-r0-r1-" + sha:
@@ -674,6 +684,12 @@ def verify():
             problems.append("Missing canonical single PG producer or physical artifact inventory mismatch")
         else:
             manifest["singlePgEvidence"] = dict(single_pg_proof, physicalArtifactCount=len(seen_artifact_ids))
+            if sharded_pg:
+                sources = set(single_pg_proof["sourceArtifactIds"])
+                if len(sources) != 3 or sources & seen_artifact_ids:
+                    problems.append("Canonical shard source artifact alias or inventory mismatch")
+                else:
+                    manifest["singlePgEvidence"]["totalSourceAndMandatoryArtifacts"] = len(seen_artifact_ids | sources)
     manifest["testCounts"] = total
     collisions = {short: sorted(names) for short, names in class_identities.items()
                   if len(names) > 1}
