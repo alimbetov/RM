@@ -42,3 +42,11 @@ node scripts/qualification/rm_inventory_runtime.mjs /tmp/rm-current.json target/
 node --test scripts/qualification/test_rm_inventory_runtime.mjs
 ```
 The verifier checks exact route sets for observed qualification flags, matching handlers, SHA, graph roots, chain indexes, and profile union. It does not verify artifact origin or claim actual execution/authorization. Additional profile export and CI artifact publication remain open. Reuse existing tests and exact-SHA admission, no new gate.
+
+## INV-R1C.5A–B — full IAM/ORG owner-method source coverage
+
+[20 auth/profile/access reviews](review/iam/iam-organization-owner-policy-r1c5a.json) and [22 lifecycle reviews](review/iam/iam-organization-owner-policy-r1c5b.json), based on source SHA 260e0ae633b45f1b8149cfb3592f647470360f65. The union with the 45-operation R1C.4B review was checked against all 87 IAM/ORG adapter keys in connector JavaScript: 87 unique, no missing or new keys. The original 15 are already included in R1C.4B; do not double-count.
+
+This closes **method-level source coverage only**, not transitive effective security, actual Spring runtime, DTO parity, BSR semantics or FAS. The 25 push workflows at the source SHA were queued when inspected; no fresh artifacts accepted. Source-only changes, no Java or release gate change. Canonical FAS remains 106 per previous checkpoint; UI actions remain disabled; Feature Freeze ACTIVE, production HOLD.
+
+Next: R1A.3-RQ / R1A.4 actual runtime artifact and remaining profile qualification; R2B.4A–B owner semantics for Catalog/Storefront (38) and CRM (61); R2C controller adapters 186 → 391; R3.1 cross-domain impact graph. Source and runtime denominators remain independent.
