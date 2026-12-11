@@ -4,6 +4,7 @@ import kz.rm.iam.DomainPermission;
 import kz.rm.iam.TenantAuthorization;
 import kz.rm.iam.VerifiedActor;
 import kz.rm.intelligence.TrustedReportFile;
+import kz.rm.intelligence.ReportExecutionAuthority;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -58,15 +59,16 @@ public class ReportFilePublicationGate {
         }
     }
     public static final class Permit {
-        private final VerifiedActor actor;
+        private final ReportExecutionAuthority actor;
         private final Evidence evidence;
         private final List<TenantAuthorization.Decision> decisions;
-        private Permit(VerifiedActor actor,Evidence evidence,List<TenantAuthorization.Decision> decisions){
+        private Permit(ReportExecutionAuthority actor,Evidence evidence,List<TenantAuthorization.Decision> decisions){
             this.actor=actor;this.evidence=evidence;this.decisions=List.copyOf(decisions);
         }
         private void requireCurrent(){
             evidence.requireFresh();
-            if(!actor.userId().equals(evidence.actor)||!TransactionSynchronizationManager.isActualTransactionActive()
+            actor.assertCurrent(evidence.report.tenant(),evidence.report.instance());
+            if(!actor.requesterId().equals(evidence.actor)||!TransactionSynchronizationManager.isActualTransactionActive()
                 ||decisions.stream().anyMatch(d->!d.validForCurrentTransaction()
                     ||!d.actorId().equals(evidence.actor)||!d.tenantId().equals(evidence.report.tenant())))
                 throw denied("ADMISSION_STALE");
@@ -79,6 +81,9 @@ public class ReportFilePublicationGate {
     /** Phase 1: short owner/metadata transaction, followed by bounded actual
      * verification of original bytes outside DB locks. Never trust HTTP claims. */
     public Evidence verify(VerifiedActor actor,TrustedReportFile report,UUID fileId)throws IOException{
+        return verifyAuthorized(ReportExecutionAuthority.human(actor),report,fileId);
+    }
+    public Evidence verifyAuthorized(ReportExecutionAuthority actor,TrustedReportFile report,UUID fileId)throws IOException{
         Objects.requireNonNull(fileId);Objects.requireNonNull(report);
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("REPORT_FILE_VERIFICATION_OUTSIDE_TRANSACTION");
@@ -92,7 +97,7 @@ public class ReportFilePublicationGate {
         // Missing, malformed or unauthenticated content cannot create evidence.
         // Storage outages propagate; this read does not quarantine or delete.
         if(!storage.matches(expected,pointer.key(),false))throw denied("INTEGRITY");
-        var proof=new Evidence(report,actor.userId(),pointer,start);
+        var proof=new Evidence(report,actor.requesterId(),pointer,start);
         proof.requireFresh();
         return proof;
     }
@@ -102,9 +107,13 @@ public class ReportFilePublicationGate {
      * all publication effects under the same transaction. No day/attempt lock. */
     @Transactional(propagation=Propagation.MANDATORY)
     public Permit admit(VerifiedActor actor,Evidence proof){
+        return admitAuthorized(ReportExecutionAuthority.human(actor),proof);
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Permit admitAuthorized(ReportExecutionAuthority actor,Evidence proof){
         Objects.requireNonNull(proof);
         proof.requireFresh();
-        if(actor==null||!proof.actor.equals(actor.userId()))throw denied("ACTOR");
+        if(actor==null||!proof.actor.equals(actor.requesterId()))throw denied("ACTOR");
         var decisions=admitOwner(actor,proof.report);
         var permit=new Permit(actor,proof,decisions);
         permit.requireCurrent();
@@ -125,6 +134,10 @@ public class ReportFilePublicationGate {
     /** Receipt replay is owner-authorized; this does not grant a binary read. */
     @Transactional(propagation=Propagation.MANDATORY)
     public void admitReceiptReplay(VerifiedActor actor,TrustedReportFile report){
+        admitReceiptReplayAuthorized(ReportExecutionAuthority.human(actor),report);
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void admitReceiptReplayAuthorized(ReportExecutionAuthority actor,TrustedReportFile report){
         admitOwner(actor,report);
     }
 
@@ -148,19 +161,19 @@ public class ReportFilePublicationGate {
             INSERT INTO crm.file_attachment
               (tenant_id,id,file_id,owner_type,owner_id,purpose,created_at,created_by)
             VALUES (?,?,?,'REPORT_INSTANCE',?,'REPORT_XLSX',clock_timestamp(),?)
-            """,r.tenant(),attachment,file.fileId(),r.instance(),permit.actor.userId())!=1)
+            """,r.tenant(),attachment,file.fileId(),r.instance(),permit.actor.requesterId())!=1)
             throw new IllegalStateException("REPORT_ATTACHMENT_INSERT");
         return attachment;
     }
 
-    private List<TenantAuthorization.Decision> admitOwner(VerifiedActor actor,TrustedReportFile report){
+    private List<TenantAuthorization.Decision> admitOwner(ReportExecutionAuthority actor,TrustedReportFile report){
         if(!TransactionSynchronizationManager.isActualTransactionActive()
             ||!"read committed".equals(jdbc.queryForObject("SHOW transaction_isolation",String.class)))
             throw new IllegalStateException("REPORT_FILE_READ_COMMITTED_REQUIRED");
         jdbc.execute("SET LOCAL lock_timeout = '2s'");
         jdbc.execute("SET LOCAL statement_timeout = '20s'");
-        report.reauthorize(actor);
-        var user=actor.userId();
+        report.reauthorizeForReport(actor);
+        var user=actor.requesterId();
         var tenant=report.tenant();
         var decisions=List.of(
             authorization.requireForCommand(user,tenant,DomainPermission.REPORT_GENERATE),
@@ -183,11 +196,11 @@ public class ReportFilePublicationGate {
             report.scopeDigest(),report.reportCode(),report.templateVersion(),report.sourceDigest(),
             report.datasetDigest(),report.datasetDigest());
         if(!report.instance().equals(instance))throw denied("OWNER_EVIDENCE");
-        actor.userId();
+        actor.requesterId();
         return decisions;
     }
 
-    private Pointer lockPointer(VerifiedActor actor,TrustedReportFile r,UUID file){
+    private Pointer lockPointer(ReportExecutionAuthority actor,TrustedReportFile r,UUID file){
         var rows=jdbc.query("""
             SELECT f.id,s.storage_key,s.provider,f.row_version
             FROM reporting.int_report_file_intent i
@@ -203,7 +216,7 @@ public class ReportFilePublicationGate {
               AND s.state='ACTIVE' AND s.encrypted_format_version=0
             FOR UPDATE OF f,s
             """,(rs,n)->new Pointer(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getLong(4)),
-            r.tenant(),r.instance(),r.dataset(),file,actor.userId(),r.scopeDigest(),r.sourceDigest(),r.datasetDigest(),
+            r.tenant(),r.instance(),r.dataset(),file,actor.requesterId(),r.scopeDigest(),r.sourceDigest(),r.datasetDigest(),
             r.rendererVersion(),r.sha256(),r.size(),"report-"+r.instance()+"-XLSX",XLSX);
         if(rows.size()!=1)throw denied("UNAVAILABLE");
         var pointer=rows.getFirst();

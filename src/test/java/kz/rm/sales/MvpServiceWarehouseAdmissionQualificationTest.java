@@ -42,6 +42,9 @@ class MvpServiceWarehouseAdmissionQualificationTest {
     @Autowired AutoOrderService checkout;
     @Autowired AuthenticatedSalesCommands sales;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource dataSource;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Autowired SalesOrderPreparationService prep;
 
     private record Fixture(UUID tenant,UUID owner,UUID staff,UUID warehouse,
                            UUID sku,UUID offer,String slug) {}
@@ -135,7 +138,7 @@ class MvpServiceWarehouseAdmissionQualificationTest {
                 BigDecimal.class,f.tenant(),f.warehouse(),f.sku());
     }
 
-    @Test void mvpW3StrictWarehouseAssignmentRequiredForConfirmAndFulfill() {
+    @Test void mvpW3StrictWarehouseAssignmentRequiredForConfirmAndFulfill() throws Exception {
         Fixture f=setup();
         UUID id=placed(f,3);
         VerifiedActor staff=verified(f.staff());
@@ -167,6 +170,74 @@ class MvpServiceWarehouseAdmissionQualificationTest {
                 SELECT count(*) FROM crm.inv_stock_movement
                 WHERE tenant_id=? AND item_id=?
                 """,Integer.class,f.tenant(),f.sku())).isEqualTo(1);
+        qualifyStrictScopeBothOrders();
+    }
+
+    // Strict STANDARD stock mutations and START: both scope-revoke commit orders.
+    // Terminal cancel/fulfill replay is an existing no-effect acknowledgement;
+    // current domain grants still apply, but the service does not recheck a
+    // released/fulfilled warehouse for the terminal acknowledgement.
+    private void qualifyStrictScopeBothOrders() throws Exception {
+        try(var connection=dataSource.getConnection()){
+            if(!connection.getMetaData().getDatabaseProductName().toLowerCase(java.util.Locale.ROOT).contains("postgresql"))
+                return; // keep existing portable assertions; these schedules require actual PG
+        }
+        try(var issuer=new JourneySignedActorFixture()){
+            for(String action:List.of("CONFIRM","START","CANCEL","FULFILL")){
+                for(boolean revokeFirst:List.of(false,true)){
+                    Fixture f=setup();UUID id=placed(f,3);
+                    var owner=issuer.resolve(jdbc,users,f.owner());
+                    var staff=issuer.resolve(jdbc,users,f.staff());
+                    UUID role=jdbc.queryForObject("SELECT role_id FROM public.iam_tenant_user_role WHERE tenant_id=? AND user_id=?",
+                        UUID.class,f.tenant(),f.staff());
+                    if(action.equals("START"))roles.grant(owner,f.tenant(),role,DomainPermission.INVENTORY_STOCK_READ);
+                    warehouseScope.assign(owner,f.tenant(),f.warehouse(),f.staff());
+                    boolean confirming=action.equals("CONFIRM"),starting=action.equals("START"),fulfilling=action.equals("FULFILL");
+                    if(!confirming)sales.confirm(staff,f.tenant(),id,f.warehouse());
+                    long v=jdbc.queryForObject("SELECT row_version FROM crm.sales_order WHERE tenant_id=? AND id=?",Long.class,f.tenant(),id);
+                    String request="SCOPE_"+UUID.randomUUID().toString().replace("-","");
+                    Runnable command=()->{
+                        switch(action){
+                            case "CONFIRM" -> assertThat(sales.confirm(staff,f.tenant(),id,f.warehouse()).status()).isEqualTo("CONFIRMED");
+                            case "START" -> assertThat(prep.startPreparing(staff,f.tenant(),id,f.warehouse(),v,request).status()).isEqualTo("PREPARING");
+                            case "CANCEL" -> assertThat(sales.cancel(staff,f.tenant(),id).status()).isEqualTo("CANCELLED");
+                            case "FULFILL" -> assertThat(sales.fulfill(staff,f.tenant(),id).status()).isEqualTo("COMPLETED");
+                            default -> throw new AssertionError(action);
+                        }
+                    };
+                    Runnable revoke=()->warehouseScope.revoke(owner,f.tenant(),f.warehouse(),f.staff());
+                    var before=strictScopeSnapshot(f,id);
+                    PgCommitOrderEvidence.run(jdbc,transactionManager,revokeFirst?revoke:command,
+                        revokeFirst?command:revoke,revokeFirst?"WAREHOUSE_SCOPE_REQUIRED":null);
+                    if(revokeFirst)assertThat(strictScopeSnapshot(f,id)).isEqualTo(before);
+                    String expected=revokeFirst?(confirming?"PLACED":"CONFIRMED"):
+                        confirming?"CONFIRMED":starting?"PREPARING":fulfilling?"COMPLETED":"CANCELLED";
+                    assertThat(jdbc.queryForObject("SELECT status FROM crm.sales_order WHERE tenant_id=? AND id=?",String.class,f.tenant(),id)).isEqualTo(expected);
+                    assertThat(quantity(f,"on_hand")).isEqualByComparingTo(!revokeFirst&&fulfilling?"7":"10");
+                    assertThat(quantity(f,"reserved")).isEqualByComparingTo(revokeFirst?(confirming?"0":"3"):(confirming||starting?"3":"0"));
+                    assertThat(reservationCount(f,id,"ACTIVE")).isEqualTo(revokeFirst?(confirming?0:1):(confirming||starting?1:0));
+                    assertThat(reservationCount(f,id,"RELEASED")).isEqualTo(!revokeFirst&&action.equals("CANCEL")?1:0);
+                    assertThat(reservationCount(f,id,"FULFILLED")).isEqualTo(!revokeFirst&&fulfilling?1:0);
+                    assertThat(stockMovements(f)).isEqualTo(!revokeFirst&&fulfilling?1:0);
+                    assertThat(jdbc.queryForObject("SELECT state FROM public.iam_warehouse_staff_scope WHERE tenant_id=? AND warehouse_id=? AND actor_user_id=?",
+                        String.class,f.tenant(),f.warehouse(),f.staff())).isEqualTo("REVOKED");
+                    var after=strictScopeSnapshot(f,id);
+                    if(revokeFirst||confirming||starting)
+                        assertThatThrownBy(command::run).isInstanceOf(SecurityException.class).hasMessage("WAREHOUSE_SCOPE_REQUIRED");
+                    else
+                        assertThat((fulfilling?sales.fulfill(staff,f.tenant(),id):sales.cancel(staff,f.tenant(),id)).affectedLines()).isZero();
+                    assertThat(strictScopeSnapshot(f,id)).isEqualTo(after);
+                    System.out.printf("CORE-SAL-10 strict action=%s revokeFirst=%s SQL oracle PASS%n",action,revokeFirst);
+                }
+            }
+        }
+    }
+
+    private List<Object> strictScopeSnapshot(Fixture f,UUID order) {
+        return List.of(JourneySqlEvidence.orderAndStock(jdbc,f.tenant(),order,f.warehouse(),f.sku()),
+            jdbc.queryForList("SELECT * FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? ORDER BY id",f.tenant(),order),
+            jdbc.queryForList("SELECT * FROM crm.inv_stock_movement WHERE tenant_id=? ORDER BY id",f.tenant()),
+            jdbc.queryForList("SELECT * FROM crm.sales_preparation_receipt WHERE tenant_id=? ORDER BY request_key",f.tenant()));
     }
 
     @Test void mvpW3ReleaseCannotUseTenantGrantAfterWarehouseScopeRevocation() {

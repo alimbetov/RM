@@ -915,6 +915,52 @@ class QrWarehouseHandoverQualificationTest {
         }
     }
 
+    // CORE-SAL-07: a physically picked line cannot be lost by generic cancellation.
+    private void qualifyPickVersusCancelBothOrders() throws Exception {
+        for(boolean cancelFirst:List.of(false,true)){
+            var c=context(true,false,false);var o=order(c,false);grantNoShow(c);
+            authenticatedSales.confirm(c.staff(),c.tenant(),o.id(),c.warehouse());
+            prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            long v=version(c,o);String request=key();
+            var before=bsrPick02Snapshot(c);
+            Runnable pick=()->assertThat(prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),
+                o.lines().getFirst(),5,v,request).status()).isEqualTo("PREPARING");
+            Runnable cancel=()->assertThat(authenticatedSales.cancel(c.staff(),c.tenant(),o.id()).status())
+                .isEqualTo("CANCELLED");
+            PgCommitOrderEvidence.run(jdbc,transactionManager,cancelFirst?cancel:pick,cancelFirst?pick:cancel,
+                cancelFirst?PickingConflictException.class:SalesOrderConflictException.class,
+                cancelFirst?"ORDER_VERSION_CONFLICT":"ORDER_CANCEL_REQUIRES_REVERSE_PICK");
+            assertThat(status(c,o)).isEqualTo(cancelFirst?"CANCELLED":"PREPARING");
+            assertThat(version(c,o)).isEqualTo(v+1);
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo(cancelFirst?"0":"5");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_reservation WHERE tenant_id=? AND order_id=? AND state=?",
+                Integer.class,c.tenant(),o.id(),cancelFirst?"RELEASED":"ACTIVE")).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_pick_confirmation WHERE tenant_id=? AND order_id=?",
+                Integer.class,c.tenant(),o.id())).isEqualTo(cancelFirst?0:1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_preparation_receipt WHERE tenant_id=? AND request_key=?",
+                Integer.class,c.tenant(),request)).isEqualTo(cancelFirst?0:1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? AND event_type='CANCELLED'",
+                Integer.class,c.tenant(),o.id())).isEqualTo(cancelFirst?1:0);
+            var after=bsrPick02Snapshot(c);
+            for(String table:List.of("sales_order_line","inv_stock_movement","sales_pickup_handover","fin_invoice"))
+                assertThat(after.get(table)).isEqualTo(before.get(table));
+            if(!cancelFirst){
+                assertThat(after.get("inv_stock_balance")).isEqualTo(before.get("inv_stock_balance"));
+                assertThat(after.get("inv_stock_reservation")).isEqualTo(before.get("inv_stock_reservation"));
+                assertThatThrownBy(cancel::run).isInstanceOf(SalesOrderConflictException.class)
+                    .hasMessage("ORDER_CANCEL_REQUIRES_REVERSE_PICK");
+                pick.run(); // exact version/key replay must not create a second physical pick
+            }else{
+                assertThatThrownBy(pick::run).isInstanceOf(PickingConflictException.class)
+                    .hasMessage("ORDER_VERSION_CONFLICT");
+                assertThat(authenticatedSales.cancel(c.staff(),c.tenant(),o.id()).affectedLines()).isZero();
+            }
+            assertThat(bsrPick02Snapshot(c)).isEqualTo(after);
+            System.out.printf("CORE-SAL-07 cancelFirst=%s SQL oracle PASS%n",cancelFirst);
+        }
+    }
+
     @Test void fasPickingPgConfirmationVersusAssignmentBothCommitOrders() throws Exception {
         requirePostgres();
         for(boolean transferFirst:List.of(false,true)){
@@ -944,6 +990,7 @@ class QrWarehouseHandoverQualificationTest {
             assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("20");
             assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("5");
         }
+        qualifyPickVersusCancelBothOrders();
     }
 
     @Test void fasPickingPgIncidentOpenAndResolveContention() throws Exception {
@@ -1698,6 +1745,45 @@ class QrWarehouseHandoverQualificationTest {
                 """,Integer.class,c.tenant())).isEqualTo(2);
         assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("15");
         assertThat(stock(c,c.itemTwo(),"on_hand")).isEqualByComparingTo("17");
+        qualifyGenericFulfillVersusProofBothOrders();
+    }
+
+    // CORE-SAL-08/09: real verified checkout chooses immutable proof-required mode.
+    // In the denied-first case the rejected command holds its transaction locks
+    // until PostgreSQL proves that the valid handover is actually blocked.
+    private void qualifyGenericFulfillVersusProofBothOrders() throws Exception {
+        for(boolean genericFirst:List.of(false,true)){
+            var c=context(true,false,false);var o=order(c,false);
+            authenticatedSales.confirm(c.staff(),c.tenant(),o.id(),c.warehouse());
+            Runnable generic=()->authenticatedSales.fulfill(c.staff(),c.tenant(),o.id());
+            var confirmed=bsrPick02Snapshot(c);
+            assertThatThrownBy(generic::run).isInstanceOf(SalesOrderConflictException.class)
+                .hasMessage("ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
+            assertThat(bsrPick02Snapshot(c)).isEqualTo(confirmed);
+            prep.startPreparing(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            prep.confirmPicked(c.staff(),c.tenant(),o.id(),c.warehouse(),o.lines().getFirst(),5,version(c,o),key());
+            prep.markReadyForPickup(c.staff(),c.tenant(),o.id(),c.warehouse(),version(c,o),key());
+            var issued=pickup.issue(c.buyer(),o.publicRef(),key());
+            long v=version(c,o);String request=key();
+            Runnable secure=()->assertThat(pickup.complete(c.staff(),c.tenant(),c.warehouse(),
+                issued.rawProof(),true,v,request).status()).isEqualTo("COMPLETED");
+            if(genericFirst)
+                PgCommitOrderEvidence.runDeniedFirst(jdbc,transactionManager,generic,secure,
+                    SalesOrderConflictException.class,"ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
+            else
+                PgCommitOrderEvidence.run(jdbc,transactionManager,secure,generic,
+                    SalesOrderConflictException.class,"ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
+            assertExactlyOneHandover(c,o,1);
+            assertThat(stock(c,c.itemOne(),"on_hand")).isEqualByComparingTo("15");
+            assertThat(stock(c,c.itemOne(),"reserved")).isEqualByComparingTo("0");
+            assertThat(version(c,o)).isEqualTo(v+1);
+            var completed=bsrPick02Snapshot(c);
+            assertThatThrownBy(generic::run).isInstanceOf(SalesOrderConflictException.class)
+                .hasMessage("ORDER_FULFILL_REQUIRES_PICKUP_PROOF");
+            secure.run();
+            assertThat(bsrPick02Snapshot(c)).isEqualTo(completed);
+            System.out.printf("CORE-SAL-09 genericFirst=%s SQL oracle PASS%n",genericFirst);
+        }
     }
 
     @Test void qr06PostgresLastMovementFailureRollsBackEveryLineAndProof() throws Exception {
@@ -2417,6 +2503,7 @@ class QrWarehouseHandoverQualificationTest {
         int exit=p.exitValue();
         // Child logs are retained as CI runner temporary diagnostics only;
         // never print a raw QR secret or subprocess arguments.
+        kz.rm.qualification.ChildJvmTiming.relay(output, p.pid(), kz.rm.qualification.ChildJvmTiming.Worker.QR_HANDOVER);
         return exit;
     }
 

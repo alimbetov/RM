@@ -1,5 +1,7 @@
 package kz.rm.crm;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -9,13 +11,13 @@ import org.springframework.web.bind.annotation.*;
  * Qualification-only until ingress redaction, rate limits and delivery are qualified.
  */
 @RestController
-@RequestMapping("/api/v1/public/communications")
+@RequestMapping(ApiRoutes.COMMUNICATIONS)
 @ConditionalOnProperty(name="rm.security.public-communications.qualification-enabled",havingValue="true")
 public class CrmPublicUnsubscribeController {
     private final CrmEmailUnsubscribeService service;
     public CrmPublicUnsubscribeController(CrmEmailUnsubscribeService service){this.service=service;}
 
-    @PostMapping(value="/unsubscribe/{token}",consumes={"application/x-www-form-urlencoded","multipart/form-data"})
+    @PostMapping(value=ApiRoutes.UNSUBSCRIBE,consumes={"application/x-www-form-urlencoded","multipart/form-data"})
     public ResponseEntity<Void> unsubscribe(@PathVariable String token,HttpServletRequest request){
         // Inspect raw servlet values; do not let MVC's comma-to-array conversion
         // reinterpret a single malformed form field as a valid command.
@@ -30,7 +32,7 @@ public class CrmPublicUnsubscribeController {
         return ResponseEntity.noContent().header("Cache-Control","no-store")
                 .header("Referrer-Policy","no-referrer").build();
     }
-    @GetMapping("/preferences/{token}")
+    @GetMapping(ApiRoutes.PREFERENCES)
     public ResponseEntity<java.util.List<CrmEmailUnsubscribeService.Preference>> preferences(
             @PathVariable String token,HttpServletRequest request){
         if(request.getQueryString()!=null)return ResponseEntity.badRequest()
@@ -42,7 +44,7 @@ public class CrmPublicUnsubscribeController {
                 .header("Referrer-Policy","no-referrer").body(preferences);
     }
 
-    @PostMapping(value="/preferences/{token}",consumes="application/x-www-form-urlencoded")
+    @PostMapping(value=ApiRoutes.PREFERENCES,consumes="application/x-www-form-urlencoded")
     public ResponseEntity<Void> revokePreferences(@PathVariable String token,HttpServletRequest request){
         String[] values=request.getParameterValues("category");
         if(request.getQueryString()!=null || request.getParameterMap().size()!=1
@@ -58,7 +60,7 @@ public class CrmPublicUnsubscribeController {
         return accepted();
     }
 
-    @PostMapping(value="/unsubscribe-all/{token}",consumes="application/x-www-form-urlencoded")
+    @PostMapping(value=ApiRoutes.UNSUBSCRIBE_ALL,consumes="application/x-www-form-urlencoded")
     public ResponseEntity<Void> unsubscribeAll(@PathVariable String token,HttpServletRequest request){
         String[] action=request.getParameterValues("action");
         if(request.getQueryString()!=null || request.getParameterMap().size()!=1

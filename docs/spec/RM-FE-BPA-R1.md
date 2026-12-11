@@ -2123,3 +2123,28 @@ POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard accepts scopes (1
 ### GAZ E.5 — populated analytics and cross-domain discovery
 
 Existing native R02-Q6 actual manual order now supplies PostgreSQL dashboard/window candidate with independent owner-table count and amount, same-snapshot metadata and future nulls; buyer denial, revoked SALES_ORDER_READ and authorized/foreign warehouse query. No runtime contract change. Radar source inventory distinguishes admitted report/task targets, separate EVT SALES_ORDER inbox target, and internal conditional I01 evaluator without Radar transport. Remaining inventory signal transport requires explicit scope/admission. PACK-F source matrix in ../reviews/RM-FAS-CROSS-DOMAIN-R1.md; no operation accepted at current SHA.
+
+
+### GAZ BACKEND-FINAL.01–03 — accepted staged evidence / candidate crosswalk
+
+The 13 management operations and two qualification-only controllers were registered by parallel commit `531f4c16074a8a01808070d0008ca9a28202bb40` at execution SHA 664ee593; preserve their bounded disposition. [FINAL.02–03 matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) adds 59/59 BSR candidate anchors and residual OIDC/transport qualification. No new BSR closure or active admission; GAZ-01 remains in process. Next: actual OIDC TLS fixture and action/contract-level sufficiency.
+
+
+### GAZ BACKEND-FINAL.06E–06G — actual OIDC and bounded FAS advancement
+
+GAZ-01 remains `gaz in process`. Parent execution `06ccde8a4fa8701d74fd09797cfb8203cd5f3189`: 10/10 signed OIDC TLS with Binary Read Fence, H2 owner revoke/detach 26/26 FilesR10b; strict W2-W5 PG 32/32 verified. [BSR/evidence matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md), [Sales](../reviews/RM-FAS-SALES-R1.md), [Reporting](../reviews/RM-RP-C-SAFE.md) and canonical register updated. One bounded seller detail operation admitted; add remaining Report Download 503/controller-advice and header qualification without production changes. Full unit/PG evidence and current exact-SHA admission remain pending; no BSR closure or MVP expansion.
+
+
+### GAZ BACKEND-FINAL.06K–06M — actual green and bounded native acceptance
+
+GAZ-01 remains `gaz in process`. Accepted execution `bdc951996b9d4fdb9b47c8f505a8eb7232fcd81f`: 27/27 push workflows SUCCESS, verified manifest PASS for workflow/QA01B/development/management; business/production HOLD. Binary Fence 5/5 + FilesR10b 26/26. NativeReportController 4/4, getSellerOrder bounded AUDITED. [Matrix](../reviews/RM-GAZ-BACKEND-FINAL-BSR-MATRIX.md) and canonical register updated. Ordered OIDC history, confirmed Manual Order 404 mapping repair and reconciliation residual HTTP checks integrated, no new product scope. Actual successor CI required. Next: Manual Order and ordered history acceptance, reconciliation and remaining native route promotion.
+
+
+### GAZ BACKEND-FINAL.06N — Native ordered history candidate
+
+GAZ-01 remains `gaz in process`. Parent `561116cf76d6496076d401cb63cf674386e6ce86` already accepts Reporting 4/4 and Native seller detail, while OIDC ordered history, reconciliation and manual 404 await actual CI. Extend Native seller history qualification using existing real owner journey and independent PostgreSQL event ordering, bounded paging and current grant denial/restore; reviewed OpenAPI live offset semantics clarified, no route or security change. See [Sales report](../reviews/RM-FAS-SALES-R1.md#final06n--native-ordered-history-and-grant-fence-candidate). No new AUDITED or BSR closure; current exact-SHA required.
+
+
+### GAZ BACKEND-FINAL.06P–06R — reconciliation and Native command residual qualification
+
+GAZ-01 remains `gaz in process`. Intermediate `561116cf76d6496076d401cb63cf674386e6ce86`: verified Module H2 122 PASS / 22 skipped, no failures. Parallel `5635fdfa82c7b3b84df12d5dc2ffebd895f830ab` contains Native ordered history candidate; preserve it and add only residual populated reconciliation reads/checkpoint and paired command grant denials/no-effect tests. [Inventory](../reviews/RM-FAS-INVENTORY-R1.md), [Sales](../reviews/RM-FAS-SALES-R1.md) and canonical register updated. Current SHA acceptance required for Manual Order 404, OIDC/Native history, eight reconciliation operations and three Native Sales commands. No new AUDITED or BSR closure, no production change.

@@ -95,7 +95,7 @@ jobs:
               {name:'RM TASK R3.2A Populated PostgreSQL Upgrade Qualification',artifacts:['rm-task-r32a-populated-pg-'+sha]},
               {name:'RM TASK R32B T00 PostgreSQL Contract Qualification',artifacts:['rm-task-t00-postgresql-'+sha]},
               {name:'RM CUR-R2C Policy Schema PostgreSQL Qualification',artifacts:['cur-r2c-policy-pg-'+sha,'cur-r2c-populated-pg-'+sha,'cur-r2c-anchor-populated-pg-'+sha,'cur-r2c-revoke-populated-pg-'+sha]},
-              {name:'RM QR-07 R0-R2 Physical Return PostgreSQL Qualification',artifacts:['qr07-r0-r1-'+sha,'qr07-full-pg-'+sha,'returns-0300-upgrade-'+sha]},
+              {name:'RM QR-07 R0-R2 Physical Return PostgreSQL Qualification',artifacts:['qr07-r0-r1-'+sha,'returns-0300-upgrade-'+sha]},
               {name:'RM Intelligence A1 PostgreSQL Source Schema',artifacts:['rm-intelligence-a1-schema-'+sha,'rm-intelligence-populated-seal-'+sha]},
               {name:'RM MVP W2-W5 Service Journeys PostgreSQL Qualification',artifacts:['rm-mvp-w25-strict-pg-'+sha]}
             ];
@@ -103,7 +103,7 @@ jobs:
               schema:'RM-QA-01B/v2',repository:owner+'/'+repo,branch,sha,
               observed_at:new Date().toISOString(),required:[],
               // No invented test counts: detailed Surefire XML validation is a separate gate.
-              evidenceProtocol:'RM-CI-EVIDENCE-R1/v1',
+              evidenceProtocol:'RM-CI-EVIDENCE-CANONICAL-SHARDS-R1/v1',
               testCounts:'NOT_YET_AGGREGATED',migrationFingerprint:'NOT_YET_VERIFIED'
             };
             let allGreen=false;
@@ -206,11 +206,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/verify_rm_qa_01b.py
-      - name: Generate UR-R3.5 exact-SHA unified maturity report
+      - name: Reconcile frontend inventory and verify supplemental management archives
+        id: management
+        continue-on-error: ${{ github.event_name == 'push' }}
         if: steps.qualify.outcome == 'success' && steps.evidence.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verify_rm_management_admission.py
+      - name: Generate UR-R3.5 exact-SHA unified maturity report
+        if: steps.qualify.outcome == 'success' && steps.evidence.outcome == 'success' && steps.management.outcome == 'success'
         run: |
           python3 .github/scripts/rm_r35_maturity_report.py
           cat rm-r3-maturity-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Require canonical single producer accounting
+        if: steps.qualify.outcome == 'success' && steps.evidence.outcome == 'success' && steps.management.outcome == 'success'
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          m = json.loads(Path("rm-exact-sha-manifest.json").read_text())
+          p = m["singlePgEvidence"]
+          assert m["sha"] == p["sha"] == os.environ["GITHUB_SHA"]
+          assert p["countedFullExecutions"] == 1
+          assert set(p["logicalConsumers"]) == {"DOMAIN_FULL_PG", "QR_FULL_PG"}
+          assert set(p["logicalConsumers"].values()) == {p["artifactId"]}
+          assert p["physicalArtifactCount"] == 20
+          assert p["schema"] == m["evidenceProtocol"] == "RM-CI-EVIDENCE-CANONICAL-SHARDS-R1/v1"
+          assert p["sourceArtifactCount"] == len(set(p["sourceArtifactIds"])) == 3
+          assert p["totalSourceAndMandatoryArtifacts"] == 23
+          assert set(p["sourceProvenance"]["sources"]) == {"pg-1", "pg-2", "pg-3"}
+          assert m["qa01bGate"] == "PASS" and m["evidenceErrors"] == []
+          print("CANONICAL_SINGLE_PG_EVIDENCE_VERIFIED_ONCE", p["artifactId"])
+          PY
       - name: Enforce production release gate on explicit release request
         if: github.event_name == 'workflow_dispatch' && inputs.require_release
         run: |
@@ -222,6 +250,8 @@ jobs:
           if not (m.get("sha") == os.environ["GITHUB_SHA"]
                   and m.get("developmentCiGate") == "PASS"
                   and m.get("businessQualificationGate") == "PASS"
+                  and m.get("managementEvidenceGate") == "PASS"
+                  and m.get("consolidatedQualificationGate") == "PASS"
                   and m.get("productionReleaseGate") == "PASS"
                   and m.get("admission") == "PASS"):
               raise SystemExit("Production release denied: exact-SHA admission not granted")
@@ -248,6 +278,8 @@ jobs:
           name: rm-exact-sha-qualification-manifest-attempt-${{ github.run_attempt }}
           path: |
             rm-exact-sha-manifest.json
+            rm-frontend-readiness.json
+            rm-management-admission.json
             rm-r3-functional-coverage.json
             rm-r3-functional-coverage.md
             rm-user-role-crosswalk-validation.json

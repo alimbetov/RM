@@ -32,7 +32,10 @@ public final class ReportPublicationCommit {
     public record Receipt(UUID instanceId,UUID consumerId,UUID fileId,UUID attachmentId,
                           UUID eventId,String sha256){}
 
-    public Receipt publish(VerifiedActor actor,TrustedReportFile report,UUID file,
+    public Receipt publish(VerifiedActor actor,TrustedReportFile report,UUID file,UUID consumer,UUID worker,long token)throws IOException{
+        return publishAuthorized(ReportExecutionAuthority.human(actor),report,file,consumer,worker,token);
+    }
+    public Receipt publishAuthorized(ReportExecutionAuthority actor,TrustedReportFile report,UUID file,
                            UUID consumer,UUID worker,long token)throws IOException{
         Objects.requireNonNull(report);Objects.requireNonNull(file);
         Objects.requireNonNull(consumer);Objects.requireNonNull(worker);
@@ -42,7 +45,7 @@ public final class ReportPublicationCommit {
         Receipt prior=tx.execute(s->replay(actor,report,file,consumer,worker,token));
         if(prior!=null)return prior;
         ReportFilePublicationGate.Evidence proof;
-        try{proof=gate.verify(actor,report,file);}
+        try{proof=gate.verifyAuthorized(actor,report,file);}
         catch(SecurityException ex){
             if(!"REPORT_FILE_PUBLICATION_ALREADY_BOUND".equals(ex.getMessage()))throw ex;
             Receipt raced=tx.execute(s->replay(actor,report,file,consumer,worker,token));
@@ -50,7 +53,7 @@ public final class ReportPublicationCommit {
             return raced;
         }
         return Objects.requireNonNull(tx.execute(s->{
-            var permit=gate.admit(actor,proof);
+            var permit=gate.admitAuthorized(actor,proof);
             Receipt existing=find(report,file,consumer,worker,token);
             if(existing!=null)return existing;
             var locked=jdbc.query("""
@@ -83,12 +86,12 @@ public final class ReportPublicationCommit {
                  WHERE tenant_id=? AND instance_id=? AND consumer_id=?
                 """,file,attachment,event,worker,token,report.tenant(),report.instance(),consumer)!=1)
                 throw new IllegalStateException("REPORT_PUBLICATION_RECEIPT_INSERT");
-            actor.userId();
+            actor.assertCurrent(report.tenant(),report.instance());
             return new Receipt(report.instance(),consumer,file,attachment,event,report.sha256());
         }));
     }
-    private Receipt replay(VerifiedActor actor,TrustedReportFile report,UUID file,UUID consumer,UUID worker,long token){
-        gate.admitReceiptReplay(actor,report);
+    private Receipt replay(ReportExecutionAuthority actor,TrustedReportFile report,UUID file,UUID consumer,UUID worker,long token){
+        gate.admitReceiptReplayAuthorized(actor,report);
         return find(report,file,consumer,worker,token);
     }
     private Receipt find(TrustedReportFile report,UUID file,UUID consumer,UUID worker,long token){

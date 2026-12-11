@@ -581,6 +581,50 @@ class FilesR10bQualificationTest {
         assertThat(revoked.size()).isZero();
     }
 
+    /** Actual owner transactions at a deterministic point inside the storage IO.
+     * Scanner/identity are existing synthetic fixtures; no DB state bypass. */
+    @Test void oidcHttpReadRechecksLiveGrantAndDetachedAttachmentAfterStorageIo() throws Exception {
+        scanner.next.set(FileScanPort.Verdict.CLEAN);
+        var s=setup();
+        var owner=verified(s.owner());
+        UUID role=roles.listRoles(owner,s.tenant()).stream()
+            .filter(r->roles.listGrants(owner,s.tenant(),r.id()).contains(DomainPermission.FILES_READ))
+            .findFirst().orElseThrow().id();
+        UUID customer=crm.createCompany(s.actor(),s.tenant(),"OIDC HTTP read fence",null).id();
+        byte[] content=pdf();
+        var intent=draft(s,content);
+        completion.acceptAndComplete(s.actor(),s.tenant(),intent.fileId(),new ByteArrayInputStream(content));
+        UUID link=attachments.attachCustomer(s.actor(),s.tenant(),intent.fileId(),customer,"DOCUMENT");
+        assertThat(binaryReads.readCustomerAttachmentForHttp(s.actor(),s.tenant(),link)).isEqualTo(content);
+        var intercepted=org.mockito.Mockito.mock(FileStoragePort.class,
+            org.mockito.AdditionalAnswers.delegatesTo(storage));
+        var read=new AuthenticatedFilesBinaryReads(attachmentService,intercepted,metadata);
+        var hook=new AtomicReference<Runnable>();
+        org.mockito.Mockito.doAnswer(invocation->{
+            storage.streamVerified(invocation.getArgument(0),invocation.getArgument(1),
+                invocation.getArgument(2),invocation.getArgument(3));
+            var action=hook.getAndSet(null);
+            if(action!=null)action.run();
+            return null;
+        }).when(intercepted).streamVerified(org.mockito.ArgumentMatchers.eq(s.tenant()),
+            org.mockito.ArgumentMatchers.eq(intent.fileId()),org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.any(java.io.OutputStream.class));
+        hook.set(()->roles.revoke(owner,s.tenant(),role,DomainPermission.FILES_READ));
+        assertThatThrownBy(()->read.readCustomerAttachmentForHttp(s.actor(),s.tenant(),link))
+            .isInstanceOf(SecurityException.class);
+        assertThat(hook.get()).isNull();
+        roles.grant(owner,s.tenant(),role,DomainPermission.FILES_READ);
+        assertThat(read.readCustomerAttachmentForHttp(s.actor(),s.tenant(),link)).isEqualTo(content);
+        hook.set(()->attachments.detachCustomer(s.actor(),s.tenant(),link));
+        assertThatThrownBy(()->read.readCustomerAttachmentForHttp(s.actor(),s.tenant(),link))
+            .isInstanceOfAny(SecurityException.class,IllegalArgumentException.class);
+        assertThat(hook.get()).isNull();
+        assertThat(jdbc.queryForObject("""
+            SELECT state||'|'||scan_status FROM crm.file_object WHERE tenant_id=? AND id=?
+            """,String.class,s.tenant(),intent.fileId())).isEqualTo("AVAILABLE|CLEAN");
+        assertThat(attachments.listCustomer(s.actor(),s.tenant(),customer,10)).isEmpty();
+    }
+
     @Test void unavailableDefaultScannerNeverClaimsClean() {
         assertThat(new UnavailableFileScanner().scan("synthetic")).isEqualTo(FileScanPort.Verdict.ERROR);
     }

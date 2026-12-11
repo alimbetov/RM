@@ -51,3 +51,7 @@ Canonical BSR candidate mapping (RM-SFC-PICKING-R1.md): CORE-PICK-01 -> qr05Prep
 ## FINAL-RQ.1 — integration recovery
 
 Reapplied only four reviewed insertion hunks from candidate dde47e84feda57127bf8e448e05d0c4f0ef2d4e3 to current parent 9f91449eb7c57ed610637dcb98b2ee26cdf0300e; no unrelated source or register rows replaced. Exact-SHA runtime admission remains required.
+
+## FINAL.06T–06W-RQ.5B–5D
+
+See [Sales report](RM-FAS-SALES-R1.md#final06t06w-rq5b5d--physical-command-and-strict-warehouse-race-candidate). New candidate Pick x Cancel and generic fulfill x proof races use actual verified checkout and persisted physical/stock oracles; retain existing Pick x warehouse scope and handover revoke evidence. No new endpoints or qualification promotion; actual successor PG and strict admission required.

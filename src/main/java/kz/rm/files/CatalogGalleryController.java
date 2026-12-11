@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -12,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery")
+@RequestMapping(ApiRoutes.GALLERY)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class CatalogGalleryController {
     private final CatalogPublicProductMedia media;
@@ -30,16 +32,16 @@ public class CatalogGalleryController {
     public CatalogPublicProductMedia.Gallery get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId){
         return media.gallery(NativeSessionCookie.require(request),tenantId,itemId);
     }
-    @PostMapping("/images")
+    @PostMapping(ApiRoutes.GALLERY_IMAGES)
     public CatalogPublicProductMedia.Gallery add(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId,@Valid @RequestBody Add body) throws IOException{
         return media.addNative(NativeSessionCookie.require(request),tenantId,itemId,body.sourceFileId(),body.sortOrder(),
             body.requestKey(),body.expectedRevision(),body.replaceImageId(),body.sellerApproved());
     }
-    @PutMapping("/order")
+    @PutMapping(ApiRoutes.GALLERY_ORDER)
     public CatalogPublicProductMedia.Gallery reorder(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId,@Valid @RequestBody Reorder body){
         return media.reorder(NativeSessionCookie.require(request),tenantId,itemId,body.imageIds(),body.expectedRevision(),body.requestKey());
     }
-    @PostMapping("/images/{imageId}/remove")
+    @PostMapping(ApiRoutes.GALLERY_REMOVE)
     public CatalogPublicProductMedia.Gallery remove(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID itemId,
         @PathVariable UUID imageId,@Valid @RequestBody Remove body){
         return media.remove(NativeSessionCookie.require(request),tenantId,itemId,imageId,body.expectedRevision(),body.requestKey());

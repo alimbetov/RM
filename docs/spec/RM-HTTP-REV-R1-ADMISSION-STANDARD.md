@@ -11,6 +11,10 @@ Baseline 19a9a50ea1ae79f894327fdbd61e1b187e3e9bb9; previous CRM CI still executi
 6. Real MVC lifecycle, valid/invalid payload, missing CAS, stale CAS, two existing tenants, permission revocation within same session, separate read/write/PII grants, no denied side effects, idempotent replay, error body safety.
 7. H2 and real PostgreSQL, targeted test evidence (no required skips), full exact-SHA admission. Do not infer test execution from commit creation. No next domain until GREEN and remaining required domain tests pass.
 
+## Mandatory URL compliance (RM-URL-STANDARD-R1, 2026-12-08)
+
+Apply [RM-URL-STANDARD-R1](RM-PUBLIC-URL-DEPLOYMENT.md) to every added/changed HTTP operation, generated public link and associated HTTP test. Reconcile method/path with security, route inventory and OpenAPI; use canonical configuration/resolvers for absolute RM addresses and allowed test Origin. Check alternate hostname, encoding, target re-admission and absence of internal storage leakage where applicable. Record evidence and open findings. This adds requirements without reducing any prior HTTP or release gate.
+
 ## Review disposition
 REV-01/02: typed CRM 409/404 and ORG location 404 added; mixed state/version/missing CAS failures retain generic conflict rather than invent missing distinctions. Unknown failures remain 500. REV-03: HTTP category assignment now requires expectedVersion; legacy internal overload retained. Tests added for typed CRM errors; positive CAS MVC remains pending.
 REV-04: TenantKeyService.provision explicitly uses REQUIRES_NEW. Do not call it blindly within onboarding; design atomic provisioning/recoverable post-commit admission first. REV-05/06/07/08/09/10 remain open: positive PII and two-tenant HTTP, account lock abuse/races, currency lock upgrade, load, OpenAPI. No production admission; Catalog HOLD.

@@ -1,0 +1,515 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Native Reporting job management — staged candidate",
+    "version": "1.0.0-candidate",
+    "description": "Not admitted to the active contract. Controller registration and exact-route access require all three qualification flags. Registered requests are candidates for the separately gated workload worker. Retry requests another durable attempt; it never promises publication. Existing published report access unchanged."
+  },
+  "x-rm-admission": "HOLD",
+  "security": [
+    {
+      "nativeSession": []
+    }
+  ],
+  "paths": {
+    "/api/v1/tenants/{tenantId}/reports/templates": {
+      "get": {
+        "operationId": "rmReportTemplates",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after admission; registration is not execution.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Template"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid session"
+          },
+          "403": {
+            "description": "Unavailable or denied; namespace currently closed"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/reports/jobs": {
+      "get": {
+        "operationId": "rmReportJobs",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "afterInstanceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after admission; registration is not execution.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid session"
+          },
+          "403": {
+            "description": "Unavailable or denied; namespace currently closed"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "rmReportJobRegister",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidate success after admission; registration is not execution.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid session"
+          },
+          "403": {
+            "description": "Unavailable or denied; namespace currently closed"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/reports/jobs/{instanceId}": {
+      "get": {
+        "operationId": "rmReportJobDetail",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate success after admission; registration is not execution.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid session"
+          },
+          "403": {
+            "description": "Unavailable or denied; namespace currently closed"
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/reports/jobs/{instanceId}/retry": {
+      "post": {
+        "operationId": "rmReportJobRetry",
+        "x-rm-contract-status": "STAGED_NOT_ADMITTED",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Durable retry state or already pending retry. Does not indicate publication.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid session"
+          },
+          "403": {
+            "description": "Unavailable or denied; namespace currently closed"
+          },
+          "409": {
+            "description": "Request is not retryable or attempt budget exhausted."
+          },
+          "default": {
+            "description": "Other transport or internal errors"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nativeSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-rm-session"
+      }
+    },
+    "schemas": {
+      "Template": {
+        "type": "object",
+        "properties": {
+          "reportCode": {
+            "type": "string",
+            "const": "RM-R02"
+          },
+          "templateVersion": {
+            "type": "string",
+            "const": "1"
+          },
+          "format": {
+            "type": "string",
+            "const": "XLSX"
+          },
+          "months": {
+            "type": "integer",
+            "const": 24
+          }
+        },
+        "required": [
+          "reportCode",
+          "templateVersion",
+          "format",
+          "months"
+        ]
+      },
+      "Request": {
+        "type": "object",
+        "properties": {
+          "reportCode": {
+            "type": "string",
+            "const": "RM-R02"
+          },
+          "calendarVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "lastClosedMonth": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "reportCode",
+          "calendarVersion",
+          "lastClosedMonth",
+          "requestKey"
+        ]
+      },
+      "RequestStatus": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "REGISTERED",
+              "DATASET_BUILDING",
+              "DATASET_RECOVERY_REQUIRED",
+              "DATASET_SEALED",
+              "FILE_STAGED",
+              "FILE_AVAILABLE",
+              "FILE_REJECTED",
+              "PUBLICATION_RECORDED"
+            ]
+          }
+        },
+        "required": [
+          "instanceId",
+          "createdAt",
+          "stage"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "REGISTERED",
+              "DATASET_BUILDING",
+              "DATASET_RECOVERY_REQUIRED",
+              "DATASET_SEALED",
+              "FILE_STAGED",
+              "FILE_AVAILABLE",
+              "FILE_REJECTED",
+              "PUBLICATION_RECORDED"
+            ]
+          },
+          "calendarVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "lastClosedMonth": {
+            "type": "string",
+            "format": "date"
+          },
+          "executionState": {
+            "type": "string",
+            "enum": [
+              "NOT_CLAIMED",
+              "RUNNING",
+              "RECOVERY_REQUIRED",
+              "RETRY_PENDING",
+              "FAILED",
+              "EXHAUSTED",
+              "COMPLETED"
+            ]
+          },
+          "attempt": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "instanceId",
+          "createdAt",
+          "stage",
+          "calendarVersion",
+          "lastClosedMonth",
+          "executionState",
+          "attempt"
+        ]
+      },
+      "JobPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "nextAfterInstanceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextAfterInstanceId"
+        ]
+      }
+    }
+  }
+}

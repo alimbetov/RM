@@ -1322,6 +1322,12 @@
                   "type": "string",
                   "const": "no-store"
                 }
+              },
+              "Link": {
+                "description": "self; admitted manager-task detail. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -3412,6 +3418,12 @@
                 "schema": {
                   "type": "string",
                   "const": "no-store"
+                }
+              },
+              "Link": {
+                "description": "self; admitted own-task detail. Navigation only; target independently enforces authorization and current resource state.",
+                "schema": {
+                  "type": "string"
                 }
               }
             }

@@ -31,23 +31,33 @@ public final class ReportPublicationLifecycle {
     public record Claim(UUID consumer,UUID worker,long token){}
     public ReportPublicationCommit.Receipt uploadAndPublish(VerifiedActor actor,TrustedReportFile report,
         TrustedReportUpload upload,UUID worker)throws IOException{
+        return uploadAndPublishAuthorized(ReportExecutionAuthority.human(actor),report,upload,worker);
+    }
+    public ReportPublicationCommit.Receipt uploadAndPublishAuthorized(ReportExecutionAuthority actor,TrustedReportFile report,
+        TrustedReportUpload upload,UUID worker)throws IOException{
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("REPORT_PUBLICATION_OWN_TRANSACTION");
-        var file=upload.upload(actor,report);
-        return publishUploaded(actor,report,file.fileId(),worker);
+        var file=upload.uploadAuthorized(actor,report);
+        return publishUploadedAuthorized(actor,report,file.fileId(),worker);
     }
-    public ReportPublicationCommit.Receipt publishUploaded(VerifiedActor actor,TrustedReportFile report,
+    public ReportPublicationCommit.Receipt publishUploaded(VerifiedActor actor,TrustedReportFile report,UUID file,UUID worker)throws IOException{
+        return publishUploadedAuthorized(ReportExecutionAuthority.human(actor),report,file,worker);
+    }
+    private ReportPublicationCommit.Receipt publishUploadedAuthorized(ReportExecutionAuthority actor,TrustedReportFile report,
         UUID file,UUID worker)throws IOException{
-        Claim claim=claim(actor,report,file,worker);
-        return commit.publish(actor,report,file,claim.consumer(),claim.worker(),claim.token());
+        Claim claim=claimAuthorized(actor,report,file,worker);
+        return commit.publishAuthorized(actor,report,file,claim.consumer(),claim.worker(),claim.token());
     }
     public Claim claim(VerifiedActor actor,TrustedReportFile report,UUID file,UUID worker){
+        return claimAuthorized(ReportExecutionAuthority.human(actor),report,file,worker);
+    }
+    private Claim claimAuthorized(ReportExecutionAuthority actor,TrustedReportFile report,UUID file,UUID worker){
         Objects.requireNonNull(worker);Objects.requireNonNull(file);
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("REPORT_PUBLICATION_OWN_TRANSACTION");
         return Objects.requireNonNull(tx.execute(s->{
             // IAM and immutable selected-instance admission before consumer mutation.
-            gate.admitReceiptReplay(actor,report);
+            gate.admitReceiptReplayAuthorized(actor,report);
             var previous=jdbc.query("""
                 SELECT consumer_id,worker_id,consumer_token FROM reporting.int_report_publication
                 WHERE tenant_id=? AND instance_id=? AND format_code='XLSX' AND file_id=? AND content_digest=?
@@ -58,7 +68,7 @@ public final class ReportPublicationLifecycle {
                 SELECT EXISTS(SELECT 1 FROM reporting.int_report_file_intent
                 WHERE tenant_id=? AND instance_id=? AND dataset_id=? AND format_code='XLSX'
                   AND file_id=? AND requester_id=? AND content_digest=?)
-                """,Boolean.class,report.tenant(),report.instance(),report.dataset(),file,actor.userId(),report.sha256())))
+                """,Boolean.class,report.tenant(),report.instance(),report.dataset(),file,actor.requesterId(),report.sha256())))
                 throw new SecurityException("REPORT_PUBLICATION_INTENT");
             UUID consumer=report.instance();
             jdbc.update("""

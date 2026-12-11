@@ -29,6 +29,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * JWKS. Real issuer, TLS and externally delivered tokens remain W5 admission gates.
  */
 @SpringBootTest(properties={
+        "rm.url.scheme=https",
+        "rm.url.hostname=oidc-rm.example.test",
+        "rm.url.port=8443",
+        "rm.url.context-path=",
         "rm.security.oidc.enabled=true",
         "rm.security.oidc.jwk-set-uri=https://issuer.invalid.test/jwks",
         "rm.security.oidc.issuer=https://issuer.invalid.test",
@@ -56,7 +60,11 @@ class CommercialOidcHttpQualificationTest {
     @Autowired WebApplicationContext context;
     @Autowired @Qualifier("springSecurityFilterChain") Filter securityFilter;
 
+    @Autowired kz.rm.url.ApiOperationUrlResolver urls;
     private MockMvc mvc;
+    private java.net.URI route(String path) {
+        return urls.resolve(org.springframework.web.bind.annotation.RequestMethod.GET,path,java.util.Map.of());
+    }
 
     @BeforeEach void configure() {
         mvc=MockMvcBuilders.webAppContextSetup(context)
@@ -64,16 +72,19 @@ class CommercialOidcHttpQualificationTest {
     }
 
     @Test void anonymousAndInvalidBearerAreDeniedBeforeCommercialService() throws Exception {
-        mvc.perform(get("/api/v1/health")).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/commercial/buyer/orders"))
+        mvc.perform(get(route("/api/v1/health")).header("Host","untrusted.example.test"))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("X-RM-Api-Base","https://oidc-rm.example.test:8443/api/v1"));
+        mvc.perform(get(route("/api/v1/commercial/buyer/orders")))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/commercial/buyer/orders")
+        mvc.perform(get(route("/api/v1/commercial/buyer/orders"))
                 .header("Authorization","Bearer malicious"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test void validBearerWithUnlinkedSubjectFailsClosed() throws Exception {
-        mvc.perform(get("/api/v1/commercial/buyer/orders")
+        mvc.perform(get(route("/api/v1/commercial/buyer/orders"))
                 .header("Authorization","Bearer signed-test-bearer"))
                 .andExpect(status().isForbidden());
     }

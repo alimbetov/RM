@@ -126,16 +126,22 @@ class FileMetadataService {
      */
     @Transactional
     UploadClaim claim(UUID actor,UUID tenant,UUID fileId) {
-        return claimInternal(actor,tenant,fileId,false);
+        return claimInternal(actor,tenant,fileId,false,null);
     }
 
     @Transactional
     UploadClaim claimDerivative(UUID actor,UUID tenant,UUID fileId){
         authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
-        return claimInternal(actor,tenant,fileId,true);
+        return claimInternal(actor,tenant,fileId,true,null);
     }
 
-    private UploadClaim claimInternal(UUID actor,UUID tenant,UUID fileId,boolean derivative) {
+    /** HTTP length is checked under the file lock, before any processing claim is written. */
+    @Transactional
+    UploadClaim claimWithLength(UUID actor,UUID tenant,UUID fileId,long contentLength) {
+        return claimInternal(actor,tenant,fileId,false,contentLength);
+    }
+
+    private UploadClaim claimInternal(UUID actor,UUID tenant,UUID fileId,boolean derivative,Long contentLength) {
         authorization.requireForCommand(actor,tenant,DomainPermission.FILES_UPLOAD);
         if(fileId==null)throw new IllegalArgumentException("File ID required");
         var r=jdbc.query("""
@@ -156,6 +162,8 @@ class FileMetadataService {
         if("CONFIDENTIAL".equals(r.classification()))throw new SecurityException("REPORT_TRUSTED_UPLOAD_REQUIRED");
         if("BUSINESS_PUBLIC_CANDIDATE".equals(r.classification()))
             authorization.requireForCommand(actor,tenant,DomainPermission.CATALOG_WRITE);
+        if(contentLength!=null && contentLength.longValue()!=r.size())
+            throw new IllegalArgumentException("Binary length does not match upload intent");
         FileUploadIntent intent=new FileUploadIntent(fileId,r.state(),r.scanStatus(),r.mime(),r.size());
         if("AVAILABLE".equals(r.state()) && "CLEAN".equals(r.scanStatus()))
             return new UploadClaim(intent,null);

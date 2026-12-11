@@ -104,6 +104,24 @@ class NativeRecursiveDtoQualificationTest {
         }
     }
 
+    @Test void evtRecipientWireArrayUsesBoundedCanonicalUuidList(){
+        var type=kz.rm.evt.NativeEventPolicyController.Draft.class;
+        String uuid="\"12345678-1234-4321-8123-123456789abc\"";
+        java.util.function.Function<String,String> body=recipients->"{\"recipients\":"+recipients+
+            ",\"body\":\"Native {{order.id}}\",\"eventKind\":\"ORDER_PLACED\"}";
+        for(String valid:List.of("["+uuid+"]","["+uuid+","+uuid+"]"))
+            assertThatCode(()->NativeStrictJsonAdvice.validateRecord(parser.readTree(body.apply(valid)),type))
+                .doesNotThrowAnyException();
+        for(String invalid:List.of("{}",uuid,"[null]","[1]","[\"1-1-1-1-1\"]",
+                "["+String.join(",",Collections.nCopies(101,uuid))+"]"))
+            assertThatThrownBy(()->NativeStrictJsonAdvice.validateRecord(parser.readTree(body.apply(invalid)),type))
+                .isInstanceOf(IllegalArgumentException.class);
+        var revision=kz.rm.evt.NativeEventPolicyController.Revision.class;
+        assertThatThrownBy(()->NativeStrictJsonAdvice.validateRecord(
+            parser.readTree("{\"expectedVersion\":0,\"draft\":"+body.apply("[null]")+"}"),revision))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test void nestedAnalyticalDtoRejectsNonCanonicalAndUnknownValues(){
         String scope="{\"metric\":\"BOOKED_ORDERS\",\"calendarVersion\":1,\"period\":\"D\",\"anchor\":\"2026-01-01\",\"warehouses\":[]}";
         var type=kz.rm.intelligence.IntelligenceController.PatternInput.class;

@@ -68,18 +68,21 @@ public final class JourneySignedActorFixture implements AutoCloseable {
     }
     public enum ServiceToken { VALID, WRONG_CLIENT, DUAL_AUDIENCE, USER_AUDIENCE, WRONG_ISSUER, EXPIRED, ID_TOKEN, BAD_SIGNATURE }
     public VerifiedServiceActor resolveService(JdbcTemplate jdbc,UserAccountRepository users,UUID user,ServiceToken variant){
-        return resolveWorkload(jdbc,users,user,variant,false);
+        return resolveWorkload(jdbc,users,user,variant,VerifiedServiceActor.Purpose.INT_INTRADAY);
     }
     public VerifiedServiceActor resolveEvtService(JdbcTemplate jdbc,UserAccountRepository users,UUID user,ServiceToken variant){
-        return resolveWorkload(jdbc,users,user,variant,true);
+        return resolveWorkload(jdbc,users,user,variant,VerifiedServiceActor.Purpose.EVT_DISCOVERY);
     }
-    private VerifiedServiceActor resolveWorkload(JdbcTemplate jdbc,UserAccountRepository users,UUID user,ServiceToken variant,boolean evt){
+    public VerifiedServiceActor resolveReportService(JdbcTemplate jdbc,UserAccountRepository users,UUID user,ServiceToken variant){
+        return resolveWorkload(jdbc,users,user,variant,VerifiedServiceActor.Purpose.REPORT_EXECUTION);
+    }
+    private VerifiedServiceActor resolveWorkload(JdbcTemplate jdbc,UserAccountRepository users,UUID user,ServiceToken variant,VerifiedServiceActor.Purpose purpose){
         try{
             String subject=jdbc.queryForObject("SELECT external_subject FROM public.iam_user_account WHERE id=?",String.class,user);
             long now=Instant.now().getEpochSecond();
             String header="{\"alg\":\"RS256\",\"typ\":\"JWT\"}";
-            String expected=evt?"rm-evt-service":"rm-service";
-            String client=evt?"rm-evt-discovery":"rm-intraday";
+            String expected=switch(purpose){case EVT_DISCOVERY->"rm-evt-service";case INT_INTRADAY->"rm-service";case REPORT_EXECUTION->"rm-report-service";};
+            String client=switch(purpose){case EVT_DISCOVERY->"rm-evt-discovery";case INT_INTRADAY->"rm-intraday";case REPORT_EXECUTION->"rm-report-worker";};
             String aud=variant==ServiceToken.DUAL_AUDIENCE?"\""+expected+"\",\"rm-api\"":
                 variant==ServiceToken.USER_AUDIENCE?"\"rm-api\"":"\""+expected+"\"";
             String body="{\"iss\":\""+(variant==ServiceToken.WRONG_ISSUER?"https://foreign-issuer.test":ISSUER)+
@@ -94,8 +97,11 @@ public final class JourneySignedActorFixture implements AutoCloseable {
             var serviceDecoder=NimbusJwtDecoder.withPublicKey((RSAPublicKey)key.getPublic()).build();
             OidcJwtConfiguration.configureValidation(serviceDecoder,ISSUER,expected);
             String token=joined+"."+b64(signature);
-            return evt?new EvtServiceActorResolver(serviceDecoder,users,expected,client).resolve(token):
-                new OidcServiceActorResolver(serviceDecoder,users,expected,client).resolve(token);
+            return switch(purpose){
+                case EVT_DISCOVERY -> new EvtServiceActorResolver(serviceDecoder,users,expected,client).resolve(token);
+                case INT_INTRADAY -> new OidcServiceActorResolver(serviceDecoder,users,expected,client).resolve(token);
+                case REPORT_EXECUTION -> new ReportingServiceActorResolver(serviceDecoder,users,expected,client).resolve(token);
+            };
         }catch(SecurityException ex){throw ex;}
         catch(Exception ex){throw new IllegalStateException("Service fixture failed",ex);}
     }

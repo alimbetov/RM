@@ -4,36 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [base_dev]
-    paths:
-      - 'src/main/java/kz/rm/evt/**'
-      - 'src/test/java/kz/rm/evt/**'
-      - 'src/test/java/kz/rm/intelligence/ReportDispatchEvidence.java'
-      - 'src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java'
-      - 'src/main/java/kz/rm/files/PublishedReportAccess.java'
-      - 'src/main/java/kz/rm/files/NativeReportController.java'
-      - 'src/main/java/kz/rm/iam/EvtPreviewAdmission.java'
-      - 'src/main/java/kz/rm/iam/TenantAuthorization.java'
-      - 'src/main/java/kz/rm/iam/DomainPermission.java'
-      - 'src/main/java/kz/rm/iam/TenantEmployeeSeparationService.java'
-      - 'src/main/java/kz/rm/iam/GlobalAccountStatusService.java'
-      - 'src/main/java/kz/rm/iam/GlobalAccountDeletionService.java'
-      - 'src/main/java/kz/rm/iam/TenantRoleService.java'
-      - 'src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java'
-      - 'src/main/java/kz/rm/iam/ReportingHierarchyService.java'
-      - 'src/main/java/kz/rm/iam/*Enrollment*.java'
-      - 'src/main/java/kz/rm/tasks/TaskService.java'
-      - 'src/main/java/kz/rm/tasks/TaskOverdueQueryService.java'
-      - 'src/main/java/kz/rm/simulation/engine/**'
-      - 'src/main/java/kz/rm/sales/SalesPlacedEventReadPort.java'
-      - 'src/main/java/kz/rm/inventory/InventoryEvtMovementReadPort.java'
-      - 'src/main/java/kz/rm/intelligence/CanonicalFactAppender.java'
-      - 'src/main/java/kz/rm/intelligence/CanonicalFactDeliveryService.java'
-      - 'src/main/resources/db/changelog/**'
-      - 'docs/api/rm-native-reporting-v1.openapi.json'
-      - 'docs/api/rm-native-foundation-v1.openapi.json'
-      - 'src/test/resources/contracts/native-v1.routes'
-      - 'src/main/java/kz/rm/iam/RmNativeHttpSecurity.java'
-      - '.github/workflows/rm-evt-ie06-preview.yml'
 
 permissions:
   contents: read
@@ -97,11 +67,50 @@ jobs:
           assert set(spec['paths']) == expected
           frozen = set(Path('src/test/resources/contracts/native-v1.routes').read_text().splitlines())
           security = Path('src/main/java/kz/rm/iam/RmNativeHttpSecurity.java').read_text()
+          routes_source = Path('src/main/java/kz/rm/url/ApiRoutes.java').read_text()
+          constants = {}
+          def resolve(expression, qualified=False):
+              parts = []
+              for operand in expression.split('+'):
+                  token = operand.strip()
+                  if re.fullmatch(r'"[^"\\]*"', token):
+                      parts.append(json.loads(token))
+                  else:
+                      pattern = r'ApiRoutes\.([A-Z][A-Z0-9_]*)' if qualified else r'([A-Z][A-Z0-9_]*)'
+                      match = re.fullmatch(pattern, token)
+                      assert match is not None, ('Unsupported route operand', token)
+                      parts.append(constants[match.group(1)])
+              return ''.join(parts)
+          for name, expression in re.findall(r'public static final String\s+(\w+)\s*=\s*([^;]+);', routes_source):
+              assert name not in constants, name
+              constants[name] = resolve(expression)
           allowed = set()
           for method, body, admission in re.findall(
               r'a\.requestMatchers\(org\.springframework\.http\.HttpMethod\.(\w+),([\s\S]*?)\)\.(authenticated|permitAll)\(\)', security):
-              for path in re.findall(r'"([^"]+)"', body):
-                  allowed.add((method, path, admission))
+              for expression in body.split(','):
+                  entry = (method, resolve(expression, qualified=True), admission)
+                  assert entry not in allowed, entry
+                  allowed.add(entry)
+          assert {f'{method} {path} {"SESSION" if admission == "authenticated" else "CSRF_ONLY"}'
+                  for method, path, admission in allowed} == frozen, 'Native security inventory drift'
+          # Candidate-only inventory is distinct from the frozen active contract.
+          candidate_security = Path('src/main/java/kz/rm/iam/NativeManagementQualificationAdmission.java').read_text()
+          candidate_allowed = set()
+          for method, body in re.findall(r'a\.requestMatchers\(org\.springframework\.http\.HttpMethod\.(\w+),([\s\S]*?)\)\.authenticated\(\)', candidate_security):
+              for expression in body.split(','):
+                  entry = (method, resolve(expression, qualified=True))
+                  assert entry not in candidate_allowed, entry
+                  candidate_allowed.add(entry)
+          candidate_expected = set()
+          for filename in ('rm-native-report-jobs-v1.staged.openapi.json','rm-native-evt-management-v1.staged.openapi.json'):
+              candidate = json.loads(Path('docs/spec',filename).read_text())
+              assert candidate['x-rm-admission'] == 'HOLD'
+              for path, operations in candidate['paths'].items():
+                  for method in operations:
+                      if method in ('get','post','put','delete','patch'):
+                          candidate_expected.add((method.upper(),path))
+          assert len(candidate_expected) == 13 and candidate_expected == candidate_allowed, 'Management candidate route drift'
+          assert not any((method,path,'authenticated') in allowed for method,path in candidate_allowed)
           for path, operations in spec['paths'].items():
               assert set(operations) == {'get'}, path
               assert 'GET ' + path + ' SESSION' in frozen, path
@@ -110,6 +119,8 @@ jobs:
                   assert operations['get']['responses'][status]['content']['application/problem+json']['schema']['$ref'] == '#/components/schemas/Problem'
           print('Reporting HTTP contract: 4 existing routes, resolved local refs and shared Problem schema')
           PY
+      - name: Test operation evidence validator
+        run: python3 -m unittest discover -s .github/scripts -p test_verify_rm_management_http_evidence.py -v
       - name: Run EVT pure and PostgreSQL tests
         env:
           SPRING_PROFILES_ACTIVE: test
@@ -121,7 +132,7 @@ jobs:
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest,IamNativeHttpQualificationTest#reportDispatchRecoveryAndNativeBinaryPg test
+          mvn -B -ntp -Dtest=PlacedNotificationTemplateTest,PlacedNotificationRuleTest,PlacedNotificationPolicyTest,AuthorizedPlacedPreviewQualificationTest,IamNativeHttpQualificationTest#reportDispatchRecoveryAndNativeBinaryPg,NativeReportManagementHttpQualificationTest test
       - name: Require actual preview and race execution with no skips
         run: |
           python3 - <<'PY'
@@ -138,6 +149,9 @@ jobs:
               'recipientSuspensionBeforeAdmissionPg',
               'storedPolicyRevisionsArePinnedAndPreviewUsesPersistedAudiencePg',
               'policyLifecycleAndHistoryAreDatabaseFencedPg',
+              'policyDiscoveryAndHistoryAreBoundedAndTenantScopedPg',
+              'nativePolicyManagementRetainsSessionTransactionPg',
+              'candidatePolicyManagementHttpLifecyclePg',
               'concurrentPolicyRevisionHasOneWinnerPg',
               'simulationEnqueueIsIdempotentAndTenantAuthorizedPg',
               'simulationOffboardingBeforeClaimAndCompletionPg',
@@ -204,12 +218,18 @@ jobs:
           report_cases = reporting.findall('testcase')
           assert [c.get('name') for c in report_cases] == ['reportDispatchRecoveryAndNativeBinaryPg']
           assert all(report_cases[0].find(tag) is None for tag in ('skipped', 'error', 'failure'))
+          candidate_reporting_path = Path('target/surefire-reports/TEST-kz.rm.iam.NativeReportManagementHttpQualificationTest.xml')
+          candidate_reporting = ET.parse(candidate_reporting_path).getroot()
+          candidate_cases = candidate_reporting.findall('testcase')
+          assert [c.get('name') for c in candidate_cases] == ['candidateReportManagementHttpLifecyclePg']
+          assert all(candidate_cases[0].find(tag) is None for tag in ('skipped','error','failure','flakyFailure','rerunFailure'))
+          assert all(int(candidate_reporting.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures'))
           cases = root.findall('testcase')
           source = Path('src/test/java/kz/rm/evt/AuthorizedPlacedPreviewQualificationTest.java').read_text()
           declared = re.findall(r'@Test\s+void\s+(\w+)\(', source)
           assert len(declared) == len(set(declared)) and set(declared) == required, 'EVT source/manifest drift'
           assert len(cases) == len(required) and required == {case.attrib['name'] for case in cases}, 'EVT case inventory mismatch'
-          assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
+          assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure','flakyFailure','flakyError','rerunFailure','rerunError'))
           assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
           for name in required:
               assert sum(c.get('name') == name for c in cases) == 1, name
@@ -233,7 +253,7 @@ jobs:
           }
           reports = Path('target/surefire-reports')
           files = [reports / 'TEST-kz.rm.evt.AuthorizedPlacedPreviewQualificationTest.xml',
-                   reports / 'TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml']
+                   reports / 'TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml', candidate_reporting_path]
           for cls, names in pure.items():
               path = reports / ('TEST-kz.rm.evt.' + cls + '.xml')
               suite = ET.parse(path).getroot()
@@ -260,11 +280,17 @@ jobs:
               assert all(int(suite.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures')), cls
               files.append(path)
           assert all(int(reporting.attrib.get(tag, '0')) == 0 for tag in ('skipped','errors','failures'))
+          import sys
+          sys.path.insert(0, '.github/scripts')
+          from verify_rm_management_http_evidence import collect
+          management_ops = collect(Path('docs/spec'), cases + candidate_cases)
           evidence = {
               'sha': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
               'attempt': os.environ['GITHUB_RUN_ATTEMPT'],
               'mandatory_cases': len(cases), 'pure_cases': sum(map(len, pure.values())) + 14,
               'report_http_cases': len(report_cases),
+              'candidate_report_http_cases': len(candidate_cases),
+              'management_operations': management_ops,
               'xml_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
           }
           Path('target/evt-preview-evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
@@ -279,6 +305,7 @@ jobs:
           path: |
             target/surefire-reports/TEST-kz.rm.evt.*.xml
             target/surefire-reports/TEST-kz.rm.iam.IamNativeHttpQualificationTest.xml
+            target/surefire-reports/TEST-kz.rm.iam.NativeReportManagementHttpQualificationTest.xml
             target/report-dispatch-*.log
             target/evt-preview-evidence.json
           if-no-files-found: error

@@ -12,7 +12,6 @@ import kz.rm.finance.Money;
 import kz.rm.inventory.StockPosition;
 import kz.rm.organization.OrganizationLocation;
 import kz.rm.storefront.StorefrontSettings;
-import kz.rm.subscription.PlanEntitlement;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -116,12 +115,15 @@ class DomainModuleQualificationTest {
                 CatalogItem.State.ARCHIVED).orderable()).isFalse();
     }
 
-    @Test void auditAndEntitlementsUseSafeStableCodes() {
+    @Test void auditAndParkedDomainPrefixesUseSafeStableCodes() {
         UUID ten=UUID.randomUUID();
         var audit=new AuditAction(ten,UUID.randomUUID(),"ORDER_PLACED",UUID.randomUUID(),Instant.now());
         assertThat(audit.actionCode()).isEqualTo("ORDER_PLACED");
         assertThatThrownBy(()->new AuditAction(ten,UUID.randomUUID(),"person@example.com",
                 UUID.randomUUID(),Instant.now())).isInstanceOf(IllegalArgumentException.class);
-        assertThat(new PlanEntitlement(ten,"AUTOORDER_ENABLED",true).enabled()).isTrue();
+        // Historical schema ownership remains reserved after removing the unused scaffolds.
+        assertThat(DomainModule.SUBSCRIPTION.table("plan")).isEqualTo("sub_plan");
+        assertThat(DomainModule.SUBSCRIPTION.table("subscription")).isEqualTo("sub_subscription");
+        assertThat(DomainModule.MARKETING.table("campaign")).isEqualTo("mkt_campaign");
     }
 }

@@ -1,0 +1,6 @@
+# RM-GAZ-URL-FINAL-Q3-Q4 — URL inventory and regression enforcement
+Baseline for newly introduced production violations: 3da1de481887354e4f7c997ced0a28e4c548b99e; implementation parent 1940504339c186c81b7378488858c8258aa2ce19.
+- Existing Java source scan expanded with request address and forwarded-header review indicators. Test Java sources inventoried separately; deliberately hostile and external infrastructure fixtures are review-only, not automatically production violations.
+- CI diagnostic workflow now scans production and tests, fetches the immutable baseline commit and blocks new REJECT findings (absolute API literals and request-derived servlet URI builders). A fingerprint and multiset count prevent new/modified/duplicated violations from being silently grandfathered; reports omit raw source and fingerprints. Existing baseline findings remain reported, not accepted. Full --enforce remains open pending baseline results and remediation.
+- Added scanner regression tests; registered Q2 matrix in the existing H2/default, FILES and ALL suites. No existing test removed, no new workflow or release policy change. Updated reviewedBlob atomically and checked candidate tree inventory.
+- Scope: regex-based Java review, not exhaustive AST or frontend analysis. Actual scan and Java runtime results pending; no FAS closure or production admission.

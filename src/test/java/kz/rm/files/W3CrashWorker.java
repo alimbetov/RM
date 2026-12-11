@@ -22,7 +22,7 @@ public final class W3CrashWorker {
         try(var context=new SpringApplicationBuilder(RmApplication.class)
             .web(WebApplicationType.SERVLET).profiles("test")
             .run("--server.port=-1","--rm.security.native.qualification-enabled=true",
-                "--rm.security.native.origin=https://rm.example.test")){
+                "--rm.url.scheme=https","--rm.url.hostname=rm.example.test","--rm.url.port=443","--rm.url.context-path=")){
             var jdbc=context.getBean(JdbcTemplate.class);
             var storage=context.getBean(FileStoragePort.class);
             var sessions=context.getBean(NativeSessionService.class);

@@ -36,6 +36,9 @@ final class ReportDatasetValidationStore {
     private record Manifest(String scope, String source, long rows, String digest, Long canonicalBytes, boolean reportEvidenceRequired) {}
 
     ReportDatasetDigest.Result validateAndSeal(UUID tenant, UUID dataset, LocalDate date, UUID worker, long token) {
+        return validateAndSealAuthorized(tenant,dataset,date,worker,token,()->{});
+    }
+    ReportDatasetDigest.Result validateAndSealAuthorized(UUID tenant,UUID dataset,LocalDate date,UUID worker,long token,Runnable admission){
         Objects.requireNonNull(tenant);
         Objects.requireNonNull(dataset);
         Objects.requireNonNull(date);
@@ -45,6 +48,7 @@ final class ReportDatasetValidationStore {
         return Objects.requireNonNull(tx.execute(status -> {
             jdbc.execute("SET LOCAL lock_timeout = '2s'");
             jdbc.execute("SET LOCAL statement_timeout = '20s'");
+            admission.run();
             // Date fence acquired before planning or touching staging relations.
             jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock_shared(1380794706,?::date-DATE '1970-01-01')",
                 Integer.class, date);

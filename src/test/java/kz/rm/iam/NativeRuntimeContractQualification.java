@@ -25,7 +25,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /** Test-only: no synthetic exception endpoint, no production admission change. */
 final class NativeRuntimeContractQualification {
-    private static final String ORIGIN="https://rm.example.test";
     private static final String SENTINEL="contract-sentinel-private-diagnostic";
     private static final String ID="12345678-1234-4321-8123-123456789abc";
     private static final String TENANT="/api/v1/tenants/{tenantId}";
@@ -39,8 +38,67 @@ final class NativeRuntimeContractQualification {
             .replace("{code}",path.contains("/packaging-catalog/")?"PACK01":"750000000")
             .replaceAll("\\{[^}]+\\}",ID);
     }
-    private static MockHttpServletRequestBuilder call(String verb,String path){
-        return request(HttpMethod.valueOf(verb),materialize(path)).secure(true);
+    private static Map<String,Object> variables(String path) {
+        var result=new LinkedHashMap<String,Object>();
+        var matcher=java.util.regex.Pattern.compile("\\{([A-Za-z][A-Za-z0-9_]*)}").matcher(path);
+        while(matcher.find()){
+            String name=matcher.group(1);
+            Object value=switch(name){
+                case "publicRef" -> "A".repeat(32);
+                case "token" -> "A".repeat(43);
+                case "currency" -> "USD";
+                case "purpose" -> "ACCOUNTING";
+                case "ownerType" -> "CUSTOMER";
+                case "code" -> path.contains("/packaging-catalog/")?"PACK01":"750000000";
+                default -> ID;
+            };
+            result.put(name,value);
+        }
+        return result;
+    }
+    private static WebApplicationContext context(MockMvc mvc) {
+        return java.util.Objects.requireNonNull(mvc.getDispatcherServlet().getWebApplicationContext());
+    }
+    private static String origin(MockMvc mvc) {
+        return context(mvc).getBean(kz.rm.url.PublicUrlResolver.class).origin().toString();
+    }
+    private static MockHttpServletRequestBuilder call(MockMvc mvc,String verb,String path){
+        var resolver=context(mvc).getBean(kz.rm.url.ApiOperationUrlResolver.class);
+        var uri=resolver.resolve(org.springframework.web.bind.annotation.RequestMethod.valueOf(verb),path,variables(path));
+        assertThat(uri.getPath()).isEqualTo(materialize(path));
+        return request(HttpMethod.valueOf(verb),uri).secure(true);
+    }
+
+    /** Real application mapping, including non-native operations enabled in this context.
+     * Route identity and configured origin are independent of endpoint authorization. */
+    static void canonicalUrlInventory(WebApplicationContext context,MockMvc mvc,
+            RequestMappingHandlerMapping mappings) throws Exception {
+        var urls=context.getBean(kz.rm.url.PublicUrlResolver.class);
+        var resolver=context.getBean(kz.rm.url.ApiOperationUrlResolver.class);
+        var alternate=new kz.rm.url.PublicUrlResolver(new kz.rm.url.RmUrlProperties("https","migration.example.test",8443,"/rm"));
+        int count=0;
+        for(var entry:mappings.getHandlerMethods().entrySet()){
+            for(String path:entry.getKey().getPatternValues()){
+                if(!path.startsWith("/api/v1/"))continue;
+                assertThat(entry.getKey().getMethodsCondition().getMethods()).as(path).isNotEmpty();
+                for(var method:entry.getKey().getMethodsCondition().getMethods()){
+                    var actual=resolver.resolve(method,path,variables(path));
+                    String expected=materialize(path).replace("{token}","A".repeat(43));
+                    // Token is a separate fixture; native paths use UUID/ref fixtures.
+                    if(path.contains("{token}"))expected=materialize(path.replace("{token}","A".repeat(43)));
+                    assertThat(actual.toString()).as(method+" "+path).isEqualTo(urls.baseUrl()+expected);
+                    assertThat(alternate.resolve(expected).toString()).isEqualTo("https://migration.example.test:8443/rm"+expected);
+                    count++;
+                }
+            }
+        }
+        assertThat(count).isGreaterThanOrEqualTo(361);
+        var health=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .get(kz.rm.url.ApiRoutes.HEALTH).header("Host","untrusted.example.test")
+            .header("X-Forwarded-Host","untrusted.example.test")).andReturn().getResponse();
+        assertThat(health.getStatus()).isEqualTo(200);
+        assertThat(health.getHeader("X-RM-Public-Base")).isEqualTo(urls.baseUrl().toString());
+        assertThat(health.getHeader("X-RM-Api-Base")).isEqualTo(urls.apiBaseUrl().toString());
     }
     private static void problem(MockHttpServletResponse response,int status,String code,String label) throws Exception {
         assertThat(response.getStatus()).as(label+" status").isEqualTo(status);
@@ -66,22 +124,22 @@ final class NativeRuntimeContractQualification {
                 String verb=parts[0],path=parts[1],mode=parts[2];
                 boolean write=!verb.equals("GET")&&!verb.equals("HEAD");
                 routes++;
-                problem(mvc.perform(call(verb,path).header("Origin","https://wrong.example.test"))
+                problem(mvc.perform(call(mvc,verb,path).header("Origin","https://wrong.example.test"))
                     .andReturn().getResponse(),403,"ACCESS_DENIED",line+" wrong origin");
                 checks++;
-                problem(mvc.perform(call(verb,path).header("Origin",ORIGIN)
+                problem(mvc.perform(call(mvc,verb,path).header("Origin",origin(mvc))
                     .header("Authorization","Bearer "+SENTINEL)).andReturn().getResponse(),
                     401,"INVALID_SESSION",line+" bearer");
                 checks++;
                 if(write){
                     unsafe++;
-                    problem(mvc.perform(call(verb,path).header("Origin",ORIGIN).cookie(csrf))
+                    problem(mvc.perform(call(mvc,verb,path).header("Origin",origin(mvc)).cookie(csrf))
                         .andReturn().getResponse(),403,"ACCESS_DENIED",line+" missing CSRF header");
                     checks++;
                 }
                 if(mode.equals("SESSION")){
                     session++;
-                    var anonymous=call(verb,path).header("Origin",ORIGIN);
+                    var anonymous=call(mvc,verb,path).header("Origin",origin(mvc));
                     if(write)anonymous.cookie(csrf).header("X-RM-CSRF",csrf.getValue());
                     problem(mvc.perform(anonymous).andReturn().getResponse(),
                         401,"INVALID_SESSION",line+" anonymous with valid CSRF");
@@ -108,7 +166,7 @@ final class NativeRuntimeContractQualification {
                 for(String path:entry.getKey().getPatternValues()){
                     String verb=method.name(),label=verb+" "+path;
                     for(String invalid:List.of("{\""+SENTINEL+"\":true}","{\"duplicate\":1,\"duplicate\":2}","{} {}")){
-                        var call=call(verb,path).header("Origin",ORIGIN).cookie(session,csrf)
+                        var call=call(mvc,verb,path).header("Origin",origin(mvc)).cookie(session,csrf)
                             .header("X-RM-CSRF",csrf.getValue()).contentType("application/json").content(invalid);
                         var result=mvc.perform(call).andReturn();
                         problem(result.getResponse(),400,"INVALID_REQUEST",label);

@@ -14,7 +14,7 @@ import java.util.UUID;
 /** Owner-only renderer capability: no public constructor or raw-byte factory.
  * R02 XLSX pilot; READY describes dataset integrity, not publication. */
 public final class TrustedReportFile {
-    private final VerifiedActor actor;
+    private final ReportExecutionAuthority actor;
     private final UUID instance;
     private final SalesReportMaterializer.Receipt receipt;
     private final ReportSourceManifest manifest;
@@ -22,7 +22,7 @@ public final class TrustedReportFile {
     private final String requestDigest,sha;
     private final byte[] bytes;
 
-    private TrustedReportFile(VerifiedActor actor,UUID instance,SalesReportMaterializer.Receipt receipt,
+    private TrustedReportFile(ReportExecutionAuthority actor,UUID instance,SalesReportMaterializer.Receipt receipt,
                               ReportSourceManifest manifest,AuthorizedAnalyticalReadService reader,String requestDigest){
         this.actor=Objects.requireNonNull(actor);this.instance=Objects.requireNonNull(instance);
         this.receipt=Objects.requireNonNull(receipt);this.manifest=Objects.requireNonNull(manifest);
@@ -37,13 +37,21 @@ public final class TrustedReportFile {
     }
     static TrustedReportFile renderR02(VerifiedActor actor,UUID instance,SalesReportMaterializer.Receipt receipt,
                                        ReportSourceManifest manifest,AuthorizedAnalyticalReadService reader,String requestDigest){
+        return renderAuthorized(ReportExecutionAuthority.human(actor),instance,receipt,manifest,reader,requestDigest);
+    }
+    static TrustedReportFile renderAuthorized(ReportExecutionAuthority actor,UUID instance,SalesReportMaterializer.Receipt receipt,
+                                       ReportSourceManifest manifest,AuthorizedAnalyticalReadService reader,String requestDigest){
         return new TrustedReportFile(actor,instance,receipt,manifest,reader,requestDigest);
     }
     public void reauthorize(VerifiedActor current){
-        if(current==null||!actor.userId().equals(current.userId()))throw new SecurityException("REPORT_RENDER_ACTOR");
-        reader.admitReportRecovery(current,tenant(),manifest.queries());
+        reauthorizeForReport(ReportExecutionAuthority.human(current));
+    }
+    public void reauthorizeForReport(ReportExecutionAuthority current){
+        if(current==null||!actor.requesterId().equals(current.requesterId()))throw new SecurityException("REPORT_RENDER_ACTOR");
+        current.assertCurrent(tenant(),instance());
+        reader.admitReportRecoveryAuthorized(current,tenant(),manifest.queries());
         reader.requireAccountingPolicy(tenant(),manifest.accountingPolicy(),true);
-        current.userId();
+        current.requesterId();
     }
     public UUID tenant(){return receipt.tenant();}
     public UUID instance(){return instance;}

@@ -1,0 +1,7 @@
+# R1.5B-RQ2 — source metadata convergence and R6 diagnostics
+
+Observed SHA 7e17d2342de73ae35e30545d65ab76e5944e7e7f, Domain run 48598280337: H2 and all three PG shards succeeded, PII restored verified cache and passed 11/11 tests and dump/restore. Aggregate job 149345549926 failed at initial source-job identity/state predicate. Subsequent attempt-1 API observations show all three source identities completed/success. The historical response at failure is unavailable; eventual metadata convergence is a hypothesis, not established cause.
+
+Candidate: bounded initial assembly observation (seven observations, six five-second sleeps) only for matching nonterminal job status with null conclusion, branch fence on every observation, immediate refusal on wrong identity or terminal failure. Final snapshot and independent admission remain strict. No artifact, checksum, execution timestamp or test identity validation relaxed.
+
+Radar run 48598280862 job 149336965933: R6 canonical command p95 4.803 ms baseline, 5.943 ms mixed, degradation 23.72877015341539% versus 10% budget; reader p95 65.826 ms versus 200 ms. F2 diagnostic -7.036% is a separate earlier workload. Add independent R6 raw-sample diagnostic with SHA marker and separate output; no test duration, sample count, workload, threshold or production changes. Radar performance cause and remediation remain OPEN, not accepted. No partial rerun. FAS 106, feature freeze, production HOLD. New candidate requires fresh full CI. Tests added, not locally executed in this connector session.

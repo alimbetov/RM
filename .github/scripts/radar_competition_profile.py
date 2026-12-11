@@ -196,13 +196,46 @@ def analyze(root, sha):
             "interpretation":"Plan timing is a separate EXPLAIN execution. Node metrics overlap. No admission verdict or causal inference."}
 
 
+def analyze_r6_competition(root, sha):
+    """Independent R6 canonical mixed evidence; never use earlier F2 samples."""
+    if not re.fullmatch(r"[0-9a-f]{40}",sha) or (root/"runner.txt").read_text().splitlines().count("sha="+sha)!=1:
+        raise ValueError("R6 runner SHA mismatch")
+    try:
+        samples={p.name.removesuffix("-samples.csv"):read_samples(p)
+                 for p in sorted(root.glob("100000-*-samples.csv"))}
+        result=competition(root,samples)
+    except (OSError,ValueError,KeyError) as exc:
+        return {"schema":"RM-RADAR-R6-COMPETITION-DIAGNOSTIC/v1","sha":sha,
+                "diagnosticStatus":"INCOMPLETE","diagnosticErrors":[str(exc)],"competition":None}
+    return {"schema":"RM-RADAR-R6-COMPETITION-DIAGNOSTIC/v1","sha":sha,
+            "diagnosticStatus":"COMPLETE","diagnosticErrors":[],"competition":result}
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("root",type=Path)
+    parser.add_argument("--r6-competition",action="store_true")
     args=parser.parse_args()
     sha=os.environ.get("GITHUB_SHA","")
     if sha!=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip():
         raise ValueError("checkout SHA mismatch")
+    if args.r6_competition:
+        result=analyze_r6_competition(args.root,sha)
+        (args.root/"competition-profile.json").write_text(json.dumps(result,indent=2)+"\n")
+        lines=["### RADAR R6 canonical competition (diagnostic only)",
+               f"SHA: `{sha}`; evidence: {result['diagnosticStatus']}"]
+        if result["competition"] is not None:
+            r=result["competition"]
+            lines.append(f"- R6 command p95 degradation: {r['commandDegradationPercent']:.3f}% (budget 10%)")
+            lines.append(f"- Baseline p95 {r['baseline']['p95Ms']:.3f} ms; mixed p95 {r['mixed']['p95Ms']:.3f} ms; reader p95 {r['reader']['p95Ms']:.3f} ms")
+        else:
+            lines.extend("- "+err for err in result["diagnosticErrors"])
+        summary="\n".join(lines)+"\n"
+        print(summary)
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as out:
+                out.write(summary)
+        return
     result=analyze(args.root,sha)
     (args.root/"competition-profile.json").write_text(json.dumps(result,indent=2)+"\n")
     lines=["### RADAR competition profile (diagnostic only)",

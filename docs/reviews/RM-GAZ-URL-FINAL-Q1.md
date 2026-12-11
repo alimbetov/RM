@@ -1,0 +1,6 @@
+# RM-GAZ-URL-FINAL-Q1 — controller declaration coverage and CI registry recovery
+Baseline 915e2c7d1a4c53383935571bf3b53c15d1def2be.
+- Compared all 44 workflow tree paths and blob SHAs with the CI registry. Exactly one mismatch: rm-manual-module-tests.yml. Reviewed current workflow (URL suites and scan/overlay steps added, prior suites retained); reconciled reviewedBlob only. No new workflow, no admission or evidence reuse changes.
+- Extend existing UrlRouteContractTest (already selected in module workflow) to scan compiled RestController declarations without evaluating feature flags; check each explicit /api/v1 operation against canonical URL resolution for two host/port/prefix configurations, frozen 361 native operations and independent non-native sentinel routes. Counts produced only when tests execute. This is structural, not a runtime profile matrix or business acceptance.
+- PublicUrlResolver now requires whole-segment path placeholders and exact argument arity; add tests for malformed templates and missing/extra arguments. Existing path value/query validation unchanged.
+- No production configuration or feature flag changes. Architecture scan remains inventory mode until actual baseline reviewed. FAS OPEN, exact-SHA CI pending.

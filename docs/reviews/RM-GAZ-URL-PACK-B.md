@@ -1,0 +1,6 @@
+# RM-GAZ-URL-PACK-B
+Baseline 574aef13de938828343c42a6f3023c275495dcab. Candidate only, no FAS acceptance.
+
+Typed URL builders now cover native file scope, avatar attachment address (not an authorization grant), gallery, public offer, buyer/seller QR reads and communication capabilities. The latter are POST-only for unsubscribe; preferences supports GET/POST. Never log or persist capability URLs. QR order links require existing actor admission. No new endpoint or DTO fields. No preview endpoint invented.
+
+Repository tree inventory: controller filenames across business modules; no frontend source identified in this tree. OpenAPI is static reviewed JSON plus test-only structural exporter, not a live Swagger endpoint. Next: runtime origin delivery and actual URL consumers; full route inventory via frozen contract, not a global rewrite of annotations. Same-origin frontend should use external context prefix plus /api/v1. Keep deployment origin out of frozen contracts. FAS candidates: buyer/seller QR GET, public offer GET, communication GET/POST, native media GET and gallery GET. Existing authorization and feature flags unchanged. No evidence accepted on this SHA until execution and provenance are verified.

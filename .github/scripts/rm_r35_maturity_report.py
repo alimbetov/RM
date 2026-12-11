@@ -217,24 +217,76 @@ def render(root):
         },
         "domains": rows,
     }
+    # Owner-approved product scope is a projection, never a waiver of the
+    # historical 75-capability validation or any mandatory execution gate.
+    parked = {"MARKETING": {"MKT-01", "MKT-02", "MKT-03"},
+              "SUBSCRIPTION": {"SUB-01", "SUB-02", "SUB-03"},
+              "FINANCE": {"FIN-01", "FIN-02", "FIN-03", "FIN-04"}}
+    for domain_id, requirement_ids in parked.items():
+        domain = next(x for x in rows if x["domainId"] == domain_id)
+        require(set(domain["unimplementedIds"]) == requirement_ids
+                and domain["implemented"] == domain["verifiedCapabilities"] == 0
+                and domain["roleCaseCoverage"]["required"] == 0
+                and domain["concurrencyCoverage"]["required"] == 0,
+                "Parked scope changed; explicit owner review required: " + domain_id)
+    # SAL-07 is a settlement requirement, not existing order/history reads.
+    # Only a planned, unverified requirement with no linked role/race case may be parked.
+    settlement = "SAL-07"
+    require(not any(settlement in x["requirementIds"] for x in cases + race),
+            "Settlement has linked role/race evidence; explicit owner review required")
+    active = [dict(x) for x in rows if x["domainId"] not in parked]
+    sales = next(x for x in active if x["domainId"] == "SALES_AUTOORDER")
+    require(settlement in sales["unimplementedIds"] and sales["planned"] >= 1,
+            "Settlement scope changed; explicit owner review required")
+    sales["unimplementedIds"] = [x for x in sales["unimplementedIds"] if x != settlement]
+    sales["requirements"] -= 1
+    sales["planned"] -= 1
+    sales["implementationPct"] = round(100 * sales["implemented"] / sales["requirements"], 2)
+    sales["verifiedCapabilityPct"] = round(100 * sales["verifiedCapabilities"] / sales["requirements"], 2)
+    active_total = sum(x["requirements"] for x in active)
+    active_implemented = sum(x["implemented"] for x in active)
+    active_verified = sum(x["verifiedCapabilities"] for x in active)
+    require(active_total == 64 and len(active) == 13, "Unexpected active scope")
+    report["activeProductScope"] = {
+        "decision": "CR-MVP-FINANCE-FOCUS-01-R1",
+        "status": "ACTIVE_PRODUCT_VIEW_NOT_RELEASE_GATE",
+        "domains": active,
+        "parkedDomains": sorted(parked),
+        "parkedRequirementIds": sorted(set().union(*parked.values(), {settlement})),
+        "financeView": {"status": "EXISTING_READ_ONLY_REVIEW",
+                        "owners": ["Money", "FX", "Sales", "Intelligence"],
+                        "qualification": "SEPARATE_FAS_BSR_EVIDENCE_REQUIRED"},
+        "summary": {
+            "domains": len(active), "totalRequirements": active_total,
+            "implemented": active_implemented, "verifiedCapabilities": active_verified,
+            "planned": active_total - active_implemented,
+            "implementationPct": round(100 * active_implemented / active_total, 2),
+            "verifiedCapabilityPct": round(100 * active_verified / active_total, 2),
+        },
+    }
     return report
 
 
 def markdown(report):
     s = report["summary"]
+    active = report["activeProductScope"]
+    a = active["summary"]
     lines = [
         "# RM — Unified maturity report (UR-R3.5)", "",
         "**Exact SHA:** `" + report["gitSha"] + "` | **RM-QA-01B:** PASS | **Production:** HOLD", "",
-        "Scope: **75 R3-v1 requirements, 16 assessment domains**. This is internal service",
-        "qualification, NOT product completeness, independent security approval, user OIDC E2E or release admission.", "",
-        "Functional: **46/75 implemented (61.33%)**, **46/75 exact-SHA verified (61.33%)**, **29 planned**.",
+        "Active product view: **" + str(a["totalRequirements"]) + " requirements, " + str(a["domains"]) + " domains**.",
+        "Historical R3-v1 evidence baseline remains **75 requirements, 16 domains**; eleven planned requirements are parked, not passed.",
+        "This is internal service qualification, NOT product completeness, independent security approval, user OIDC E2E or release admission.", "",
+        f"Active functional: **{a['implemented']}/{a['totalRequirements']} implemented ({a['implementationPct']}%)**, "
+        f"**{a['verifiedCapabilities']}/{a['totalRequirements']} exact-SHA verified ({a['verifiedCapabilityPct']}%)**, **{a['planned']} planned**.",
+        "Historical: **46/75 implemented and verified (61.33%)**, **29 planned**, all mandatory evidence checks retained.",
         "User-role/JUnit: **19/19 mandatory cases**, concurrency/rollback/retry **8/8**.",
         "Each case is counted once in global totals, even if mapped to multiple domains.",
         "Domain counts of associated cases are NOT additive between domains.", "",
         "| Domain | Implemented | Verified R3 | Planned | Role cases | Race/rollback cases |",
         "|---|---:|---:|---:|---|---|",
     ]
-    for x in report["domains"]:
+    for x in active["domains"]:
         role, race = x["roleCaseCoverage"], x["concurrencyCoverage"]
         def cell(v):
             return (str(v["verified"]) + "/" + str(v["required"])
@@ -253,10 +305,14 @@ def markdown(report):
         "- **PRODUCTION HOLD** remains in force irrespective of passing internal QA.",
         "", "## Missing capabilities by domain", ""
     ]
-    for x in report["domains"]:
+    for x in active["domains"]:
         if x["unimplementedIds"]:
             lines.append("- **" + x["domainName"] + "**: " + ", ".join(x["unimplementedIds"]))
-    lines += ["", "JSON source: `rm-r3-maturity-report.json`.", ""]
+    lines += ["", "## Parked product scope (not qualified)", "",
+              "Marketing, Subscription and financial settlement: " + ", ".join(active["parkedRequirementIds"]) + ".",
+              "Finance remains an existing read-only view of Money, FX, Sales and Intelligence; no settlement development or new Finance API.",
+              "No change to historical R3, BSR, CI obligations or production admission.",
+              "", "JSON source: `rm-r3-maturity-report.json`.", ""]
     return "\n".join(lines)
 
 

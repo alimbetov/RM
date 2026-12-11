@@ -1,5 +1,7 @@
 package kz.rm.tasks;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.*;
 import kz.rm.iam.NativeSessionCookie;
@@ -11,7 +13,7 @@ import java.time.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/tasks")
+@RequestMapping(ApiRoutes.TASKS)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class TaskReadModelController {
     private final NativeSessionService sessions;

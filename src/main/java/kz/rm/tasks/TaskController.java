@@ -1,5 +1,7 @@
 package kz.rm.tasks;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -13,7 +15,7 @@ import java.time.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}/tasks")
+@RequestMapping(ApiRoutes.TASKS)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class TaskController {
     private final NativeSessionService sessions;
@@ -37,7 +39,7 @@ public class TaskController {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.listMine(a,tenantId,state,limit,offset));
     }
 
-    @GetMapping("/{taskId}")
+    @GetMapping(ApiRoutes.TASK_DETAIL)
     public TaskService.Task get(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID taskId) {
         return sessions.withActor(NativeSessionCookie.require(request),a->tasks.getMine(a,tenantId,taskId));
     }

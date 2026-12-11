@@ -86,3 +86,8 @@ The next delivery stage must record a contract/owner, DB migration impact, tenan
 - Source: `docs/strategy/RM-STRATEGY-R4-GAP-PRIORITY-v1.json` (29 entries, ordered and dependency-linked).
 - Validator: `.github/scripts/verify_rm_r4_priority.py`; negative fixtures: `.github/scripts/test_verify_rm_r4_priority.py`.
 - This is **prioritization, not execution or production admission**. All 29 rows remain `NOT_STARTED` / `PLANNED`; **PRODUCTION HOLD**.
+
+
+## Active scope overlay — 2026-12-09
+
+[CR-MVP-FINANCE-FOCUS-01](RM-MVP-CLOSURE-FREEZE-R1.md): W4 and six planned MKT/SUB IDs are PARKED; not active implementation tasks, not completed requirements. Historical R4 29-item dependency baseline and verifier preserved. Owner clarification R1 additionally parks FIN-01..04 and SAL-07 settlement, leaving 18 planned R3 requirements in the active view. Finance remains read-only existing owner data review, no new functionality; focus on existing MVP gap closure. No automatic change of R3 delivery status or existing mandatory checks.

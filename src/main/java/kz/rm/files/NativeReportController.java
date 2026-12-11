@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
@@ -17,7 +19,7 @@ import java.util.UUID;
 /** Qualification-only direct Reporting/Radar access, independent of EVT delivery.
  * No storage pointer, owner capability or raw checksum exposed as JSON. */
 @RestController
-@RequestMapping("/api/v1/tenants/{tenantId}")
+@RequestMapping(ApiRoutes.TENANTS)
 @ConditionalOnProperty(name="rm.security.native.qualification-enabled",havingValue="true")
 public class NativeReportController {
     private final NativeSessionService sessions;
@@ -43,12 +45,12 @@ public class NativeReportController {
             cursor(afterPublishedAt,afterInstanceId),limit);
         return new Catalog(page.items().stream().map(NativeReportController::card).toList(),page.next());
     }
-    @GetMapping("/reports/{instanceId}")
+    @GetMapping(ApiRoutes.REPORT_DETAIL)
     public Card report(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID instanceId){
         return access.detailNative(sessions,NativeSessionCookie.require(request),tenantId,instanceId)
             .map(NativeReportController::card).orElseThrow(()->new SecurityException("REPORT_ACCESS_UNAVAILABLE"));
     }
-    @GetMapping("/reports/{instanceId}/content")
+    @GetMapping(ApiRoutes.REPORT_CONTENT)
     public ResponseEntity<byte[]> content(HttpServletRequest request,@PathVariable UUID tenantId,@PathVariable UUID instanceId)throws IOException{
         var file=access.downloadNative(sessions,NativeSessionCookie.require(request),tenantId,instanceId);
         byte[] bytes=file.bytes();
@@ -56,7 +58,7 @@ public class NativeReportController {
             .contentLength(bytes.length).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"report.xlsx\"")
             .header(HttpHeaders.CACHE_CONTROL,"no-store").header("X-Content-Type-Options","nosniff").body(bytes);
     }
-    @GetMapping("/radar/reports")
+    @GetMapping(ApiRoutes.RADAR_REPORTS)
     public ReportReadySignalProvider.Page readyReports(HttpServletRequest request,@PathVariable UUID tenantId,
         @RequestParam(required=false) String reportCode,@RequestParam(required=false) OffsetDateTime afterPublishedAt,
         @RequestParam(required=false) UUID afterInstanceId,@RequestParam(defaultValue="50") @Min(1) @Max(100) int limit){

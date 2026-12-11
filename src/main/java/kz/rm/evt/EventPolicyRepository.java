@@ -3,6 +3,7 @@ package kz.rm.evt;
 import kz.rm.intelligence.CanonicalFactKey;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import static kz.rm.evt.EventPolicyService.*;
@@ -62,6 +63,22 @@ class EventPolicyRepository {
             },tenant,rule,revision);
         if(s==null)throw new SecurityException("EVT_REVISION_NOT_FOUND");
         return s;
+    }
+
+    List<PolicySummary> list(UUID tenant,UUID afterRuleId,int limit){
+        String sql="SELECT id,current_revision,row_version,state FROM crm.evt_rule WHERE tenant_id=?"
+            +(afterRuleId==null?"":" AND id>?")+" ORDER BY id LIMIT ?";
+        var mapper=(org.springframework.jdbc.core.RowMapper<PolicySummary>)(rs,n)->
+            new PolicySummary(rs.getObject(1,UUID.class),rs.getLong(2),rs.getLong(3),State.valueOf(rs.getString(4)));
+        return afterRuleId==null?jdbc.query(sql,mapper,tenant,limit):jdbc.query(sql,mapper,tenant,afterRuleId,limit);
+    }
+
+    List<PolicyEvent> history(UUID tenant,UUID rule,long afterVersion,int limit){
+        return jdbc.query("""
+            SELECT row_version,revision,actor_id,action_code,state FROM crm.evt_policy_event
+            WHERE tenant_id=? AND rule_id=? AND row_version>? ORDER BY row_version LIMIT ?
+            """,(rs,n)->new PolicyEvent(rs.getLong(1),rs.getLong(2),rs.getObject(3,UUID.class),
+                rs.getString(4),State.valueOf(rs.getString(5))),tenant,rule,afterVersion,limit);
     }
 
     void append(UUID tenant,UUID rule,long revision,DraftInput draft){

@@ -99,7 +99,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "dc33b0058fedf0cdfd4bda9dde62e9af851e249e",
+      "reviewedBlob": "38ce2a7a51a533f513d861fd80b81f4be373c805",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -112,7 +112,11 @@
       "decision": "EXECUTE_REQUIRED",
       "prePiiMaven429ReviewedBlob": "b438d3da6f709de55dd023aef01440431816171a",
       "preSharedMavenPreflightReviewedBlob": "35cac34c55f8037291d50906df9ad5d32d8ca718",
-      "preIntegratedRestQ1ReviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40"
+      "preIntegratedRestQ1ReviewedBlob": "5bd098571ff3ba29077b8b742a86daf14298bc40",
+      "preR13CMavenVerifyPreflightReviewedBlob": "dc33b0058fedf0cdfd4bda9dde62e9af851e249e",
+      "preR13CH2VerifyPreflightReviewedBlob": "7a2a7dfc0cd851b1645b63eee933d2bbe4b88057",
+      "preR13CCanonicalCutoverReviewedBlob": "35cc559d6d876662e22dde64c800f510ff62afa5",
+      "preR14CCanonicalShardCutoverReviewedBlob": "5983004f84db8afda1166fa46051f79ea42a91d3"
     },
     {
       "path": ".github/workflows/rm-ci-impact-shadow.yml",
@@ -192,7 +196,7 @@
     },
     {
       "path": ".github/workflows/rm-evt-ie06-preview.yml",
-      "reviewedBlob": "db6f03d1f88aa7b1a9fab467e24616efc1aefbae",
+      "reviewedBlob": "8aca7ede7a302cc3c31fa490634fbf435997ce44",
       "domainHint": "EVT",
       "mandatoryRelease": false,
       "directReview": [
@@ -206,7 +210,7 @@
     },
     {
       "path": ".github/workflows/rm-exact-sha-admission.yml",
-      "reviewedBlob": "783a808081d10dccccc133744283ec0bbf969db7",
+      "reviewedBlob": "df179d2c21fe01493bb99c479a532684f3dbc69b",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -215,7 +219,10 @@
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f"
+      "previousReviewedBlob": "e92cc160825e2066749071aea52066c0ca3c1f3f",
+      "preR13CLiveProjectionReviewedBlob": "a0e0dcf60632b2fb2a454d5bb89767a1ad9be515",
+      "preR13CCanonicalCutoverReviewedBlob": "986d5ab46600937d2a2b1e37c516a7d0487f83ae",
+      "preR14CCanonicalShardCutoverReviewedBlob": "17db52e7d990cf00b17367d9516fb29a4780996d"
     },
     {
       "path": ".github/workflows/rm-fc40-order-execution-pg.yml",
@@ -285,7 +292,7 @@
     },
     {
       "path": ".github/workflows/rm-intelligence-a1-schema.yml",
-      "reviewedBlob": "ba7cb261767e586ae3611cdf36facdb7315f5eb9",
+      "reviewedBlob": "9028b2f75a190fe447b1a496cfa03df08623eb5e",
       "domainHint": "INTELLIGENCE",
       "mandatoryRelease": true,
       "workflowName": "RM Intelligence A1 PostgreSQL Source Schema",
@@ -315,7 +322,7 @@
     },
     {
       "path": ".github/workflows/rm-manual-module-tests.yml",
-      "reviewedBlob": "421f366473e52f2c6e710a60e1b164f130841a30",
+      "reviewedBlob": "ae943020669f94bb268434c09061cf36fd60fa3a",
       "domainHint": "CI",
       "mandatoryRelease": false,
       "directReview": [
@@ -326,7 +333,7 @@
     },
     {
       "path": ".github/workflows/rm-mvp-w23-service-strict-pg.yml",
-      "reviewedBlob": "13df63d97748edfa86cb10088f1d3043385d0c71",
+      "reviewedBlob": "26de9856bad985f7e16a749262feef7dfbeebde3",
       "domainHint": "CROSS_DOMAIN",
       "mandatoryRelease": true,
       "workflowName": "RM MVP W2-W5 Service Journeys PostgreSQL Qualification",
@@ -355,7 +362,7 @@
     },
     {
       "path": ".github/workflows/rm-qr07-r0-pg.yml",
-      "reviewedBlob": "ce9719074c742376d7a5276e5ba8956761cca325",
+      "reviewedBlob": "6dd77bbe64f1970e7aa5494ed017bc49eef76c5f",
       "domainHint": "COMMERCIAL",
       "mandatoryRelease": true,
       "workflowName": "RM QR-07 R0-R2 Physical Return PostgreSQL Qualification",
@@ -365,7 +372,8 @@
         "SHARED_CONTEXT"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preR13CCanonicalCutoverReviewedBlob": "ce9719074c742376d7a5276e5ba8956761cca325"
     },
     {
       "path": ".github/workflows/rm-qr08-r0-pg.yml",
@@ -470,7 +478,7 @@
     },
     {
       "path": ".github/workflows/rm-radar-r01f2-pg.yml",
-      "reviewedBlob": "42b076eddb4cca3acf5a9e2fca2716ef1588e2a3",
+      "reviewedBlob": "4fd2bfb1960cc0d10911098c14afd0144c03a7c9",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": false,
       "directReview": [
@@ -543,6 +551,25 @@
       "decision": "EXECUTE_REQUIRED"
     },
     {
+      "path": ".github/workflows/rm-unified-pg-shadow.yml",
+      "reviewedBlob": "2616e97a5ee16145fbb94e8b47bf3266faa040df",
+      "domainHint": "CI",
+      "mandatoryRelease": false,
+      "directReview": [
+        "SHADOW_FULL_PG_EXECUTION_ONLY",
+        "ISOLATED_POSTGRESQL_17",
+        "SHADOW_EVIDENCE_SEAL_NOT_ADMITTED"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED",
+      "preR13CLiveProjectionReviewedBlob": "d40fa9be22d763a7040289b8c9be1664f650db13",
+      "preR13CH2VerifyPreflightReviewedBlob": "af802a2948178938039369e78fd9e74cb58034bc",
+      "preR13CCanonicalCutoverReviewedBlob": "536a8678cf681264354218edad8ad7f082a39258",
+      "preR14ThreeShardShadowReviewedBlob": "cf120ade6af836f58002942faeab37ded12ba6b1",
+      "preR14BRecoveryReviewedBlob": "6f4eb6b872f2e08172478755756131a5477fca06",
+      "preR14CCanonicalShardCutoverReviewedBlob": "4f61f026b2ed378837b173832e953973138b2cf9"
+    },
+    {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",
       "reviewedBlob": "ec6c84beba3d332bc413683232af595c349192eb",
       "domainHint": "FILES",
@@ -558,7 +585,7 @@
     },
     {
       "path": ".github/workflows/rustfs-real-infra-e2e.yml",
-      "reviewedBlob": "1caf7f2f1dd278edfe0757d8491242f4cd4843ac",
+      "reviewedBlob": "50e54ecbd2102ec0c6785534f9c654c4b9703e10",
       "domainHint": "FILES",
       "mandatoryRelease": true,
       "workflowName": "RustFS Real Infrastructure E2E",

@@ -232,6 +232,19 @@ class FileAttachmentService {
         return authorizeBinary(actor,tenant,attachmentId,false,null);
     }
 
+    /** Short OIDC HTTP admission. Never hold this transaction across storage IO. */
+    @Transactional
+    VerifiedRead authorizeOidcHttpAttachmentRead(kz.rm.iam.VerifiedActor actor,UUID tenant,UUID attachmentId){
+        if(actor==null || actor.isNativeSession())throw new SecurityException("Verified OIDC actor required");
+        var before=authorizeBinary(actor.userId(),tenant,attachmentId,false,null);
+        // Preserve CRM owner -> FILES row lock order, as for attach/detach.
+        jdbc.queryForObject("SELECT id FROM crm.file_object WHERE tenant_id=? AND id=? FOR UPDATE",
+            UUID.class,tenant,before.fileId());
+        var current=authorizeBinary(actor.userId(),tenant,attachmentId,false,null);
+        if(!before.equals(current))throw new SecurityException("Attachment changed");
+        return current;
+    }
+
     @Transactional
     VerifiedRead authorizeNativeAttachmentRead(kz.rm.iam.VerifiedActor actor,UUID tenant,UUID attachmentId,UUID employeeHint){
         if(employeeHint!=null)authorization.fenceEmployeeAvatarAccounts(actor,employeeHint);

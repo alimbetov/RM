@@ -1,0 +1,3 @@
+# RM-GAZ-URL-PACK-D-Q
+Baseline: 0812461f93989073584ab090a4be6b3f5cdfa03d. Source candidate; execution pending.
+Reviewed all 11 source OpenAPI documents: every path is under /api/v1/; no operation or path server override found. Added CI execution of the deployment renderer against the real reviewed contracts with semantic preservation checks, unchanged source bytes, and non-default port/context prefix. Existing JUnit suites retained. Added advice tests for avatar attachment and active/revoked offer QR reference headers. No access grant or FAS admission inferred. Remaining: runtime HTTP integration, complete URL-producer inventory, ingress qualification and exact-SHA evidence.

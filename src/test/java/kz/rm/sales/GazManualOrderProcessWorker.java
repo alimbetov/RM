@@ -46,7 +46,7 @@ public final class GazManualOrderProcessWorker {
         try(var app=builder
             .web(WebApplicationType.SERVLET).profiles("test")
             .run("--server.port=-1","--rm.security.native.qualification-enabled=true",
-                "--rm.security.native.origin=https://rm.example.test")){
+                "--rm.url.scheme=https","--rm.url.hostname=rm.example.test","--rm.url.port=443","--rm.url.context-path=")){
             var jdbc=app.getBean(JdbcTemplate.class);
             var request=new tools.jackson.databind.ObjectMapper().readValue(body,SalesOrderController.ManualOrderRequest.class);
             var checkout=app.getBean(NativeManualOrderCheckout.class);

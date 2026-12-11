@@ -15,11 +15,13 @@ n=$((n+1)); echo "$n" > "$MOCK_COUNT"
 mkdir target
 expected='-B -ntp'
 if [[ "$n" != 1 ]]; then expected+=' -U'; fi
-if [[ "${MOCK_PREFLIGHT_MODE:-test-compile}" == skip-tests ]]; then
-  expected+=' -DskipTests test'
-else
-  expected+=' test-compile'
-fi
+case "${MOCK_PREFLIGHT_MODE:-test-compile}" in
+  skip-tests) expected+=' -DskipTests test' ;;
+  verify-skip-tests) expected+=' -DskipTests verify' ;;
+  verify-test-runtime) expected+=' -DskipTests verify org.apache.maven.plugins:maven-dependency-plugin:3.9.0:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.includeScope=test'; expected+=" -Dmdep.outputFile=$RUNNER_TEMP/rm-maven-runtime-classpath.txt" ;;
+  test-compile) expected+=' test-compile' ;;
+  *) exit 97 ;;
+esac
 [[ "$*" == "$expected" ]] || exit 99
 if [[ "$MOCK_MODE" == compile ]]; then
   echo '[ERROR] Compilation failure'; exit 7
@@ -29,6 +31,10 @@ if [[ "$MOCK_MODE" == missing ]]; then
 fi
 if [[ "$MOCK_MODE" == recover || "$MOCK_MODE" == unavailable || "$MOCK_MODE" == timeout ]]; then
   [[ "$n" == 3 ]] && exit 0
+fi
+if [[ "$MOCK_MODE" == late-recover && "$n" == 6 ]]; then exit 0; fi
+if [[ "$MOCK_MODE" == noncentral ]]; then
+  echo '[ERROR] Could not transfer artifact p from/to other: status code: 429'; exit 10
 fi
 if [[ "$MOCK_MODE" == unavailable ]]; then
   echo '[ERROR] Could not transfer artifact p from/to central (https://repo.maven.apache.org/maven2): status code: 503'; exit 8
@@ -57,11 +63,12 @@ run_case() {
   while read -r delay; do
     (( delay >= base && delay <= base + 15 ))
     base=$((base*2))
+    if (( base > 120 )); then base=120; fi
   done < "$MOCK_DELAYS"
 }
 unset MOCK_PREFLIGHT_MODE
 run_case recover 0 3
-run_case exhausted 8 4
+run_case exhausted 8 6
 run_case compile 7 1
 run_case unavailable 0 3
 run_case timeout 0 3
@@ -69,4 +76,17 @@ run_case missing 9 1
 export MOCK_PREFLIGHT_MODE=skip-tests
 run_case recover 0 3
 run_case compile 7 1
-printf 'Maven preflight: 8/8 mock cases passed\n'
+export MOCK_PREFLIGHT_MODE=verify-skip-tests
+run_case recover 0 3
+run_case exhausted 8 6
+run_case compile 7 1
+run_case missing 9 1
+run_case late-recover 0 6
+run_case noncentral 10 1
+export MOCK_PREFLIGHT_MODE=verify-test-runtime
+run_case recover 0 3
+run_case exhausted 8 6
+run_case compile 7 1
+run_case missing 9 1
+run_case noncentral 10 1
+printf 'Maven preflight: 19/19 mock cases passed\n'

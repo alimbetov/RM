@@ -1,5 +1,7 @@
 package kz.rm.files;
 
+import kz.rm.url.ApiRoutes;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -16,7 +18,7 @@ import java.util.UUID;
 
 /** Qualification-only binary transport; deliberately no transaction across IO. */
 @RestController
-@RequestMapping("/api/v1/binary/tenants/{tenantId}")
+@RequestMapping(ApiRoutes.BINARY_TENANTS)
 @ConditionalOnProperty(name={"rm.security.oidc.enabled","rm.security.binary.qualification-enabled"},havingValue="true")
 public class FileBinaryController {
     private final OidcActorResolver identity;
@@ -42,43 +44,41 @@ public class FileBinaryController {
         return identity.resolve(jwt.getTokenValue());
     }
 
-    @PostMapping(value="/files/upload-intents",consumes=MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value="/files"+ApiRoutes.UPLOAD_INTENTS,consumes=MediaType.APPLICATION_JSON_VALUE)
     public FileUploadIntent begin(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @Valid @RequestBody Begin body) {
         return commands.begin(actor(jwt),tenantId,body.mimeType(),body.declaredSizeBytes(),body.requestKey());
     }
 
-    @PutMapping(value="/files/upload-intents/{fileId}/content",consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    @PutMapping(value="/files" + ApiRoutes.UPLOAD_CONTENT,consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public FileUploadIntent upload(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID fileId,HttpServletRequest request) throws IOException {
         long length=request.getContentLengthLong();
         if(length<1 || length>26214400)throw new IllegalArgumentException("Invalid binary length");
         var actor=actor(jwt);
         try(var input=request.getInputStream()) {
-            return uploads.acceptAndComplete(actor,tenantId,fileId,input);
+            return uploads.acceptOidcHttp(actor,tenantId,fileId,length,input);
         }
     }
 
-    @GetMapping("/files/customer-attachments/{attachmentId}/content")
+    @GetMapping("/files" + ApiRoutes.ATTACHMENT_CONTENT)
     public ResponseEntity<byte[]> download(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID attachmentId) throws IOException {
-        var sink=new BoundedHttpBinaryBuffer(26214400);
-        long size=reads.copyCustomerAttachment(actor(jwt),tenantId,attachmentId,sink);
-        if(size!=sink.size())throw new IOException("Binary length mismatch");
+        byte[] content=reads.readCustomerAttachmentForHttp(actor(jwt),tenantId,attachmentId);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .header(HttpHeaders.CONTENT_DISPOSITION,"attachment")
                 .header(HttpHeaders.CACHE_CONTROL,"no-store")
-                .header("X-Content-Type-Options","nosniff").body(sink.toByteArray());
+                .header("X-Content-Type-Options","nosniff").body(content);
     }
 
-    @PostMapping(value="/catalog/items/{itemId}/public-images",consumes=MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value=ApiRoutes.BINARY_PUBLISH_IMAGE,consumes=MediaType.APPLICATION_JSON_VALUE)
     public CatalogPublicProductMedia.Image publish(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable UUID itemId,@Valid @RequestBody PublishImage body) throws IOException {
         return media.publishSanitized(actor(jwt),tenantId,itemId,body.sourceFileId(),body.sortOrder(),
                 body.requestKey(),body.sellerApproved());
     }
 
-    @DeleteMapping("/catalog/public-images/{publicRef}")
+    @DeleteMapping(ApiRoutes.BINARY_REVOKE_IMAGE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID tenantId,
             @PathVariable @Pattern(regexp="[A-Za-z0-9_-]{32}") String publicRef) {

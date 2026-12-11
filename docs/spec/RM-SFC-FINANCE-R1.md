@@ -28,3 +28,8 @@
 ## 4. Формат накопления работ
 
 Для каждого инкремента: реализованный функционал; конкретные отсутствующие операции; подтверждённый дефект (класс/метод/SQL/причина); исправление и SHA; фактические тесты/результаты/артефакты; оставшиеся задачи. Отделять исторические candidate gaps, исправления и подтверждённое исполнение. Общие правила в [индексе](RM-SFC-INDEX.md), полный audit protocol в [12-pass](RM-SERVICE-12-PASS-REVIEW-PROTOCOL-R1.md).
+
+
+## Owner decision 2026-12-09 — existing read-only Finance overview
+
+[CR-MVP-FINANCE-FOCUS-01-R1](../strategy/RM-MVP-CLOSURE-FREEZE-R1.md) cancels the earlier settlement proposal. Only existing Money, FX rate/revisions, currency policy, Sales price/history and BOOKED analytics are reviewed. No new Finance service, API or DDL. FIN-01..04 and SAL-07 stay parked; BSR-FIN-01 remains mandatory and BSR-FIN-02 remains POST_MVP. [Finance focus](RM-FINANCE-MVP-FOCUS-R1.md). Production HOLD.

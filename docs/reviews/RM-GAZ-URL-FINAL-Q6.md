@@ -1,0 +1,5 @@
+# RM-GAZ-URL-FINAL-Q6 — file lifecycle HTTP qualification extension
+Baseline 6d2a03829f2d00b345ca2a7f0013e64747f294b3; source candidate, execution pending.
+Existing native upload intent replay and staged-read scenarios now assert emitted edit-media Link, follow the actual canonical URI, check completed upload does not advertise another edit-media Link, and use scoped FileUrlResolver media URLs. Existing scanner, SQL, replay and revocation assertions retained.
+Existing PostgreSQL avatar lifecycle follows actual enclosure links and preserves anonymous/foreign/replaced/revoked authorization and exact bytes assertions. Report dispatch evidence verifies actual enclosure link, follows it and checks anonymous denial. Origin policy test exercises old/new canonical origins, hostile forwarded host and secure host-only session cookie.
+No change to file persistence, authorization, endpoints or response DTOs. Real ingress and exact-SHA CI evidence still required; FAS remains OPEN. Existing real RustFS storefront test already asserts canonical/preview links from prior package.

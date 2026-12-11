@@ -56,6 +56,22 @@ final class SalesReportMaterializer {
         return uploader.upload(actor,prepareFile(actor,tenant,calendar,lastClosedMonth,key));
     }
 
+    /**
+     * Owner-side manual R02 request and retry. A repeated key reuses the sealed
+     * dataset and trusted rendered file; upload and publication retain their
+     * own durable claims and replay checks. Never join a Native session transaction.
+     * This is not a runtime bean, a worker identity bridge or HTTP admission.
+     */
+    ReportPublicationCommit.Receipt materializeAndPublish(VerifiedActor actor,UUID tenant,long calendar,
+            LocalDate lastClosedMonth,String key,kz.rm.files.TrustedReportUpload uploader,
+            ReportPublicationLifecycle publication,UUID worker)throws java.io.IOException {
+        Objects.requireNonNull(uploader);Objects.requireNonNull(publication);Objects.requireNonNull(worker);
+        if(TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("R02_OWN_TRANSACTION");
+        var report=prepareFile(actor,tenant,calendar,lastClosedMonth,key);
+        return publication.uploadAndPublish(actor,report,uploader,worker);
+    }
+
     TrustedReportFile prepareFile(VerifiedActor actor,UUID tenant,long calendar,LocalDate lastClosedMonth,String key){
         var prepared=new java.util.concurrent.atomic.AtomicReference<TrustedReportFile>();
         materialize(actor,tenant,calendar,lastClosedMonth,null,key,prepared::set);
@@ -64,7 +80,18 @@ final class SalesReportMaterializer {
         return file;
     }
 
+    TrustedReportFile prepareAuthorized(ReportExecutionAuthority actor,UUID tenant,long calendar,LocalDate lastClosedMonth,String key){
+        var prepared=new java.util.concurrent.atomic.AtomicReference<TrustedReportFile>();
+        materialize(actor,tenant,calendar,lastClosedMonth,null,key,prepared::set);
+        var file=prepared.get();
+        if(file==null)throw new IllegalStateException("REPORT_EXISTING_DATASET_ARTIFACT_RECOVERY_REQUIRED");
+        return file;
+    }
     private Receipt materialize(VerifiedActor actor,UUID tenant,long calendar,LocalDate lastClosedMonth,String currency,
+                                String key,java.util.function.Consumer<TrustedReportFile> prepared){
+        return materialize(ReportExecutionAuthority.human(actor),tenant,calendar,lastClosedMonth,currency,key,prepared);
+    }
+    private Receipt materialize(ReportExecutionAuthority actor,UUID tenant,long calendar,LocalDate lastClosedMonth,String currency,
                                 String key,java.util.function.Consumer<TrustedReportFile> prepared){
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("R02_OWN_TRANSACTION");
@@ -73,20 +100,20 @@ final class SalesReportMaterializer {
             throw new IllegalArgumentException("R02_REQUEST");
 
         var policy=Objects.requireNonNull(tx.execute(status->{
-            limits();return reader.admitAccountingPolicy(actor,tenant);
+            limits();return reader.admitAccountingPolicyAuthorized(actor,tenant);
         }));
         if(currency!=null&&!policy.currency().equals(currency))throw new IllegalArgumentException("REPORT_ACCOUNTING_CURRENCY_MISMATCH");
-        var queries=List.of(
-            new Query(Metric.BOOKED_AMOUNT,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),policy.currency()),
-            new Query(Metric.BOOKED_ORDERS,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),null));
+        var queries=requestQueries(calendar,lastClosedMonth,policy);
         String scope=ReportSourceManifest.scopeDigest(tenant,queries);
         // The actor is part of the logical request. A different actor cannot replay a private request.
-        String request=requestDigest(actor.userId(),scope,policy);
+        String request=requestDigest(actor.requesterId(),scope,policy);
+        actor.verifyBinding(tenant,key,scope,request);
         UUID instance=Objects.requireNonNull(tx.execute(status->{
-            limits();reader.admitReportRecovery(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
+            limits();reader.admitReportRecoveryAuthorized(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
             return jdbc.queryForObject("SELECT reporting.int_report_register_request(?,?,?,?,?,?,?)",UUID.class,
                 tenant,UUID.randomUUID(),key,request,scope,"RM-R02","1");
         }));
+        tx.executeWithoutResult(status->actor.assertCurrent(tenant,instance));
         var recovered=recover(actor,tenant,queries,instance,policy);
         if(recovered!=null){
             if(prepared!=null)prepared.accept(restoreFile(actor,tenant,instance,queries,policy,request,recovered));
@@ -100,20 +127,20 @@ final class SalesReportMaterializer {
             return recovered;
         }
         // Source admission and RR snapshot finish before any reporting writes.
-        var manifest=reader.readAccountingReportMonths(actor,tenant,queries,policy);
+        var manifest=reader.readAccountingReportMonthsAuthorized(actor,tenant,queries,policy);
         if(!scope.equals(manifest.scopeDigest()))throw new IllegalStateException("R02_SCOPE_MISMATCH");
         UUID dataset=UUID.randomUUID(),worker=UUID.randomUUID();
         var plan=SalesReportDatasetPlan.from(manifest,dataset);
         var header=plan.header();
         LocalDate day=Objects.requireNonNull(tx.execute(status->{
-            limits();
+            limits();actor.assertCurrent(tenant,instance);
             LocalDate d=jdbc.queryForObject("SELECT (clock_timestamp() AT TIME ZONE 'UTC')::date",LocalDate.class);
             jdbc.queryForObject("SELECT reporting.int_report_ensure_day(?)",Boolean.class,d);
             return d;
         }));
         // A different transaction is necessary: no shared/exclusive day-lock upgrade.
         tx.executeWithoutResult(status->{
-            limits();reader.admitReportRecovery(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);lock(day);
+            limits();reader.admitReportRecoveryAuthorized(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);lock(day);
             requireTrue(jdbc.queryForObject("SELECT reporting.int_report_allocate_request(?,?,?,?,?,?,?,?,?)",Boolean.class,
                 header.tenant(),instance,dataset,day,worker,header.scopeSha256(),header.sourceManifestSha256(),
                 plan.expected().rows(),plan.expected().sha256()),"R02_ALLOCATE");
@@ -123,23 +150,23 @@ final class SalesReportMaterializer {
                 """,tenant,dataset,day,manifest.scopeBytes(),manifest.sourceBytes(),plan.expected().canonicalBytes())!=1)
                 throw new IllegalStateException("R02_EVIDENCE_INSERT");
         });
-        if(batch.append(header.tenant(),dataset,day,worker,1L,plan.rows())!=plan.rows().size())
+        if(batch.appendAuthorized(header.tenant(),dataset,day,worker,1L,plan.rows(),()->actor.assertCurrent(tenant,instance))!=plan.rows().size())
             throw new IllegalStateException("R02_BATCH_COUNT");
         tx.executeWithoutResult(status->{
-            limits();lock(day);
+            limits();actor.assertCurrent(tenant,instance);lock(day);
             requireTrue(jdbc.queryForObject("SELECT reporting.int_report_freeze(?,?,?,?,?)",Boolean.class,
                 header.tenant(),dataset,day,worker,1L),"R02_FREEZE");
         });
-        var observed=validation.validateAndSeal(header.tenant(),dataset,day,worker,1L);
+        var observed=validation.validateAndSealAuthorized(header.tenant(),dataset,day,worker,1L,()->actor.assertCurrent(tenant,instance));
         if(!observed.equals(plan.expected()))throw new IllegalStateException("R02_OBSERVED_MISMATCH");
         Receipt ready=Objects.requireNonNull(recover(actor,tenant,queries,instance,policy),"R02_READY_NOT_FOUND");
-        if(prepared!=null)prepared.accept(TrustedReportFile.renderR02(actor,instance,ready,manifest,reader,request));
+        if(prepared!=null)prepared.accept(TrustedReportFile.renderAuthorized(actor,instance,ready,manifest,reader,request));
         return ready;
     }
-    private TrustedReportFile restoreFile(VerifiedActor actor,UUID tenant,UUID instance,List<Query> queries,
+    private TrustedReportFile restoreFile(ReportExecutionAuthority actor,UUID tenant,UUID instance,List<Query> queries,
         AccountingPolicy policy,String request,Receipt receipt){
         var evidence=Objects.requireNonNull(tx.execute(status->{
-            limits();reader.admitReportRecovery(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
+            limits();reader.admitReportRecoveryAuthorized(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
             lock(receipt.stagingDate());
             return jdbc.query("""
                 SELECT e.scope_bytes,e.source_bytes
@@ -156,19 +183,24 @@ final class SalesReportMaterializer {
                 receipt.scopeDigest(),receipt.sourceDigest(),receipt.observed().sha256());
         }));
         var manifest=ReportSourceReplay.restore(tenant,queries,policy,evidence[0],evidence[1],receipt);
-        return TrustedReportFile.renderR02(actor,instance,receipt,manifest,reader,request);
+        return TrustedReportFile.renderAuthorized(actor,instance,receipt,manifest,reader,request);
     }
 
-    private static String requestDigest(UUID actor,String scope,AccountingPolicy policy){
+    static List<Query> requestQueries(long calendar,LocalDate lastClosedMonth,AccountingPolicy policy){
+        return List.of(
+            new Query(Metric.BOOKED_AMOUNT,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),policy.currency()),
+            new Query(Metric.BOOKED_ORDERS,calendar,PeriodResolver.Code.M,lastClosedMonth,null,null,null,List.of(),null));
+    }
+    static String requestDigest(UUID actor,String scope,AccountingPolicy policy){
         try{
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                 .digest(("RM-R02-REQUEST-2\n"+actor+"\n"+scope+"\n"+policy.country()+"\n"+policy.currency()+"\n"+policy.version()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
     private record Candidate(UUID dataset,LocalDate day){}
-    private void disposeExpired(VerifiedActor actor,UUID tenant,List<Query> queries,UUID instance,AccountingPolicy policy){
+    private void disposeExpired(ReportExecutionAuthority actor,UUID tenant,List<Query> queries,UUID instance,AccountingPolicy policy){
         var candidates=Objects.requireNonNull(tx.execute(status->{
-            limits();reader.admitReportRecovery(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
+            limits();reader.admitReportRecoveryAuthorized(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
             return jdbc.query("""
                 SELECT l.dataset_id,l.staging_date FROM reporting.int_report_request_attempt l
                 JOIN reporting.int_report_dataset_attempt a USING(tenant_id,dataset_id,staging_date)
@@ -179,15 +211,15 @@ final class SalesReportMaterializer {
         }));
         if(candidates.size()>3)throw new IllegalStateException("R02_ATTEMPT_BUDGET");
         for(var candidate:candidates)tx.executeWithoutResult(status->{
-            limits();reader.admitReportRecovery(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);lock(candidate.day());
+            limits();reader.admitReportRecoveryAuthorized(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);lock(candidate.day());
             jdbc.queryForObject("SELECT reporting.int_report_abandon_request_attempt(?,?,?,?)",Boolean.class,
                 tenant,instance,candidate.dataset(),candidate.day());
-            actor.userId();
+            actor.requesterId();
         });
     }
-    private Receipt recover(VerifiedActor actor,UUID tenant,List<Query> queries,UUID instance,AccountingPolicy policy){
+    private Receipt recover(ReportExecutionAuthority actor,UUID tenant,List<Query> queries,UUID instance,AccountingPolicy policy){
         return tx.execute(status->{
-            limits();reader.admitReportRecovery(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
+            limits();reader.admitReportRecoveryAuthorized(actor,tenant,queries);reader.requireAccountingPolicy(tenant,policy,true);
             // Metadata discovery only; take the date fence before selection or data access.
             var candidates=jdbc.query("""
                 SELECT l.dataset_id,l.staging_date FROM reporting.int_report_request_attempt l
@@ -213,7 +245,7 @@ final class SalesReportMaterializer {
                     new ReportDatasetDigest.Result(rs.getLong(3),rs.getLong(7),rs.getString(4)),
                     new ReportDatasetDigest.Result(rs.getLong(5),rs.getLong(7),rs.getString(6))),
                 tenant,chosen,candidate.day());
-            actor.userId();
+            actor.requesterId();
             return Objects.requireNonNull(receipt);
         });
     }

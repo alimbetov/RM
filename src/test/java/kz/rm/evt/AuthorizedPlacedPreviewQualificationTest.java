@@ -19,7 +19,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties={
     "rm.security.native.qualification-enabled=true",
-    "rm.security.native.origin=https://rm.example.test",
+    "rm.security.native.management-http-qualification-enabled=true",
+    "rm.evt.management.qualification-enabled=true",
+    "rm.url.scheme=https",
+    "rm.url.hostname=evt-rm.example.test",
+    "rm.url.port=443",
+    "rm.url.context-path=",
     "RM_KMS_ROOT_KEY_BASE64=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
     "RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "RM_IAM_EMAIL_LOOKUP_KEY_BASE64=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
@@ -231,6 +236,156 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertThrows(org.springframework.dao.DataAccessException.class,()->jdbc.update(
             "DELETE FROM crm.evt_policy_event WHERE tenant_id=? AND rule_id=?",tenant,rule));
         assertEquals(4L,policyCount("evt_policy_event",tenant,rule));
+    }
+
+    @Test void policyDiscoveryAndHistoryAreBoundedAndTenantScopedPg() throws Exception {
+        pgOnly();
+        var f=setup();var foreign=setup();
+        var draft=new EventPolicyService.DraftInput(null,"Policy",Set.of(f.recipient()));
+        var first=eventPolicies.create(f.operator(),f.tenant(),draft);
+        var second=eventPolicies.create(f.operator(),f.tenant(),draft);
+        eventPolicies.create(foreign.operator(),foreign.tenant(),
+            new EventPolicyService.DraftInput(null,"Foreign",Set.of(foreign.recipient())));
+        eventPolicies.transition(f.operator(),f.tenant(),first.ruleId(),0,EventPolicyService.State.PAUSED);
+        var p=eventPolicies.list(f.operator(),f.tenant(),null,1);
+        assertEquals(1,p.items().size());
+        assertNotNull(p.nextAfterRuleId());
+        var q=eventPolicies.list(f.operator(),f.tenant(),p.nextAfterRuleId(),1);
+        assertEquals(1,q.items().size());
+        assertNull(q.nextAfterRuleId());
+        assertEquals(Set.of(first.ruleId(),second.ruleId()),
+            Set.of(p.items().getFirst().ruleId(),q.items().getFirst().ruleId()));
+        var h=eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-1,1);
+        assertEquals("CREATED",h.items().getFirst().actionCode());
+        assertEquals(Long.valueOf(0),h.nextAfterVersion());
+        var h2=eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),h.nextAfterVersion(),1);
+        assertEquals("PAUSED",h2.items().getFirst().actionCode());
+        assertNull(h2.nextAfterVersion());
+        assertThrows(SecurityException.class,()->eventPolicies.history(foreign.operator(),foreign.tenant(),first.ruleId(),-1,10));
+        assertThrows(SecurityException.class,()->eventPolicies.list(foreign.operator(),f.tenant(),null,10));
+        assertThrows(IllegalArgumentException.class,()->eventPolicies.list(f.operator(),f.tenant(),null,101));
+        assertThrows(IllegalArgumentException.class,()->eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-2,1));
+        assertEquals(2L,policyCount("evt_policy_event",f.tenant(),first.ruleId()));
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
+        assertThrows(SecurityException.class,()->eventPolicies.list(f.operator(),f.tenant(),null,10));
+        assertThrows(SecurityException.class,()->eventPolicies.history(f.operator(),f.tenant(),first.ruleId(),-1,10));
+    }
+
+    @Test void nativePolicyManagementRetainsSessionTransactionPg() throws Exception {
+        pgOnly();
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(nativeWeb)
+            .addFilters(nativeWeb.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+        String token=nativeRecipient(mvc);
+        UUID user=nativeSessions.withActor(token,VerifiedActor::userId);
+        var f=setup(user);
+        roles.assign(f.owner(),f.tenant(),user,f.operatorRole());
+        var draft=new EventPolicyService.DraftInput(null,"Native {{order.id}}",Set.of(user));
+        // Spring rejects a MANDATORY call before entering the service when no
+        // transaction exists. In an actual transaction the non-Native actor
+        // must independently fail the service principal check.
+        assertThrows(org.springframework.transaction.IllegalTransactionStateException.class,
+            ()->eventPolicies.nativeList(f.operator(),f.tenant(),null,10));
+        assertThrows(SecurityException.class,()->new TransactionTemplate(manager).execute(
+            tx->eventPolicies.nativeList(f.operator(),f.tenant(),null,10)));
+        assertThrows(IllegalStateException.class,()->nativeSessions.withActorAndAccounts(token,Set.of(user),a->{
+            eventPolicies.nativeCreate(a,f.tenant(),draft);
+            throw new IllegalStateException("FORCED_NATIVE_ROLLBACK");
+        }));
+        assertTrue(nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)).items().isEmpty());
+        var rule=nativeSessions.withActorAndAccounts(token,Set.of(user),a->eventPolicies.nativeCreate(a,f.tenant(),draft));
+        assertEquals(rule,nativeSessions.withActor(token,a->eventPolicies.nativeGet(a,f.tenant(),rule.ruleId(),1)));
+        assertFalse(nativeSessions.withActor(token,a->eventPolicies.nativeCatalog(a,f.tenant())).isEmpty());
+        var changed=nativeSessions.withActorAndAccounts(token,Set.of(user),a->
+            eventPolicies.nativeRevise(a,f.tenant(),rule.ruleId(),0,draft));
+        assertEquals(2L,changed.currentRevision());
+        var paused=nativeSessions.withActor(token,a->eventPolicies.nativeTransition(a,f.tenant(),rule.ruleId(),1,EventPolicyService.State.PAUSED));
+        assertEquals(EventPolicyService.State.PAUSED,paused.state());
+        assertEquals(3,nativeSessions.withActor(token,a->eventPolicies.nativeHistory(a,f.tenant(),rule.ruleId(),-1,10)).items().size());
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
+        assertThrows(SecurityException.class,()->nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)));
+    }
+
+    @Test void candidatePolicyManagementHttpLifecyclePg() throws Exception {
+        pgOnly();
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(nativeWeb)
+            .addFilters(nativeWeb.getBean("springSecurityFilterChain",jakarta.servlet.Filter.class)).build();
+        String token=nativeRecipient(mvc);
+        UUID user=nativeSessions.withActor(token,VerifiedActor::userId);
+        var f=setup(user);
+        roles.assign(f.owner(),f.tenant(),user,f.operatorRole());
+        var source=placed(f);
+        String root="/api/v1/tenants/"+f.tenant()+"/evt/policies";
+        var cookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,token);
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var ok=org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
+        java.util.function.Function<String,org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder> get=
+            path->org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).secure(true).cookie(cookie);
+        var csrf=nativeCsrf(mvc);
+        java.util.function.Function<String,org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder> put=
+            path->org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).secure(true).cookie(cookie,csrf)
+                .header("Origin",canonicalUrls.origin().toString()).header("X-RM-CSRF",csrf.getValue()).contentType("application/json");
+        String draft=mapper.writeValueAsString(java.util.Map.of("body","Native {{order.id}}","recipients",List.of(user),
+            "eventKind","ORDER_PLACED"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true)).andExpect(ok.isUnauthorized());
+        mvc.perform(get.apply(root)).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(0));
+        mvc.perform(get.apply(root+"/catalog")).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$").isArray());
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyCatalog");
+        mvc.perform(nativeWrite(mvc,root).cookie(cookie).content("{}")).andExpect(ok.isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root).secure(true)
+            .cookie(cookie).header("Origin",canonicalUrls.origin().toString()).contentType("application/json").content(draft))
+            .andExpect(ok.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(root).secure(true)
+            .cookie(cookie,csrf).header("Origin","https://foreign.example.test").header("X-RM-CSRF",csrf.getValue())
+            .contentType("application/json").content(draft)).andExpect(ok.isForbidden());
+        assertTrue(nativeSessions.withActor(token,a->eventPolicies.nativeList(a,f.tenant(),null,10)).items().isEmpty());
+        var created=mapper.readTree(mvc.perform(nativeWrite(mvc,root).cookie(cookie).content(draft))
+            .andExpect(ok.isCreated()).andReturn().getResponse().getContentAsString());
+        String rule=root+"/"+created.get("ruleId").asText();
+        assertEquals("DRAFT",created.get("state").asText());
+        assertEquals(0L,created.get("rowVersion").asLong());
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyCreate");
+        mvc.perform(get.apply(rule)).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.currentRevision").value(1));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyGet");
+        String revision=mapper.writeValueAsString(java.util.Map.of("expectedVersion",0,"draft",mapper.readTree(draft)));
+        mvc.perform(put.apply(rule).content(revision)).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.currentRevision").value(2));
+        mvc.perform(put.apply(rule).content(revision)).andExpect(ok.isConflict());
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyRevise");
+        String preview=mapper.writeValueAsString(java.util.Map.of("revision",2,"eventId",source.event(),"recipientId",user));
+        var beforePreview=ownerCounts(f.tenant());
+        mvc.perform(nativeWrite(mvc,rule+"/preview").cookie(cookie).content(preview)).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.matched").value(true))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("Native "+source.order()));
+        assertEquals(beforePreview,ownerCounts(f.tenant()));
+        var other=placed(setup());
+        String foreignPreview=mapper.writeValueAsString(java.util.Map.of("revision",2,"eventId",other.event(),"recipientId",user));
+        mvc.perform(nativeWrite(mvc,rule+"/preview").cookie(cookie).content(foreignPreview)).andExpect(ok.isForbidden());
+        assertEquals(beforePreview,ownerCounts(f.tenant()));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyPreview");
+        mvc.perform(put.apply(rule+"/state").content("{\"expectedVersion\":1,\"state\":\"PAUSED\"}")).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.state").value("PAUSED"));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyTransition");
+        mvc.perform(get.apply(rule+"/history")).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(3));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyHistory");
+        mvc.perform(get.apply(root)).andExpect(ok.isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items.length()").value(1));
+        System.out.println("RM-MGMT-HTTP rmEvtPolicyList");
+        mvc.perform(get.apply(root).param("limit","101")).andExpect(ok.isBadRequest());
+        mvc.perform(get.apply("/api/v1/tenants/"+UUID.randomUUID()+"/evt/policies")).andExpect(ok.isForbidden());
+        mvc.perform(get.apply(root+"/unknown/route")).andExpect(ok.isForbidden());
+        mvc.perform(get.apply("/api/v1/tenants/"+f.tenant()+"/reports/jobs")).andExpect(ok.isForbidden());
+        String foreignRoot="/api/v1/tenants/"+UUID.randomUUID()+"/evt/policies";
+        mvc.perform(get.apply(foreignRoot+"/"+created.get("ruleId").asText())).andExpect(ok.isForbidden());
+        mvc.perform(get.apply(rule+"/history").param("limit","0")).andExpect(ok.isBadRequest());
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_POLICY_MANAGE);
+        mvc.perform(get.apply(root)).andExpect(ok.isForbidden());
+        mvc.perform(nativeWrite(mvc,root).cookie(cookie).content(draft)).andExpect(ok.isForbidden());
+        roles.revoke(f.owner(),f.tenant(),f.operatorRole(),DomainPermission.EVT_PREVIEW);
+        mvc.perform(nativeWrite(mvc,rule+"/preview").cookie(cookie).content(preview)).andExpect(ok.isForbidden());
     }
 
     @Test void concurrentPolicyRevisionHasOneWinnerPg() throws Exception {
@@ -1010,6 +1165,8 @@ class AuthorizedPlacedPreviewQualificationTest {
 
     @Autowired org.springframework.web.context.WebApplicationContext nativeWeb;
     @Autowired NativeSessionService nativeSessions;
+    @Autowired kz.rm.url.PublicUrlResolver canonicalUrls;
+    @Autowired kz.rm.url.BusinessUrlResolver businessUrls;
     @Autowired EmailIdentityCrypto nativeCrypto;
 
     private jakarta.servlet.http.Cookie nativeCsrf(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
@@ -1021,7 +1178,7 @@ class AuthorizedPlacedPreviewQualificationTest {
             org.springframework.test.web.servlet.MockMvc mvc,String path) throws Exception {
         var csrf=nativeCsrf(mvc);
         return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).secure(true)
-            .header("Origin","https://rm.example.test").cookie(csrf).header("X-RM-CSRF",csrf.getValue())
+            .header("Origin",canonicalUrls.origin().toString()).cookie(csrf).header("X-RM-CSRF",csrf.getValue())
             .contentType("application/json");
     }
     private String nativeRecipient(org.springframework.test.web.servlet.MockMvc mvc) throws Exception {
@@ -1065,6 +1222,7 @@ class AuthorizedPlacedPreviewQualificationTest {
         var otherCookie=new jakarta.servlet.http.Cookie(NativeSessionCookie.NAME,otherToken);
         var get=org.springframework.test.web.servlet.result.MockMvcResultMatchers.status();
         String orderPath="/api/v1/tenants/"+f.tenant()+"/sales/orders/"+source.order();
+        var notificationUri=businessUrls.notification(f.tenant(),id);
         String notificationFingerprint=jdbc.queryForObject(
             "SELECT md5(to_jsonb(n)::text) FROM crm.evt_notification n WHERE tenant_id=? AND id=?",
             String.class,f.tenant(),id);
@@ -1078,12 +1236,22 @@ class AuthorizedPlacedPreviewQualificationTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.items[0].target").doesNotExist());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/unread-count").secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(1));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie))
+        var detailResponse=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(notificationUri).secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.event").value(source.event().toString()))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.plainText").value("New order received"))
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.type").value("SALES_ORDER"))
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.target.id").value(source.order().toString()))
+            .andReturn().getResponse();
+        String expectedLink="<"+canonicalUrls.baseUrl()+orderPath+">; rel=\"related\"";
+        assertEquals(java.util.List.of(expectedLink),detailResponse.getHeaders("Link"));
+        assertEquals("no-store",detailResponse.getHeader("Cache-Control"));
+        String link=detailResponse.getHeader("Link");
+        var target=java.net.URI.create(link.substring(1,link.indexOf('>')));
+        assertEquals(businessUrls.salesOrder(f.tenant(),source.order()),target);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(target).secure(true))
+            .andExpect(get.isUnauthorized())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Link"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(target).secure(true).cookie(cookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.order.id").value(source.order().toString()));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+UUID.randomUUID()).secure(true).cookie(cookie))
             .andExpect(get.isForbidden());
@@ -1096,8 +1264,8 @@ class AuthorizedPlacedPreviewQualificationTest {
         assertNull(inboxReadAt(f.tenant(),id));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(otherCookie))
             .andExpect(get.isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(0));
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(otherCookie))
-            .andExpect(get.isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(notificationUri).secure(true).cookie(otherCookie))
+            .andExpect(get.isForbidden()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Link"));
         mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(otherCookie)).andExpect(get.isForbidden());
         assertNull(inboxReadAt(f.tenant(),id));
         assertThrows(IllegalStateException.class,()->nativeSessions.withActor(token,a->{
@@ -1116,9 +1284,10 @@ class AuthorizedPlacedPreviewQualificationTest {
         for(var permission:List.of(DomainPermission.EVT_INBOX_READ,DomainPermission.SALES_ORDER_READ)){
             roles.revoke(f.owner(),f.tenant(),f.recipientRole(),permission);
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root).secure(true).cookie(cookie)).andExpect(get.isForbidden());
-            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(root+"/"+id).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(notificationUri).secure(true).cookie(cookie)).andExpect(get.isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Link"));
             if(permission==DomainPermission.SALES_ORDER_READ)
-                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(orderPath).secure(true).cookie(cookie)).andExpect(get.isForbidden());
+                mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(target).secure(true).cookie(cookie)).andExpect(get.isForbidden());
             mvc.perform(nativeWrite(mvc,root+"/"+id+"/read").cookie(cookie)).andExpect(get.isForbidden());
             assertEquals(first,inboxReadAt(f.tenant(),id));
             roles.grant(f.owner(),f.tenant(),f.recipientRole(),permission);

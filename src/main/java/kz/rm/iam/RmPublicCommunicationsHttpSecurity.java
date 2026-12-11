@@ -1,5 +1,7 @@
 package kz.rm.iam;
 
+import kz.rm.url.ApiRoutes;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,20 +18,20 @@ public class RmPublicCommunicationsHttpSecurity {
     @Order(8)
     SecurityFilterChain publicCommunicationsChain(HttpSecurity http,
             @Value("${rm.security.public-communications.qualification-enabled:false}") boolean enabled) throws Exception{
-        http.securityMatcher("/api/v1/public/communications/**")
+        http.securityMatcher(ApiRoutes.COMMUNICATIONS + "/**")
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(c->c.disable())
             // RFC 8058 clients have no session or CSRF cookie; URL capability is authority.
-            .csrf(c->c.ignoringRequestMatchers("/api/v1/public/communications/unsubscribe/{token}",
-                "/api/v1/public/communications/preferences/{token}",
-                "/api/v1/public/communications/unsubscribe-all/{token}"))
+            .csrf(c->c.ignoringRequestMatchers(ApiRoutes.COMMUNICATIONS + ApiRoutes.UNSUBSCRIBE,
+                ApiRoutes.COMMUNICATIONS + ApiRoutes.PREFERENCES,
+                ApiRoutes.COMMUNICATIONS + ApiRoutes.UNSUBSCRIBE_ALL))
             .authorizeHttpRequests(a->{
                 if(enabled){
-                    a.requestMatchers(HttpMethod.GET,"/api/v1/public/communications/preferences/{token}").permitAll();
+                    a.requestMatchers(HttpMethod.GET,ApiRoutes.COMMUNICATIONS + ApiRoutes.PREFERENCES).permitAll();
                     a.requestMatchers(HttpMethod.POST,
-                        "/api/v1/public/communications/unsubscribe/{token}",
-                        "/api/v1/public/communications/preferences/{token}",
-                        "/api/v1/public/communications/unsubscribe-all/{token}").permitAll();
+                        ApiRoutes.COMMUNICATIONS + ApiRoutes.UNSUBSCRIBE,
+                        ApiRoutes.COMMUNICATIONS + ApiRoutes.PREFERENCES,
+                        ApiRoutes.COMMUNICATIONS + ApiRoutes.UNSUBSCRIBE_ALL).permitAll();
                 }
                 a.anyRequest().denyAll();
             })

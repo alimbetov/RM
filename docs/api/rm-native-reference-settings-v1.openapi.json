@@ -1,0 +1,820 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Native Reference, Inventory Settings and Reporting Hierarchy",
+    "version": "1.0.0-qualification",
+    "description": "Source-reconciled candidate. Native session plus CSRF for unsafe operations; existing domain RBAC and concurrency rules apply. No production admission."
+  },
+  "security": [
+    {
+      "nativeSession": []
+    }
+  ],
+  "paths": {
+    "/api/v1/reference/kato/regions": {
+      "get": {
+        "operationId": "rmKatoRegions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KatoTerritory"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/reference/kato/territories": {
+      "get": {
+        "operationId": "rmKatoSearch",
+        "parameters": [
+          {
+            "name": "regionCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{9}$"
+            }
+          },
+          {
+            "name": "parentCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{9}$"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OBLAST",
+                "REPUBLICAN_CITY",
+                "DISTRICT",
+                "CITY",
+                "CITY_DISTRICT",
+                "CITY_ADMINISTRATION",
+                "DISTRICT_ADMINISTRATION",
+                "LEGACY_OTHER"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KatoTerritoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/reference/kato/territories/{code}": {
+      "get": {
+        "operationId": "rmKatoTerritory",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{9}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KatoTerritory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "404": {
+            "description": "Territory not found, subject to domain error mapping"
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/reference/kato/territories/{code}/ancestors": {
+      "get": {
+        "operationId": "rmKatoAncestors",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{9}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KatoTerritory"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/inventory/settings": {
+      "get": {
+        "operationId": "rmInventoryOperationalSettings",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryOperationalSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/inventory/settings/initialize": {
+      "post": {
+        "operationId": "rmInitializeInventorySettings",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryOperationalSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/inventory/settings/cost-policy": {
+      "put": {
+        "operationId": "rmApproveInventoryCostPolicy",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryCostPolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approves valuation policy metadata; does not execute costing or COGS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryOperationalSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/employees/{userId}/manager": {
+      "get": {
+        "operationId": "rmReportingManager",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportingHierarchyLine"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "put": {
+        "operationId": "rmAssignReportingManager",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportingManagerAssignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportingHierarchyLine"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      },
+      "delete": {
+        "operationId": "rmRemoveReportingManager",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Obtain via CSRF bootstrap; send matching host-only CSRF cookie. Trusted canonical Origin required."
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportingHierarchyLine"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "401": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "403": {
+            "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "default": {
+            "description": "Other applicable transport or domain errors; qualification-only contract."
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nativeSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-rm-session"
+      }
+    },
+    "schemas": {
+      "KatoTerritory": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{9}$"
+          },
+          "parentCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regionCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nameKaz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nameRus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nameEng": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "territoryType": {
+            "type": "string",
+            "enum": [
+              "OBLAST",
+              "REPUBLICAN_CITY",
+              "DISTRICT",
+              "CITY",
+              "CITY_DISTRICT",
+              "CITY_ADMINISTRATION",
+              "DISTRICT_ADMINISTRATION",
+              "LEGACY_OTHER"
+            ]
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "release": {
+            "type": "string"
+          },
+          "hasChildren": {
+            "type": "boolean"
+          }
+        }
+      },
+      "KatoTerritoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KatoTerritory"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "InventoryOperationalSettings": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reservationMode": {
+            "type": "string",
+            "enum": [
+              "MANDATORY_ON_CONFIRM"
+            ]
+          },
+          "pickingReadiness": {
+            "type": "string",
+            "enum": [
+              "QR_ORDER_PICKING"
+            ]
+          },
+          "valuationReadiness": {
+            "type": "string",
+            "enum": [
+              "NOT_CONFIGURED",
+              "POLICY_ONLY"
+            ]
+          },
+          "costPolicyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "functionalCurrency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InventoryCostPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "FIFO",
+              "MOVING_WEIGHTED_AVERAGE",
+              "SPECIFIC_IDENTIFICATION"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "method",
+          "currency",
+          "expectedVersion"
+        ]
+      },
+      "ReportingHierarchyLine": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "managerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportingManagerAssignment": {
+        "type": "object",
+        "properties": {
+          "managerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "managerUserId",
+          "expectedVersion"
+        ]
+      }
+    }
+  }
+}

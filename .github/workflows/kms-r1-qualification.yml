@@ -15,6 +15,9 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
   # Synthetic CI keys only, never production credentials.
@@ -28,12 +31,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven verify dependency cache
+        id: maven-verify-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Self-test Maven dependency preflight retry contract
         run: bash .github/scripts/test-rm-maven-preflight.sh
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Maven test (H2 / dev profile)
         env:
           SPRING_PROFILES_ACTIVE: dev
@@ -43,6 +55,13 @@ jobs:
         run: |
           rm -rf -- target
           mvn -B -ntp verify
+      - name: Save Maven runtime dependencies after successful H2 verify
+        if: success() && steps.maven-verify-cache.outputs.cache-hit != 'true'
+        continue-on-error: true # Cache publication is advisory; actual qualification must still execute.
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-verify-cache.outputs.cache-primary-key }}
       - name: Upload H2 test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -51,9 +70,14 @@ jobs:
           path: target/surefire-reports/
           if-no-files-found: warn
 
-  postgres-integration:
+  postgres-execution:
+    name: ${{ matrix.shard == 'serial' && 'postgres-integration' || format('pg-shard-{0}', matrix.shard) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/base_dev' && '["pg-1","pg-2","pg-3"]' || '["serial"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     services:
       postgres:
         image: postgres:17
@@ -70,143 +94,136 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-      - name: Preflight Maven dependencies and test compilation
-        shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh
-      - name: Maven test (isolated PostgreSQL / test profile)
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+      - name: Verify unified producer inventory and manifest self-tests
+        if: matrix.shard == 'serial'
+        run: |
+          python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+          python3 .github/scripts/rm_unified_pg_shadow_manifest.py --self-test
+          python3 .github/scripts/rm_ci_single_pg_contract.py --self-test
+          bash -n .github/scripts/rm-unified-pg-shadow.sh
+      - name: Execute isolated unified PostgreSQL producer
+        if: matrix.shard == 'serial'
         env:
-          SPRING_PROFILES_ACTIVE: test
+          RM_CI_SHADOW: '1'
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
           RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
           RM_TEST_DB_USERNAME: rm
           RM_TEST_DB_PASSWORD: rm_ci_only
           RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
-          SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: '4'
-          SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '1'
         run: |
-          # Generic PG qualification runs the dedicated QR-06B multi-JVM
-          # scenarios too. Supply the same real dependency classpath instead
-          # of skipping or silently downgrading those process tests.
-          # Retry dependency resolution only on Maven Central rate limiting.
-          # Never retry the qualification tests or suppress their failure.
-          for attempt in 1 2 3; do
-            log="$RUNNER_TEMP/qr06b-classpath-attempt-$attempt.log"
-            rm -f "$RUNNER_TEMP/qr06b-classpath.txt"
-            if mvn -B -ntp -U org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile="$RUNNER_TEMP/qr06b-classpath.txt" >"$log" 2>&1; then
-              cat "$log"
-              test -s "$RUNNER_TEMP/qr06b-classpath.txt"
-              break
-            else
-              rc=$?
-              cat "$log"
-              if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code: 429|Too Many Requests \(429\)' "$log"; then
-                exit "$rc"
-              fi
-              sleep "$((attempt * 30))"
-            fi
-          done
-          export RM_QR06B_JAVA_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat "$RUNNER_TEMP/qr06b-classpath.txt")"
-          rm -rf -- target
-          mvn -B -ntp verify
-      - name: Require shared Seller Edit 38-case PostgreSQL evidence
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python3 -m unittest discover -s .github/scripts -p 'test_rm_seller_edit_evidence.py'
-          python3 .github/scripts/rm_seller_edit_evidence.py --reports target/surefire-reports
-      - name: Require I01 core and PostgreSQL qualification without skips
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          required = {
-              'InventorySignalEvaluatorTest': {
-                  'exactIntervalsAndInitialObservation', 'exhaustiveTenthsAcrossAllPriorStates',
-                  'absentStaleAndUnconfiguredDoNotRecover', 'missingOrDifferentBasisIsUnknown',
-                  'foreignScopeRejected', 'invalidQuantityOrVersionCannotProduceTransition',
-                  'thresholdPrecisionAndOrderValidated', 'reservationOnlyChangesAndHysteresis',
-              },
-              'InventorySignalStateQualificationTest': {
-                  'ownerBasisPolicyAndRealMovementsPg', 'existingQuantityAndForeignWarehouseDeniedPg',
-                  'concurrentEvaluationRollbackAndDisablePg', 'reservationWithoutMovementTriggersAndRecoversPg',
-                  'directSqlCannotForgeTransitionOrBindPopulatedSkuPg',
-              },
-          }
-          for name, methods in required.items():
-              root = ET.parse(Path('target/surefire-reports') / ('TEST-kz.rm.inventory.' + name + '.xml')).getroot()
-              cases = root.findall('testcase')
-              assert methods <= {case.attrib['name'] for case in cases}, 'Missing mandatory I01 test: ' + name
-              assert all(case.find(tag) is None for case in cases for tag in ('skipped', 'error', 'failure'))
-              assert all(int(root.attrib.get(tag, '0')) == 0 for tag in ('skipped', 'errors', 'failures'))
-              print(name, 'qualified methods:', len(cases))
-          PY
-      - name: Require integrated employee lifecycle PostgreSQL evidence
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          required = {
-              'kz.rm.evt.AuthorizedPlacedPreviewQualificationTest': {
-                  'simulationOffboardingBeforeClaimAndCompletionPg',
-                  'simulationRecipientGrantRevocationBeforeCompletionPg',
-                  'simulationOffboardHoldsFenceBeforeClaimPg',
-                  'simulationOffboardHoldsFenceBeforeCompletePg',
-                  'simulationCompletionCommittedBeforeOffboardPg',
-                  'simulationRealRehireDoesNotRevivePendingOrLeasedIntentPg',
-                  'simulationClaimOwnsFenceBeforeConcurrentOffboardPg',
-                  'simulationCompleteOwnsFenceBeforeConcurrentOffboardPg',
-              },
-              'kz.rm.iam.VirtualEnterpriseWorkforceSimulationTest': {
-                  'enterpriseContinuesThroughHiringSuspensionHandoffAndOwnerTransfer',
-              },
-              'kz.rm.autoorder.PublishedQrCheckoutQualificationTest': {
-                  'xdPublishedQrPriceVsCheckoutBothCommitOrdersPg',
-                  'xdPublishedQrHideVsCheckoutBothCommitOrdersPg',
-                  'xdPublishedQrRevokeVsCheckoutBothCommitOrdersPg',
-              },
-              'kz.rm.iam.IamNativeHttpQualificationTest': {
-                  'suspendedEmployeeTaskRecoveryRequiresDomainGrantsAndFreshVersions',
-                  'readyPickerOffboardingAndRehireUseNativeHttp',
-                  'reversePickerOffboardingAndRehireUseNativeHttp',
-                  'xdTaskOffboardIndependentCommitOrdersPg',
-                  'xdCrmOffboardIndependentCommitOrdersAndKmsContinuityPg',
-                  'xdCommittedPickingDriftBlocksActivationPg',
-                  'reportDispatchRecoveryAndNativeBinaryPg',
-              },
-          }
-          for suite, names in required.items():
-              root = ET.parse(Path('target/surefire-reports') / ('TEST-' + suite + '.xml')).getroot()
-              for name in names:
-                  cases = [c for c in root.findall('testcase') if c.get('name') == name and c.get('classname') == suite]
-                  assert len(cases) == 1, 'Missing or duplicate lifecycle case: ' + suite + '#' + name
-                  assert not any(cases[0].find(tag) is not None for tag in ('skipped', 'error', 'failure')), 'Lifecycle case not passed: ' + name
-          print('Integrated employee lifecycle mandatory cases:', sum(map(len, required.values())))
-          PY
-      - name: Qualify synthetic least-privilege runtime role
-        env:
-          PG_SERVICE_ID: ${{ job.services.postgres.id }}
-        run: |
-          docker cp docs/operations/RM-FINAL-SEC-GATE-DB-ROLE-QUALIFICATION.sql "${PG_SERVICE_ID}:/tmp/rm-role-gate.sql"
-          docker exec "${PG_SERVICE_ID}" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -f /tmp/rm-role-gate.sql
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=30s 2700s bash .github/scripts/rm-unified-pg-shadow.sh
+      - name: Seal unified raw evidence
+        if: matrix.shard == 'serial'
+        run: python3 .github/scripts/rm_unified_pg_shadow_manifest.py --target target
       - name: Upload PostgreSQL test results
-        if: always()
+        if: matrix.shard == 'serial'
         uses: actions/upload-artifact@v4
         with:
           name: kms-postgres-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
-          path: target/surefire-reports/
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-unified-pg-shadow-manifest.json
+          if-no-files-found: error
+
+      - name: Verify reviewed shard plan and contract
+        if: matrix.shard != 'serial'
+        run: |
+          python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+          python3 -m unittest discover -s .github/scripts -p 'test_rm_ci_pg_shard.py' -v
+          python3 .github/scripts/rm_ci_pg_shard.py select "${{ matrix.shard }}"
+          bash -n .github/scripts/rm-pg-shard-shadow.sh
+          bash -n .github/scripts/rm-pg-shard-postchecks.sh
+      - name: Execute isolated PostgreSQL shard
+        if: matrix.shard != 'serial'
+        env:
+          SHARD_ID: ${{ matrix.shard }}
+          RM_CI_SHADOW: '1'
+          PG_SERVICE_ID: ${{ job.services.postgres.id }}
+          RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+          RM_TEST_DB_USERNAME: rm
+          RM_TEST_DB_PASSWORD: rm_ci_only
+          RM_KMS_ROOT_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+        run: timeout --signal=TERM --kill-after=30s 2100s bash .github/scripts/rm-pg-shard-shadow.sh
+      - name: Publish sealed shard evidence
+        if: matrix.shard != 'serial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-pg-shard-${{ github.sha }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-pg-shard-role.log
+            target/rm-pg-shard-seal.json
+          if-no-files-found: error
+      - name: Publish partial shard diagnostics
+        if: failure() && matrix.shard != 'serial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-pg-shard-diagnostic-${{ github.sha }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-pg-shard-role.log
           if-no-files-found: warn
 
+  postgres-integration:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/base_dev' && 'postgres-integration' || 'postgres-aggregate-not-required' }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/base_dev'
+    needs: postgres-execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify canonical shard contract
+        run: |
+          python3 .github/scripts/verify_rm_ci_workflow_inventory.py
+          python3 -m unittest discover -s .github/scripts -p 'test_rm_ci_pg_*shard*.py' -v
+      - name: Assemble canonical source-bound PostgreSQL evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/rm_ci_pg_canonical_shards.py
+      - name: Upload PostgreSQL test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: kms-postgres-surefire${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
+          path: |
+            target/surefire-reports/
+            target/qr07-full-pg/
+            target/rm-unified-pg-shadow-manifest.json
+          if-no-files-found: error
 
   postgres-pii-populated:
+    # Schedule after the cache publisher; still run if H2 fails, unless the run is cancelled.
+    needs: h2-smoke
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Separate, clean PostgreSQL database: no dependencies on test ordering or
-    # previously generated fixtures from the general IAM qualification.
+    # Separate, clean PostgreSQL database: no shared fixtures or test state from H2.
     services:
       postgres:
         image: postgres:17
@@ -227,10 +244,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven verify dependency cache
+        id: maven-verify-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Populate 200 synthetic IAM accounts, migrate in bounded batches, verify security
         env:
           SPRING_PROFILES_ACTIVE: test

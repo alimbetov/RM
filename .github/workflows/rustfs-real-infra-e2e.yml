@@ -48,7 +48,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+      - name: Verify exact SHA and Maven preflight contract
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/test-rm-maven-preflight.sh
+      - name: Preflight Maven dependencies (bounded retry)
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
 
       - name: Start actual RustFS with persisted Docker volume
         run: |
@@ -136,15 +151,160 @@ jobs:
       - name: Real Storefront public image qualification
         env:
           RM_CLAMAV_LIVE_E2E: "true"
+          RM_URL_MIGRATION_SEED: "true"
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p target/fas-storefront-real-infra
+          rm -f target/rm-url-migration-fixture.json target/rm-url-native-credentials.json
           printf '%s\n' "$GITHUB_SHA" > target/fas-storefront-real-infra/exact-sha.txt
           rm -f target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml
           mvn -B -ntp -Dtest=StorefrontRealMediaInfrastructureE2ETest test 2>&1 | tee target/fas-storefront-real-infra/console.log
           cp target/surefire-reports/TEST-kz.rm.files.StorefrontRealMediaInfrastructureE2ETest.xml target/fas-storefront-real-infra/
           python3 .github/scripts/verify_fas_storefront_pg.py --evidence target/fas-storefront-real-infra --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --real-infra
+
+      - name: Seed actual management calendar, checkout event and failed worker attempts
+        env:
+          RM_URL_MIGRATION_SEED: "true"
+          RM_URL_MANAGEMENT_SEED: "true"
+        run: |
+          set -euo pipefail
+          rm -f target/rm-url-management-fixture.json
+          mvn -B -ntp -Dtest=ManagementRuntimeInfrastructureFixtureTest#seedManagementRuntimePg test
+          test -s target/rm-url-management-fixture.json
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse('target/surefire-reports/TEST-kz.rm.intelligence.ManagementRuntimeInfrastructureFixtureTest.xml').getroot()
+          cases = suite.findall('testcase')
+          assert len(cases) == 1 and cases[0].get('name') == 'seedManagementRuntimePg'
+          assert not any(cases[0].find(tag) is not None for tag in ('skipped','error','failure','flakyFailure','rerunFailure'))
+          PY
+
+      - name: Seed verified OIDC buyer and real CRM attachment
+        env:
+          RM_URL_MIGRATION_SEED: "true"
+          RM_URL_MANAGEMENT_SEED: "true"
+        run: |
+          set -euo pipefail
+          rm -f target/rm-url-oidc-credentials.json target/rm-url-oidc-jwks.json
+          rm -f target/surefire-reports/TEST-kz.rm.intelligence.ManagementRuntimeInfrastructureFixtureTest.xml
+          mvn -B -ntp -Dtest=ManagementRuntimeInfrastructureFixtureTest#seedOidcTlsRuntimePg test
+          test -s target/rm-url-oidc-credentials.json
+          test -s target/rm-url-oidc-jwks.json
+          mkdir -p target/rm-url-migration-evidence
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          import hashlib, json, os
+          xml = Path('target/surefire-reports/TEST-kz.rm.intelligence.ManagementRuntimeInfrastructureFixtureTest.xml')
+          cases = ET.parse(xml).getroot().findall('testcase')
+          assert len(cases) == 1 and cases[0].get('name') == 'seedOidcTlsRuntimePg'
+          assert not any(cases[0].find(tag) is not None for tag in ('skipped','error','failure','flakyFailure','rerunFailure'))
+          assert 'RM_OIDC_RUNTIME_FIXTURE_SEEDED' in (cases[0].findtext('system-out') or '')
+          result = {"sha": os.environ["GITHUB_SHA"], "case": cases[0].get("name"),
+                    "verdict": "PASS", "xmlSha256": hashlib.sha256(xml.read_bytes()).hexdigest()}
+          Path('target/rm-url-migration-evidence/oidc-seed-evidence.json').write_text(json.dumps(result))
+          PY
+
+      - name: Integrated TLS hostname migration on persisted PostgreSQL and RustFS
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          command -v nginx >/dev/null && command -v psql >/dev/null || { sudo apt-get update && sudo apt-get install -y nginx postgresql-client; }
+          # Runner-local test proxy only; stop any default package service.
+          sudo systemctl stop nginx || true
+          python3 -m unittest discover -s scripts/qualification -p test_probe_rm_hostname_migration.py
+          bash -n scripts/qualification/run_rm_hostname_migration.sh
+          mvn -B -ntp -DskipTests package
+          mkdir -p target/rm-url-migration-evidence
+          printf '%s\n' "$GITHUB_SHA" > target/rm-url-migration-evidence/exact-sha.txt
+          sha256sum target/rm-0.0.1-SNAPSHOT.jar > target/rm-url-migration-evidence/jar.sha256
+          bash scripts/qualification/run_rm_hostname_migration.sh target/rm-0.0.1-SNAPSHOT.jar ci-postgres-rustfs \
+            | tee target/rm-url-migration-evidence/console.log
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          lines = Path("target/rm-url-migration-evidence/console.log").read_text().splitlines()
+          reports = [json.loads(line) for line in lines if line.startswith("{")]
+          assert len(reports) == 2, "Both hostname phases required"
+          from urllib.parse import urlsplit
+          old, new = (urlsplit(report["publicBase"]) for report in reports)
+          assert (old.scheme, old.hostname, old.path) == ("https", "rm-old.example.test", "")
+          assert (new.scheme, new.hostname, new.path) == ("https", "rm-new.example.test", "/rm")
+          assert old.port == new.port and old.port is not None
+          assert reports[0]["previousOrigin"] == "https://" + new.netloc
+          assert reports[1]["previousOrigin"] == "https://" + old.netloc
+          required = ("qualification", "health", "nativeCurrentOrigin", "nativePreviousOriginDenied",
+                      "csrfCookieScope", "persistedOffer", "persistedImageDigest",
+                      "revokedPublicationDenied", "privateFileDenied", "nativeTlsLogin",
+                      "nativePrivateDownload", "nativeForeignDenied", "nativeLogoutDenied", "nativeRustFsMetadata",
+                      "managementTlsDiscovery", "managementTlsSecurity", "oidcTlsInvalidTokens",
+                      "oidcTlsTransportSeparation", "oidcTlsForeignDenied", "oidcTlsRevocation", "oidcTlsRustFsMetadata")
+          for report in reports:
+              assert all(report.get(key) == "PASS" for key in required), "Incomplete phase evidence"
+              assert report.get("openapiContracts") == len(list(Path("docs/api").glob("*.openapi.json")))
+          assert reports[0].get("nativeUploadReplay") == "PASS"
+          assert reports[1].get("nativeReadRevocation") == "PASS"
+          # Explicit per-operation runtime evidence; negative-only never counts as positive.
+          positive = {"rmReportTemplates", "rmReportJobs", "rmEvtPolicyCatalog", "rmEvtPolicyList",
+                      "rmEvtPolicyCreate", "rmEvtPolicyGet", "rmEvtPolicyRevise",
+                      "rmEvtPolicyHistory", "rmEvtPolicyTransition"}
+          positive |= {"rmReportJobRegister", "rmReportJobDetail", "rmReportJobRetry", "rmEvtPolicyPreview"}
+          denied = positive.copy()
+          for report in reports:
+              assert report.get("managementTlsPositiveOperations") == sorted(positive)
+              assert report.get("managementTlsDeniedOperations") == sorted(denied)
+              assert report.get("managementTlsRevocation") == "PASS"
+              assert report.get("oidcTlsPositiveOperations") == ["rmBinaryDownloadAttachment", "rmOidcBuyerOrderHistory"]
+              assert "content" in report.get("oidcBuyerPageKeys", [])
+              extended = sorted({"rmBinaryBeginUpload", "rmBinaryUploadContent", "rmBinaryPublishImage",
+                                 "rmBinaryRevokeImage", "rmOidcSellerOrderDetail", "rmOidcSellerStatusHistory"})
+              assert report.get("oidcExtendedPositiveOperations") == extended
+              assert report.get("oidcExtendedDeniedOperations") == extended
+              assert all(report.get(key) == "PASS" for key in ("oidcUploadExactReplay", "oidcPublicImageLifecycle", "oidcSellerReadRevocation"))
+              commercial = ["rmOidcSellerConfirm", "rmOidcSellerFulfill"]
+              assert report.get("oidcCommercialPositiveOperations") == commercial
+              assert report.get("oidcCommercialDeniedOperations") == commercial
+              assert all(report.get(key) == "PASS" for key in ("oidcCommercialStockOracle", "oidcCommercialReplay",
+                  "oidcCommercialOversell", "oidcCommercialPickupProofFence", "oidcCommercialGrantRevocation",
+                  "oidcCommercialReopen"))
+              oidc_ids = set(report["oidcTlsPositiveOperations"] + extended + commercial)
+              active_oidc = {op["operationId"] for path in Path("docs/api").glob("rm-oidc-*.openapi.json")
+                             for methods in json.loads(path.read_text())["paths"].values()
+                             for op in methods.values() if isinstance(op,dict) and "operationId" in op}
+              assert len(active_oidc) == 10 and oidc_ids == active_oidc, "OIDC runtime/contract operation mismatch"
+          assert reports[0].get("oidcCommercialPriorHostname") == "NOT_YET_APPLICABLE"
+          assert reports[1].get("oidcCommercialPriorHostname") == "PASS"
+          assert reports[0]["oidcBuyerPageKeys"] == reports[1]["oidcBuyerPageKeys"]
+          assert reports[0].get("managementTlsPersistedPolicy") == "SEEDED"
+          assert reports[1].get("managementTlsPersistedPolicy") == "PASS"
+          assert reports[0].get("managementTlsReportPublication") == "PENDING_WORKER"
+          assert reports[1].get("managementTlsReportPublication") == "PASS"
+          assert reports[1].get("managementTlsPersistedJobs") == "PASS"
+          assert lines.count("RM_MANAGEMENT_RUNTIME_REAL_REPORT_PUBLICATION_PASS") == 1
+          # Structured evidence and digests, not credentials, IDs or private XLSX content.
+          import hashlib, os
+          folder = Path("target/rm-url-migration-evidence")
+          payload = {"sha": os.environ["GITHUB_SHA"], "runId": os.environ["GITHUB_RUN_ID"],
+                     "attempt": os.environ["GITHUB_RUN_ATTEMPT"], "positive": sorted(positive),
+                     "negative": sorted(denied), "phases": reports,
+                     "consoleSha256": hashlib.sha256((folder/"console.log").read_bytes()).hexdigest(),
+                     "jarSha256": (folder/"jar.sha256").read_text().split()[0]}
+          (folder/"management-runtime-evidence.json").write_text(json.dumps(payload, indent=2)+"\n")
+          assert "RM_HOSTNAME_MIGRATION_INGRESS_PASS mode=ci-postgres-rustfs" in lines
+          print("RM_URL_POSTGRES_RUSTFS_TLS_REQUIRED_PHASES_EXECUTED")
+          PY
+          sha256sum --check target/rm-url-migration-evidence/jar.sha256
+      - name: Remove transient Native TLS fixture credentials
+        if: always()
+        run: rm -f target/rm-url-native-credentials.json target/rm-url-management-fixture.json target/rm-url-oidc-credentials.json target/rm-url-oidc-jwks.json
+      - name: Preserve URL migration exact-SHA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-url-migration-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-url-migration-evidence/
+          if-no-files-found: warn
 
       - name: Seed an object for a real daemon restart
         env:

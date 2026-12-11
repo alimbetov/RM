@@ -1,0 +1,3643 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RM Native Intelligence, Customer and Warehouse Analytics",
+    "version": "1.0.0-qualification",
+    "description": "Three metrics POST contracts reviewed; remaining intelligence operations are source-reconciled candidates. Native Session, CSRF, tenant/permission/warehouse admission. No FAS or production admission inferred."
+  },
+  "security": [
+    {
+      "nativeSession": []
+    }
+  ],
+  "paths": {
+    "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview": {
+      "get": {
+        "operationId": "rmIntCustomerOverview",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntCustomerOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders": {
+      "get": {
+        "operationId": "rmIntCustomerOrders",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expectedBuyerUserId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current confirmed buyer link; observed buyer UUID is a lock hint, never authority.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IntBuyerOrder"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary": {
+      "get": {
+        "operationId": "rmIntCustomerOrderSummary",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntCustomerOrderSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts": {
+      "get": {
+        "operationId": "rmIntCustomerContracts",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntContractsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks": {
+      "get": {
+        "operationId": "rmIntCustomerTasks",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "afterTaskId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current actor's customer follow-ups, not tenant-wide task disclosure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntCustomerTaskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity": {
+      "get": {
+        "operationId": "rmIntCustomerActivity",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "afterAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "afterSource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CUSTOMER",
+                "INTERACTION",
+                "CONTRACT",
+                "TASK",
+                "ORDER"
+              ]
+            }
+          },
+          {
+            "name": "afterId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview": {
+      "get": {
+        "operationId": "rmIntWarehouseOverview",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntWarehouseOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}": {
+      "get": {
+        "operationId": "rmIntWarehouseItem",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "reasonCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z_]{1,64}$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntWarehousePosition"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary": {
+      "get": {
+        "operationId": "rmIntReservationSummary",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntReservationSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary": {
+      "get": {
+        "operationId": "rmIntMovementSummary",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntMovementSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary": {
+      "get": {
+        "operationId": "rmIntHistoricalSummary",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntHistoricalSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/abc-xyz": {
+      "get": {
+        "operationId": "rmIntAbcXyz",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          {
+            "name": "endExclusive",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized read projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntAbcResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/metrics/query": {
+      "post": {
+        "operationId": "rmIntMetricQuery",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntMetricInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only analytical result with explicit data-quality/evidence semantics; no projection mutation or decision execution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntMetricResult"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid DTO, scope, period, dates or input; INVALID_REQUEST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid native session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Denied tenant, permission, warehouse scope or CSRF/Origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable where applicable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed error; inspect Problem.code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "x-rm-contract-status": "REVIEWED_DOCUMENT",
+        "x-rm-domain-admission": "Current tenant membership and metric-specific domain permission; BOOKED requires SALES_ORDER_READ; non-BOOKED requires explicit warehouse scope and applicable permission.",
+        "description": "Qualification-only read. Native session and trusted Origin/CSRF. BOOKED is a placed order cohort, not paid revenue or cash flow. BOOKED scope excludes region and warehouses; monetary metrics require currency, nonmonetary metrics forbid it. Explicit distinct warehouses required for non-BOOKED; SKU required for SKU_QUANTITY. No writes, decision execution or production admission."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/metrics/window": {
+      "post": {
+        "operationId": "rmIntMetricWindow",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntWindowInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only analytical result with explicit data-quality/evidence semantics; no projection mutation or decision execution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntMetricWindow"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid DTO, scope, period, dates or input; INVALID_REQUEST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid native session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Denied tenant, permission, warehouse scope or CSRF/Origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable where applicable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed error; inspect Problem.code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "x-rm-contract-status": "REVIEWED_DOCUMENT",
+        "x-rm-domain-admission": "Current tenant membership and metric-specific domain permission; BOOKED requires SALES_ORDER_READ; non-BOOKED requires explicit warehouse scope and applicable permission.",
+        "description": "Qualification-only read. Native session and trusted Origin/CSRF. BOOKED is a placed order cohort, not paid revenue or cash flow. BOOKED scope excludes region and warehouses; monetary metrics require currency, nonmonetary metrics forbid it. Explicit distinct warehouses required for non-BOOKED; SKU required for SKU_QUANTITY. No writes, decision execution or production admission. Distinct resolved periods, input-order results, 1..12 anchors; dashboard has 1..3 scopes and shares sourceRevision/observedAt across the read snapshot."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/metrics/dashboard": {
+      "post": {
+        "operationId": "rmIntMetricDashboard",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "__Host-rm-csrf",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntDashboardInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only analytical result with explicit data-quality/evidence semantics; no projection mutation or decision execution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntDashboard"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid DTO, scope, period, dates or input; INVALID_REQUEST",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid native session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Denied tenant, permission, warehouse scope or CSRF/Origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service temporarily unavailable where applicable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other typed error; inspect Problem.code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          }
+        },
+        "x-rm-contract-status": "REVIEWED_DOCUMENT",
+        "x-rm-domain-admission": "Current tenant membership and metric-specific domain permission; BOOKED requires SALES_ORDER_READ; non-BOOKED requires explicit warehouse scope and applicable permission.",
+        "description": "Qualification-only read. Native session and trusted Origin/CSRF. BOOKED is a placed order cohort, not paid revenue or cash flow. BOOKED scope excludes region and warehouses; monetary metrics require currency, nonmonetary metrics forbid it. Explicit distinct warehouses required for non-BOOKED; SKU required for SKU_QUANTITY. No writes, decision execution or production admission. Distinct resolved periods, input-order results, 1..12 anchors; dashboard has 1..3 scopes and shares sourceRevision/observedAt across the read snapshot."
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/conclusions/pattern": {
+      "post": {
+        "operationId": "rmIntConclusionPattern",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntPatternInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only analytical result with explicit data-quality/evidence semantics; no projection mutation or decision execution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntConclusion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    },
+    "/api/v1/tenants/{tenantId}/intelligence/conclusions/factors": {
+      "post": {
+        "operationId": "rmIntConclusionFactors",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-RM-CSRF",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Matching host-only CSRF cookie and trusted canonical Origin required, even for POST analytical reads."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntFactorInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only analytical result with explicit data-quality/evidence semantics; no projection mutation or decision execution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntConclusion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "401": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "403": {
+            "description": "Rejected request; actual typed domain or transport error mapping requires runtime reconciliation."
+          },
+          "default": {
+            "description": "Other applicable domain or transport errors"
+          }
+        },
+        "x-rm-contract-status": "SOURCE_RECONCILED_CANDIDATE"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nativeSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-rm-session"
+      }
+    },
+    "schemas": {
+      "IntCustomer": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "regionZoneId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "katoCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "primaryCategoryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntInteraction": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contactId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "MEETING",
+              "EMAIL",
+              "NOTE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "responsibleUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextActionAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntBuyerLink": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "buyerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "DISPUTED",
+              "REVOKED"
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntBuyerOrder": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntOrderBucket": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "orderCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orderAmount": {
+            "type": "number"
+          },
+          "averageOrderAmount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastOrderCreatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntCustomerOrderSummary": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromInclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "CURRENT_CONFIRMED_LINK",
+              "LINK_UNAVAILABLE"
+            ]
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntOrderBucket"
+            }
+          }
+        }
+      },
+      "IntContract": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractCode": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "expiryIndicator": {
+            "type": "string"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntCustomerTask": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "BLOCKED",
+              "COMPLETED",
+              "ARCHIVED",
+              "QUEUED",
+              "CANCELLED"
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntCustomerTaskPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntCustomerTask"
+            }
+          },
+          "nextAfterTaskId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntActivityEvent": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "INTERACTION",
+              "CONTRACT",
+              "TASK",
+              "ORDER"
+            ]
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "objectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntActivityCursor": {
+        "type": "object",
+        "properties": {
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "INTERACTION",
+              "CONTRACT",
+              "TASK",
+              "ORDER"
+            ]
+          },
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "IntActivityPage": {
+        "type": "object",
+        "properties": {
+          "fromInclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntActivityEvent"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntActivityCursor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "katoCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "addressLine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntStockBalance": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "reserved": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntInventoryMovement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delta": {
+            "type": "number"
+          },
+          "beforeQuantity": {
+            "type": "number"
+          },
+          "afterQuantity": {
+            "type": "number"
+          },
+          "movementKind": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "businessReasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actorUserId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reservationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntAgeBucket": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "reservationCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        }
+      },
+      "IntReservationSummary": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "reserved": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "rowVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeReservationCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeReservationQuantity": {
+            "type": "number"
+          },
+          "oldestReservationCreatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "oldestReservationAgeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reservationQuantityMatchesBalance": {
+            "type": "boolean"
+          },
+          "ageBuckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntAgeBucket"
+            }
+          }
+        }
+      },
+      "IntMovementSummary": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recordedFromInclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedToExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "movementCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "incomingQuantity": {
+            "type": "number"
+          },
+          "outgoingQuantity": {
+            "type": "number"
+          },
+          "netQuantity": {
+            "type": "number"
+          }
+        }
+      },
+      "IntHistoricalSummary": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromInclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "RECONCILED_RECORDED_LEDGER",
+              "NO_BASELINE",
+              "HISTORY_LIMIT",
+              "UNVERIFIED_ORDER",
+              "CHAIN_BREAK",
+              "ZERO_AVERAGE"
+            ]
+          },
+          "openingOnHand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closingOnHand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "averageOnHand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fulfilledQuantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fulfillmentTurnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntAbcItem": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "observedFulfilledAmount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observedAbc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observedWeeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingWeeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observedZeroWeeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observedCv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "xyz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntAbcCell": {
+        "type": "object",
+        "properties": {
+          "abc": {
+            "type": "string"
+          },
+          "xyz": {
+            "type": "string"
+          },
+          "skuCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntAbcResult": {
+        "type": "object",
+        "properties": {
+          "methodVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "fromInclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "toExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PARTIAL",
+              "MISSING",
+              "STALE",
+              "NOT_MEASURABLE"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeBasis": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntAbcItem"
+            }
+          },
+          "matrix": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntAbcCell"
+            }
+          }
+        }
+      },
+      "IntPeriod": {
+        "type": "object",
+        "properties": {
+          "startInclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endExclusive": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "zoneId": {
+            "type": "string"
+          },
+          "calendarVersion": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntMetricResult": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "BOOKED_ORDERS",
+              "FULFILLED_PRODUCT_ORDERS",
+              "BOOKED_SKUS",
+              "BOOKED_LINES",
+              "FULFILLED_LINES",
+              "FULFILLED_SKUS",
+              "BOOKED_AMOUNT",
+              "FULFILLED_AMOUNT",
+              "BOOKED_PRODUCT_UNITS",
+              "FULFILLED_PRODUCT_UNITS",
+              "STOCK_IN",
+              "STOCK_OUT"
+            ]
+          },
+          "methodVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "period": {
+            "$ref": "#/components/schemas/IntPeriod"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact decimal or null when observation is missing; not paid revenue. Do not coerce null to zero."
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PARTIAL",
+              "MISSING",
+              "STALE",
+              "NOT_MEASURABLE"
+            ]
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "L3",
+                  "L0"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qualityReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proof": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Source revision from the read snapshot."
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Observation instant; shared by all points in a metric window/dashboard snapshot."
+          }
+        }
+      },
+      "IntEvidenceRef": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromInclusive": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toExclusive": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntInteractionsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntInteraction"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntContractsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntContract"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntPositionsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntStockBalance"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntMovementsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntInventoryMovement"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IntCustomerOverview": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/IntCustomer"
+          },
+          "interactions": {
+            "$ref": "#/components/schemas/IntInteractionsPage"
+          },
+          "buyerLink": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntBuyerLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntWarehouseOverview": {
+        "type": "object",
+        "properties": {
+          "warehouse": {
+            "$ref": "#/components/schemas/IntLocation"
+          },
+          "positions": {
+            "$ref": "#/components/schemas/IntPositionsPage"
+          }
+        }
+      },
+      "IntWarehousePosition": {
+        "type": "object",
+        "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/IntStockBalance"
+          },
+          "movements": {
+            "$ref": "#/components/schemas/IntMovementsPage"
+          }
+        }
+      },
+      "IntMetricInput": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "BOOKED_ORDERS",
+              "FULFILLED_PRODUCT_ORDERS",
+              "BOOKED_SKUS",
+              "BOOKED_LINES",
+              "FULFILLED_LINES",
+              "FULFILLED_SKUS",
+              "BOOKED_AMOUNT",
+              "FULFILLED_AMOUNT",
+              "BOOKED_PRODUCT_UNITS",
+              "FULFILLED_PRODUCT_UNITS",
+              "STOCK_IN",
+              "STOCK_OUT"
+            ]
+          },
+          "calendarVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "D",
+              "W",
+              "DEC",
+              "M",
+              "Q",
+              "H",
+              "Y"
+            ]
+          },
+          "anchor": {
+            "type": "string",
+            "format": "date"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 100,
+            "uniqueItems": true,
+            "x-rm-null-elements": "REJECT"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "metric",
+          "calendarVersion",
+          "period",
+          "anchor",
+          "warehouses"
+        ],
+        "additionalProperties": false
+      },
+      "IntEvidenceQuery": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "BOOKED_ORDERS",
+              "FULFILLED_PRODUCT_ORDERS",
+              "BOOKED_SKUS",
+              "BOOKED_LINES",
+              "FULFILLED_LINES",
+              "FULFILLED_SKUS",
+              "BOOKED_AMOUNT",
+              "FULFILLED_AMOUNT",
+              "BOOKED_PRODUCT_UNITS",
+              "FULFILLED_PRODUCT_UNITS",
+              "STOCK_IN",
+              "STOCK_OUT"
+            ]
+          },
+          "calendarVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "D",
+              "W",
+              "DEC",
+              "M",
+              "Q",
+              "H",
+              "Y"
+            ]
+          },
+          "anchor": {
+            "type": "string",
+            "format": "date"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 100
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntWindowInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/IntMetricInput"
+          },
+          "anchors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "uniqueItems": true,
+            "x-rm-null-elements": "REJECT"
+          }
+        },
+        "required": [
+          "scope",
+          "anchors"
+        ],
+        "additionalProperties": false
+      },
+      "IntDashboardInput": {
+        "type": "object",
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntMetricInput"
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "x-rm-null-elements": "REJECT"
+          },
+          "anchors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "uniqueItems": true,
+            "x-rm-null-elements": "REJECT"
+          }
+        },
+        "required": [
+          "scopes",
+          "anchors"
+        ],
+        "additionalProperties": false
+      },
+      "IntWindowPoint": {
+        "type": "object",
+        "properties": {
+          "anchor": {
+            "type": "string",
+            "format": "date"
+          },
+          "result": {
+            "$ref": "#/components/schemas/IntMetricResult"
+          }
+        }
+      },
+      "IntMetricWindow": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntWindowPoint"
+            }
+          }
+        }
+      },
+      "IntDashboardSeries": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "enum": [
+              "BOOKED_ORDERS",
+              "FULFILLED_PRODUCT_ORDERS",
+              "BOOKED_SKUS",
+              "BOOKED_LINES",
+              "FULFILLED_LINES",
+              "FULFILLED_SKUS",
+              "BOOKED_AMOUNT",
+              "FULFILLED_AMOUNT",
+              "BOOKED_PRODUCT_UNITS",
+              "FULFILLED_PRODUCT_UNITS",
+              "STOCK_IN",
+              "STOCK_OUT"
+            ]
+          },
+          "window": {
+            "$ref": "#/components/schemas/IntMetricWindow"
+          }
+        }
+      },
+      "IntDashboard": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntDashboardSeries"
+            }
+          }
+        }
+      },
+      "IntFactorInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/IntMetricInput"
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "absoluteThreshold": {
+            "type": "number",
+            "multipleOf": 1e-8,
+            "exclusiveMaximum": 1000000000000000000,
+            "minimum": 0
+          },
+          "relativeThreshold": {
+            "type": "number",
+            "multipleOf": 1e-8,
+            "exclusiveMaximum": 1000000000000000000,
+            "minimum": 0
+          },
+          "prior": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "scope",
+          "policyVersion",
+          "absoluteThreshold",
+          "relativeThreshold",
+          "prior"
+        ]
+      },
+      "IntPatternInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/IntMetricInput"
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "absoluteThreshold": {
+            "type": "number",
+            "multipleOf": 1e-8,
+            "exclusiveMaximum": 1000000000000000000,
+            "minimum": 0
+          },
+          "relativeThreshold": {
+            "type": "number",
+            "multipleOf": 1e-8,
+            "exclusiveMaximum": 1000000000000000000,
+            "minimum": 0
+          },
+          "anchors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "minItems": 2,
+            "maxItems": 12
+          },
+          "anomalyPolicyVersion": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "sigmaMultiplier": {
+            "type": "number",
+            "multipleOf": 1e-8,
+            "exclusiveMaximum": 100000000,
+            "exclusiveMinimum": 0
+          },
+          "maxBaselineCv": {
+            "type": "number",
+            "multipleOf": 1e-8,
+            "exclusiveMaximum": 100000000,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "scope",
+          "policyVersion",
+          "absoluteThreshold",
+          "relativeThreshold",
+          "anchors",
+          "anomalyPolicyVersion",
+          "sigmaMultiplier",
+          "maxBaselineCv"
+        ]
+      },
+      "IntMeasure": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "DELTA",
+              "GROWTH",
+              "SLOPE",
+              "MOVING_AVERAGE",
+              "ACTUAL",
+              "SMA",
+              "EMA",
+              "STDDEV",
+              "CV",
+              "BASELINE_SLOPE",
+              "DEVIATION",
+              "STANDARDIZED_DEVIATION",
+              "FULFILLED_DELTA",
+              "STOCK_IN_DELTA",
+              "STOCK_OUT_DELTA"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntEvidenceRef"
+            }
+          }
+        }
+      },
+      "IntUnavailableMeasure": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "DELTA",
+              "GROWTH",
+              "SLOPE",
+              "MOVING_AVERAGE",
+              "ACTUAL",
+              "SMA",
+              "EMA",
+              "STDDEV",
+              "CV",
+              "BASELINE_SLOPE",
+              "DEVIATION",
+              "STANDARDIZED_DEVIATION",
+              "FULFILLED_DELTA",
+              "STOCK_IN_DELTA",
+              "STOCK_OUT_DELTA"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "INCREASE",
+              "DECREASE",
+              "NO_MATERIAL_CHANGE",
+              "UP",
+              "DOWN",
+              "FLAT",
+              "MIXED",
+              "SPIKE",
+              "DROP",
+              "NO_ANOMALY",
+              "VOLATILE_BASELINE",
+              "OBSERVED_FACTOR_CHANGE",
+              "AMBIGUOUS_FACTORS",
+              "UNQUALIFIED_EVIDENCE",
+              "INCOMPATIBLE_EVIDENCE",
+              "INCOMPARABLE_PERIOD_LENGTH",
+              "CAUSE_NOT_ESTABLISHED",
+              "MIXED_ROUTE_UNQUALIFIED",
+              "METRIC_SCOPE_UNQUALIFIED",
+              "INSUFFICIENT_HISTORY",
+              "INCOMPLETE_COVERAGE",
+              "MISSING_OBSERVATION",
+              "OPEN_PERIOD",
+              "STALE_REVISION",
+              "NOT_MEASURABLE",
+              "ZERO_BASELINE",
+              "ZERO_DISPERSION"
+            ]
+          }
+        }
+      },
+      "IntFinding": {
+        "type": "object",
+        "properties": {
+          "lane": {
+            "type": "string",
+            "enum": [
+              "OBSERVATION",
+              "TREND",
+              "ANOMALY",
+              "FACTOR",
+              "CAUSE"
+            ]
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "CONCLUDED",
+              "ABSTAINED"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INCREASE",
+              "DECREASE",
+              "NO_MATERIAL_CHANGE",
+              "UP",
+              "DOWN",
+              "FLAT",
+              "MIXED",
+              "SPIKE",
+              "DROP",
+              "NO_ANOMALY",
+              "VOLATILE_BASELINE",
+              "OBSERVED_FACTOR_CHANGE",
+              "AMBIGUOUS_FACTORS",
+              "UNQUALIFIED_EVIDENCE",
+              "INCOMPATIBLE_EVIDENCE",
+              "INCOMPARABLE_PERIOD_LENGTH",
+              "CAUSE_NOT_ESTABLISHED",
+              "MIXED_ROUTE_UNQUALIFIED",
+              "METRIC_SCOPE_UNQUALIFIED",
+              "INSUFFICIENT_HISTORY",
+              "INCOMPLETE_COVERAGE",
+              "MISSING_OBSERVATION",
+              "OPEN_PERIOD",
+              "STALE_REVISION",
+              "NOT_MEASURABLE",
+              "ZERO_BASELINE",
+              "ZERO_DISPERSION"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PARTIAL",
+              "MISSING",
+              "STALE",
+              "NOT_MEASURABLE"
+            ]
+          },
+          "sourceReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assessmentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activity": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INSUFFICIENT_HISTORY",
+              "PERIOD_GAP",
+              "PARTIAL_COVERAGE",
+              "OPEN_PERIOD",
+              "STALE",
+              "INVALID",
+              "NOT_APPLICABLE",
+              "DISABLED",
+              "NOT_EVALUATED"
+            ]
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntEvidenceRef"
+            }
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntMeasure"
+            }
+          },
+          "unavailableMeasures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntUnavailableMeasure"
+            }
+          },
+          "hypotheses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "DEMAND_DECLINE",
+                "STOCKOUT_CONSTRAINT",
+                "AVAILABILITY_CONSTRAINT",
+                "OTHER_FACTORS"
+              ]
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "VERIFY_SOURCE_COVERAGE",
+                "VERIFY_STOCK_AVAILABILITY",
+                "VERIFY_UNFULFILLED_DEMAND",
+                "VERIFY_PRICE_AND_PROMOTION",
+                "VERIFY_SOURCE_REVISION"
+              ]
+            }
+          }
+        }
+      },
+      "IntPolicy": {
+        "type": "object",
+        "properties": {
+          "materialityVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "absoluteThreshold": {
+            "type": "number"
+          },
+          "relativeThreshold": {
+            "type": "number"
+          },
+          "anomalyVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "format": "int32"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sigmaMultiplier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxBaselineCv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IntEvidence": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/IntEvidenceQuery"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntMetricResult"
+            }
+          }
+        }
+      },
+      "IntConclusion": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tenant": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/IntPolicy"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntEvidence"
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntFinding"
+            }
+          },
+          "decisionEligibility": {
+            "type": "string",
+            "enum": [
+              "BLOCKED"
+            ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

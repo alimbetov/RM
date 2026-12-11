@@ -1,0 +1,4 @@
+# RM-GAZ-URL-PACK-E-Q — architecture inventory and test registration
+Baseline 2b4759bfd443962591076936a40722cdb84de183. Candidate only.
+Source inventory scans all Java production sources for absolute API URL literals, common request-derived ServletUriComponentsBuilder calls and URI builder usage outside the URL package. Reports paths, line numbers and rule labels only, never raw literal content. CI runs in inventory mode initially: REJECT findings require review before switching to --enforce, REVIEW findings distinguish external/internal infrastructure from public URLs. Not an AST-complete guarantee; split literals and other mechanisms require review.
+Added registered MVC operation resolver tests and CRM URL issuance gate tests to existing diagnostic workflow. FAS remains open for all operations until runtime and exact-SHA evidence is accepted. No new workflow and no removed test suites.

@@ -15,3 +15,13 @@ At audit baseline, RM TASK R2 Service Qualification run 47375227032 succeeded: t
 
 ## Admission
 Re-run task service H2/PG and native HTTP/PostgreSQL on the patch SHA; inspect test reports and artifact provenance. No shared register changes or AUDITED assertions in this increment.
+
+
+## GAZ FINAL.09Q — Actual first batch acceptance
+
+See [RM-FAS-TASKS-FINAL.8](RM-FAS-TASKS-FINAL.8.md). Actual execution SHA `8881be16dce88f8dabfa5cb0b7187fca91cf7255`: seven bounded operations admitted, 12/29 Tasks in canonical FAS. TASK-FAS-01/02 repair evidence accepted for bounded start, ordinary assignment and due-date commands; remaining transitions and other owner journeys not implicitly admitted. No full controller or BSR closure. Production HOLD.
+
+
+## GAZ FINAL.09R–10Q
+
+[Actual lifecycle/CRM batch](RM-FAS-TASKS-FINAL.9.md), execution SHA `a2bb34ce3d0111b63214602d0f52324b1217d28b`: +9 operations, Tasks 21/29, Canonical 98. Bounded FE-RAD-002 lifecycle and TASK-FAS-05 CRM evidence accepted; controller/BSR-wide acceptance pending. Remaining eight responsibility/management/read operations. Production HOLD.

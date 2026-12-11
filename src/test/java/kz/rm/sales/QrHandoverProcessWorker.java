@@ -27,6 +27,7 @@ public final class QrHandoverProcessWorker {
     private QrHandoverProcessWorker() {}
 
     public static void main(String[] args) throws Exception {
+        long mainStarted=System.nanoTime();
         if (args.length != 9) throw new IllegalArgumentException("expected nine arguments");
         String mode=args[0];
         UUID tenant=UUID.fromString(args[1]),warehouse=UUID.fromString(args[2]),
@@ -35,9 +36,12 @@ public final class QrHandoverProcessWorker {
         String proof=Files.readString(Path.of(args[5])).trim(), requestKey=args[6];
         Path ready=Path.of(args[7]),gate=Path.of(args[8]);
 
+        kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.QR_HANDOVER, kz.rm.qualification.ChildJvmTiming.Phase.MAIN_TO_CONTEXT, mainStarted);
+        long contextStarted=System.nanoTime();
         try(var context=new SpringApplicationBuilder(RmApplication.class)
                 .web(WebApplicationType.SERVLET).profiles("test")
                 .run("--server.port=-1")) {
+            kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.QR_HANDOVER, kz.rm.qualification.ChildJvmTiming.Phase.CONTEXT_STARTUP, contextStarted);
             JdbcTemplate jdbc=context.getBean(JdbcTemplate.class);
             String subject=jdbc.queryForObject(
                     "SELECT external_subject FROM public.iam_user_account WHERE id=?",
@@ -49,6 +53,7 @@ public final class QrHandoverProcessWorker {
                     decoder,context.getBean(UserAccountRepository.class))
                     .resolve("synthetic-qr06b-process");
             SalesPickupHandoverService pickup=context.getBean(SalesPickupHandoverService.class);
+            kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.QR_HANDOVER, kz.rm.qualification.ChildJvmTiming.Phase.MAIN_TO_READY, mainStarted);
             if(!"-".equals(ready)) {
                 Files.writeString(ready,"READY");
                 long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(45);
