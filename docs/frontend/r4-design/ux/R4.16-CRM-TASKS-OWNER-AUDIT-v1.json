@@ -12,7 +12,7 @@
       "operationId": "crmCreatecompanies",
       "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
       "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-      "lines": "45–100,317–390,541–570",
+      "lines": "64–75,541–550,561–564",
       "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -21,7 +21,7 @@
       "operationId": "crmCreatepersons",
       "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
       "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-      "lines": "45–100,317–390,541–570",
+      "lines": "45–62,541–550,561–564",
       "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -30,7 +30,7 @@
       "operationId": "crmCustomerGet",
       "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
       "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-      "lines": "45–100,317–390,541–570",
+      "lines": "77–100,561–564",
       "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -39,7 +39,7 @@
       "operationId": "crmUpdatecompany",
       "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
       "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-      "lines": "45–100,317–390,541–570",
+      "lines": "317–334,361–367,541–550,561–564",
       "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -48,7 +48,7 @@
       "operationId": "crmUpdateperson",
       "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
       "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-      "lines": "45–100,317–390,541–570",
+      "lines": "335–367,541–550,561–564",
       "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -57,7 +57,7 @@
       "operationId": "crmArchiveCustomer",
       "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
       "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-      "lines": "45–100,317–390,541–570",
+      "lines": "369–390,561–564",
       "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -209,8 +209,8 @@
     {
       "operationId": "crmCurrentLink",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "178–190,353–359",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -218,8 +218,8 @@
     {
       "operationId": "crmOwnLinks",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "297–323,360–363",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -227,8 +227,8 @@
     {
       "operationId": "crmProposeLink",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "54–100,353–363",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -236,8 +236,8 @@
     {
       "operationId": "crmconfirmLink",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "102–141,360–370",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -245,8 +245,8 @@
     {
       "operationId": "crmAdjudicateLink",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "254–278,353–390",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -254,8 +254,8 @@
     {
       "operationId": "crmLinkHistory",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "280–294,353–359",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -263,8 +263,8 @@
     {
       "operationId": "crmdisputeLink",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "222–235,360–390",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -272,8 +272,8 @@
     {
       "operationId": "crmrevokeLink",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "196–209,360–390",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"
@@ -281,8 +281,8 @@
     {
       "operationId": "crmBuyerOrders",
       "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-      "lines": "54–138,178–234,254–350",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+      "lines": "143–176,325–351,353–363",
       "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
       "status": "PARTIAL_STATIC_REVIEW",
       "admission": "HOLD"

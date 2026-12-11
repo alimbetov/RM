@@ -25,7 +25,7 @@
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
         "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-        "lines": "45–100,317–390,541–570"
+        "lines": "64–75,541–550,561–564"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -42,7 +42,7 @@
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
         "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-        "lines": "45–100,317–390,541–570"
+        "lines": "45–62,541–550,561–564"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -68,7 +68,7 @@
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
         "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-        "lines": "45–100,317–390,541–570"
+        "lines": "77–100,561–564"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -85,7 +85,7 @@
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
         "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-        "lines": "45–100,317–390,541–570"
+        "lines": "317–334,361–367,541–550,561–564"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -102,7 +102,7 @@
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
         "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-        "lines": "45–100,317–390,541–570"
+        "lines": "335–367,541–550,561–564"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -119,7 +119,7 @@
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
         "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
-        "lines": "45–100,317–390,541–570"
+        "lines": "369–390,561–564"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -407,8 +407,8 @@
       "additionalPredicate": null,
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "178–190,353–359"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -422,8 +422,8 @@
       "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "297–323,360–363"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -439,8 +439,8 @@
       "additionalPredicate": null,
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "54–100,353–363"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -454,8 +454,8 @@
       "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "102–141,360–370"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -471,8 +471,8 @@
       "additionalPredicate": "Independent reviewer not proposer or buyer",
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "254–278,353–390"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -488,8 +488,8 @@
       "additionalPredicate": null,
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "280–294,353–359"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -503,8 +503,8 @@
       "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "222–235,360–390"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -518,8 +518,8 @@
       "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "196–209,360–390"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
@@ -536,8 +536,8 @@
       "additionalPredicate": "Confirmed current link, active buyer and customer, expected buyer identity",
       "sourceAnchor": {
         "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
-        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
-        "lines": "54–138,178–234,254–350"
+        "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+        "lines": "143–176,325–351,353–363"
       },
       "status": "STATIC_CANDIDATE_HOLD"
     },
