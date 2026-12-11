@@ -6968,6 +6968,112 @@ class IamNativeHttpQualificationTest {
         NativeRuntimeContractQualification.typedErrorMatrix(context,mapping);
     }
 
+    // R8.1: actual native-session MVC wire projection, not an independent
+    // production admission or a replacement for the service-level race suites.
+    private void r81HttpNull(String operation,String field,tools.jackson.databind.JsonNode response){
+        var value=response.get(field);
+        assertThat(value==null||value.isNull()).as(operation+" "+field+" is not a public value").isTrue();
+        System.out.printf("R81_HTTP_WIRE_SHAPE operation=%s field=%s shape=%s%n",
+                operation,field,value==null?"OMITTED":"EXPLICIT_NULL");
+    }
+
+    @Test void r81NativeKatoCrmSelectorAndMutationWireShape() throws Exception {
+        var t=w3RaceTenant("192.0.2.211");
+        var foreign=w3RaceTenant("192.0.2.212");
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        String reference="/api/v1/reference/kato/regions";
+        mvc.perform(get(reference).secure(true)).andExpect(status().isUnauthorized());
+        var regions=mapper.readTree(mvc.perform(get(reference).secure(true).cookie(t.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(20))
+                .andReturn().getResponse().getContentAsString());
+        var prefixes=new java.util.HashSet<String>();
+        for(var region:regions){
+            String code=region.get("code").asText();
+            assertThat(code).matches("[0-9]{9}");
+            assertThat(prefixes.add(code.substring(0,2))).isTrue();
+            assertThat(region.get("nameRus").asText()).isNotBlank();
+        }
+        String kato=regions.get(0).get("code").asText();
+        String zone=kato.substring(0,2);
+        String customers=t.root()+"/crm/customers",contacts=t.root()+"/crm/contacts",
+                contracts=t.root()+"/crm/contracts";
+        var person=mapper.readTree(mvc.perform(write(post(customers+"/persons"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","R81 HTTP person","katoCode",kato))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String personId=person.get("id").asText();
+        r81HttpNull("crmCreatepersons","name",person);
+        var revised=mapper.readTree(mvc.perform(write(put(customers+"/"+personId+"/person"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","R81 HTTP revised","katoCode",kato,
+                        "expectedVersion",person.get("rowVersion").asLong()))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        r81HttpNull("crmUpdateperson","name",revised);
+        mvc.perform(get(customers+"/"+personId).secure(true).cookie(t.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("R81 HTTP revised"))
+                .andExpect(jsonPath("$.regionZoneId").value(zone));
+        String company=mapper.readTree(mvc.perform(write(post(customers+"/companies"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","R81 HTTP company","katoCode",kato))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("R81 HTTP company"))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(write(post(customers+"/companies"),t.session(),t.csrf())
+                .content("{\"name\":\"R81 HTTP no region\"}")).andExpect(status().isCreated());
+        mvc.perform(write(post(foreign.root()+"/crm/customers/companies"),foreign.session(),foreign.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","R81 foreign company","katoCode",kato))))
+                .andExpect(status().isCreated());
+        var filtered=mapper.readTree(mvc.perform(get(customers).secure(true).cookie(t.session())
+                .param("regionZoneId",zone)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2)).andReturn().getResponse().getContentAsString());
+        var ids=new java.util.HashSet<String>();
+        for(var item:filtered.get("items")){
+            ids.add(item.get("id").asText());
+            assertThat(item.get("regionZoneId").asText()).isEqualTo(zone);
+        }
+        assertThat(ids).containsExactlyInAnyOrder(personId,company);
+        mvc.perform(get(customers).secure(true).cookie(t.session()).param("regionZoneId",kato))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(customers).secure(true).cookie(foreign.session()).param("regionZoneId",zone))
+                .andExpect(status().isForbidden());
+
+        var contact=mapper.readTree(mvc.perform(write(post(contacts),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("customerId",company,"name","R81 contact",
+                        "email","r81-before@example.kz","phone","+77001234567"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String contactId=contact.get("id").asText();
+        var changed=mapper.readTree(mvc.perform(write(put(contacts+"/"+contactId),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("name","R81 contact revised",
+                        "email","r81-after@example.kz","phone","+77001234568",
+                        "expectedVersion",contact.get("rowVersion").asLong()))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        for(String field:java.util.List.of("name","email","phone")){
+            r81HttpNull("crmCreateContact",field,contact);
+            r81HttpNull("crmUpdateContact",field,changed);
+        }
+        mvc.perform(get(contacts+"/"+contactId).secure(true).cookie(t.session()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value("r81-after@example.kz"));
+
+        String asOf="2026-12-11";
+        var contract=mapper.readTree(mvc.perform(write(post(contracts),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("customerId",company,"code","R81-OPEN",
+                        "startsOn","2026-12-10","asOf",asOf))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        r81HttpNull("crmContractCreate","endsOn",contract);
+        String contractId=contract.get("id").asText();
+        var active=mapper.readTree(mvc.perform(write(put(contracts+"/"+contractId+"/status"),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("status","ACTIVE","asOf",asOf,
+                        "expectedVersion",contract.get("rowVersion").asLong()))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        r81HttpNull("crmContractChangeStatus","endsOn",active);
+        var page=mapper.readTree(mvc.perform(get(contracts).secure(true).cookie(t.session())
+                .param("customerId",company).param("asOf",asOf))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].expiryIndicator").value("OPEN_ENDED"))
+                .andReturn().getResponse().getContentAsString());
+        r81HttpNull("crmContractList","endsOn",page.get("items").get(0));
+        mvc.perform(write(post(contracts),t.session(),t.csrf())
+                .content(mapper.writeValueAsString(java.util.Map.of("customerId",company,"code","R81-DATED",
+                        "startsOn",asOf,"endsOn","2027-01-11","asOf",asOf))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.endsOn").value("2027-01-11"));
+    }
+
     @Test void fasCrmCustomerContactArchiveRestorePreservesHistory() throws Exception {
         w3Postgres17();
         var t=w3RaceTenant("192.0.2.183");
