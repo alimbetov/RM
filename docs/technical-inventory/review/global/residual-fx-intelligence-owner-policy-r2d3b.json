@@ -1,0 +1,1531 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "460554732c82cb42d4fac4ccb2987d7befc14a02",
+  "scope": "FX / Intelligence / Report Jobs",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 23,
+  "limitations": [
+    "Selected owner and helper methods, not exhaustive transitive authorization or runtime qualification",
+    "Class-level and programmatic transaction boundaries require separate reconciliation",
+    "No FAS/BSR/UI promotion"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/auto/activations",
+      "operationId": "listFxAutoActivations",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 56,
+        "endLine": 60
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceQueries.java",
+          "blob": "a60b7e47240c2ba35b85fb66a1a8083ffd51f595",
+          "method": "activations",
+          "declarations": [
+            {
+              "line": 62,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceQueries.java",
+          "blob": "a60b7e47240c2ba35b85fb66a1a8083ffd51f595",
+          "method": "owner",
+          "declarations": [
+            {
+              "line": 26,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Current OWNER, tenant activation discovery even after currency grants removed"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceQueries.java",
+            "method": "activations",
+            "line": 62,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/auto/policy-revisions",
+      "operationId": "listFxAutoOwnDrafts",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 49,
+        "endLine": 53
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceQueries.java",
+          "blob": "a60b7e47240c2ba35b85fb66a1a8083ffd51f595",
+          "method": "drafts",
+          "declarations": [
+            {
+              "line": 38,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceQueries.java",
+          "blob": "a60b7e47240c2ba35b85fb66a1a8083ffd51f595",
+          "method": "owner",
+          "declarations": [
+            {
+              "line": 26,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Current OWNER and own authored PRODUCT draft; PG only"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceQueries.java",
+            "method": "drafts",
+            "line": 38,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations",
+      "operationId": "listFxSellerCalculations",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 39,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+          "blob": "6ada19f4bc17efaf41764e236462b8e0eb666d76",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 357,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+          "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant offer and bounded calculation/decision history"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+            "method": "history",
+            "line": 357,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+            "method": "get",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration",
+      "operationId": "getFxSellerConfiguration",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+          "blob": "6ada19f4bc17efaf41764e236462b8e0eb666d76",
+          "method": "configuration",
+          "declarations": [
+            {
+              "line": 324,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+          "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant offer and latest configuration projection"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+            "method": "configuration",
+            "line": 324,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+            "method": "get",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/abc-xyz",
+      "operationId": "rmIntAbcXyz",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 126,
+        "endLine": 131
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/AuthorizedAbcXyzService.java",
+          "blob": "10b2199c3dc081a96a5a9f836057235d7663c4cb",
+          "method": "read",
+          "declarations": [
+            {
+              "line": 29,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "ORGANIZATION_LOCATION_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "warehouse-scoped metric",
+            "predicate": "Each requested warehouse assignment"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Closed UTC weekly scope; fulfilled amount admission, assigned warehouse; missing observations not zero"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/intelligence/AuthorizedAbcXyzService.java",
+            "method": "read",
+            "line": 29,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/jobs",
+      "operationId": "rmReportJobs",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 43,
+        "endLine": 46
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "list",
+          "declarations": [
+            {
+              "line": 72,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "requireGrants",
+          "declarations": [
+            {
+              "line": 104,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH",
+          "FILES_READ",
+          "FILES_UPLOAD",
+          "REPORT_GENERATE",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor, tenant discovery grants and bounded page"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}",
+      "operationId": "rmReportJobDetail",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "detail",
+          "declarations": [
+            {
+              "line": 65,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "requireGrants",
+          "declarations": [
+            {
+              "line": 104,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH",
+          "FILES_READ",
+          "FILES_UPLOAD",
+          "REPORT_GENERATE",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor, tenant instance discovery"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/templates",
+      "operationId": "rmReportTemplates",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "templates",
+          "declarations": [
+            {
+              "line": 38,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "requireGrants",
+          "declarations": [
+            {
+              "line": 104,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH",
+          "FILES_READ",
+          "FILES_UPLOAD",
+          "REPORT_GENERATE",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor, allowed templates"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/approvals",
+      "operationId": "approveFxAutoDraft",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 68,
+        "endLine": 70
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoDraftApprovalService.java",
+          "blob": "5098e0b153217bc098a9cdff92b84c09cb5c36d1",
+          "method": "approve",
+          "declarations": [
+            {
+              "line": 48,
+              "annotations": [
+                "@Transactional(isolation=Isolation.READ_COMMITTED)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+          "blob": "5574c518431c564b146b3409e26283b641df1efd",
+          "method": "requireProductConsentAuthority",
+          "declarations": [
+            {
+              "line": 38,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "PG READ_COMMITTED; current draft/target binding, owner consent, scope digest, expiry; inert approval not execution authority"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoDraftApprovalService.java",
+            "method": "approve",
+            "line": 48,
+            "annotations": [
+              "@Transactional(isolation=Isolation.READ_COMMITTED)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+            "method": "requireProductConsentAuthority",
+            "line": 38,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/policy-revisions",
+      "operationId": "createFxAutoPolicyRevision",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 63,
+        "endLine": 65
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoPolicyEnrollmentService.java",
+          "blob": "9fbcf126343a31af05ac4ad18f6be767eb4b1643",
+          "method": "createPolicyRevision",
+          "declarations": [
+            {
+              "line": 78,
+              "annotations": [
+                "@Transactional(isolation=Isolation.READ_COMMITTED)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+          "blob": "5574c518431c564b146b3409e26283b641df1efd",
+          "method": "requireProductConsentAuthority",
+          "declarations": [
+            {
+              "line": 38,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "PG READ_COMMITTED; canonical target bindings and current commercial context; expected revision/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoPolicyEnrollmentService.java",
+            "method": "createPolicyRevision",
+            "line": 78,
+            "annotations": [
+              "@Transactional(isolation=Isolation.READ_COMMITTED)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+            "method": "requireProductConsentAuthority",
+            "line": 38,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/revocations",
+      "operationId": "revokeFxAutoConsent",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 73,
+        "endLine": 75
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoConsentRevocationService.java",
+          "blob": "2ab4b4b880dd40ecb5132c19fc0c37438360ade1",
+          "method": "revoke",
+          "declarations": [
+            {
+              "line": 40,
+              "annotations": [
+                "@Transactional(isolation=Isolation.READ_COMMITTED)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Current OWNER may revoke without currency permission; execution epoch CAS"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoConsentRevocationService.java",
+            "method": "revoke",
+            "line": 40,
+            "annotations": [
+              "@Transactional(isolation=Isolation.READ_COMMITTED)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/simulations",
+      "operationId": "simulateFxAutoPolicy",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 78,
+        "endLine": 80
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoPersistentDryRunService.java",
+          "blob": "b6ffc7b2a87ddeb0444eea727ac59c6182fd80ae",
+          "method": "simulate",
+          "declarations": [
+            {
+              "line": 53,
+              "annotations": [
+                "@Transactional(isolation=Isolation.READ_COMMITTED)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+          "blob": "5574c518431c564b146b3409e26283b641df1efd",
+          "method": "requireProductConsentAuthority",
+          "declarations": [
+            {
+              "line": 38,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "PG READ_COMMITTED; source rate fence, current consent and binding, expiry, canonical price revision; simulation not mutation authority"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoPersistentDryRunService.java",
+            "method": "simulate",
+            "line": 53,
+            "annotations": [
+              "@Transactional(isolation=Isolation.READ_COMMITTED)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/fx/auto/FxAutoOwnerConsentService.java",
+            "method": "requireProductConsentAuthority",
+            "line": 38,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/calculations",
+      "operationId": "calculateFxSellerPrice",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+          "blob": "6ada19f4bc17efaf41764e236462b8e0eb666d76",
+          "method": "calculate",
+          "declarations": [
+            {
+              "line": 170,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+          "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Current policy, published KZT, official rate fence; reject future/superseded rate"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+            "method": "calculate",
+            "line": 170,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+            "method": "get",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision",
+      "operationId": "decideFxSellerPrice",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 60,
+        "endLine": 62
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+          "blob": "6ada19f4bc17efaf41764e236462b8e0eb666d76",
+          "method": "decide",
+          "declarations": [
+            {
+              "line": 232,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+          "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "approval",
+            "predicate": "Fresh official rate, policy, guardrail and publication; price mutation owner path needs independent closure"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Immutable decision receipt; approval revalidates policy/rate/guardrail and active negotiation; price update conditional"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+            "method": "decide",
+            "line": 232,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+            "method": "get",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/conclusions/factors",
+      "operationId": "rmIntConclusionFactors",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 119,
+        "endLine": 124
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/BusinessConclusionService.java",
+          "blob": "3ba810d0c2feb648b6da11eb64eed7d2a9dbcb62",
+          "method": "concludeFactors",
+          "declarations": [
+            {
+              "line": 196,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+          "blob": "902fc5e467ac8a4d965ca754d3091ce17846fb3b",
+          "method": "readMetricWindows",
+          "declarations": [
+            {
+              "line": 66,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "warehouse-scoped metric",
+            "predicate": "Each requested warehouse assignment"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Fulfilled product SKU and stock-in/out in one bounded authorized snapshot; assigned warehouses; evidence-qualified conclusion"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/conclusions/pattern",
+      "operationId": "rmIntConclusionPattern",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 110,
+        "endLine": 116
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/BusinessConclusionService.java",
+          "blob": "3ba810d0c2feb648b6da11eb64eed7d2a9dbcb62",
+          "method": "concludePattern",
+          "declarations": [
+            {
+              "line": 107,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+          "blob": "902fc5e467ac8a4d965ca754d3091ce17846fb3b",
+          "method": "readWindow",
+          "declarations": [
+            {
+              "line": 62,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [
+          {
+            "when": "metric.stream != STOCK",
+            "requiredAllCandidates": [
+              "SALES_ORDER_READ"
+            ]
+          },
+          {
+            "when": "metric.stream != BOOKED",
+            "requiredAllCandidates": [
+              "INVENTORY_STOCK_READ"
+            ],
+            "predicate": "Each requested warehouse assignment in sorted order"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Bounded pattern window, typed assessments and evidence; metric-dependent permission, no decision execution"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard",
+      "operationId": "rmIntMetricDashboard",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 56,
+        "endLine": 66
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+          "blob": "902fc5e467ac8a4d965ca754d3091ce17846fb3b",
+          "method": "readMetricWindows",
+          "declarations": [
+            {
+              "line": 66,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [
+          {
+            "when": "metric.stream != STOCK",
+            "requiredAllCandidates": [
+              "SALES_ORDER_READ"
+            ]
+          },
+          {
+            "when": "metric.stream != BOOKED",
+            "requiredAllCandidates": [
+              "INVENTORY_STOCK_READ"
+            ],
+            "predicate": "Each requested warehouse assignment in sorted order"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Bounded metric windows in one authorized snapshot; conditional metric permissions"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/metrics/query",
+      "operationId": "rmIntMetricQuery",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 91,
+        "endLine": 95
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+          "blob": "902fc5e467ac8a4d965ca754d3091ce17846fb3b",
+          "method": "read",
+          "declarations": [
+            {
+              "line": 58,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [
+          {
+            "when": "metric.stream != STOCK",
+            "requiredAllCandidates": [
+              "SALES_ORDER_READ"
+            ]
+          },
+          {
+            "when": "metric.stream != BOOKED",
+            "requiredAllCandidates": [
+              "INVENTORY_STOCK_READ"
+            ],
+            "predicate": "Each requested warehouse assignment in sorted order"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Single metric/window; conditional metric permissions"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/metrics/window",
+      "operationId": "rmIntMetricWindow",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 98,
+        "endLine": 107
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/AuthorizedAnalyticalReadService.java",
+          "blob": "902fc5e467ac8a4d965ca754d3091ce17846fb3b",
+          "method": "readWindow",
+          "declarations": [
+            {
+              "line": 62,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/L3DerivedSeriesService.java",
+          "blob": "a1d033abb0f6042193d3bc19493fcab3ebfccfba",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [
+          {
+            "when": "metric.stream != STOCK",
+            "requiredAllCandidates": [
+              "SALES_ORDER_READ"
+            ]
+          },
+          {
+            "when": "metric.stream != BOOKED",
+            "requiredAllCandidates": [
+              "INVENTORY_STOCK_READ"
+            ],
+            "predicate": "Each requested warehouse assignment in sorted order"
+          }
+        ],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Bounded calendar window in one authorized snapshot; conditional metric permissions"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/reports/jobs",
+      "operationId": "rmReportJobRegister",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 36,
+        "endLine": 41
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "register",
+          "declarations": [
+            {
+              "line": 45,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 131,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "requireGrants",
+          "declarations": [
+            {
+              "line": 104,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH",
+          "FILES_READ",
+          "FILES_UPLOAD",
+          "REPORT_GENERATE",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor, closed month/accounting policy and source admission; key binding"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}/retry",
+      "operationId": "rmReportJobRetry",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 52,
+        "endLine": 54
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "retry",
+          "declarations": [
+            {
+              "line": 80,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "detail",
+          "declarations": [
+            {
+              "line": 65,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/intelligence/NativeReportRequestService.java",
+          "blob": "f8bbce009cddc4197d796acfac1d75c79d3f726e",
+          "method": "requireGrants",
+          "declarations": [
+            {
+              "line": 104,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH",
+          "FILES_READ",
+          "FILES_UPLOAD",
+          "REPORT_GENERATE",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; failed or expired lease; attempt CAS, no publication or rejected file"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails",
+      "operationId": "configureFxSellerGuardrail",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+          "blob": "6ada19f4bc17efaf41764e236462b8e0eb666d76",
+          "method": "configureGuardrails",
+          "declarations": [
+            {
+              "line": 133,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+          "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant offer permission; published KZT; validated guardrail bounds, revision"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+            "method": "configureGuardrails",
+            "line": 133,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+            "method": "get",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy",
+      "operationId": "configureFxSellerPolicy",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+          "blob": "6ada19f4bc17efaf41764e236462b8e0eb666d76",
+          "method": "configure",
+          "declarations": [
+            {
+              "line": 99,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+          "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected owner predicates; conditional metric and FX scope distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant offer permission via offers.get; published KZT; valid anchor currency and expected policy revision"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/SkuFxSellerApprovalService.java",
+            "method": "configure",
+            "line": 99,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+            "method": "get",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
