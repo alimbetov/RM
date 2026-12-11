@@ -2503,6 +2503,7 @@ class QrWarehouseHandoverQualificationTest {
         int exit=p.exitValue();
         // Child logs are retained as CI runner temporary diagnostics only;
         // never print a raw QR secret or subprocess arguments.
+        kz.rm.qualification.ChildJvmTiming.relay(output, p.pid(), kz.rm.qualification.ChildJvmTiming.Worker.QR_HANDOVER);
         return exit;
     }
 

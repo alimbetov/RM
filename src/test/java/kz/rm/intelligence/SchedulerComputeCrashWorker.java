@@ -22,13 +22,17 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class SchedulerComputeCrashWorker {
     private SchedulerComputeCrashWorker(){}
     public static void main(String[] args) throws Exception{
+        long mainStarted=System.nanoTime();
         String mode=args[0];
         UUID tenant=UUID.fromString(args[1]),job=UUID.fromString(args[3]),event=UUID.fromString(args[4]);
         LocalDate from=LocalDate.parse(args[2]);
         assertTrue(List.of("before","after").contains(mode));
+        kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.SCHEDULER_COMPUTE, kz.rm.qualification.ChildJvmTiming.Phase.MAIN_TO_CONTEXT, mainStarted);
+        long contextStarted=System.nanoTime();
         try(var ctx=new SpringApplicationBuilder(RmApplication.class).profiles("test")
             .web(WebApplicationType.SERVLET).run("--server.port=-1","--rm.mvp.service-mode.enabled=true",
                 "--rm.currency.commerce-admission.enabled=true","--rm.intelligence.scheduler.enabled=false")){
+            kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.SCHEDULER_COMPUTE, kz.rm.qualification.ChildJvmTiming.Phase.CONTEXT_STARTUP, contextStarted);
             var jdbc=ctx.getBean(JdbcTemplate.class);
             var manager=ctx.getBean(PlatformTransactionManager.class);
             var jobs=ctx.getBean(AnalyticalJobRepository.class);
@@ -90,6 +94,7 @@ public final class SchedulerComputeCrashWorker {
         try{
             assertTrue(child.waitFor(150,TimeUnit.SECONDS),"compute crash timed out: "+log);
             assertEquals(expected,child.exitValue(),()->"compute child output: "+log);
+            kz.rm.qualification.ChildJvmTiming.relay(log, child.pid(), kz.rm.qualification.ChildJvmTiming.Worker.SCHEDULER_COMPUTE);
         }finally{if(child.isAlive())child.destroyForcibly().waitFor();}
     }
 }

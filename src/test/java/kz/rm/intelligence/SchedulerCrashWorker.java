@@ -21,13 +21,17 @@ import static org.junit.jupiter.api.Assertions.*;
 public final class SchedulerCrashWorker {
     private SchedulerCrashWorker(){}
     public static void main(String[] args) throws Exception {
+        long mainStarted=System.nanoTime();
         String mode=args[0];
         UUID tenant=UUID.fromString(args[1]),job=UUID.fromString(args[3]),proof=UUID.fromString(args[4]);
         LocalDate from=LocalDate.parse(args[2]);
+        kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.SCHEDULER_ACTIVATION, kz.rm.qualification.ChildJvmTiming.Phase.MAIN_TO_CONTEXT, mainStarted);
+        long contextStarted=System.nanoTime();
         try(var ctx=new SpringApplicationBuilder(RmApplication.class).profiles("test")
                 .web(WebApplicationType.SERVLET).run("--server.port=-1",
                     "--rm.mvp.service-mode.enabled=true","--rm.currency.commerce-admission.enabled=true",
                     "--rm.intelligence.scheduler.enabled=false")){
+            kz.rm.qualification.ChildJvmTiming.mark(kz.rm.qualification.ChildJvmTiming.Worker.SCHEDULER_ACTIVATION, kz.rm.qualification.ChildJvmTiming.Phase.CONTEXT_STARTUP, contextStarted);
             var jdbc=ctx.getBean(JdbcTemplate.class);
             var manager=ctx.getBean(PlatformTransactionManager.class);
             var actual=ctx.getBean(AnalyticalJobRepository.class);
@@ -80,6 +84,7 @@ public final class SchedulerCrashWorker {
         try{
             assertTrue(child.waitFor(150,TimeUnit.SECONDS),mode+" timed out: "+log);
             assertEquals(expected,child.exitValue(),()->mode+" child output: "+log);
+            kz.rm.qualification.ChildJvmTiming.relay(log, child.pid(), kz.rm.qualification.ChildJvmTiming.Worker.SCHEDULER_ACTIVATION);
         }finally{if(child.isAlive())child.destroyForcibly().waitFor();}
     }
 }
