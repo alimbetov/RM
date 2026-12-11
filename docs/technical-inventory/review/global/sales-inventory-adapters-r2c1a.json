@@ -1,0 +1,1987 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-ADAPTER-REVIEW/1",
+  "sourceSha": "7cf7774a65eda74614caec841731e287aa62cfa2",
+  "scope": "R2C.1A",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "counts": {
+    "controllers": 11,
+    "operations": 56,
+    "withInjectedCalls": 56,
+    "withAction": 50,
+    "withBsr": 32
+  },
+  "limitations": [
+    "Pinned controller blob and historical mapped handler; lexical injected call hints, not Java AST or transitive proof; page/action/BSR historical; no FAS or frontend promotion"
+  ],
+  "findings": [],
+  "operations": [
+    {
+      "key": "GET /api/v1/buyer/orders/{publicRef}/packaging",
+      "operationId": "listBuyerOrderPackaging",
+      "controller": "kz.rm.sales.BuyerPackagingController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerPackagingController.java",
+        "blob": "311eb0cc2cf1f81c82f72f9ccc424a130c3c3d1a",
+        "startLine": 30,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "OrderPackagingService#buyerList"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P08"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/orders/by-qr/{publicRef}",
+      "operationId": "readBuyerOrderByQr",
+      "controller": "kz.rm.sales.BuyerOrderQrController",
+      "handler": "detail",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+        "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderQrReferenceService#readOwn"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P08.readBuyerOrderByQr",
+          "pageId": "BUY-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-05",
+        "CORE-QR-04",
+        "CORE-RET-01",
+        "CORE-SAL-01",
+        "CORE-XD-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/returns",
+      "operationId": "listBuyerReturns",
+      "controller": "kz.rm.sales.BuyerReturnController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesReturnQueryService#buyerList"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P13.listBuyerReturns",
+          "pageId": "BUY-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-RET-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
+      "operationId": "readBuyerOrderQr",
+      "controller": "kz.rm.sales.BuyerOrderQrController",
+      "handler": "own",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+        "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderQrReferenceService#ownReference"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P09.readBuyerOrderQr",
+          "pageId": "BUY-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/tenants/{tenantId}/returns/{returnId}",
+      "operationId": "readBuyerReturn",
+      "controller": "kz.rm.sales.BuyerReturnController",
+      "handler": "detail",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesReturnQueryService#buyerDetail"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P14"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P14.readBuyerReturn",
+          "pageId": "BUY-P14",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-RET-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}",
+      "operationId": "rmIntWarehouseItem",
+      "controller": "kz.rm.inventory.WarehouseIntelligenceController",
+      "handler": "position",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 51,
+        "endLine": 64
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#getPosition",
+        "AuthenticatedInventoryQueries#searchMovements",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P05.rmIntWarehouseItem",
+          "pageId": "INT-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary",
+      "operationId": "rmIntHistoricalSummary",
+      "controller": "kz.rm.inventory.WarehouseIntelligenceController",
+      "handler": "historicalSummary",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 78,
+        "endLine": 83
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "WarehouseHistoricalAnalytics#read"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P09.rmIntHistoricalSummary",
+          "pageId": "INT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary",
+      "operationId": "rmIntMovementSummary",
+      "controller": "kz.rm.inventory.WarehouseIntelligenceController",
+      "handler": "movementSummary",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 71,
+        "endLine": 76
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "WarehouseReservationAnalytics#movements"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P08.rmIntMovementSummary",
+          "pageId": "INT-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",
+      "operationId": "rmIntReservationSummary",
+      "controller": "kz.rm.inventory.WarehouseIntelligenceController",
+      "handler": "reservationSummary",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 66,
+        "endLine": 69
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "WarehouseReservationAnalytics#read"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P05.rmIntReservationSummary",
+          "pageId": "INT-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview",
+      "operationId": "rmIntWarehouseOverview",
+      "controller": "kz.rm.inventory.WarehouseIntelligenceController",
+      "handler": "overview",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 41,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#search",
+        "AuthenticatedOrganizationLocations#get",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P05.rmIntWarehouseOverview",
+          "pageId": "INT-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/movements",
+      "operationId": "searchInventoryStockMovements",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "movements",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#searchMovements",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P03.searchInventoryStockMovements",
+          "pageId": "INV-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01",
+        "CORE-PICK-04",
+        "CORE-PICK-05",
+        "CORE-RET-03",
+        "CORE-RET-04",
+        "CORE-RET-05",
+        "CORE-SAL-05",
+        "CORE-SAL-09",
+        "CORE-XD-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/positions",
+      "operationId": "searchInventoryStockPositions",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "search",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#search",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P01.searchInventoryStockPositions",
+          "pageId": "INV-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02",
+        "CORE-PICK-01",
+        "CORE-SAL-04",
+        "CORE-SAL-05"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",
+      "operationId": "getInventoryStockPosition",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "position",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#getPosition",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P02.getInventoryStockPosition",
+          "pageId": "INV-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-XD-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/receipts",
+      "operationId": "listInventoryReceipts",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "receipts",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 69,
+        "endLine": 74
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#receipts",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P05.listInventoryReceipts",
+          "pageId": "INV-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/receipts/{receiptId}",
+      "operationId": "getInventoryReceipt",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "receiptDetail",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 77,
+        "endLine": 79
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#receipt",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P06.getInventoryReceipt",
+          "pageId": "INV-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01",
+        "CORE-XD-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions",
+      "operationId": "scanInventoryReconciliationPositions",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "scan",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#scan",
+        "NativeSessionService#withActorRepeatableRead"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P17"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P17.scanInventoryReconciliationPositions",
+          "pageId": "INV-P17",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}",
+      "operationId": "inspectInventoryReconciliationPosition",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "inspect",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#inspect",
+        "NativeSessionService#withActorRepeatableRead"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P17"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P17.inspectInventoryReconciliationPosition",
+          "pageId": "INV-P17",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
+      "operationId": "listInventoryReconciliationRuns",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 47,
+        "endLine": 52
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#list",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P18.listInventoryReconciliationRuns",
+          "pageId": "INV-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}",
+      "operationId": "getInventoryReconciliationRun",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#get",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P18.getInventoryReconciliationRun",
+          "pageId": "INV-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/findings",
+      "operationId": "listInventoryReconciliationFindings",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "findings",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 70,
+        "endLine": 72
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#findings",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P18.listInventoryReconciliationFindings",
+          "pageId": "INV-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reservations",
+      "operationId": "listInventoryReservations",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "reservations",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 51,
+        "endLine": 56
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#reservations",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P16"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P16.listInventoryReservations",
+          "pageId": "INV-P16",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02",
+        "CORE-ORG-01",
+        "CORE-SAL-03",
+        "CORE-SAL-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}",
+      "operationId": "getInventoryReservation",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "reservation",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#reservation",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P16"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P16.getInventoryReservation",
+          "pageId": "INV-P16",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-SAL-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",
+      "operationId": "getInventoryReservationEvents",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "reservationEvents",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 64,
+        "endLine": 66
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#reservationHistory",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P16"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P16.getInventoryReservationEvents",
+          "pageId": "INV-P16",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-SAL-06"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/settings",
+      "operationId": "rmInventoryOperationalSettings",
+      "controller": "kz.rm.inventory.InventorySettingsController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventorySettingsController.java",
+        "blob": "407868ad49524bd6ca0e88a44a0e8925e08fa88f",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventorySettings#get",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P20"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P20.rmInventoryOperationalSettings",
+          "pageId": "INV-P20",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/stocktakes",
+      "operationId": "listInventoryStocktakes",
+      "controller": "kz.rm.inventory.InventoryStocktakeController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 42,
+        "endLine": 48
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#stocktakes",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P13.listInventoryStocktakes",
+          "pageId": "INV-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}",
+      "operationId": "getInventoryStocktake",
+      "controller": "kz.rm.inventory.InventoryStocktakeController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 51,
+        "endLine": 53
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#stocktake",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P13.getInventoryStocktake",
+          "pageId": "INV-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/transfers",
+      "operationId": "listInventoryTransfers",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "transfers",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 82,
+        "endLine": 87
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#transfers",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P08.listInventoryTransfers",
+          "pageId": "INV-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/transfers/{transferId}",
+      "operationId": "getInventoryTransfer",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "transferDetail",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 90,
+        "endLine": 92
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryQueries#transfer",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P09.getInventoryTransfer",
+          "pageId": "INV-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01",
+        "CORE-XD-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/packaging-catalog",
+      "operationId": "listPackagingCatalogHeads",
+      "controller": "kz.rm.sales.PackagingCatalogController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 31,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "PackagingServiceCatalogService#list"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P01"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
+      "operationId": "readPackagingCatalogHead",
+      "controller": "kz.rm.sales.PackagingCatalogController",
+      "handler": "current",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "PackagingServiceCatalogService#current"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P05"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",
+      "operationId": "pickingProgress",
+      "controller": "kz.rm.sales.PickingController",
+      "handler": "progress",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderPreparationService#progress"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "PCK-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "PCK-P03.pickingProgress",
+          "pageId": "PCK-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/{publicRef}/packaging/{serviceLineId}/decision",
+      "operationId": "decideOrderPackaging",
+      "controller": "kz.rm.sales.BuyerPackagingController",
+      "handler": "decide",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerPackagingController.java",
+        "blob": "311eb0cc2cf1f81c82f72f9ccc424a130c3c3d1a",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "OrderPackagingService#decide"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P08"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",
+      "operationId": "issuePickupProof",
+      "controller": "kz.rm.sales.BuyerPickupController",
+      "handler": "issue",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerPickupController.java",
+        "blob": "7c11b3a214ffcb8b5e04d5285b0ccf3a4158d516",
+        "startLine": 28,
+        "endLine": 30
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesPickupHandoverService#issue"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P10.issuePickupProof",
+          "pageId": "BUY-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-02",
+        "CORE-PICK-03",
+        "CORE-XD-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/by-qr/{publicRef}/request-change",
+      "operationId": "requestReadyPickupChange",
+      "controller": "kz.rm.sales.BuyerPickupController",
+      "handler": "change",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerPickupController.java",
+        "blob": "7c11b3a214ffcb8b5e04d5285b0ccf3a4158d516",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesPickupHandoverService#requestReadyOrderChange"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P11.requestReadyPickupChange",
+          "pageId": "BUY-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/by-qr/{publicRef}/returns",
+      "operationId": "createBuyerReturn",
+      "controller": "kz.rm.sales.BuyerReturnController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesReturnRequestService#request"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P12.createBuyerReturn",
+          "pageId": "BUY-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-RET-01",
+        "CORE-XD-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr/rotate",
+      "operationId": "rotateBuyerOrderQr",
+      "controller": "kz.rm.sales.BuyerOrderQrController",
+      "handler": "rotate",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+        "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderQrReferenceService#rotateOwned"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P09.rotateBuyerOrderQr",
+          "pageId": "BUY-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/returns/{returnId}/reception-proof",
+      "operationId": "issueReturnReceptionProof",
+      "controller": "kz.rm.sales.BuyerReturnController",
+      "handler": "issue",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesReturnReceptionProofService#issue"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P15"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P15.issueReturnReceptionProof",
+          "pageId": "BUY-P15",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-RET-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/corrections",
+      "operationId": "correctInventoryStock",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "correct",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 100,
+        "endLine": 102
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#correct",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P10.correctInventoryStock",
+          "pageId": "INV-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/receipts",
+      "operationId": "receiveInventoryStock",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "receive",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 95,
+        "endLine": 97
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#receive",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P04.receiveInventoryStock",
+          "pageId": "INV-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-CAT-03",
+        "CORE-INV-01",
+        "CORE-ORG-02",
+        "CORE-XD-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
+      "operationId": "startInventoryReconciliationRun",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "start",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#start",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P18.startInventoryReconciliationRun",
+          "pageId": "INV-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/advance",
+      "operationId": "advanceInventoryReconciliationRun",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "advance",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 60,
+        "endLine": 62
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#advance",
+        "NativeSessionService#withActorRepeatableRead"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P18.advanceInventoryReconciliationRun",
+          "pageId": "INV-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/fail",
+      "operationId": "failInventoryReconciliationRun",
+      "controller": "kz.rm.inventory.InventoryReconciliationController",
+      "handler": "fail",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 65,
+        "endLine": 67
+      },
+      "directInjectedCalls": [
+        "InventoryReconciliationHttpService#fail",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P18.failInventoryReconciliationRun",
+          "pageId": "INV-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/settings/initialize",
+      "operationId": "rmInitializeInventorySettings",
+      "controller": "kz.rm.inventory.InventorySettingsController",
+      "handler": "initialize",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventorySettingsController.java",
+        "blob": "407868ad49524bd6ca0e88a44a0e8925e08fa88f",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventorySettings#initialize",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P20"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P20.rmInitializeInventorySettings",
+          "pageId": "INV-P20",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes",
+      "operationId": "startInventoryStocktake",
+      "controller": "kz.rm.inventory.InventoryStocktakeController",
+      "handler": "start",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#startStocktake",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P13.startInventoryStocktake",
+          "pageId": "INV-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-CAT-03",
+        "CORE-INV-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/cancel",
+      "operationId": "cancelInventoryStocktake",
+      "controller": "kz.rm.inventory.InventoryStocktakeController",
+      "handler": "cancel",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#cancelStocktake",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P15"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P15.cancelInventoryStocktake",
+          "pageId": "INV-P15",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/post",
+      "operationId": "postInventoryStocktake",
+      "controller": "kz.rm.inventory.InventoryStocktakeController",
+      "handler": "post",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#postStocktake",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P15"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P15.postInventoryStocktake",
+          "pageId": "INV-P15",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/transfers",
+      "operationId": "transferInventoryStock",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "transfer",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 110,
+        "endLine": 112
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#transfer",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P07.transferInventoryStock",
+          "pageId": "INV-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-INV-01",
+        "CORE-ORG-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/write-offs",
+      "operationId": "writeOffInventoryStock",
+      "controller": "kz.rm.inventory.InventoryStockController",
+      "handler": "writeOff",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 105,
+        "endLine": 107
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#writeOff",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P11.writeOffInventoryStock",
+          "pageId": "INV-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}/deactivate",
+      "operationId": "deactivatePackagingCatalogVersion",
+      "controller": "kz.rm.sales.PackagingCatalogController",
+      "handler": "deactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "PackagingServiceCatalogService#deactivate"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P10"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",
+      "operationId": "confirmPickedLine",
+      "controller": "kz.rm.sales.PickingController",
+      "handler": "confirm",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderPreparationService#confirmPicked"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "PCK-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "PCK-P04.confirmPickedLine",
+          "pageId": "PCK-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-06",
+        "CORE-PICK-01",
+        "CORE-SAL-07",
+        "CORE-SAL-10"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",
+      "operationId": "markPickingReady",
+      "controller": "kz.rm.sales.PickingController",
+      "handler": "ready",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderPreparationService#markReadyForPickup"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "PCK-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "PCK-P04.markPickingReady",
+          "pageId": "PCK-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-01",
+        "CORE-XD-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",
+      "operationId": "startPicking",
+      "controller": "kz.rm.sales.PickingController",
+      "handler": "start",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesOrderPreparationService#startPreparing"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "PCK-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "PCK-P04.startPicking",
+          "pageId": "PCK-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-01",
+        "CORE-SAL-10"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/inventory/settings/cost-policy",
+      "operationId": "rmApproveInventoryCostPolicy",
+      "controller": "kz.rm.inventory.InventorySettingsController",
+      "handler": "costPolicy",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventorySettingsController.java",
+        "blob": "407868ad49524bd6ca0e88a44a0e8925e08fa88f",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventorySettings#approveCostPolicy",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P20"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P20.rmApproveInventoryCostPolicy",
+          "pageId": "INV-P20",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/lines/{itemId}",
+      "operationId": "countInventoryStocktakeLine",
+      "controller": "kz.rm.inventory.InventoryStocktakeController",
+      "handler": "count",
+      "source": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 56,
+        "endLine": 58
+      },
+      "directInjectedCalls": [
+        "AuthenticatedInventoryCommands#recordCount",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INV-P14"
+      ],
+      "actions": [
+        {
+          "actionId": "INV-P14.countInventoryStocktakeLine",
+          "pageId": "INV-P14",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
+      "operationId": "publishPackagingCatalogVersion",
+      "controller": "kz.rm.sales.PackagingCatalogController",
+      "handler": "publish",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "PackagingServiceCatalogService#publish"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P10"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee",
+      "operationId": "assignPicker",
+      "controller": "kz.rm.sales.PickingController",
+      "handler": "assign",
+      "source": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 34,
+        "endLine": 42
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "SalesOrderPreparationService#assignPicker",
+        "SalesOrderPreparationService#assignmentParticipantHint"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "PCK-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "PCK-P02.assignPicker",
+          "pageId": "PCK-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-PICK-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
