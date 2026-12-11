@@ -1,0 +1,3167 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-BSR-CROSSWALK/1",
+  "sourceSha": "c0d1086741fef2ffbb58035d87b1c755be58214b",
+  "status": "CANDIDATE_RECONCILIATION",
+  "counts": {
+    "bsr": 59,
+    "withAdapterAnchors": 58,
+    "withAnyAnchor": 58,
+    "withoutAdapterAnchors": [
+      "CORE-XD-05"
+    ],
+    "semanticQualified": 0,
+    "operationsWithAdapterBsr": 175
+  },
+  "limitations": [
+    "Historical candidate matrix and owner source coverage only, not normative BSR semantic qualification",
+    "No automatic claim of missing endpoint or missing feature where HTTP anchor absent",
+    "No FAS or release admission"
+  ],
+  "scenarios": [
+    {
+      "id": "BSR-FILES-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "addOrReplaceCatalogGalleryImage",
+        "attachCustomerFile",
+        "beginCatalogMedia",
+        "beginFileUploadIntent",
+        "completeNativeUpload",
+        "getStagedFile",
+        "readNativeCustomerAttachment",
+        "readPublicImage",
+        "rmBinaryDownloadAttachment"
+      ],
+      "adapterCandidateIds": [
+        "addOrReplaceCatalogGalleryImage",
+        "attachCustomerFile",
+        "beginCatalogMedia",
+        "beginFileUploadIntent",
+        "completeNativeUpload",
+        "getStagedFile",
+        "readNativeCustomerAttachment",
+        "readPublicImage",
+        "rmBinaryDownloadAttachment"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "addOrReplaceCatalogGalleryImage",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "attachCustomerFile",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "beginCatalogMedia",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "beginFileUploadIntent",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "completeNativeUpload",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "getStagedFile",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "readNativeCustomerAttachment",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "readPublicImage",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "rmBinaryDownloadAttachment",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "BSR-FIN-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrder",
+        "postReturn",
+        "readSellerReturn"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrder",
+        "postReturn",
+        "readSellerReturn"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "fulfillSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "postReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "readSellerReturn",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "BSR-FX-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "approveTenantStorefrontKzt",
+        "checkoutQr",
+        "getAllowedCurrencies",
+        "getCurrencyPolicy",
+        "getSellerOrder",
+        "readPublicOffer",
+        "setAllowedCurrency"
+      ],
+      "adapterCandidateIds": [
+        "approveTenantStorefrontKzt",
+        "checkoutQr",
+        "getAllowedCurrencies",
+        "getCurrencyPolicy",
+        "getSellerOrder",
+        "readPublicOffer",
+        "setAllowedCurrency"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "approveTenantStorefrontKzt",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "getAllowedCurrencies",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "getCurrencyPolicy",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readPublicOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "setAllowedCurrency",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "BSR-TASK-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmInteractionCreate",
+        "radarTaskComplete",
+        "radarTaskDueAt",
+        "radarTaskStart",
+        "taskNativeAssign",
+        "taskNativeCreate",
+        "taskNativeFollowupCreate",
+        "taskNativeHistory"
+      ],
+      "adapterCandidateIds": [
+        "crmInteractionCreate",
+        "radarTaskComplete",
+        "radarTaskDueAt",
+        "radarTaskStart",
+        "taskNativeAssign",
+        "taskNativeCreate",
+        "taskNativeFollowupCreate",
+        "taskNativeHistory"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmInteractionCreate",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "radarTaskComplete",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "radarTaskDueAt",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "radarTaskStart",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeAssign",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeCreate",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeFollowupCreate",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeHistory",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "BSR-TASK-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmInteractionCancel",
+        "radarTaskComplete",
+        "taskNativeAssign",
+        "taskNativeReconcile",
+        "taskNativeRecoveryAssign",
+        "taskNativeRecoveryRequeue",
+        "taskNativeRecoveryStop"
+      ],
+      "adapterCandidateIds": [
+        "crmInteractionCancel",
+        "radarTaskComplete",
+        "taskNativeAssign",
+        "taskNativeReconcile",
+        "taskNativeRecoveryAssign",
+        "taskNativeRecoveryRequeue",
+        "taskNativeRecoveryStop"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmInteractionCancel",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "radarTaskComplete",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeAssign",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeReconcile",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeRecoveryAssign",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeRecoveryRequeue",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        },
+        {
+          "operationId": "taskNativeRecoveryStop",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CAT-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "addCatalogPrice",
+        "createCatalogItem",
+        "getCatalogItem",
+        "publishCatalogItem",
+        "searchCatalogItems",
+        "translateCatalogItem"
+      ],
+      "adapterCandidateIds": [
+        "addCatalogPrice",
+        "createCatalogItem",
+        "getCatalogItem",
+        "publishCatalogItem",
+        "searchCatalogItems",
+        "translateCatalogItem"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "addCatalogPrice",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "createCatalogItem",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "getCatalogItem",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "publishCatalogItem",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "searchCatalogItems",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "translateCatalogItem",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CAT-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "addCatalogPrice",
+        "checkoutQr",
+        "getCatalogHistory",
+        "getCatalogPrices",
+        "getSellerOrder",
+        "updateCatalogModel",
+        "updateTenantStorefrontPrice"
+      ],
+      "adapterCandidateIds": [
+        "addCatalogPrice",
+        "checkoutQr",
+        "getCatalogHistory",
+        "getCatalogPrices",
+        "getSellerOrder",
+        "updateCatalogModel",
+        "updateTenantStorefrontPrice"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "addCatalogPrice",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "getCatalogHistory",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "getCatalogPrices",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "updateCatalogModel",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "updateTenantStorefrontPrice",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CAT-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "archiveCatalogItem",
+        "publishTenantStorefrontOffer",
+        "receiveInventoryStock",
+        "startInventoryStocktake"
+      ],
+      "adapterCandidateIds": [
+        "archiveCatalogItem",
+        "publishTenantStorefrontOffer",
+        "receiveInventoryStock",
+        "startInventoryStocktake"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "archiveCatalogItem",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "publishTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "receiveInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "startInventoryStocktake",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CRM-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmContactList",
+        "crmContractCreate",
+        "crmContractList",
+        "crmCreateContact",
+        "crmCreatecompanies",
+        "crmCreatepersons",
+        "crmCustomerList",
+        "crmInteractionCreate"
+      ],
+      "adapterCandidateIds": [
+        "crmContactList",
+        "crmContractCreate",
+        "crmContractList",
+        "crmCreateContact",
+        "crmCreatecompanies",
+        "crmCreatepersons",
+        "crmCustomerList",
+        "crmInteractionCreate"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmContactList",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmContractCreate",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmContractList",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCreateContact",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCreatecompanies",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCreatepersons",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCustomerList",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionCreate",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CRM-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmContactGet",
+        "crmCustomerGet",
+        "crmCustomerList",
+        "crmUpdateContact",
+        "crmUpdatecompany",
+        "crmUpdateperson"
+      ],
+      "adapterCandidateIds": [
+        "crmContactGet",
+        "crmCustomerGet",
+        "crmCustomerList",
+        "crmUpdateContact",
+        "crmUpdatecompany",
+        "crmUpdateperson"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmContactGet",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCustomerGet",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCustomerList",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmUpdateContact",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmUpdatecompany",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmUpdateperson",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CRM-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "createSellerManualOrder",
+        "crmArchiveCustomer",
+        "crmContractChangeStatus",
+        "getSellerOrder",
+        "getSellerOrderEvents"
+      ],
+      "adapterCandidateIds": [
+        "createSellerManualOrder",
+        "crmArchiveCustomer",
+        "crmContractChangeStatus",
+        "getSellerOrder",
+        "getSellerOrderEvents"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "createSellerManualOrder",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "crmArchiveCustomer",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmContractChangeStatus",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrderEvents",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CRM-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmInteractionAssign",
+        "crmInteractionComplete",
+        "crmInteractionCreate",
+        "crmInteractionGet",
+        "crmInteractionHistory",
+        "crmInteractionList",
+        "crmInteractionNextAction"
+      ],
+      "adapterCandidateIds": [
+        "crmInteractionAssign",
+        "crmInteractionComplete",
+        "crmInteractionCreate",
+        "crmInteractionGet",
+        "crmInteractionHistory",
+        "crmInteractionList",
+        "crmInteractionNextAction"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmInteractionAssign",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionComplete",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionCreate",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionGet",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionHistory",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionList",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionNextAction",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CRM-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmOwnLinks",
+        "crmProposeLink",
+        "crmconfirmLink"
+      ],
+      "adapterCandidateIds": [
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmOwnLinks",
+        "crmProposeLink",
+        "crmconfirmLink"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmBuyerOrders",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCurrentLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmOwnLinks",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmProposeLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmconfirmLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-CRM-06",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmAdjudicateLink",
+        "crmBuyerOrders",
+        "crmLinkHistory",
+        "crmdisputeLink",
+        "crmrevokeLink"
+      ],
+      "adapterCandidateIds": [
+        "crmAdjudicateLink",
+        "crmBuyerOrders",
+        "crmLinkHistory",
+        "crmdisputeLink",
+        "crmrevokeLink"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmAdjudicateLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmBuyerOrders",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmLinkHistory",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmdisputeLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmrevokeLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-IAM-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "rmIamCreateTenant",
+        "rmIamOwnTenants",
+        "rmNativeLogin",
+        "rmRequestRegistration",
+        "rmVerifyRegistration"
+      ],
+      "adapterCandidateIds": [
+        "rmIamCreateTenant",
+        "rmIamOwnTenants",
+        "rmNativeLogin",
+        "rmRequestRegistration",
+        "rmVerifyRegistration"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "rmIamCreateTenant",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "rmIamOwnTenants",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        },
+        {
+          "operationId": "rmNativeLogin",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        },
+        {
+          "operationId": "rmRequestRegistration",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        },
+        {
+          "operationId": "rmVerifyRegistration",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-IAM-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "rmIamCreateTenant",
+        "rmIamOwnTenants",
+        "rmIamSelectTenant",
+        "rmNativeLogin"
+      ],
+      "adapterCandidateIds": [
+        "rmIamCreateTenant",
+        "rmIamOwnTenants",
+        "rmIamSelectTenant",
+        "rmNativeLogin"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "rmIamCreateTenant",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "rmIamOwnTenants",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        },
+        {
+          "operationId": "rmIamSelectTenant",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "rmNativeLogin",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-IAM-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "acceptVersioned",
+        "inviteVersioned",
+        "listVersionedInvitations",
+        "rmIamAssignRole",
+        "rmIamGrantPermission",
+        "rmIamMemberEffectiveAccess"
+      ],
+      "adapterCandidateIds": [
+        "acceptVersioned",
+        "inviteVersioned",
+        "listVersionedInvitations",
+        "rmIamAssignRole",
+        "rmIamGrantPermission",
+        "rmIamMemberEffectiveAccess"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "acceptVersioned",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "inviteVersioned",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "listVersionedInvitations",
+          "review": "review/iam/iam-organization-owner-policy-r1c5a.json"
+        },
+        {
+          "operationId": "rmIamAssignRole",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "rmIamGrantPermission",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "rmIamMemberEffectiveAccess",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-IAM-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "confirmSellerOrder",
+        "offboardMember",
+        "reviewOffboarding",
+        "rmIamMemberDetail",
+        "rmIamUnassignRole"
+      ],
+      "adapterCandidateIds": [
+        "confirmSellerOrder",
+        "offboardMember",
+        "reviewOffboarding",
+        "rmIamMemberDetail",
+        "rmIamUnassignRole"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "offboardMember",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "reviewOffboarding",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "rmIamMemberDetail",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "rmIamUnassignRole",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-IAM-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutQr",
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmrevokeLink",
+        "listBuyerOrders"
+      ],
+      "adapterCandidateIds": [
+        "checkoutQr",
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmrevokeLink",
+        "listBuyerOrders"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "crmBuyerOrders",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCurrentLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmrevokeLink",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "listBuyerOrders",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-IAM-06",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "confirmPickedLine",
+        "pickingQueue",
+        "rmIamAssignWarehouseStaff",
+        "rmIamRevokeWarehouseStaff"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "confirmPickedLine",
+        "pickingQueue",
+        "rmIamAssignWarehouseStaff",
+        "rmIamRevokeWarehouseStaff"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "confirmPickedLine",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "pickingQueue",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "rmIamAssignWarehouseStaff",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "rmIamRevokeWarehouseStaff",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-INV-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "correctInventoryStock",
+        "getInventoryReceipt",
+        "getInventoryTransfer",
+        "listInventoryReceipts",
+        "listInventoryTransfers",
+        "postInventoryStocktake",
+        "receiveInventoryStock",
+        "searchInventoryStockMovements",
+        "startInventoryStocktake",
+        "transferInventoryStock"
+      ],
+      "adapterCandidateIds": [
+        "correctInventoryStock",
+        "getInventoryReceipt",
+        "getInventoryTransfer",
+        "listInventoryReceipts",
+        "listInventoryTransfers",
+        "postInventoryStocktake",
+        "receiveInventoryStock",
+        "searchInventoryStockMovements",
+        "startInventoryStocktake",
+        "transferInventoryStock"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "correctInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getInventoryReceipt",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getInventoryTransfer",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "listInventoryReceipts",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "listInventoryTransfers",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "postInventoryStocktake",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "receiveInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "startInventoryStocktake",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "transferInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-INV-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "getInventoryReconciliationRun",
+        "listInventoryReconciliationFindings",
+        "listInventoryReconciliationRuns",
+        "listInventoryReservations",
+        "scanInventoryReconciliationPositions",
+        "searchInventoryStockPositions",
+        "startInventoryReconciliationRun"
+      ],
+      "adapterCandidateIds": [
+        "getInventoryReconciliationRun",
+        "listInventoryReconciliationFindings",
+        "listInventoryReconciliationRuns",
+        "listInventoryReservations",
+        "scanInventoryReconciliationPositions",
+        "searchInventoryStockPositions",
+        "startInventoryReconciliationRun"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "getInventoryReconciliationRun",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "listInventoryReconciliationFindings",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "listInventoryReconciliationRuns",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "listInventoryReservations",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "scanInventoryReconciliationPositions",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "searchInventoryStockPositions",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "startInventoryReconciliationRun",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-ORG-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "closeOrganizationLocation",
+        "createOrganizationLocation",
+        "deactivateOrganizationLocation",
+        "listInventoryReservations",
+        "reactivateOrganizationLocation",
+        "searchOrganizationLocations",
+        "updateOrganizationLocation"
+      ],
+      "adapterCandidateIds": [
+        "closeOrganizationLocation",
+        "createOrganizationLocation",
+        "deactivateOrganizationLocation",
+        "listInventoryReservations",
+        "reactivateOrganizationLocation",
+        "searchOrganizationLocations",
+        "updateOrganizationLocation"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "closeOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "createOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "deactivateOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "listInventoryReservations",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "reactivateOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "searchOrganizationLocations",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "updateOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-ORG-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "closeOrganizationLocation",
+        "confirmSellerOrder",
+        "deactivateOrganizationLocation",
+        "receiveInventoryStock",
+        "transferInventoryStock"
+      ],
+      "adapterCandidateIds": [
+        "closeOrganizationLocation",
+        "confirmSellerOrder",
+        "deactivateOrganizationLocation",
+        "receiveInventoryStock",
+        "transferInventoryStock"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "closeOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "deactivateOrganizationLocation",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "receiveInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "transferInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-PICK-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "assignPicker",
+        "confirmPickedLine",
+        "markPickingReady",
+        "pickingProgress",
+        "pickingQueue",
+        "searchInventoryStockPositions",
+        "startPicking"
+      ],
+      "adapterCandidateIds": [
+        "assignPicker",
+        "confirmPickedLine",
+        "markPickingReady",
+        "pickingProgress",
+        "pickingQueue",
+        "searchInventoryStockPositions",
+        "startPicking"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "assignPicker",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "confirmPickedLine",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "markPickingReady",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "pickingProgress",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "pickingQueue",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "searchInventoryStockPositions",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "startPicking",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-PICK-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "issuePickupProof",
+        "previewPickupHandover",
+        "readBuyerOrderQr"
+      ],
+      "adapterCandidateIds": [
+        "issuePickupProof",
+        "previewPickupHandover",
+        "readBuyerOrderQr"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "issuePickupProof",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "previewPickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "readBuyerOrderQr",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-PICK-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "issuePickupProof",
+        "previewPickupHandover"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "issuePickupProof",
+        "previewPickupHandover"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "issuePickupProof",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "previewPickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-PICK-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "getSellerOrderEvents",
+        "rmIamRevokeWarehouseStaff",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "getSellerOrderEvents",
+        "rmIamRevokeWarehouseStaff",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "getSellerOrderEvents",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "rmIamRevokeWarehouseStaff",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-PICK-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "getSellerOrder",
+        "readBuyerOrderByQr",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "getSellerOrder",
+        "readBuyerOrderByQr",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readBuyerOrderByQr",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutQr",
+        "issueStorefrontQr",
+        "readPublicOffer",
+        "readStorefrontQrStatus",
+        "reissueStorefrontQr",
+        "reprintStorefrontQr",
+        "revokeStorefrontQr"
+      ],
+      "adapterCandidateIds": [
+        "checkoutQr",
+        "issueStorefrontQr",
+        "readPublicOffer",
+        "readStorefrontQrStatus",
+        "reissueStorefrontQr",
+        "reprintStorefrontQr",
+        "revokeStorefrontQr"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "issueStorefrontQr",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readPublicOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readStorefrontQrStatus",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "reissueStorefrontQr",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "reprintStorefrontQr",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "revokeStorefrontQr",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "getCatalogGallery",
+        "hideTenantStorefrontOffer",
+        "readPublicImage",
+        "readPublicOffer",
+        "revokeStorefrontQr"
+      ],
+      "adapterCandidateIds": [
+        "getCatalogGallery",
+        "hideTenantStorefrontOffer",
+        "readPublicImage",
+        "readPublicOffer",
+        "revokeStorefrontQr"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "getCatalogGallery",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "hideTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readPublicImage",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readPublicOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "revokeStorefrontQr",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "readPublicOffer"
+      ],
+      "adapterCandidateIds": [
+        "readPublicOffer"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "readPublicOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutQr",
+        "listBuyerOrders",
+        "readBuyerOrderByQr",
+        "readPublicOffer"
+      ],
+      "adapterCandidateIds": [
+        "checkoutQr",
+        "listBuyerOrders",
+        "readBuyerOrderByQr",
+        "readPublicOffer"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "listBuyerOrders",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "readBuyerOrderByQr",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readPublicOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "buyerProposalDetail",
+        "buyerRespond",
+        "listBuyerPriceProposals",
+        "listSellerPriceProposals",
+        "sellerProposalDetail",
+        "sellerRespond",
+        "submitProposal"
+      ],
+      "adapterCandidateIds": [
+        "buyerProposalDetail",
+        "buyerRespond",
+        "listBuyerPriceProposals",
+        "listSellerPriceProposals",
+        "sellerProposalDetail",
+        "sellerRespond",
+        "submitProposal"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "buyerProposalDetail",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "buyerRespond",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "listBuyerPriceProposals",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "listSellerPriceProposals",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "sellerProposalDetail",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "sellerRespond",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "submitProposal",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-06",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "buyerProposalDetail",
+        "checkoutAcceptedQuote",
+        "getSellerOrder",
+        "listBuyerOrders"
+      ],
+      "adapterCandidateIds": [
+        "buyerProposalDetail",
+        "checkoutAcceptedQuote",
+        "getSellerOrder",
+        "listBuyerOrders"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "buyerProposalDetail",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "checkoutAcceptedQuote",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "listBuyerOrders",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-QR-07",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "buyerProposalDetail",
+        "buyerRespond",
+        "checkoutAcceptedQuote",
+        "revokeStorefrontQr",
+        "sellerRespond"
+      ],
+      "adapterCandidateIds": [
+        "buyerProposalDetail",
+        "buyerRespond",
+        "checkoutAcceptedQuote",
+        "revokeStorefrontQr",
+        "sellerRespond"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "buyerProposalDetail",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "buyerRespond",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "checkoutAcceptedQuote",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "revokeStorefrontQr",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "sellerRespond",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-RET-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "createBuyerReturn",
+        "listBuyerReturns",
+        "readBuyerOrderByQr",
+        "readBuyerReturn"
+      ],
+      "adapterCandidateIds": [
+        "createBuyerReturn",
+        "listBuyerReturns",
+        "readBuyerOrderByQr",
+        "readBuyerReturn"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "createBuyerReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "listBuyerReturns",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readBuyerOrderByQr",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readBuyerReturn",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-RET-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "approveReturn",
+        "issueReturnReceptionProof",
+        "listSellerReturns",
+        "readSellerReturn",
+        "receiveReturn",
+        "rejectReturn",
+        "startReturnReview"
+      ],
+      "adapterCandidateIds": [
+        "approveReturn",
+        "issueReturnReceptionProof",
+        "listSellerReturns",
+        "readSellerReturn",
+        "receiveReturn",
+        "rejectReturn",
+        "startReturnReview"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "approveReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "issueReturnReceptionProof",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "listSellerReturns",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readSellerReturn",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "receiveReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "rejectReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "startReturnReview",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-RET-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "inspectReturn",
+        "listWarehouseReturns",
+        "postReturn",
+        "readWarehouseReturn",
+        "receiveReturn",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "inspectReturn",
+        "listWarehouseReturns",
+        "postReturn",
+        "readWarehouseReturn",
+        "receiveReturn",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "inspectReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "listWarehouseReturns",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "postReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "readWarehouseReturn",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "receiveReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-RET-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "listWarehouseReturns",
+        "readWarehouseReturn",
+        "resolveReturnQuarantine",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "listWarehouseReturns",
+        "readWarehouseReturn",
+        "resolveReturnQuarantine",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "listWarehouseReturns",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readWarehouseReturn",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "resolveReturnQuarantine",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-RET-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "getSellerOrder",
+        "postReturn",
+        "readWarehouseReturn",
+        "receiveReturn",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "getSellerOrder",
+        "postReturn",
+        "readWarehouseReturn",
+        "receiveReturn",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "postReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "readWarehouseReturn",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "receiveReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutQr",
+        "getSellerOrder",
+        "listBuyerOrders",
+        "readBuyerOrderByQr",
+        "searchSellerOrders"
+      ],
+      "adapterCandidateIds": [
+        "checkoutQr",
+        "getSellerOrder",
+        "listBuyerOrders",
+        "readBuyerOrderByQr",
+        "searchSellerOrders"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "listBuyerOrders",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "readBuyerOrderByQr",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "searchSellerOrders",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutQr",
+        "getSellerOrder",
+        "pauseTenantStorefront",
+        "updateTenantStorefrontPrice"
+      ],
+      "adapterCandidateIds": [
+        "checkoutQr",
+        "getSellerOrder",
+        "pauseTenantStorefront",
+        "updateTenantStorefrontPrice"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "pauseTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "updateTenantStorefrontPrice",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "confirmSellerOrder",
+        "getInventoryReservation",
+        "getSellerOrder",
+        "listInventoryReservations"
+      ],
+      "adapterCandidateIds": [
+        "confirmSellerOrder",
+        "getInventoryReservation",
+        "getSellerOrder",
+        "listInventoryReservations"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getInventoryReservation",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "listInventoryReservations",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "confirmSellerOrder",
+        "getSellerOrder",
+        "listInventoryReservations",
+        "searchInventoryStockPositions"
+      ],
+      "adapterCandidateIds": [
+        "confirmSellerOrder",
+        "getSellerOrder",
+        "listInventoryReservations",
+        "searchInventoryStockPositions"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "listInventoryReservations",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "searchInventoryStockPositions",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "confirmSellerOrder",
+        "getSellerOrder",
+        "searchInventoryStockMovements",
+        "searchInventoryStockPositions"
+      ],
+      "adapterCandidateIds": [
+        "confirmSellerOrder",
+        "getSellerOrder",
+        "searchInventoryStockMovements",
+        "searchInventoryStockPositions"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "searchInventoryStockPositions",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-06",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "cancelSellerOrder",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "getInventoryReservationEvents",
+        "getSellerOrderEvents"
+      ],
+      "adapterCandidateIds": [
+        "cancelSellerOrder",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "getInventoryReservationEvents",
+        "getSellerOrderEvents"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "cancelSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "fulfillSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getInventoryReservationEvents",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getSellerOrderEvents",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-07",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "cancelSellerOrder",
+        "confirmPickedLine",
+        "getSellerOrder",
+        "resolvePickingPhysical",
+        "startPickupBuyerChangeRecovery"
+      ],
+      "adapterCandidateIds": [
+        "cancelSellerOrder",
+        "confirmPickedLine",
+        "getSellerOrder",
+        "resolvePickingPhysical",
+        "startPickupBuyerChangeRecovery"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "cancelSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "confirmPickedLine",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "resolvePickingPhysical",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "startPickupBuyerChangeRecovery",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-08",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrder",
+        "previewPickupHandover"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrder",
+        "previewPickupHandover"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "fulfillSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "previewPickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-09",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrderEvents",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrderEvents",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "fulfillSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrderEvents",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-SAL-10",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "completePickupHandover",
+        "confirmPickedLine",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "rmIamRevokeWarehouseStaff",
+        "startPicking"
+      ],
+      "adapterCandidateIds": [
+        "completePickupHandover",
+        "confirmPickedLine",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "rmIamRevokeWarehouseStaff",
+        "startPicking"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "confirmPickedLine",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "fulfillSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "rmIamRevokeWarehouseStaff",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        },
+        {
+          "operationId": "startPicking",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-STO-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "createTenantStorefront",
+        "discoverTenantStorefront",
+        "pauseTenantStorefront",
+        "publishTenantStorefront",
+        "readTenantStorefront"
+      ],
+      "adapterCandidateIds": [
+        "createTenantStorefront",
+        "discoverTenantStorefront",
+        "pauseTenantStorefront",
+        "publishTenantStorefront",
+        "readTenantStorefront"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "createTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "discoverTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "pauseTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "publishTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-STO-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "createTenantStorefrontOffer",
+        "hideTenantStorefrontOffer",
+        "pauseTenantStorefrontOffer",
+        "publishTenantStorefrontOffer",
+        "readTenantStorefrontPriceHistory",
+        "searchTenantStorefrontOffers",
+        "updateTenantStorefrontPrice"
+      ],
+      "adapterCandidateIds": [
+        "createTenantStorefrontOffer",
+        "hideTenantStorefrontOffer",
+        "pauseTenantStorefrontOffer",
+        "publishTenantStorefrontOffer",
+        "readTenantStorefrontPriceHistory",
+        "searchTenantStorefrontOffers",
+        "updateTenantStorefrontPrice"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "createTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "hideTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "pauseTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "publishTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readTenantStorefrontPriceHistory",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "searchTenantStorefrontOffers",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "updateTenantStorefrontPrice",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-STO-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutQr",
+        "pauseTenantStorefront",
+        "publishTenantStorefrontOffer",
+        "rmIamRevokePermission"
+      ],
+      "adapterCandidateIds": [
+        "checkoutQr",
+        "pauseTenantStorefront",
+        "publishTenantStorefrontOffer",
+        "rmIamRevokePermission"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "pauseTenantStorefront",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "publishTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "rmIamRevokePermission",
+          "review": "review/iam/iam-organization-owner-policy-r1c4b.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-XD-01",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "acceptVersioned",
+        "completePickupHandover",
+        "confirmSellerOrder",
+        "createCatalogItem",
+        "createSellerManualOrder",
+        "createTenantStorefrontOffer",
+        "crmBuyerOrders",
+        "crmCreatepersons",
+        "crmInteractionCreate",
+        "inviteVersioned",
+        "publishTenantStorefrontOffer",
+        "receiveInventoryStock",
+        "rmIamCreateTenant",
+        "taskNativeFollowupCreate"
+      ],
+      "adapterCandidateIds": [
+        "acceptVersioned",
+        "completePickupHandover",
+        "confirmSellerOrder",
+        "createCatalogItem",
+        "createSellerManualOrder",
+        "createTenantStorefrontOffer",
+        "crmBuyerOrders",
+        "crmCreatepersons",
+        "crmInteractionCreate",
+        "inviteVersioned",
+        "publishTenantStorefrontOffer",
+        "receiveInventoryStock",
+        "rmIamCreateTenant",
+        "taskNativeFollowupCreate"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "acceptVersioned",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "createCatalogItem",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "createSellerManualOrder",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "createTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "crmBuyerOrders",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmCreatepersons",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "crmInteractionCreate",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "inviteVersioned",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "publishTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "receiveInventoryStock",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "rmIamCreateTenant",
+          "review": "review/iam/iam-organization-owner-policy-r1c5b.json"
+        },
+        {
+          "operationId": "taskNativeFollowupCreate",
+          "review": "review/global/tasks-radar-owner-policy-r2d2a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-XD-02",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "checkoutAcceptedQuote",
+        "checkoutQr",
+        "completePickupHandover",
+        "confirmSellerOrder",
+        "createBuyerReturn",
+        "inspectReturn",
+        "issuePickupProof",
+        "markPickingReady",
+        "postReturn",
+        "readPublicOffer",
+        "receiveReturn",
+        "submitProposal"
+      ],
+      "adapterCandidateIds": [
+        "checkoutAcceptedQuote",
+        "checkoutQr",
+        "completePickupHandover",
+        "confirmSellerOrder",
+        "createBuyerReturn",
+        "inspectReturn",
+        "issuePickupProof",
+        "markPickingReady",
+        "postReturn",
+        "readPublicOffer",
+        "receiveReturn",
+        "submitProposal"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "checkoutAcceptedQuote",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "checkoutQr",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        },
+        {
+          "operationId": "completePickupHandover",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "confirmSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "createBuyerReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "inspectReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "issuePickupProof",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "markPickingReady",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "postReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "readPublicOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "receiveReturn",
+          "review": "review/global/sales-recovery-owner-policy-r2d1c.json"
+        },
+        {
+          "operationId": "submitProposal",
+          "review": "review/global/residual-owner-policy-r2d3a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-XD-03",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmCustomerGet",
+        "getInventoryStockPosition",
+        "getSellerOrder",
+        "readBuyerOrderByQr",
+        "readNativeCustomerAttachment",
+        "readPublicImage",
+        "readTenantStorefrontOffer"
+      ],
+      "adapterCandidateIds": [
+        "crmCustomerGet",
+        "getInventoryStockPosition",
+        "getSellerOrder",
+        "readBuyerOrderByQr",
+        "readNativeCustomerAttachment",
+        "readPublicImage",
+        "readTenantStorefrontOffer"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmCustomerGet",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "getInventoryStockPosition",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readBuyerOrderByQr",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "readNativeCustomerAttachment",
+          "review": "review/global/files-owner-policy-r2d2b.json"
+        },
+        {
+          "operationId": "readPublicImage",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        },
+        {
+          "operationId": "readTenantStorefrontOffer",
+          "review": "review/commerce/catalog-storefront-owner-policy-r2b4a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-XD-04",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "historicalOperationIds": [
+        "crmLinkHistory",
+        "getInventoryReceipt",
+        "getInventoryTransfer",
+        "getSellerOrder",
+        "getSellerOrderEvents",
+        "searchInventoryStockMovements"
+      ],
+      "adapterCandidateIds": [
+        "crmLinkHistory",
+        "getInventoryReceipt",
+        "getInventoryTransfer",
+        "getSellerOrder",
+        "getSellerOrderEvents",
+        "searchInventoryStockMovements"
+      ],
+      "ownerReviewRefs": [
+        {
+          "operationId": "crmLinkHistory",
+          "review": "review/commerce/crm-owner-policy-r2b4b.json"
+        },
+        {
+          "operationId": "getInventoryReceipt",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getInventoryTransfer",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        },
+        {
+          "operationId": "getSellerOrder",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "getSellerOrderEvents",
+          "review": "review/global/sales-owner-policy-r2d1b.json"
+        },
+        {
+          "operationId": "searchInventoryStockMovements",
+          "review": "review/global/inventory-owner-policy-r2d1a.json"
+        }
+      ],
+      "status": "OWNER_SOURCE_CROSSWALK_AVAILABLE",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    },
+    {
+      "id": "CORE-XD-05",
+      "scope": "REQUIRED_FOR_MVP",
+      "kind": "TECHNICAL_EVIDENCE_GATE",
+      "historicalOperationIds": [],
+      "adapterCandidateIds": [],
+      "ownerReviewRefs": [],
+      "status": "NO_HTTP_ANCHOR_REVIEW_REQUIRED",
+      "semanticQualification": "OPEN",
+      "runtimeEvidence": "NOT_ASSERTED",
+      "admission": "HOLD",
+      "requiredReview": [
+        "Confirm scenario preconditions, authority, success and negative branches against normative BSR",
+        "Confirm transaction and business invariants, cross-domain state and concurrent failure behavior",
+        "Bind current exact-SHA execution evidence; no acceptance by association"
+      ]
+    }
+  ]
+}
