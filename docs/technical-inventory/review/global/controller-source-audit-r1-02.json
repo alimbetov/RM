@@ -1,0 +1,579 @@
+{
+  "schema": "RM-CONTROLLER-SOURCE-AUDIT/1",
+  "sourceSha": "cd39ce60d75998611ad1488890a49351cffb97c3",
+  "scope": "Known controllers sorted 16–30",
+  "status": "LEXICAL_SOURCE_CHECK",
+  "rows": [
+    {
+      "name": "kz.rm.evt.NativeNotificationController",
+      "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+      "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 30
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 37
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 41
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 45
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.files.CatalogGalleryController",
+      "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+      "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 31
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 35
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 40
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 44
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.files.EnterpriseMediaController",
+      "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+      "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 18
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 28
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 32
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 41
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 46
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 51
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.files.FileBinaryController",
+      "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+      "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 47
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 53
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 64
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 74
+        },
+        {
+          "annotation": "DeleteMapping",
+          "line": 81
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.files.FileMetadataController",
+      "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+      "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 8,
+      "requestMappingCount": 1,
+      "expectedRoutes": 8,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 41
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 46
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 51
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 62
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 69
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 78
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 83
+        },
+        {
+          "annotation": "DeleteMapping",
+          "line": 88
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.files.NativeReportController",
+      "path": "src/main/java/kz/rm/files/NativeReportController.java",
+      "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 22
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 40
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 48
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 53
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+      "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 48
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 55
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 62
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 67
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 72
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 77
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.fx.FxSellerPricingController",
+      "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+      "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 18
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 38
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 44
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 49
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 54
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 59
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.fx.OfficialCurrencyRateController",
+      "path": "src/main/java/kz/rm/fx/OfficialCurrencyRateController.java",
+      "blob": "6807813bffc4fdcdab053b246095ed317dc3921a",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 28
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.geo.KatoReferenceController",
+      "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+      "blob": "198282b5082892f49d72909654aebb6fa6002553",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 14
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 22
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 26
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 36
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.iam.IamAccessController",
+      "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+      "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 16
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 30
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 34
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 38
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 42
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 46
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.iam.IamAuthController",
+      "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+      "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 7,
+      "requestMappingCount": 1,
+      "expectedRoutes": 7,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 16
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 40
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 47
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 51
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 56
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 64
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 71
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 75
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.iam.IamEmployeeController",
+      "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+      "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 13
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 32
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 36
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 41
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 46
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.iam.IamInvitationCodeController",
+      "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+      "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 3,
+      "requestMappingCount": 1,
+      "expectedRoutes": 3,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 12
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 24
+        },
+        {
+          "annotation": "DeleteMapping",
+          "line": 29
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 34
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.iam.IamManagementController",
+      "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+      "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 11,
+      "requestMappingCount": 1,
+      "expectedRoutes": 11,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 11
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 28
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 32
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 36
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 42
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 48
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 55
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 63
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 71
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 75
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 80
+        }
+      ]
+    }
+  ]
+}
