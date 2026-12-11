@@ -20,10 +20,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Exact source and local reducer
+      - name: Exact source and frozen 70-case native regression
+        shell: bash
         run: |
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          node docs/frontend/r4-design/ux/workflow-simulator/engine.test.cjs
+          mkdir -p target/rm-ux-browser
+          lab=docs/frontend/r4-design/ux/workflow-simulator
+          {
+            git rev-parse HEAD
+            node --version
+            git ls-tree HEAD -- "$lab/engine.js" "$lab/warehouse-engine.js" "$lab/engine.test.cjs" "$lab/multi-warehouse.test.cjs" "$lab/multi-item-order.test.cjs" "$lab/physical-multi-item.test.cjs" "$lab/physical-lab.html" "$lab/physical-lab.js" "$lab/physical-browser-test.py"
+          } > target/rm-ux-browser/source-provenance.txt
+          total=0
+          for entry in engine.test.cjs:33 multi-warehouse.test.cjs:7 multi-item-order.test.cjs:10 physical-multi-item.test.cjs:20; do
+            suite="${entry%:*}"
+            expected="${entry##*:}"
+            node "$lab/$suite" | tee "target/rm-ux-browser/$suite.log"
+            actual=$(grep -c '^PASS ' "target/rm-ux-browser/$suite.log")
+            test "$actual" -eq "$expected"
+            total=$((total + actual))
+          done
+          test "$total" -eq 70
+          printf 'Native synthetic regression: %s/70 PASS\n' "$total" | tee target/rm-ux-browser/native-regression-summary.txt
           node --check docs/frontend/r4-design/ux/prototype/prototype.js
       - name: Install browser
         run: |
@@ -36,7 +55,14 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8090/docs/frontend/r4-design/ux/prototype/index.html >/dev/null && break; sleep 1; done
-          python docs/frontend/r4-design/ux/browser_qualification.py
+          legacy_rc=0
+          physical_rc=0
+          python docs/frontend/r4-design/ux/browser_qualification.py >target/rm-ux-browser/legacy-browser.log 2>&1 || legacy_rc=$?
+          cat target/rm-ux-browser/legacy-browser.log
+          python -u docs/frontend/r4-design/ux/workflow-simulator/physical-browser-test.py >target/rm-ux-browser/physical-browser.log 2>&1 || physical_rc=$?
+          cat target/rm-ux-browser/physical-browser.log
+          printf 'legacy=%s physical=%s\n' "$legacy_rc" "$physical_rc" | tee target/rm-ux-browser/browser-exit-status.txt
+          test "$legacy_rc" -eq 0 && test "$physical_rc" -eq 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
