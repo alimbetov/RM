@@ -1,0 +1,1682 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-ADAPTER-REVIEW/1",
+  "sourceSha": "94e0fc844e5d0031f5265e8c2e39a5c47ac35b89",
+  "scope": "R2C.3 — Autoorder, Bootstrap, FX, Geo, Events, Intelligence",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "counts": {
+    "controllers": 11,
+    "operations": 52,
+    "withInjectedCalls": 51,
+    "withAction": 35,
+    "withBsr": 7
+  },
+  "limitations": [
+    "Pinned controller blob and historical mapped handler; lexical injected call hints, not Java AST or transitive proof; page/action/BSR historical; no FAS or frontend promotion"
+  ],
+  "findings": [],
+  "operations": [
+    {
+      "key": "GET /api/v1/buyer/orders",
+      "operationId": "listBuyerOrders",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "history",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "AuthenticatedBuyerOrders#history",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P07.listBuyerOrders",
+          "pageId": "BUY-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-05",
+        "CORE-QR-04",
+        "CORE-QR-06",
+        "CORE-SAL-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/price-proposals",
+      "operationId": "listBuyerPriceProposals",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "proposalHistory",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 52,
+        "endLine": 56
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesPriceProposalService#buyerHistory"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P06.listBuyerPriceProposals",
+          "pageId": "BUY-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-QR-05"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}",
+      "operationId": "buyerProposalDetail",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "proposal",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 62,
+        "endLine": 64
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesPriceProposalService#buyerDetail"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P05.buyerProposalDetail",
+          "pageId": "BUY-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-QR-05",
+        "CORE-QR-06",
+        "CORE-QR-07"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/buyer/orders",
+      "operationId": "rmOidcBuyerOrderHistory",
+      "controller": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "handler": "ownOrders",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+        "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+        "startLine": 43,
+        "endLine": 47
+      },
+      "directInjectedCalls": [
+        "AuthenticatedBuyerOrders#history",
+        "OidcActorResolver#resolve"
+      ],
+      "transport": "OIDC_COMMERCIAL",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P07"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "ALTERNATE_TRANSPORT",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}",
+      "operationId": "rmOidcSellerOrderDetail",
+      "controller": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "handler": "sellerDetail",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+        "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+        "startLine": 50,
+        "endLine": 53
+      },
+      "directInjectedCalls": [
+        "AuthenticatedSalesQueries#detail",
+        "OidcActorResolver#resolve"
+      ],
+      "transport": "OIDC_COMMERCIAL",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "SAL-P02"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "ALTERNATE_TRANSPORT",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/events",
+      "operationId": "rmOidcSellerStatusHistory",
+      "controller": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "handler": "sellerStatusHistory",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+        "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+        "startLine": 56,
+        "endLine": 63
+      },
+      "directInjectedCalls": [
+        "AuthenticatedSalesQueries#history",
+        "OidcActorResolver#resolve"
+      ],
+      "transport": "OIDC_COMMERCIAL",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "SAL-P07"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "ALTERNATE_TRANSPORT",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/health",
+      "operationId": "rmPlatformHealth",
+      "controller": "kz.rm.bootstrap.HealthController",
+      "handler": "health",
+      "source": {
+        "path": "src/main/java/kz/rm/bootstrap/HealthController.java",
+        "blob": "82fd42a66e85e77d4261a6bcf9ccf28ef0262477",
+        "startLine": 12,
+        "endLine": 14
+      },
+      "directInjectedCalls": [],
+      "transport": "SYSTEM",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "SUPPORT_ONLY",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/fx/nbrk/{currency}",
+      "operationId": "getOfficialNbrkRate",
+      "controller": "kz.rm.fx.OfficialCurrencyRateController",
+      "handler": "latest",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/OfficialCurrencyRateController.java",
+        "blob": "6807813bffc4fdcdab053b246095ed317dc3921a",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "NbrkRateSnapshotReader#latest"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P03.getOfficialNbrkRate",
+          "pageId": "FX-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/fx/nbrk/{currency}/revisions",
+      "operationId": "listOfficialNbrkRateRevisions",
+      "controller": "kz.rm.fx.OfficialCurrencyRateController",
+      "handler": "revisions",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/OfficialCurrencyRateController.java",
+        "blob": "6807813bffc4fdcdab053b246095ed317dc3921a",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "NbrkRateSnapshotReader#revisions"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P03.listOfficialNbrkRateRevisions",
+          "pageId": "FX-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/regions",
+      "operationId": "rmKatoRegions",
+      "controller": "kz.rm.geo.KatoReferenceController",
+      "handler": "regions",
+      "source": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 23,
+        "endLine": 25
+      },
+      "directInjectedCalls": [
+        "KatoReferenceService#regions",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "SET-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "SET-P02.rmKatoRegions",
+          "pageId": "SET-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/territories",
+      "operationId": "rmKatoSearch",
+      "controller": "kz.rm.geo.KatoReferenceController",
+      "handler": "search",
+      "source": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 27,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "KatoReferenceService#search",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "SET-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "SET-P02.rmKatoSearch",
+          "pageId": "SET-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/territories/{code}",
+      "operationId": "rmKatoTerritory",
+      "controller": "kz.rm.geo.KatoReferenceController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 37,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "KatoReferenceService#get",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "SET-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "SET-P02.rmKatoTerritory",
+          "pageId": "SET-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/territories/{code}/ancestors",
+      "operationId": "rmKatoAncestors",
+      "controller": "kz.rm.geo.KatoReferenceController",
+      "handler": "ancestors",
+      "source": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "KatoReferenceService#ancestors",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "SET-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "SET-P02.rmKatoAncestors",
+          "pageId": "SET-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies",
+      "operationId": "rmEvtPolicyList",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 48,
+        "endLine": 51
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeList",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}",
+      "operationId": "rmEvtPolicyGet",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 53,
+        "endLine": 57
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeCurrent",
+        "EventPolicyService#nativeGet",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/history",
+      "operationId": "rmEvtPolicyHistory",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "history",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 71,
+        "endLine": 74
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeHistory",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies/catalog",
+      "operationId": "rmEvtPolicyCatalog",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "catalog",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 42,
+        "endLine": 46
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeCatalog",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/auto/activations",
+      "operationId": "listFxAutoActivations",
+      "controller": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "handler": "activations",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 56,
+        "endLine": 60
+      },
+      "directInjectedCalls": [
+        "FxAutoGovernanceQueries#activations",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P09.listFxAutoActivations",
+          "pageId": "FX-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/auto/policy-revisions",
+      "operationId": "listFxAutoOwnDrafts",
+      "controller": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "handler": "drafts",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 49,
+        "endLine": 53
+      },
+      "directInjectedCalls": [
+        "FxAutoGovernanceQueries#drafts",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P09.listFxAutoOwnDrafts",
+          "pageId": "FX-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/calculations",
+      "operationId": "listFxSellerCalculations",
+      "controller": "kz.rm.fx.FxSellerPricingController",
+      "handler": "history",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 39,
+        "endLine": 42
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SkuFxSellerApprovalService#history"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P08.listFxSellerCalculations",
+          "pageId": "FX-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/fx/offers/{offerId}/configuration",
+      "operationId": "getFxSellerConfiguration",
+      "controller": "kz.rm.fx.FxSellerPricingController",
+      "handler": "configuration",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SkuFxSellerApprovalService#configuration"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P04.getFxSellerConfiguration",
+          "pageId": "FX-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/abc-xyz",
+      "operationId": "rmIntAbcXyz",
+      "controller": "kz.rm.intelligence.IntelligenceController",
+      "handler": "abcXyz",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 126,
+        "endLine": 131
+      },
+      "directInjectedCalls": [
+        "AuthorizedAbcXyzService#read",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P04.rmIntAbcXyz",
+          "pageId": "INT-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/notifications",
+      "operationId": "listNotifications",
+      "controller": "kz.rm.evt.NativeNotificationController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 31,
+        "endLine": 36
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "NTF-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "NTF-P01.listNotifications",
+          "pageId": "NTF-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/notifications/{notificationId}",
+      "operationId": "getNotification",
+      "controller": "kz.rm.evt.NativeNotificationController",
+      "handler": "detail",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "NTF-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "NTF-P03.getNotification",
+          "pageId": "NTF-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/notifications/unread-count",
+      "operationId": "countUnreadNotifications",
+      "controller": "kz.rm.evt.NativeNotificationController",
+      "handler": "unread",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "NTF-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "NTF-P02.countUnreadNotifications",
+          "pageId": "NTF-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/jobs",
+      "operationId": "rmReportJobs",
+      "controller": "kz.rm.intelligence.NativeReportJobController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 43,
+        "endLine": 46
+      },
+      "directInjectedCalls": [
+        "NativeReportRequestService#list",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}",
+      "operationId": "rmReportJobDetail",
+      "controller": "kz.rm.intelligence.NativeReportJobController",
+      "handler": "detail",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "NativeReportRequestService#detail",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/templates",
+      "operationId": "rmReportTemplates",
+      "controller": "kz.rm.intelligence.NativeReportJobController",
+      "handler": "templates",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "directInjectedCalls": [
+        "NativeReportRequestService#templates",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/checkout/qr",
+      "operationId": "checkoutQr",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "checkout",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "PublishedQrCheckoutService#checkoutVerified"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P03.checkoutQr",
+          "pageId": "BUY-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FX-01",
+        "CORE-CAT-02",
+        "CORE-IAM-05",
+        "CORE-QR-01",
+        "CORE-QR-04",
+        "CORE-SAL-01",
+        "CORE-SAL-02",
+        "CORE-STO-03",
+        "CORE-XD-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/price-proposals",
+      "operationId": "submitProposal",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "propose",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesPriceProposalService#submit"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P04.submitProposal",
+          "pageId": "BUY-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-QR-05",
+        "CORE-XD-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}/respond",
+      "operationId": "buyerRespond",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "respond",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SalesPriceProposalService#buyerRespond"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P05.buyerRespond",
+          "pageId": "BUY-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-QR-05",
+        "CORE-QR-07"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/quotes/{quoteId}/checkout",
+      "operationId": "checkoutAcceptedQuote",
+      "controller": "kz.rm.autoorder.BuyerCheckoutController",
+      "handler": "quote",
+      "source": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 47,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "AutoOrderService#checkoutAcceptedQuote",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "BUY-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "BUY-P03.checkoutAcceptedQuote",
+          "pageId": "BUY-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-QR-06",
+        "CORE-QR-07",
+        "CORE-XD-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/evt/policies",
+      "operationId": "rmEvtPolicyCreate",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 60,
+        "endLine": 63
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeCreate",
+        "NativeSessionService#withActorAndAccounts"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/preview",
+      "operationId": "rmEvtPolicyPreview",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "preview",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 82,
+        "endLine": 87
+      },
+      "directInjectedCalls": [
+        "AuthorizedPlacedPreviewService#nativePreviewStored",
+        "NativeSessionService#withActorAndAccounts"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/approvals",
+      "operationId": "approveFxAutoDraft",
+      "controller": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "handler": "approve",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 68,
+        "endLine": 70
+      },
+      "directInjectedCalls": [
+        "FxAutoDraftApprovalService#approve",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P09.approveFxAutoDraft",
+          "pageId": "FX-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/policy-revisions",
+      "operationId": "createFxAutoPolicyRevision",
+      "controller": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "handler": "draft",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 63,
+        "endLine": 65
+      },
+      "directInjectedCalls": [
+        "FxAutoPolicyEnrollmentService#createPolicyRevision",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P09.createFxAutoPolicyRevision",
+          "pageId": "FX-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/revocations",
+      "operationId": "revokeFxAutoConsent",
+      "controller": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "handler": "revoke",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 73,
+        "endLine": 75
+      },
+      "directInjectedCalls": [
+        "FxAutoConsentRevocationService#revoke",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P09.revokeFxAutoConsent",
+          "pageId": "FX-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/auto/simulations",
+      "operationId": "simulateFxAutoPolicy",
+      "controller": "kz.rm.fx.auto.FxAutoGovernanceController",
+      "handler": "simulate",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/auto/FxAutoGovernanceController.java",
+        "blob": "b540637d1402063f1c9a850763e582efaf1bf7ba",
+        "startLine": 78,
+        "endLine": 80
+      },
+      "directInjectedCalls": [
+        "FxAutoPersistentDryRunService#simulate",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P09.simulateFxAutoPolicy",
+          "pageId": "FX-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/calculations",
+      "operationId": "calculateFxSellerPrice",
+      "controller": "kz.rm.fx.FxSellerPricingController",
+      "handler": "calculate",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SkuFxSellerApprovalService#calculate"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P06.calculateFxSellerPrice",
+          "pageId": "FX-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/fx/calculations/{calculationId}/decision",
+      "operationId": "decideFxSellerPrice",
+      "controller": "kz.rm.fx.FxSellerPricingController",
+      "handler": "decide",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 60,
+        "endLine": 62
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SkuFxSellerApprovalService#decide"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P07.decideFxSellerPrice",
+          "pageId": "FX-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/conclusions/factors",
+      "operationId": "rmIntConclusionFactors",
+      "controller": "kz.rm.intelligence.IntelligenceController",
+      "handler": "factors",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 119,
+        "endLine": 124
+      },
+      "directInjectedCalls": [
+        "BusinessConclusionService#concludeFactors",
+        "NativeSessionService#withActorReadCommitted"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P10.rmIntConclusionFactors",
+          "pageId": "INT-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/conclusions/pattern",
+      "operationId": "rmIntConclusionPattern",
+      "controller": "kz.rm.intelligence.IntelligenceController",
+      "handler": "pattern",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 110,
+        "endLine": 116
+      },
+      "directInjectedCalls": [
+        "BusinessConclusionService#concludePattern",
+        "NativeSessionService#withActorReadCommitted"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P10.rmIntConclusionPattern",
+          "pageId": "INT-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/metrics/dashboard",
+      "operationId": "rmIntMetricDashboard",
+      "controller": "kz.rm.intelligence.IntelligenceController",
+      "handler": "dashboard",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 56,
+        "endLine": 66
+      },
+      "directInjectedCalls": [
+        "AuthorizedAnalyticalReadService#readMetricWindows",
+        "NativeSessionService#withActorReadCommitted"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P01.rmIntMetricDashboard",
+          "pageId": "INT-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/metrics/query",
+      "operationId": "rmIntMetricQuery",
+      "controller": "kz.rm.intelligence.IntelligenceController",
+      "handler": "metric",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 91,
+        "endLine": 95
+      },
+      "directInjectedCalls": [
+        "AuthorizedAnalyticalReadService#read",
+        "NativeSessionService#withActorReadCommitted"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P08.rmIntMetricQuery",
+          "pageId": "INT-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/intelligence/metrics/window",
+      "operationId": "rmIntMetricWindow",
+      "controller": "kz.rm.intelligence.IntelligenceController",
+      "handler": "window",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/IntelligenceController.java",
+        "blob": "522ff84c26ccbfbd020463ac4686257dbe56eff2",
+        "startLine": 98,
+        "endLine": 107
+      },
+      "directInjectedCalls": [
+        "AuthorizedAnalyticalReadService#readWindow",
+        "NativeSessionService#withActorReadCommitted"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "INT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "INT-P09.rmIntMetricWindow",
+          "pageId": "INT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/notifications/{notificationId}/read",
+      "operationId": "markNotificationRead",
+      "controller": "kz.rm.evt.NativeNotificationController",
+      "handler": "read",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "NTF-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "NTF-P04.markNotificationRead",
+          "pageId": "NTF-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/reports/jobs",
+      "operationId": "rmReportJobRegister",
+      "controller": "kz.rm.intelligence.NativeReportJobController",
+      "handler": "register",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 36,
+        "endLine": 41
+      },
+      "directInjectedCalls": [
+        "NativeReportRequestService#register",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/reports/jobs/{instanceId}/retry",
+      "operationId": "rmReportJobRetry",
+      "controller": "kz.rm.intelligence.NativeReportJobController",
+      "handler": "retry",
+      "source": {
+        "path": "src/main/java/kz/rm/intelligence/NativeReportJobController.java",
+        "blob": "7c1d5d2708972b91e30bdf91c51b7826de649cc1",
+        "startLine": 52,
+        "endLine": 54
+      },
+      "directInjectedCalls": [
+        "NativeReportRequestService#retry",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}",
+      "operationId": "rmEvtPolicyRevise",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "revise",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 65,
+        "endLine": 69
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeRevise",
+        "NativeSessionService#withActorAndAccounts"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/state",
+      "operationId": "rmEvtPolicyTransition",
+      "controller": "kz.rm.evt.NativeEventPolicyController",
+      "handler": "transition",
+      "source": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 76,
+        "endLine": 80
+      },
+      "directInjectedCalls": [
+        "EventPolicyService#nativeTransition",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "STAGED_HOLD",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "STAGED_HOLD",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/guardrails",
+      "operationId": "configureFxSellerGuardrail",
+      "controller": "kz.rm.fx.FxSellerPricingController",
+      "handler": "guardrails",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SkuFxSellerApprovalService#configureGuardrails"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P05.configureFxSellerGuardrail",
+          "pageId": "FX-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/fx/offers/{offerId}/policy",
+      "operationId": "configureFxSellerPolicy",
+      "controller": "kz.rm.fx.FxSellerPricingController",
+      "handler": "policy",
+      "source": {
+        "path": "src/main/java/kz/rm/fx/FxSellerPricingController.java",
+        "blob": "acf6c9062ab2f7662c7bfca451e1abb9a4282925",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SkuFxSellerApprovalService#configure"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P04.configureFxSellerPolicy",
+          "pageId": "FX-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
