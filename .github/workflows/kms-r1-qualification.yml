@@ -100,7 +100,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Verify unified producer inventory and manifest self-tests
         if: matrix.shard == 'serial'
         run: |
