@@ -91,3 +91,30 @@ Expected candidate counts: disabled 1, native EVT 370, public communications 5, 
 At observation of baseline SHA 2f2cb34d14ec721e1206b0d1a9e62938ac2dbd8e: 18 queued, 7 cancelled; Domain Security (48792674653) and Exact-SHA Admission (48792674478) cancelled, QR-07 (48792674496) queued. All three inspected artifact lists empty. This is not a statement about subsequent SHA workflow conclusions. Actual runtime artifacts accepted: 0. Java/Jackson/OpenAPI/TypeScript parity not qualified.
 
 Feature Freeze ACTIVE; production HOLD; canonical FAS 106 unchanged, frontend disabled. Next: execute and publish exact-SHA profile exports, reconcile actual route/type/chain data, normalize 133 narrative permission entries and resolve conditional branches, actual transitive Java/transaction/repository/SQL graph, independent BSR semantic and evidence qualification.
+
+
+## INV-R3.4B–C / API completeness independent source audit / AST foundation
+
+- [Controller source audit](checkpoints/controller-source-audit-r1.json): independently fetched all 73 indexed controller blobs at cd39ce60d75998611ad1488890a49351cffb97c3; 391 verb annotations, zero blob/count/name-presence mismatches. Five immutable source slices are linked in the checkpoint. This is not full-tree discovery or exact Spring mapping resolution.
+- [Residual permission normalization](review/global/permission-normalization-r3.4b.json): 133/133 earlier narrative entries structurally represented with original predicates retained; 69 explicit enum candidates, 43 role records, seven conditional records. [Global permission impact v2](snapshots/global-permission-impact-index-r3.4c.json): 391 operations, 59 subject-qualified keys, 454 edges, 87 conditional records across 77 operations, 43 additional role edges, 0 unknown enum candidates. 295 operations have explicit enum candidates; remaining 96 are not inferred public. Full effective policy remains open.
+- Java Compiler Tree API scanner `scripts/qualification/RmInventoryAst.java`: parse-only method declarations, annotations, call/reference hints and literal SQL table references with method and line. Exact committed blob 91e1845134a969770bd7934d7982c2a5f423cca9 was executed using JDK 21 on a synthetic controller with overloads and SQL. Invalid Java rejected with no inventory stdout. Full RM source tree has not been executed here. AST reconciliation pure logic exercised on three synthetic cases: matching known controller, extra controller, missing mapping. No resolved invocation/SQL/AOP claim.
+
+On a clean exact-SHA checkout:
+```sh
+node scripts/qualification/rm_inventory.mjs collect --ref HEAD --compact > /tmp/rm-current.json
+java scripts/qualification/RmInventoryAst.java src/main/java > /tmp/rm-java-ast.tsv
+node scripts/qualification/rm_inventory_ast_check.mjs /tmp/rm-current.json /tmp/rm-java-ast.tsv
+```
+
+### R1A.4-RQ — structural context suite and strict full-union verification
+
+All eight candidate contexts now have standalone opt-in classes in `TechnicalInventoryProfileTestBase.java`, including three structural counterparts of the existing business qualification tests. No default workflow or production setting changed. On a clean exact-SHA checkout, with the established test datasource/environment and fresh target output, run:
+```sh
+mvn -Drm.inventory.profiles=true '-Dtest=TechnicalInventory*ProfileTest' test
+node scripts/qualification/rm_inventory_runtime_full.mjs /tmp/rm-current.json \
+  docs/technical-inventory/checkpoints/runtime-profile-plan-r1a4.json \
+  target/rm-technical-inventory/{disabled,native-storefront,native-report-management,native-evt-management,public-communications,oidc-commercial,oidc-binary,combined-all}.json
+```
+The stricter verifier checks the eight names, exact planned flag matrices and expected route keys, then invokes the existing runtime core (including exact SHA, handler, type roots and security chain shape). Synthetic positive union 391/391 and five negative cases (missing/duplicate context, wrong flags, missing route, wrong SHA) executed in connector JavaScript. No actual RM Maven/Spring run, provenance acceptance, wire parity or functional FAS claim. Keep separate business suite evidence. Source SHA cd39ce60d75998611ad1488890a49351cffb97c3 Domain Security and Exact-SHA Admission runs were cancelled at latest inspection; no fresh runtime exports accepted.
+
+Feature Freeze ACTIVE; canonical FAS 106 unchanged; production HOLD; no new frontend admission.
