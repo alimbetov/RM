@@ -1,0 +1,2236 @@
+{
+  "sourceBlob": "4be60ac5a9ec8a79db6f3f89769dcab0bc9100f8",
+  "workspaces": [
+    {
+      "id": "WP-01",
+      "label": "Владелец"
+    },
+    {
+      "id": "WP-02",
+      "label": "Руководитель"
+    },
+    {
+      "id": "WP-03",
+      "label": "CRM-менеджер"
+    },
+    {
+      "id": "WP-04",
+      "label": "Продажи"
+    },
+    {
+      "id": "WP-05",
+      "label": "Каталог"
+    },
+    {
+      "id": "WP-06",
+      "label": "Руководитель склада"
+    },
+    {
+      "id": "WP-07",
+      "label": "Оператор склада"
+    },
+    {
+      "id": "WP-08",
+      "label": "Комплектовщик"
+    },
+    {
+      "id": "WP-09",
+      "label": "Выдача"
+    },
+    {
+      "id": "WP-10",
+      "label": "Возвраты"
+    },
+    {
+      "id": "WP-11",
+      "label": "Аналитик"
+    },
+    {
+      "id": "WP-12",
+      "label": "Покупатель"
+    },
+    {
+      "id": "WP-13",
+      "label": "Администратор платформы"
+    }
+  ],
+  "pages": [
+    {
+      "id": "IAM-P01",
+      "title": "Вход",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P02",
+      "title": "Регистрация",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-12"
+      ]
+    },
+    {
+      "id": "IAM-P03",
+      "title": "Подтверждение email",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-12"
+      ]
+    },
+    {
+      "id": "IAM-P04",
+      "title": "Восстановление пароля",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P05",
+      "title": "Выбор предприятия",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P06",
+      "title": "Создание предприятия",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "IAM-P07",
+      "title": "Профиль",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P08",
+      "title": "Изменение email",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P09",
+      "title": "Безопасность",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P10",
+      "title": "Сессии",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P11",
+      "title": "Входящие приглашения",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "IAM-P12",
+      "title": "Удаление аккаунта",
+      "module": "IAM",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "ORG-P01",
+      "title": "Профиль предприятия",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ORG-P02",
+      "title": "Структура",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P03",
+      "title": "Подразделения",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P04",
+      "title": "Торговые точки",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-05"
+      ]
+    },
+    {
+      "id": "ORG-P05",
+      "title": "Склады",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "ORG-P06",
+      "title": "Сотрудники",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P07",
+      "title": "Карточка сотрудника",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P08",
+      "title": "Приглашение",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P09",
+      "title": "Исходящие приглашения",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P10",
+      "title": "Роли",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ORG-P11",
+      "title": "Матрица полномочий",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ORG-P12",
+      "title": "Эффективный доступ",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P13",
+      "title": "Руководители",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P14",
+      "title": "Складские назначения",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "ORG-P15",
+      "title": "Приостановка",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P16",
+      "title": "Увольнение",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ORG-P17",
+      "title": "Responsibility recovery",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "ORG-P18",
+      "title": "Rehire",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ORG-P19",
+      "title": "Передача владения",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ORG-P20",
+      "title": "Административный аудит",
+      "module": "ORG",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "SET-P01",
+      "title": "Общие настройки",
+      "module": "SET",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "SET-P02",
+      "title": "География",
+      "module": "SET",
+      "workplaces": [
+        "WP-01",
+        "WP-03",
+        "WP-05"
+      ]
+    },
+    {
+      "id": "SET-P03",
+      "title": "Справочники",
+      "module": "SET",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "SET-P04",
+      "title": "Аудит",
+      "module": "SET",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "SET-P05",
+      "title": "Безопасность",
+      "module": "SET",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "ADM-P01",
+      "title": "Администрирование",
+      "module": "ADM",
+      "workplaces": [
+        "WP-13"
+      ]
+    },
+    {
+      "id": "RAD-P01",
+      "title": "Персональный рабочий стол",
+      "module": "RAD",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "RAD-P02",
+      "title": "Рабочий стол руководителя",
+      "module": "RAD",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RAD-P03",
+      "title": "Мой календарь",
+      "module": "RAD",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "RAD-P04",
+      "title": "Календарь команды",
+      "module": "RAD",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RAD-P05",
+      "title": "Мои просрочки",
+      "module": "RAD",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "RAD-P06",
+      "title": "Просрочки команды",
+      "module": "RAD",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RAD-P07",
+      "title": "Timing",
+      "module": "RAD",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "RAD-P08",
+      "title": "Управленческие отклонения",
+      "module": "RAD",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RAD-P09",
+      "title": "Контроль устранения",
+      "module": "RAD",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "TSK-P01",
+      "title": "Мои задачи",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P02",
+      "title": "Доска",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P03",
+      "title": "Создание",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P04",
+      "title": "Карточка",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P05",
+      "title": "Выполнение",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P06",
+      "title": "Срок",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P07",
+      "title": "Переназначение",
+      "module": "TSK",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "TSK-P08",
+      "title": "Очередь руководителя",
+      "module": "TSK",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "TSK-P09",
+      "title": "История",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P10",
+      "title": "Отмена/архив",
+      "module": "TSK",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "TSK-P11",
+      "title": "CRM-задачи",
+      "module": "TSK",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "TSK-P12",
+      "title": "Recovery",
+      "module": "TSK",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "CRM-P01",
+      "title": "Клиенты",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "CRM-P02",
+      "title": "Физлицо",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P03",
+      "title": "Юрлицо",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P04",
+      "title": "Customer 360",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "CRM-P05",
+      "title": "Контакты",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P06",
+      "title": "Категории",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P07",
+      "title": "Договоры",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P08",
+      "title": "Карточка договора",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P09",
+      "title": "Взаимодействия",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P10",
+      "title": "Follow-up",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P11",
+      "title": "Задачи клиента",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P12",
+      "title": "Заказы клиента",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "CRM-P13",
+      "title": "Документы",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P14",
+      "title": "Buyer link",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P15",
+      "title": "Спорные связи",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "CRM-P16",
+      "title": "Согласия",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "CRM-P17",
+      "title": "История клиента",
+      "module": "CRM",
+      "workplaces": [
+        "WP-03",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "CRM-P18",
+      "title": "Recovery",
+      "module": "CRM",
+      "workplaces": [
+        "WP-02"
+      ]
+    },
+    {
+      "id": "CAT-P01",
+      "title": "Каталог",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "CAT-P02",
+      "title": "Дерево групп",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P03",
+      "title": "Товар",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P04",
+      "title": "Услуга",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P05",
+      "title": "Карточка позиции",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "CAT-P06",
+      "title": "Характеристики/переводы",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P07",
+      "title": "Цены",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P08",
+      "title": "Группа",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P09",
+      "title": "Галерея",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P10",
+      "title": "Lifecycle",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P11",
+      "title": "История",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "CAT-P12",
+      "title": "Остатки",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "CAT-P13",
+      "title": "Предложения",
+      "module": "CAT",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FIL-P01",
+      "title": "Медиатека",
+      "module": "FIL",
+      "workplaces": [
+        "WP-05",
+        "WP-03"
+      ]
+    },
+    {
+      "id": "FIL-P02",
+      "title": "Карточка файла",
+      "module": "FIL",
+      "workplaces": [
+        "WP-05",
+        "WP-03"
+      ]
+    },
+    {
+      "id": "FIL-P03",
+      "title": "Безопасная загрузка",
+      "module": "FIL",
+      "workplaces": [
+        "WP-05",
+        "WP-03"
+      ]
+    },
+    {
+      "id": "FIL-P04",
+      "title": "Удаление",
+      "module": "FIL",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FIL-P05",
+      "title": "Аватары",
+      "module": "FIL",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "FIL-P06",
+      "title": "CRM attachments",
+      "module": "FIL",
+      "workplaces": [
+        "WP-03"
+      ]
+    },
+    {
+      "id": "STO-P01",
+      "title": "Управление витриной",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P02",
+      "title": "Создание",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P03",
+      "title": "Lifecycle",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P04",
+      "title": "Предложения",
+      "module": "STO",
+      "workplaces": [
+        "WP-05",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "STO-P05",
+      "title": "Создание предложения",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P06",
+      "title": "Карточка",
+      "module": "STO",
+      "workplaces": [
+        "WP-05",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "STO-P07",
+      "title": "Цена",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P08",
+      "title": "История цен",
+      "module": "STO",
+      "workplaces": [
+        "WP-05",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "STO-P09",
+      "title": "Коммерческий контекст",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P10",
+      "title": "Публикация",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P11",
+      "title": "QR",
+      "module": "STO",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "STO-P12",
+      "title": "Публичный preview",
+      "module": "STO",
+      "workplaces": [
+        "WP-05",
+        "WP-12"
+      ]
+    },
+    {
+      "id": "SAL-P01",
+      "title": "Заказы",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "SAL-P02",
+      "title": "Карточка",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "SAL-P03",
+      "title": "Ручной заказ",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P04",
+      "title": "Подтверждение",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P05",
+      "title": "Отмена",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P06",
+      "title": "Исполнение",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P07",
+      "title": "История",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "SAL-P08",
+      "title": "QR заказа",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P09",
+      "title": "Переговоры",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P10",
+      "title": "Карточка переговоров",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P11",
+      "title": "Согласование",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04"
+      ]
+    },
+    {
+      "id": "SAL-P12",
+      "title": "CRM-связь",
+      "module": "SAL",
+      "workplaces": [
+        "WP-04",
+        "WP-03"
+      ]
+    },
+    {
+      "id": "FX-P01",
+      "title": "Валютная политика",
+      "module": "FX",
+      "workplaces": [
+        "WP-01",
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FX-P02",
+      "title": "Валюты",
+      "module": "FX",
+      "workplaces": [
+        "WP-01",
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FX-P03",
+      "title": "Курсы",
+      "module": "FX",
+      "workplaces": [
+        "WP-05",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "FX-P04",
+      "title": "Политика предложения",
+      "module": "FX",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FX-P05",
+      "title": "Ограничения цены",
+      "module": "FX",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FX-P06",
+      "title": "Расчёт",
+      "module": "FX",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FX-P07",
+      "title": "Решение",
+      "module": "FX",
+      "workplaces": [
+        "WP-05"
+      ]
+    },
+    {
+      "id": "FX-P08",
+      "title": "История решений",
+      "module": "FX",
+      "workplaces": [
+        "WP-05",
+        "WP-11"
+      ]
+    },
+    {
+      "id": "FX-P09",
+      "title": "Governance",
+      "module": "FX",
+      "workplaces": [
+        "WP-01",
+        "WP-05"
+      ]
+    },
+    {
+      "id": "BUY-P01",
+      "title": "Публичная карточка",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P02",
+      "title": "Авторизация",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P03",
+      "title": "Checkout",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P04",
+      "title": "Предложение цены",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P05",
+      "title": "Переговоры",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P06",
+      "title": "Мои переговоры",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P07",
+      "title": "Мои заказы",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P08",
+      "title": "Карточка",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P09",
+      "title": "QR получения",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P10",
+      "title": "Proof выдачи",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P11",
+      "title": "Изменение заказа",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P12",
+      "title": "Возврат",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P13",
+      "title": "Мои возвраты",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P14",
+      "title": "Карточка возврата",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P15",
+      "title": "Proof возврата",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P16",
+      "title": "Связи с предприятиями",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "BUY-P17",
+      "title": "Профиль",
+      "module": "BUY",
+      "workplaces": [
+        "WP-12"
+      ]
+    },
+    {
+      "id": "INV-P01",
+      "title": "Остатки",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P02",
+      "title": "Позиция",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P03",
+      "title": "Движения",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P04",
+      "title": "Приход",
+      "module": "INV",
+      "workplaces": [
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P05",
+      "title": "Реестр приходов",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P06",
+      "title": "Карточка прихода",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P07",
+      "title": "Перемещение",
+      "module": "INV",
+      "workplaces": [
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P08",
+      "title": "Реестр перемещений",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P09",
+      "title": "Карточка перемещения",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P10",
+      "title": "Корректировка",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P11",
+      "title": "Списание",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P12",
+      "title": "Реестр документов",
+      "module": "INV",
+      "workplaces": [
+        "WP-06"
+      ]
+    },
+    {
+      "id": "INV-P13",
+      "title": "Инвентаризация",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P14",
+      "title": "Пересчёт",
+      "module": "INV",
+      "workplaces": [
+        "WP-07"
+      ]
+    },
+    {
+      "id": "INV-P15",
+      "title": "Завершение",
+      "module": "INV",
+      "workplaces": [
+        "WP-06"
+      ]
+    },
+    {
+      "id": "INV-P16",
+      "title": "Резервы",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "INV-P17",
+      "title": "Сверка",
+      "module": "INV",
+      "workplaces": [
+        "WP-06"
+      ]
+    },
+    {
+      "id": "INV-P18",
+      "title": "Запуски сверки",
+      "module": "INV",
+      "workplaces": [
+        "WP-06"
+      ]
+    },
+    {
+      "id": "INV-P19",
+      "title": "Карантин",
+      "module": "INV",
+      "workplaces": [
+        "WP-06",
+        "WP-10"
+      ]
+    },
+    {
+      "id": "INV-P20",
+      "title": "Настройки",
+      "module": "INV",
+      "workplaces": [
+        "WP-01",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "PCK-P01",
+      "title": "Очередь склада",
+      "module": "PCK",
+      "workplaces": [
+        "WP-06",
+        "WP-08"
+      ]
+    },
+    {
+      "id": "PCK-P02",
+      "title": "Назначение",
+      "module": "PCK",
+      "workplaces": [
+        "WP-06"
+      ]
+    },
+    {
+      "id": "PCK-P03",
+      "title": "Карточка",
+      "module": "PCK",
+      "workplaces": [
+        "WP-08",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "PCK-P04",
+      "title": "Выполнение",
+      "module": "PCK",
+      "workplaces": [
+        "WP-08"
+      ]
+    },
+    {
+      "id": "PCK-P05",
+      "title": "Проблема",
+      "module": "PCK",
+      "workplaces": [
+        "WP-08"
+      ]
+    },
+    {
+      "id": "PCK-P06",
+      "title": "Разрешение",
+      "module": "PCK",
+      "workplaces": [
+        "WP-06",
+        "WP-08"
+      ]
+    },
+    {
+      "id": "PCK-P07",
+      "title": "Buyer-change",
+      "module": "PCK",
+      "workplaces": [
+        "WP-06",
+        "WP-08"
+      ]
+    },
+    {
+      "id": "PCK-P08",
+      "title": "Recovery",
+      "module": "PCK",
+      "workplaces": [
+        "WP-06"
+      ]
+    },
+    {
+      "id": "HND-P01",
+      "title": "Поиск готового заказа",
+      "module": "HND",
+      "workplaces": [
+        "WP-09"
+      ]
+    },
+    {
+      "id": "HND-P02",
+      "title": "Проверка",
+      "module": "HND",
+      "workplaces": [
+        "WP-09"
+      ]
+    },
+    {
+      "id": "HND-P03",
+      "title": "Выдача",
+      "module": "HND",
+      "workplaces": [
+        "WP-09"
+      ]
+    },
+    {
+      "id": "HND-P04",
+      "title": "Результат",
+      "module": "HND",
+      "workplaces": [
+        "WP-09"
+      ]
+    },
+    {
+      "id": "HND-P05",
+      "title": "Неявка",
+      "module": "HND",
+      "workplaces": [
+        "WP-09",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "HND-P06",
+      "title": "Изменение заказа",
+      "module": "HND",
+      "workplaces": [
+        "WP-09",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "HND-P07",
+      "title": "Обратная комплектация",
+      "module": "HND",
+      "workplaces": [
+        "WP-09",
+        "WP-08",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "RET-P01",
+      "title": "Реестр",
+      "module": "RET",
+      "workplaces": [
+        "WP-04",
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P02",
+      "title": "Карточка",
+      "module": "RET",
+      "workplaces": [
+        "WP-04",
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P03",
+      "title": "Рассмотрение",
+      "module": "RET",
+      "workplaces": [
+        "WP-04",
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P04",
+      "title": "Решение",
+      "module": "RET",
+      "workplaces": [
+        "WP-04",
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P05",
+      "title": "Очередь склада",
+      "module": "RET",
+      "workplaces": [
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P06",
+      "title": "Приём",
+      "module": "RET",
+      "workplaces": [
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P07",
+      "title": "Инспекция",
+      "module": "RET",
+      "workplaces": [
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P08",
+      "title": "Отражение",
+      "module": "RET",
+      "workplaces": [
+        "WP-10"
+      ]
+    },
+    {
+      "id": "RET-P09",
+      "title": "Карантин",
+      "module": "RET",
+      "workplaces": [
+        "WP-10",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "RET-P10",
+      "title": "Разрешение карантина",
+      "module": "RET",
+      "workplaces": [
+        "WP-10",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "RET-P11",
+      "title": "История",
+      "module": "RET",
+      "workplaces": [
+        "WP-04",
+        "WP-10"
+      ]
+    },
+    {
+      "id": "INT-P01",
+      "title": "Обзор",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "INT-P02",
+      "title": "Продажи",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-04"
+      ]
+    },
+    {
+      "id": "INT-P03",
+      "title": "Ассортимент",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-05"
+      ]
+    },
+    {
+      "id": "INT-P04",
+      "title": "ABC/XYZ",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "INT-P05",
+      "title": "Доступность",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-06"
+      ]
+    },
+    {
+      "id": "INT-P06",
+      "title": "Клиентская аналитика",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-03"
+      ]
+    },
+    {
+      "id": "INT-P07",
+      "title": "Эффективность сотрудников",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "INT-P08",
+      "title": "Детализация",
+      "module": "INT",
+      "workplaces": [
+        "WP-11"
+      ]
+    },
+    {
+      "id": "INT-P09",
+      "title": "История",
+      "module": "INT",
+      "workplaces": [
+        "WP-11"
+      ]
+    },
+    {
+      "id": "INT-P10",
+      "title": "Интерпретация",
+      "module": "INT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RPT-P01",
+      "title": "Каталог отчётов",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RPT-P02",
+      "title": "Карточка",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RPT-P03",
+      "title": "XLSX",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RPT-P04",
+      "title": "Radar reports",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11",
+        "WP-02"
+      ]
+    },
+    {
+      "id": "RPT-P05",
+      "title": "История",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11"
+      ]
+    },
+    {
+      "id": "RPT-P06",
+      "title": "Ручное формирование",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11"
+      ]
+    },
+    {
+      "id": "RPT-P07",
+      "title": "Подтверждение",
+      "module": "RPT",
+      "workplaces": [
+        "WP-11"
+      ]
+    },
+    {
+      "id": "NTF-P01",
+      "title": "Inbox",
+      "module": "NTF",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "NTF-P02",
+      "title": "Непрочитанные",
+      "module": "NTF",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "NTF-P03",
+      "title": "Детали",
+      "module": "NTF",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "NTF-P04",
+      "title": "Подтверждение",
+      "module": "NTF",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "NTF-P05",
+      "title": "Связанный объект",
+      "module": "NTF",
+      "workplaces": [
+        "WP-01",
+        "WP-02",
+        "WP-03",
+        "WP-04",
+        "WP-05",
+        "WP-06",
+        "WP-07",
+        "WP-08",
+        "WP-09",
+        "WP-10",
+        "WP-11",
+        "WP-12",
+        "WP-13"
+      ]
+    },
+    {
+      "id": "ONB-P01",
+      "title": "Импорт",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P02",
+      "title": "Шаблон",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P03",
+      "title": "Загрузка",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P04",
+      "title": "Валидация",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P05",
+      "title": "Preview",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P06",
+      "title": "Подтверждение",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P07",
+      "title": "Отмена",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P08",
+      "title": "Результат",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    },
+    {
+      "id": "ONB-P09",
+      "title": "История",
+      "module": "ONB",
+      "workplaces": [
+        "WP-01"
+      ]
+    }
+  ]
+}

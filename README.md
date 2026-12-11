@@ -67,3 +67,7 @@
 **Document authority:** RM-PLATFORM-STANDARD-R2 defines approved rules; domain docs/ADRs provide detail; reviews document historical evidence; code and tests establish what is implemented. A standard approval is not production approval.
 
 **Cleanup rule:** archive superseded plans in Git history; do not remove applied migration records, tenant data, financial history or immutable audit.
+
+## React frontend — opt-in single-service smoke
+
+See [frontend/README.md](frontend/README.md) for Node/Vite development and `mvn clean package -Pfrontend` with `dev,frontend-smoke`. The preview is not an authenticated business workspace; all live operations remain HOLD. No production CORS or security changes.

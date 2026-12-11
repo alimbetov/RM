@@ -10,3 +10,9 @@ target/
 !.env.example
 *.log
 *.hprof
+
+# Frontend generated outputs (dependency lock remains tracked)
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
