@@ -1,0 +1,15 @@
+'use strict';
+const el=id=>document.getElementById(id),E=RM_WORKFLOW;
+let authoritative=E.initial(),visible=authoritative,last=null,serial=0,unknown=false;
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function setStatus(s){el('status').textContent=s}
+function render(){const s=visible;el('metrics').replaceChildren();for(const [label,v] of [['Остаток',s.onHand],['Резерв',s.reserved],['Доступно',s.onHand-s.reserved],['Выдано',s.fulfilled],['Возвращено в остаток',s.restocked],['Карантин',s.quarantined]]){const x=node('div',undefined,'metric');x.append(node('strong',String(v)),node('span',label));el('metrics').append(x)}el('state').textContent='Версия симуляции '+s.version+' · заказ '+s.order+' · задача '+s.task+' · возврат '+s.returnState+(unknown?' · РЕЗУЛЬТАТ НЕИЗВЕСТЕН':'');
+el('history').replaceChildren(...s.events.map(e=>node('li',e.version+' · '+e.role+' · '+e.operationId)));el('commands').replaceChildren();for(const d of Object.values(E.definitions).filter(d=>d.role===el('role').value)){const c=node('div',undefined,'command');const b=node('button',d.label);b.disabled=unknown;b.addEventListener('click',()=>doCommand(d));c.append(b,node('small',d.pageId+' · '+d.route+' · '+E.availability(s,d.id,el('choice').value)));el('commands').append(c)}el('replay').disabled=!last||!E.definitions[last.action].hasRequestKey||unknown;}
+function doCommand(d){if(unknown)return;const cmd={action:d.id,role:el('role').value,tenant:el('tenant').value,granted:el('grant').checked,expectedVersion:visible.version+(el('stale').checked?-1:0),requestKey:'demo-key-'+String(++serial).padStart(4,'0'),choice:el('choice').value,loseResponse:el('lose').checked};last=cmd;perform(cmd)}
+function perform(cmd){const result=E.execute(authoritative,cmd);authoritative=result.state;if(result.code==='UNKNOWN_RESPONSE_READ_REQUIRED'){unknown=true;}else{visible=authoritative;}setStatus(result.code+(result.changed?' · локальный эффект применен':' · без изменения'));render()}
+for(const r of [...new Set(Object.values(E.definitions).map(x=>x.role))])el('role').append(new Option(r,r));
+for(const id of ['role','choice'])el(id).addEventListener('change',render);
+el('theme').addEventListener('change',()=>document.documentElement.dataset.theme=el('theme').value);
+el('reread').addEventListener('click',()=>{visible=authoritative;unknown=false;setStatus('Локальный результат перечитан');render()});
+el('replay').addEventListener('click',()=>{if(last&&!unknown)perform({...last,role:el('role').value,tenant:el('tenant').value,granted:el('grant').checked,loseResponse:false})});
+el('reset').addEventListener('click',()=>{authoritative=E.initial();visible=authoritative;last=null;unknown=false;serial=0;el('tenant').value='DEMO';el('grant').checked=true;el('stale').checked=false;el('lose').checked=false;el('choice').value='';setStatus('Симуляция сброшена');render()});render();
