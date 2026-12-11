@@ -66,3 +66,28 @@ node scripts/qualification/rm_inventory_impact.mjs impact docs/technical-invento
 The exact query union (306 operation IDs), unresolved-key handling and dangling-edge rejection were executed in connector JavaScript using the committed graph data and pure function bodies. Node CLI execution remains pending. An unresolved key returns exit code 2; no result authorizes skipping CI. The graph is advisory and not a resolved transitive Java call graph, transaction map or effective authorization decision.
 
 Feature Freeze ACTIVE; production HOLD; FAS 106 unchanged; UI actions disabled. Next: actual runtime artifact recovery and remaining profile wiring, owner predicate review for 205 residual operations, transitive graph and conditional permission extraction, DTO/Jackson/OpenAPI/TS parity and BSR semantic disposition.
+
+## INV-R2D / R3.2–R3.4 / R4.1 — full source disposition and qualification boundaries
+
+- [Inventory 36](review/global/inventory-owner-policy-r2d1a.json), [Sales 30](review/global/sales-owner-policy-r2d1b.json), [Sales recovery 31](review/global/sales-recovery-owner-policy-r2d1c.json): 97 additional source reviews.
+- [Tasks/Radar 29](review/global/tasks-radar-owner-policy-r2d2a.json), [Files/Media/Reports 27](review/global/files-owner-policy-r2d2b.json): 56 additional source reviews.
+- [Residual 29](review/global/residual-owner-policy-r2d3a.json), [FX/Intelligence 23](review/global/residual-fx-intelligence-owner-policy-r2d3b.json): 52 dispositions including one support-only Health API.
+- [Global owner impact index](snapshots/global-owner-impact-index-r3.2-r3.4.json): 391 unique operation dispositions (390 partial source reviews and one support-only), reconciled against R3.1, 548 method keys/682 edges, 56 permission keys/375 edges, 10 annotation keys/267 edges, 80 conditional records across 70 operations. 133 operations lack a structured required-all permission field in earlier reviews; empty arrays are not public-access assertions. The index preserves selected source anchors; it is not a resolved Java call graph or complete authorization policy.
+- [Critical SQL candidate slice](snapshots/critical-sql-source-candidates-r3.3.json): 11 classes, 222 lexical references to 42 tables, 105 annotation lines, 25 repository/port/service field hints. Class-level associations are conservative; effective transaction, dynamic SQL, method-level and JPA edges remain open.
+- [BSR owner crosswalk](review/global/bsr-owner-crosswalk-r4.1.json): all 59 historical scenario IDs accounted for, 58 with HTTP candidate anchors, CORE-XD-05 without a candidate anchor. Semantic qualification 0/59 in this inventory increment; no normative BSR/FAS changes.
+
+### R1A.4B–F — five opt-in test contexts (implementation only)
+
+Added `src/test/java/kz/rm/http/TechnicalInventoryProfileTestBase.java` with explicit flag matrices, five Spring test classes, deny-only synthetic JWT decoder in OIDC contexts and candidate route-count checks. This is test-only code, not a production security change. Existing three wired contexts plus five new candidate contexts are not proof of successful startup. The earlier runtime profile plan is historical and its PLANNED labels describe the state before this implementation.
+
+Run on a clean exact-SHA checkout with the established Maven/test datasource configuration:
+```sh
+mvn -Drm.inventory.profiles=true '-Dtest=TechnicalInventory*ProfileTest' test
+```
+Expected candidate counts: disabled 1, native EVT 370, public communications 5, OIDC binary 11, combined 391. Compare actual keys with the existing runtime reconciliation CLI; counts alone are insufficient. Exported JSONs should appear under `target/rm-technical-inventory/` only after a successful invocation of the corresponding exporter. Maven compilation and Spring execution were not run in this connector session. No default CI suite or admission policy was changed. The combined context may expose startup/profile conflicts; verify before acceptance.
+
+### R1A.3-RQ — actual evidence remains open
+
+At observation of baseline SHA 2f2cb34d14ec721e1206b0d1a9e62938ac2dbd8e: 18 queued, 7 cancelled; Domain Security (48792674653) and Exact-SHA Admission (48792674478) cancelled, QR-07 (48792674496) queued. All three inspected artifact lists empty. This is not a statement about subsequent SHA workflow conclusions. Actual runtime artifacts accepted: 0. Java/Jackson/OpenAPI/TypeScript parity not qualified.
+
+Feature Freeze ACTIVE; production HOLD; canonical FAS 106 unchanged, frontend disabled. Next: execute and publish exact-SHA profile exports, reconcile actual route/type/chain data, normalize 133 narrative permission entries and resolve conditional branches, actual transitive Java/transaction/repository/SQL graph, independent BSR semantic and evidence qualification.
