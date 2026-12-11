@@ -36,21 +36,15 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
-          key: rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          key: rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
           restore-keys: |
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
             setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Self-test Maven dependency preflight retry contract
         run: bash .github/scripts/test-rm-maven-preflight.sh
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
-      - name: Save Maven dependencies after successful verify preflight
-        if: steps.maven-verify-cache.outputs.cache-hit != 'true'
-        continue-on-error: true # Cache publication is advisory; actual qualification must still execute.
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.m2/repository
-          key: ${{ steps.maven-verify-cache.outputs.cache-primary-key }}
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Maven test (H2 / dev profile)
         env:
           SPRING_PROFILES_ACTIVE: dev
@@ -60,6 +54,13 @@ jobs:
         run: |
           rm -rf -- target
           mvn -B -ntp verify
+      - name: Save Maven runtime dependencies after successful H2 verify
+        if: success() && steps.maven-verify-cache.outputs.cache-hit != 'true'
+        continue-on-error: true # Cache publication is advisory; actual qualification must still execute.
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-verify-cache.outputs.cache-primary-key }}
       - name: Upload H2 test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -239,12 +240,13 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
-          key: rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          key: rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
           restore-keys: |
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
             setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies and test compilation
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh verify-skip-tests
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Populate 200 synthetic IAM accounts, migrate in bounded batches, verify security
         env:
           SPRING_PROFILES_ACTIVE: test

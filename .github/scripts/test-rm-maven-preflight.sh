@@ -18,6 +18,7 @@ if [[ "$n" != 1 ]]; then expected+=' -U'; fi
 case "${MOCK_PREFLIGHT_MODE:-test-compile}" in
   skip-tests) expected+=' -DskipTests test' ;;
   verify-skip-tests) expected+=' -DskipTests verify' ;;
+  verify-test-runtime) expected+=' -DskipTests verify dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true' ;;
   test-compile) expected+=' test-compile' ;;
   *) exit 97 ;;
 esac
@@ -82,4 +83,10 @@ run_case compile 7 1
 run_case missing 9 1
 run_case late-recover 0 6
 run_case noncentral 10 1
-printf 'Maven preflight: 14/14 mock cases passed\n'
+export MOCK_PREFLIGHT_MODE=verify-test-runtime
+run_case recover 0 3
+run_case exhausted 8 6
+run_case compile 7 1
+run_case missing 9 1
+run_case noncentral 10 1
+printf 'Maven preflight: 19/19 mock cases passed\n'

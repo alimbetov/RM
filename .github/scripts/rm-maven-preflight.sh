@@ -8,6 +8,9 @@ case "${1:-test-compile}" in
   test-compile) goals=(test-compile) ;;
   skip-tests) goals=(-DskipTests test) ;;
   verify-skip-tests) goals=(-DskipTests verify) ;;
+  # The effective Spring Boot parent currently uses Surefire 3.5.6.
+  # Resolve the lazy provider explicitly even though no tests are executed.
+  verify-test-runtime) goals=(-DskipTests verify dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true) ;;
   *) echo "Unknown preflight mode: $1" >&2; exit 2 ;;
 esac
 if [[ "$#" -gt 1 || ! -f pom.xml ]]; then

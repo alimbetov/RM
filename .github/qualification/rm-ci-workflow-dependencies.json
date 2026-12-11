@@ -99,7 +99,7 @@
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
-      "reviewedBlob": "2b286f99c6bf21fe97e05ef1b7d958689dcbc0d9",
+      "reviewedBlob": "59d9131b7d747e30dc88d106102eac0045b697d4",
       "domainHint": "SECURITY",
       "mandatoryRelease": true,
       "workflowName": "RM Domain Security and PostgreSQL Qualification",
@@ -333,7 +333,7 @@
     },
     {
       "path": ".github/workflows/rm-mvp-w23-service-strict-pg.yml",
-      "reviewedBlob": "13df63d97748edfa86cb10088f1d3043385d0c71",
+      "reviewedBlob": "f46dbfb280d520bf633f1b0dcd73285953df73ce",
       "domainHint": "CROSS_DOMAIN",
       "mandatoryRelease": true,
       "workflowName": "RM MVP W2-W5 Service Journeys PostgreSQL Qualification",
