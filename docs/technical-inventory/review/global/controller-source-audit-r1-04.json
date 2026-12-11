@@ -1,0 +1,483 @@
+{
+  "schema": "RM-CONTROLLER-SOURCE-AUDIT/1",
+  "sourceSha": "cd39ce60d75998611ad1488890a49351cffb97c3",
+  "scope": "Known controllers sorted 46–60",
+  "status": "LEXICAL_SOURCE_CHECK",
+  "rows": [
+    {
+      "name": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "path": "src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java",
+      "blob": "a2aa069548b1d833bb46f6b6f565aaf1d2ffb1b6",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 30
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 34
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 38
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 42
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.organization.OrganizationLocationController",
+      "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+      "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 7,
+      "requestMappingCount": 1,
+      "expectedRoutes": 7,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 35
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 47
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 51
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 57
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 63
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 68
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 73
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.BuyerOrderQrController",
+      "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+      "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 3,
+      "requestMappingCount": 1,
+      "expectedRoutes": 3,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 28
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 33
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 38
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.BuyerPackagingController",
+      "path": "src/main/java/kz/rm/sales/BuyerPackagingController.java",
+      "blob": "311eb0cc2cf1f81c82f72f9ccc424a130c3c3d1a",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 29
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.BuyerPickupController",
+      "path": "src/main/java/kz/rm/sales/BuyerPickupController.java",
+      "blob": "7c11b3a214ffcb8b5e04d5285b0ccf3a4158d516",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 27
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.BuyerReturnController",
+      "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+      "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 31
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 36
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 41
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 46
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PackagingCatalogController",
+      "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+      "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 30
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 37
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 42
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 47
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PickingController",
+      "path": "src/main/java/kz/rm/sales/PickingController.java",
+      "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 28
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 33
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 44
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 49
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 54
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PickingQueueController",
+      "path": "src/main/java/kz/rm/sales/PickingQueueController.java",
+      "blob": "73b663d90c85dbc75e84b0b3708802d5c29ef299",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 1,
+      "requestMappingCount": 1,
+      "expectedRoutes": 1,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 25
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PickingRecoveryController",
+      "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+      "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 29
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 34
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 39
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 44
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 49
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 54
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PickingResponsibilityController",
+      "path": "src/main/java/kz/rm/sales/PickingResponsibilityController.java",
+      "blob": "bcff7d1307a9f459f0a47acf0b7e22743d6934fa",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 1,
+      "requestMappingCount": 1,
+      "expectedRoutes": 1,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 16
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PickupHandoverController",
+      "path": "src/main/java/kz/rm/sales/PickupHandoverController.java",
+      "blob": "925fd3462d184baf2538e14aec60acdf692ba259",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 31
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 36
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.PickupRecoveryController",
+      "path": "src/main/java/kz/rm/sales/PickupRecoveryController.java",
+      "blob": "6c1ff459199d4a002523b30de838bae1ff1a17de",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 27
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 32
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 37
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 42
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.SalesAuthenticatedCommandController",
+      "path": "src/main/java/kz/rm/sales/SalesAuthenticatedCommandController.java",
+      "blob": "25c45c30dddbf6c8bb225062701ad2dff736929e",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 35
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 45
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.SalesOrderController",
+      "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+      "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 7,
+      "requestMappingCount": 1,
+      "expectedRoutes": 7,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 22
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 45
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 61
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 66
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 71
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 76
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 81
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 86
+        }
+      ]
+    }
+  ]
+}
