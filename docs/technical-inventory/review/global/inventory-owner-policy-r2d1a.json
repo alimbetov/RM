@@ -1,0 +1,2115 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "2f2cb34d14ec721e1206b0d1a9e62938ac2dbd8e",
+  "scope": "Inventory and Warehouse Intelligence",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 36,
+  "limitations": [
+    "Selected direct/delegate methods and admission predicates; downstream movement/transfer/stocktake implementation and effective Spring propagation not yet verified",
+    "Read permissions not silently upgraded to warehouse assignment; strictMvpServiceMode is conditional for inventory commands",
+    "No runtime, FAS, BSR or frontend admission"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}",
+      "operationId": "rmIntWarehouseItem",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 51,
+        "endLine": 64
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "getPosition",
+          "line": 33,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "getPosition",
+          "line": 73,
+          "annotation": [
+            "@Transactional"
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "searchMovements",
+          "line": 38,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "searchMovements",
+          "line": 91,
+          "annotation": [
+            "@Transactional"
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+          "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+          "method": "admit",
+          "line": 34,
+          "annotation": []
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "always",
+            "predicate": "Fresh warehouse assignment before projection"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "getPosition",
+            "line": 73,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "searchMovements",
+            "line": 91,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant/location/item position",
+          "Tenant movement journal, interval and bounded page"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary",
+      "operationId": "rmIntHistoricalSummary",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 78,
+        "endLine": 83
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/WarehouseHistoricalAnalytics.java",
+          "blob": "27d52d827eeb4c820e92d780a1324e22dec597df",
+          "method": "read",
+          "line": 28,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "always",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/WarehouseHistoricalAnalytics.java",
+            "blob": "27d52d827eeb4c820e92d780a1324e22dec597df",
+            "method": "read",
+            "line": 28,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Historical ledger baseline/order/chain/live balance checks; unavailable quality if unverified"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary",
+      "operationId": "rmIntMovementSummary",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 71,
+        "endLine": 76
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/WarehouseReservationAnalytics.java",
+          "blob": "d15976454fd385604e6a47f773dac74f35b418b2",
+          "method": "movements",
+          "line": 68,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "always",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/WarehouseReservationAnalytics.java",
+            "blob": "d15976454fd385604e6a47f773dac74f35b418b2",
+            "method": "movements",
+            "line": 68,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Warehouse/item scoped reservation or recorded movement summary"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",
+      "operationId": "rmIntReservationSummary",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 66,
+        "endLine": 69
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/WarehouseReservationAnalytics.java",
+          "blob": "d15976454fd385604e6a47f773dac74f35b418b2",
+          "method": "read",
+          "line": 29,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "always",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/WarehouseReservationAnalytics.java",
+            "blob": "d15976454fd385604e6a47f773dac74f35b418b2",
+            "method": "read",
+            "line": 29,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Warehouse/item scoped reservation or recorded movement summary"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview",
+      "operationId": "rmIntWarehouseOverview",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+        "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+        "startLine": 41,
+        "endLine": 49
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "search",
+          "line": 27,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/StockBalanceQueryService.java",
+          "blob": "6a1f653dd244d2517dec21b62d969c7c3b40a52c",
+          "method": "search",
+          "line": 22,
+          "annotation": [
+            "@Transactional // shared IAM row locks require a writable PostgreSQL transaction"
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/organization/AuthenticatedOrganizationLocations.java",
+          "blob": "71b3a2329a527410349aaa2084347d463a73b1c9",
+          "method": "get",
+          "line": 49,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/WarehouseIntelligenceController.java",
+          "blob": "bee992d0b81e73007a8a62bd77eaf437c15f1fde",
+          "method": "admit",
+          "line": 34,
+          "annotation": []
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "always",
+            "predicate": "Fresh warehouse assignment before projection"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/StockBalanceQueryService.java",
+            "blob": "6a1f653dd244d2517dec21b62d969c7c3b40a52c",
+            "method": "search",
+            "line": 22,
+            "annotation": [
+              "@Transactional // shared IAM row locks require a writable PostgreSQL transaction"
+            ]
+          }
+        ],
+        "invariants": [
+          "Bounded tenant stock page and filter",
+          "Warehouse location projection; controller admits warehouse before read"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/movements",
+      "operationId": "searchInventoryStockMovements",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "searchMovements",
+          "line": 38,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "searchMovements",
+          "line": 91,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "searchMovements",
+            "line": 91,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant movement journal, interval and bounded page"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/positions",
+      "operationId": "searchInventoryStockPositions",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "search",
+          "line": 27,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/StockBalanceQueryService.java",
+          "blob": "6a1f653dd244d2517dec21b62d969c7c3b40a52c",
+          "method": "search",
+          "line": 22,
+          "annotation": [
+            "@Transactional // shared IAM row locks require a writable PostgreSQL transaction"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/StockBalanceQueryService.java",
+            "blob": "6a1f653dd244d2517dec21b62d969c7c3b40a52c",
+            "method": "search",
+            "line": 22,
+            "annotation": [
+              "@Transactional // shared IAM row locks require a writable PostgreSQL transaction"
+            ]
+          }
+        ],
+        "invariants": [
+          "Bounded tenant stock page and filter"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",
+      "operationId": "getInventoryStockPosition",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "getPosition",
+          "line": 33,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "getPosition",
+          "line": 73,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "getPosition",
+            "line": 73,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant/location/item position"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/receipts",
+      "operationId": "listInventoryReceipts",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 69,
+        "endLine": 74
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "receipts",
+          "line": 45,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "searchMovements",
+          "line": 91,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "searchMovements",
+            "line": 91,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Movement search constrained to RECEIPT"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/receipts/{receiptId}",
+      "operationId": "getInventoryReceipt",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 77,
+        "endLine": 79
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "receipt",
+          "line": 50,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "receipt",
+          "line": 151,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "receipt",
+            "line": 151,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant receipt by ID and RECEIPT reason"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions",
+      "operationId": "scanInventoryReconciliationPositions",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "scan",
+          "line": 26,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliation.java",
+          "blob": "6340d39f235fd600162f8f379215b36147c8f405",
+          "method": "scan",
+          "line": 58,
+          "annotation": [
+            "@Transactional(isolation=Isolation.REPEATABLE_READ)"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliation.java",
+            "blob": "6340d39f235fd600162f8f379215b36147c8f405",
+            "method": "scan",
+            "line": 58,
+            "annotation": [
+              "@Transactional(isolation=Isolation.REPEATABLE_READ)"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant stock/reservation/movement consistency diagnostics; REPEATABLE_READ annotation"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}",
+      "operationId": "inspectInventoryReconciliationPosition",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "inspect",
+          "line": 25,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliation.java",
+          "blob": "6340d39f235fd600162f8f379215b36147c8f405",
+          "method": "inspect",
+          "line": 130,
+          "annotation": [
+            "@Transactional(isolation=Isolation.REPEATABLE_READ)"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliation.java",
+            "blob": "6340d39f235fd600162f8f379215b36147c8f405",
+            "method": "inspect",
+            "line": 130,
+            "annotation": [
+              "@Transactional(isolation=Isolation.REPEATABLE_READ)"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant stock/reservation/movement consistency diagnostics; REPEATABLE_READ annotation"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
+      "operationId": "listInventoryReconciliationRuns",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 47,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "list",
+          "line": 34,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+          "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+          "method": "list",
+          "line": 169,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+            "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+            "method": "list",
+            "line": 169,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reconciliation run lifecycle and findings; advance annotated REPEATABLE_READ"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}",
+      "operationId": "getInventoryReconciliationRun",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "get",
+          "line": 38,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+          "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+          "method": "get",
+          "line": 158,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+            "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+            "method": "get",
+            "line": 158,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reconciliation run lifecycle and findings; advance annotated REPEATABLE_READ"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/findings",
+      "operationId": "listInventoryReconciliationFindings",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 70,
+        "endLine": 72
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "findings",
+          "line": 39,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+          "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+          "method": "findings",
+          "line": 185,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+            "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+            "method": "findings",
+            "line": 185,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reconciliation run lifecycle and findings; advance annotated REPEATABLE_READ"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reservations",
+      "operationId": "listInventoryReservations",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 51,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "reservations",
+          "line": 68,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "reservations",
+          "line": 257,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "reservations",
+            "line": 257,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reservation projection and filters"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}",
+      "operationId": "getInventoryReservation",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "reservation",
+          "line": 73,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "reservation",
+          "line": 275,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "reservation",
+            "line": 275,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reservation identity"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",
+      "operationId": "getInventoryReservationEvents",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 64,
+        "endLine": 66
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "reservationHistory",
+          "line": 78,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "reservationHistory",
+          "line": 129,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "reservationHistory",
+            "line": 129,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reservation event history"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/settings",
+      "operationId": "rmInventoryOperationalSettings",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventorySettingsController.java",
+        "blob": "407868ad49524bd6ca0e88a44a0e8925e08fa88f",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventorySettings.java",
+          "blob": "e8ed6cd7f239fffbc286c839fdffd2c950b89f8c",
+          "method": "get",
+          "line": 24,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+          "blob": "d2844e48e78904ab7a3b16942166113d2471f5d4",
+          "method": "get",
+          "line": 59,
+          "annotation": [
+            "@Transactional // shared IAM actor/workspace fences require writable PG transaction"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_SETTINGS_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+            "blob": "d2844e48e78904ab7a3b16942166113d2471f5d4",
+            "method": "get",
+            "line": 59,
+            "annotation": [
+              "@Transactional // shared IAM actor/workspace fences require writable PG transaction"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant settings projection"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/stocktakes",
+      "operationId": "listInventoryStocktakes",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 42,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "stocktakes",
+          "line": 83,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "stocktakes",
+          "line": 45,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "stocktakes",
+            "line": 45,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant stocktake list"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}",
+      "operationId": "getInventoryStocktake",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 51,
+        "endLine": 53
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "stocktake",
+          "line": 88,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "stocktake",
+          "line": 67,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "stocktake",
+            "line": 67,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant stocktake detail"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/transfers",
+      "operationId": "listInventoryTransfers",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 82,
+        "endLine": 87
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "transfers",
+          "line": 54,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "transfers",
+          "line": 169,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "transfers",
+            "line": 169,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant transfer journal list"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/inventory/transfers/{transferId}",
+      "operationId": "getInventoryTransfer",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 90,
+        "endLine": 92
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryQueries.java",
+          "blob": "f79ee5e8d427f3d30b1da6a724e661fc61a518b2",
+          "method": "transfer",
+          "line": 59,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+          "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+          "method": "transfer",
+          "line": 192,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryHistoryQueryService.java",
+            "blob": "261e6b7478e94c0c3df753c8004aec2ac93e50da",
+            "method": "transfer",
+            "line": 192,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant transfer detail; read qualifies two journal legs"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/corrections",
+      "operationId": "correctInventoryStock",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 100,
+        "endLine": 102
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "correct",
+          "line": 23,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "correct",
+          "line": 57,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to requested warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "correct",
+            "line": 57,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Validated request key; delegates movement adjust CORRECTION"
+        ],
+        "downstreamCallHints": [
+          "InventoryMovementService#adjust"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/receipts",
+      "operationId": "receiveInventoryStock",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 95,
+        "endLine": 97
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "receive",
+          "line": 18,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "receive",
+          "line": 40,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RECEIVE"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to requested warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "receive",
+            "line": 40,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Positive receipt quantity, validated staff request key; delegates movement adjust RECEIPT"
+        ],
+        "downstreamCallHints": [
+          "InventoryMovementService#adjust"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
+      "operationId": "startInventoryReconciliationRun",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "start",
+          "line": 31,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+          "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+          "method": "start",
+          "line": 58,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+            "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+            "method": "start",
+            "line": 58,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reconciliation run lifecycle and findings; advance annotated REPEATABLE_READ"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/advance",
+      "operationId": "advanceInventoryReconciliationRun",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 60,
+        "endLine": 62
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "advance",
+          "line": 32,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+          "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+          "method": "advance",
+          "line": 80,
+          "annotation": [
+            "@Transactional(isolation=Isolation.REPEATABLE_READ)"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+            "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+            "method": "advance",
+            "line": 80,
+            "annotation": [
+              "@Transactional(isolation=Isolation.REPEATABLE_READ)"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reconciliation run lifecycle and findings; advance annotated REPEATABLE_READ"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/fail",
+      "operationId": "failInventoryReconciliationRun",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryReconciliationController.java",
+        "blob": "fb0ebe65edc40bc052cccf18253585a7e85971da",
+        "startLine": 65,
+        "endLine": 67
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryReconciliationHttpService.java",
+          "blob": "5c5785625d4904d4902322ec7662a75cd97baaa6",
+          "method": "fail",
+          "line": 33,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+          "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+          "method": "fail",
+          "line": 142,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryReconciliationRuns.java",
+            "blob": "4d432682f84bdf65e0d64c269ffe330b70644348",
+            "method": "fail",
+            "line": 142,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant reconciliation run lifecycle and findings; advance annotated REPEATABLE_READ"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/settings/initialize",
+      "operationId": "rmInitializeInventorySettings",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventorySettingsController.java",
+        "blob": "407868ad49524bd6ca0e88a44a0e8925e08fa88f",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventorySettings.java",
+          "blob": "e8ed6cd7f239fffbc286c839fdffd2c950b89f8c",
+          "method": "initialize",
+          "line": 21,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+          "blob": "d2844e48e78904ab7a3b16942166113d2471f5d4",
+          "method": "initialize",
+          "line": 39,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_SETTINGS_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+            "blob": "d2844e48e78904ab7a3b16942166113d2471f5d4",
+            "method": "initialize",
+            "line": 39,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Tenant settings initialization"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes",
+      "operationId": "startInventoryStocktake",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "startStocktake",
+          "line": 37,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "startStocktake",
+          "line": 104,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to requested warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "startStocktake",
+            "line": 104,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Validated request key; delegates stocktake start"
+        ],
+        "downstreamCallHints": [
+          "InventoryStocktakeService#start"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/cancel",
+      "operationId": "cancelInventoryStocktake",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "cancelStocktake",
+          "line": 53,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "cancelStocktake",
+          "line": 131,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to server-resolved stocktake warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "cancelStocktake",
+            "line": 131,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Server-owned warehouse; delegates cancellation"
+        ],
+        "downstreamCallHints": [
+          "InventoryStocktakeService#cancel"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/post",
+      "operationId": "postInventoryStocktake",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "postStocktake",
+          "line": 48,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "postStocktake",
+          "line": 122,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to server-resolved stocktake warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "postStocktake",
+            "line": 122,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Validated request key and server-owned warehouse; delegates post"
+        ],
+        "downstreamCallHints": [
+          "InventoryStocktakeService#post"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/transfers",
+      "operationId": "transferInventoryStock",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 110,
+        "endLine": 112
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "transfer",
+          "line": 32,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "transfer",
+          "line": 83,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Both warehouse assignments; stable UUID lock order"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "transfer",
+            "line": 83,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Distinct warehouses in strict mode; stable order; delegates transfer"
+        ],
+        "downstreamCallHints": [
+          "InventoryTransferService#transfer"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/inventory/write-offs",
+      "operationId": "writeOffInventoryStock",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStockController.java",
+        "blob": "cbb01de22e592bfabd8d605490df382adc9d09f2",
+        "startLine": 105,
+        "endLine": 107
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "writeOff",
+          "line": 27,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "writeOff",
+          "line": 69,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to requested warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "writeOff",
+            "line": 69,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Positive quantity and cause; negative movement WRITE_OFF"
+        ],
+        "downstreamCallHints": [
+          "InventoryMovementService#adjust"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/inventory/settings/cost-policy",
+      "operationId": "rmApproveInventoryCostPolicy",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventorySettingsController.java",
+        "blob": "407868ad49524bd6ca0e88a44a0e8925e08fa88f",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventorySettings.java",
+          "blob": "e8ed6cd7f239fffbc286c839fdffd2c950b89f8c",
+          "method": "approveCostPolicy",
+          "line": 28,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+          "blob": "d2844e48e78904ab7a3b16942166113d2471f5d4",
+          "method": "approveCostPolicy",
+          "line": 85,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_SETTINGS_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryTenantSettingsService.java",
+            "blob": "d2844e48e78904ab7a3b16942166113d2471f5d4",
+            "method": "approveCostPolicy",
+            "line": 85,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Validated method/currency/version; stock and movement history blockers; policy version"
+        ],
+        "downstreamCallHints": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/lines/{itemId}",
+      "operationId": "countInventoryStocktakeLine",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeController.java",
+        "blob": "56509ae03142e6eeffd8d4ac9d4d1cf874927813",
+        "startLine": 56,
+        "endLine": 58
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/inventory/AuthenticatedInventoryCommands.java",
+          "blob": "e1e5ed246e7bf4c4260c6e6a1f47c7f2bff89d6d",
+          "method": "recordCount",
+          "line": 42,
+          "annotation": []
+        },
+        {
+          "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+          "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+          "method": "recordCount",
+          "line": 113,
+          "annotation": [
+            "@Transactional"
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_ADJUST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Assignment to server-resolved stocktake warehouse"
+          }
+        ],
+        "scope": "Tenant/object checks in cited methods; effective policy not asserted"
+      },
+      "transaction": {
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+            "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+            "method": "recordCount",
+            "line": 113,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ],
+        "invariants": [
+          "Server-owned stocktake warehouse; expected line version passed to count"
+        ],
+        "downstreamCallHints": [
+          "InventoryStocktakeService#count"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
