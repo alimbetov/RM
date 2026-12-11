@@ -30,3 +30,15 @@ Validation now rejects incomplete scans and unexpected admission claims. JSON Sc
 ## INV-R1A.3 / R2A source slice
 
 [Checkpoint](checkpoints/INV-R1A.3-R2A.1.json), [adapter review](review/iam/iam-organization-adapters.json), [partial owner policy review](review/iam/iam-organization-owner-policy.json), [BSR candidate crosswalk](review/iam/iam-organization-bsr-candidates.json). Runtime exporter is test-only and wired into three existing qualification tests; actual Maven execution remains pending. See [report](../reviews/RM-GAZ-TECHNICAL-INVENTORY-R1A.3-R2A.1.md).
+
+## INV-R1C.4B / R2B — expanded domain inventory
+
+[186-operation adapter index](snapshots/domain-adapter-index-r2b.json), [Catalog/Storefront/CRM adapters](review/commerce/catalog-storefront-crm-adapters.json), [45 partial IAM/ORG owner reviews](review/iam/iam-organization-owner-policy-r1c4b.json), [BSR candidate crosswalk](review/commerce/r2b-bsr-candidates.json), [checkpoint](checkpoints/INV-R1C.4B-R2B.json). Source-level only; no FAS promotion.
+
+Runtime reconciliation (once actual exported files exist):
+```bash
+node scripts/qualification/rm_inventory.mjs collect --ref <actual-export-SHA> --compact > /tmp/rm-current.json
+node scripts/qualification/rm_inventory_runtime.mjs /tmp/rm-current.json target/qr07-full-pg/native-openapi/technical-inventory.json target/rm-technical-inventory/native-report-management.json target/rm-technical-inventory/oidc-commercial.json
+node --test scripts/qualification/test_rm_inventory_runtime.mjs
+```
+The verifier checks exact route sets for observed qualification flags, matching handlers, SHA, graph roots, chain indexes, and profile union. It does not verify artifact origin or claim actual execution/authorization. Additional profile export and CI artifact publication remain open. Reuse existing tests and exact-SHA admission, no new gate.

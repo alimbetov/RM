@@ -1,0 +1,41 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-CHECKPOINT/1",
+  "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+  "phase": "INV-R1C.4B / R2A.4 / R2B.1–3 / runtime verifier",
+  "status": "IMPLEMENTED_PARTIAL",
+  "counts": {
+    "controllers": 29,
+    "operations": 186,
+    "withInjectedCalls": 185,
+    "withAction": 178,
+    "withBsr": 90,
+    "distinctBsr": 36,
+    "ownerPartial": 45
+  },
+  "iamOrganizationOwnerRemaining": 42,
+  "globalAdapterRemaining": 205,
+  "bsrCandidateScenarios": 36,
+  "bsrSemanticQualified": 0,
+  "ciObserved": {
+    "sha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+    "queued": 24,
+    "completed": 0
+  },
+  "runtimeVerifier": {
+    "fixtureGroupsPassed": [
+      "partial and complete profile unions are distinguished",
+      "fail closed on missing routes, staged leak and wrong SHA",
+      "reject handler drift, invalid chain selection and broken type references"
+    ],
+    "actualRuntimeArtifacts": 0,
+    "qualification": "NOT_ASSERTED"
+  },
+  "limitations": [
+    "No Maven or Spring export execution; three previously wired profiles still queued",
+    "Runtime verifier profile rules are source-derived candidate expectations, not effective authorization or independent artifact provenance",
+    "No complete Java/Jackson/OpenAPI/TS parity; remaining profile integrations open",
+    "45 owner source reviews partial; 42 remaining IAM/Organization; cross-domain adapters not full owner reviews",
+    "FAS 106 unchanged; no workflow, production Java or release gate changes"
+  ],
+  "next": "INV-R1A.3-RQ / R1A.4 / R1C.5 / R2B.4 — actual runtime artifact acceptance, additional profiles, remaining 42 IAM owner predicates, Catalog/Storefront/CRM owner semantics"
+}

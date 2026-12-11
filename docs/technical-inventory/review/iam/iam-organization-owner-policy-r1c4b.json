@@ -1,0 +1,2075 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+  "scope": "IAM / Organization",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "priorReview": {
+    "path": "docs/technical-inventory/review/iam/iam-organization-owner-policy.json",
+    "sourceSha": "9a23032427b1bddd063aa1e5f3002508d42f0aa8",
+    "operations": 15
+  },
+  "newReview": 30,
+  "operations": [
+    {
+      "key": "DELETE /api/v1/iam/me/sessions",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "logoutAll"
+      },
+      "authorization": {
+        "requiredAll": [],
+        "predicate": "verified current native session; own user only",
+        "scope": "verified user"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "revoke active sessions by verified user; no client user id"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions/{sessionId}",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "revokeOwnSession"
+      },
+      "authorization": {
+        "requiredAll": [],
+        "predicate": "verified current native session; own user only",
+        "scope": "session id + verified user"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "UPDATE by session id and actor user id; foreign id denied; already revoked own id tolerated"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmRemoveReportingManager",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+        "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+        "method": "setManager"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyController.java",
+        "blob": "1cd574a23233ae899c44962ef5e713f1e8bced85",
+        "startLine": 33,
+        "endLine": 37
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "participant account locks in UUID order before workspace; active non-OWNER employee; manager OWNER/ADMIN/MANAGER or null; no cycle; expectedVersion; immutable event; version snapshots; no implicit grant"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "operationId": "rmIamUnassignRole",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "unassign"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 63,
+        "endLine": 65
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "unassign"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "no ordinary self revocation; tenant/user/role scoped delete; audit only on change"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-04"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "operationId": "rmIamUnassignOwnRole",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "unassignOwnWorkingRole"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 71,
+        "endLine": 73
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "unassignOwnWorkingRole"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "existing tenant role; owner self opt-out; audit only on change"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "operationId": "rmIamRevokePermission",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "revoke"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 51,
+        "endLine": 53
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "revoke"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "assignable permission; tenant role/grant predicate in DELETE; audit only on change"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-STO-03"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "operationId": "rmIamRevokeWarehouseStaff",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java",
+        "blob": "8839bcb92a68b171998c89f97a2f85c4feb8c528",
+        "method": "revoke"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamWarehouseScopeController.java",
+        "blob": "30bf7ea4100533007f670cbce88ddf22c951ae25",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant/warehouse/user scoped active row update; scope row fence; audit only on change"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-06",
+        "CORE-PICK-04",
+        "CORE-SAL-10"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/sessions",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "mySessions"
+      },
+      "authorization": {
+        "requiredAll": [],
+        "predicate": "verified current native session; own user only",
+        "scope": "verified user"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "list verified actor sessions"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmReportingManager",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+        "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+        "method": "get"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyController.java",
+        "blob": "1cd574a23233ae899c44962ef5e713f1e8bced85",
+        "startLine": 22,
+        "endLine": 24
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "active target member; stored tenant/employee line"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/audit-events",
+      "operationId": "rmIamAuditEvents",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "audit"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 81,
+        "endLine": 87
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant-scoped immutable RBAC event search; bounded page; action code validation"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/management-audit",
+      "operationId": "rmIamManagementAudit",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "managementAudit"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 49,
+        "endLine": 54
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant-scoped merged management events; separate historical evidence sources; bounded page"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+      "operationId": "rmIamMemberDetail",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "member"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant/member lookup; roles and latest invitation; avatar projection secondary policy"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-04"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+      "operationId": "rmIamMemberEffectiveAccess",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "memberAccess"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant/member lookup; effective snapshot; eligibility"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-03"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "operationId": "rmIamPersonnel",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantEmployeeDirectory.java",
+        "blob": "7155a3192ba3561e72cf8ed724e0c76f21c5e375",
+        "method": "get"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant/personnel lookup; missing profile rejected; avatar projection review"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+      "operationId": "rmIamMemberWarehouseScopes",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "scopes"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 56,
+        "endLine": 62
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant warehouse and member validation if filters supplied; tenant-scoped scope state; bounded page"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/search",
+      "operationId": "rmIamSearchMembers",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "members"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 20,
+        "endLine": 27
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scope; user/status/role filters; bounded page; avatar projection secondary policy"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "operationId": "rmIamOwnershipDetail",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "ownership"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 76,
+        "endLine": 79
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified actor",
+            "active account",
+            "active organization workspace",
+            "active tenant membership"
+          ],
+          "any": [
+            {
+              "role": "OWNER"
+            },
+            {
+              "scope": "to_user_id equals actor"
+            }
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+            "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+            "method": "ownership"
+          },
+          "fence": "lockActorAndTenant"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "active actor/member/workspace; OWNER sees tenant requests, other members see addressed requests only; expiry derived at read"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+      "operationId": "rmIamCurrentOwnership",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "ownership"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 72,
+        "endLine": 74
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified actor",
+            "active account",
+            "active organization workspace",
+            "active tenant membership"
+          ],
+          "any": [
+            {
+              "role": "OWNER"
+            },
+            {
+              "scope": "to_user_id equals actor"
+            }
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+            "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+            "method": "ownership"
+          },
+          "fence": "lockActorAndTenant"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "active actor/member/workspace; OWNER sees tenant requests, other members see addressed requests only; expiry derived at read"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles",
+      "operationId": "rmIamListRoles",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "listRoles"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "listRoles"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped list ordered by code"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
+      "operationId": "rmIamRolePermissions",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "listGrants"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "listGrants"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant role exists; ordered grants"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments",
+      "operationId": "rmIamRoleAssignments",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "listAssignments"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "listAssignments"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped role join; ordered assignments"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",
+      "operationId": "rmIamAssignmentsPage",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "assignments"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 43,
+        "endLine": 47
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scope; user/role filters; bounded page"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/page",
+      "operationId": "rmIamRolesPage",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "roles"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 37,
+        "endLine": 41
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scope; active filter; bounded page"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+      "operationId": "rmIamWarehouseStaff",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+        "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+        "method": "scopes"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 64,
+        "endLine": 70
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant warehouse and member validation if filters supplied; tenant-scoped scope state; bounded page"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/currency-policy",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "get"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "listAllowed"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationQueryService.java",
+        "blob": "11bd17a560ee74d20c02cbbe67085796cd4662e2",
+        "method": "search"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped repository; search page size 1..100; detail by tenant and object"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationQueryService.java",
+        "blob": "11bd17a560ee74d20c02cbbe67085796cd4662e2",
+        "method": "get"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped repository; search page size 1..100; detail by tenant and object"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/search",
+      "operationId": "rmIamSearchPersonnel",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantEmployeeDirectory.java",
+        "blob": "7155a3192ba3561e72cf8ed724e0c76f21c5e375",
+        "method": "search"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped exact blind-index search; bounded page; no fuzzy scan"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/roles",
+      "operationId": "rmIamCreateRole",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "createRole"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "createRole"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "unique tenant role code; validation; role created and audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/currency-policy/initialize",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "initialize"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "create"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "KATO eligibility; create and audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "close"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; legal ACTIVE/INACTIVE/CLOSED transitions; commitments block deactivate/close; on-hand blocks close; state/audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "deactivate"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; legal ACTIVE/INACTIVE/CLOSED transitions; commitments block deactivate/close; on-hand blocks close; state/audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "reactivate"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; legal ACTIVE/INACTIVE/CLOSED transitions; commitments block deactivate/close; on-hand blocks close; state/audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmAssignReportingManager",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+        "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+        "method": "setManager"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyController.java",
+        "blob": "1cd574a23233ae899c44962ef5e713f1e8bced85",
+        "startLine": 26,
+        "endLine": 31
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "participant account locks in UUID order before workspace; active non-OWNER employee; manager OWNER/ADMIN/MANAGER or null; no cycle; expectedVersion; immutable event; version snapshots; no implicit grant"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "operationId": "rmIamSavePersonnel",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantEmployeeDirectory.java",
+        "blob": "7155a3192ba3561e72cf8ed724e0c76f21c5e375",
+        "method": "save"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 37,
+        "endLine": 40
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "target membership INVITED/ACTIVE/SUSPENDED; expectedVersion CAS; unique employee number; encrypted PII; immutable personnel event"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+      "operationId": "rmIamSetRoleActive",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "setRoleActive"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "activateRole"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "existing tenant role; state change and audit only when changed"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "operationId": "rmIamAssignRole",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "assign"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "assign"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "no ordinary self assignment; active target member and role; account prelocks; duplicate no effect"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-03"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "operationId": "rmIamAssignOwnRole",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "assignOwnWorkingRole"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 67,
+        "endLine": 69
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "assignOwnWorkingRole"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "explicit owner working-role opt-in; active own membership and role; duplicate no effect"
+        ]
+      },
+      "evidenceCandidates": [],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "operationId": "rmIamGrantPermission",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+        "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+        "method": "grant"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/VerifiedTenantRoleCommands.java",
+          "blob": "518265dd5515eac222404cae091ac865e8192b34",
+          "method": "grant"
+        }
+      ],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "active account",
+            "active organization workspace",
+            "active OWNER membership"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+            "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+            "method": "lockAndAuthorize"
+          },
+          "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "assignable permission; active tenant role; duplicate grant no effect; audit on change"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-03"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "operationId": "rmIamAssignWarehouseStaff",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/WarehouseStaffScopeService.java",
+        "blob": "8839bcb92a68b171998c89f97a2f85c4feb8c528",
+        "method": "assign"
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamWarehouseScopeController.java",
+        "blob": "30bf7ea4100533007f670cbce88ddf22c951ae25",
+        "startLine": 27,
+        "endLine": 29
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": {
+          "all": [
+            "verified current actor",
+            "HUMAN",
+            "active account",
+            "active organization workspace",
+            "active membership",
+            "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+          ],
+          "source": {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+            "method": "requireForCommand → require"
+          },
+          "fence": "account/workspace locks + fresh membership and transaction synchronization"
+        },
+        "scope": "tenant; object and target constraints as applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant active WAREHOUSE; active HUMAN target membership; account before location/scope locks; duplicate active no effect"
+        ]
+      },
+      "evidenceCandidates": [
+        "CORE-IAM-06"
+      ],
+      "limitations": [
+        "Partial source predicates, not complete transitive policy",
+        "No exact-SHA runtime or PostgreSQL evidence accepted",
+        "Frontend remains disabled"
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "setCurrencyEnabled"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "setPricingAnchorEnabled"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "update"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; CLOSED denied; KATO history/commitment fence; unchanged profile no new audit"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ],
+  "limitations": [
+    "Source predicates only; no runtime or canonical FAS claims",
+    "TENANT_RBAC_MANAGE is non-delegable OWNER by TenantAuthorization#require; ordinary domain permission depends on enforced config and active grants or legacy role policy",
+    "Do not infer avatar or other downstream exposure from owner read alone"
+  ]
+}

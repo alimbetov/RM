@@ -1,0 +1,1012 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-BUSINESS-CANDIDATES/1",
+  "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+  "scope": "IAM/Organization/Catalog/Storefront/CRM",
+  "status": "PARTIAL",
+  "counts": {
+    "controllers": 29,
+    "operations": 186,
+    "withInjectedCalls": 185,
+    "withAction": 178,
+    "withBsr": 90,
+    "distinctBsr": 36,
+    "ownerPartial": 45
+  },
+  "scenarios": [
+    {
+      "id": "BSR-FILES-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/images/{publicRef}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "BSR-FIN-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "BSR-FX-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/offers/{publicRef}",
+        "GET /api/v1/tenants/{tenantId}/organization/currency-policy",
+        "GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/approve-kzt",
+        "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "BSR-TASK-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/crm/interactions"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "BSR-TASK-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/cancel"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CAT-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/catalog/items",
+        "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}",
+        "POST /api/v1/tenants/{tenantId}/catalog/items",
+        "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+        "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish",
+        "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CAT-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
+        "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+        "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+        "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
+        "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CAT-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CRM-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/contacts",
+        "GET /api/v1/tenants/{tenantId}/crm/contracts",
+        "GET /api/v1/tenants/{tenantId}/crm/customers",
+        "POST /api/v1/tenants/{tenantId}/crm/contacts",
+        "POST /api/v1/tenants/{tenantId}/crm/contracts",
+        "POST /api/v1/tenants/{tenantId}/crm/customers/companies",
+        "POST /api/v1/tenants/{tenantId}/crm/customers/persons",
+        "POST /api/v1/tenants/{tenantId}/crm/interactions"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CRM-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+        "GET /api/v1/tenants/{tenantId}/crm/customers",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{id}",
+        "PUT /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+        "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/company",
+        "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/person"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CRM-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/archive",
+        "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/status"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CRM-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/interactions",
+        "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}",
+        "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}/history",
+        "POST /api/v1/tenants/{tenantId}/crm/interactions",
+        "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/complete",
+        "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action",
+        "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CRM-05",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/buyer/crm-links",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+        "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/confirm",
+        "POST /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-CRM-06",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+        "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/dispute",
+        "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke",
+        "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/iam/me/tenants",
+        "POST /api/v1/iam/auth/login",
+        "POST /api/v1/iam/auth/registrations",
+        "POST /api/v1/iam/auth/registrations/verify",
+        "POST /api/v1/iam/me/tenants"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/iam/me/tenants",
+        "POST /api/v1/iam/auth/login",
+        "POST /api/v1/iam/me/tenants",
+        "POST /api/v1/iam/me/tenants/{tenantId}/select"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/iam/me/invitations/versioned",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-05",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+        "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-06",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+        "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-INV-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-INV-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-ORG-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/organization/locations",
+        "POST /api/v1/tenants/{tenantId}/organization/locations",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate",
+        "PUT /api/v1/tenants/{tenantId}/organization/locations/{locationId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-ORG-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-PICK-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-PICK-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-PICK-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-PICK-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-PICK-05",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/offers/{publicRef}",
+        "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+        "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/images/{publicRef}",
+        "GET /api/v1/public/storefront/offers/{publicRef}",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/offers/{publicRef}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/offers/{publicRef}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-05",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-06",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-QR-07",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-RET-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-RET-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-RET-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-RET-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-RET-05",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+        "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-05",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-06",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-07",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-08",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-09",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-10",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-STO-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/storefront",
+        "GET /api/v1/tenants/{tenantId}/storefront/{storefrontId}",
+        "POST /api/v1/tenants/{tenantId}/storefront",
+        "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+        "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-STO-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/storefront/offers",
+        "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/pause",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish",
+        "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-STO-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+        "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-XD-01",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+        "POST /api/v1/iam/me/tenants",
+        "POST /api/v1/tenants/{tenantId}/catalog/items",
+        "POST /api/v1/tenants/{tenantId}/crm/customers/persons",
+        "POST /api/v1/tenants/{tenantId}/crm/interactions",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers",
+        "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-XD-02",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/offers/{publicRef}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-XD-03",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/public/storefront/images/{publicRef}",
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{id}",
+        "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-XD-04",
+      "kind": "CANDIDATE_HTTP_ANCHORS",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-XD-05",
+      "kind": "TECHNICAL_EVIDENCE_GATE",
+      "operationKeys": [],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    }
+  ],
+  "operationsWithoutAnchor": [
+    {
+      "key": "DELETE /api/v1/iam/me/email-change-requests",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/invitation-code",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions/{sessionId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/auth/csrf",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/email-verification",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/global-roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/invitations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/profile",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/sessions",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/public/communications/preferences/{token}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/groups",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/groups/{groupId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/categories",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/history",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/status",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}/history",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/history",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/status",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/audit-events",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/management-audit",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/access",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/search",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/page",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/auth/logout",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-confirmations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-requests",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-confirmations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-requests",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/invitation-code",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/password/change",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/public/communications/preferences/{token}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/public/communications/unsubscribe-all/{token}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/public/communications/unsubscribe/{token}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/groups",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/release",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/categories",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/categories/{id}/archive",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/archive",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/restore",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contracts/{id}/renew",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/restore",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/search",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/currency-policy/initialize",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/iam/me/profile",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/dates",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    }
+  ],
+  "ownerDecisions": [
+    {
+      "key": "GET /api/v1/public/communications/preferences/{token}",
+      "decision": "OPEN"
+    },
+    {
+      "key": "POST /api/v1/public/communications/preferences/{token}",
+      "decision": "OPEN"
+    },
+    {
+      "key": "POST /api/v1/public/communications/unsubscribe-all/{token}",
+      "decision": "OPEN"
+    },
+    {
+      "key": "POST /api/v1/public/communications/unsubscribe/{token}",
+      "decision": "OPEN"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "decision": "OPEN"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "decision": "OPEN"
+    }
+  ],
+  "runtime": "NOT_ASSERTED",
+  "productionAdmission": "HOLD"
+}
