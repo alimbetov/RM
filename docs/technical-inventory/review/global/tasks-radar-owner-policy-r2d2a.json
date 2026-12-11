@@ -1,0 +1,2362 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "29a4ed63bbffe89ce2e26a9235635fd5fe9064d9",
+  "scope": "Tasks / Radar",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 29,
+  "limitations": [
+    "Selected source methods and helpers, not full dispatch/transaction qualification; SQL visibility and projection parity remain open",
+    "No FAS/BSR/UI admission"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/pending-reconciliation",
+      "operationId": "taskNativePending",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+        "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+          "blob": "1f4b9a17fdb1a9dc21adfe9e67635709b854c5da",
+          "method": "pendingPage",
+          "declarations": [
+            {
+              "line": 67,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+          "blob": "1f4b9a17fdb1a9dc21adfe9e67635709b854c5da",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 37,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CRM_READ",
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Management scope, source interaction and bounded cursor"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+            "method": "pendingPage",
+            "line": 67,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/responsibility/tasks",
+      "operationId": "taskNativeUnavailable",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 29,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "ownerUnavailableAssigneeTasks",
+          "declarations": [
+            {
+              "line": 732,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireRecoveryOwner",
+          "declarations": [
+            {
+              "line": 102,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "OWNER recovery scope; bounded unavailable-assignee tasks; excludes terminal/queued and reactivated"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "ownerUnavailableAssigneeTasks",
+            "line": 732,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireRecoveryOwner",
+            "line": 102,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks",
+      "operationId": "taskNativeMine",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "listMine",
+          "declarations": [
+            {
+              "line": 777,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant and own task visibility; bounded filter/page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "listMine",
+            "line": 777,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}",
+      "operationId": "taskNativeGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "getMine",
+          "declarations": [
+            {
+              "line": 690,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Own task as assignee or creator"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "getMine",
+            "line": 690,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/crm-link",
+      "operationId": "getRadarTaskCrmLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+          "blob": "572951476df78ea69cb3f886b641055f3a79c9bb",
+          "method": "getMine",
+          "declarations": [
+            {
+              "line": 96,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "getMine",
+          "declarations": [
+            {
+              "line": 690,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CRM_READ",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Own task admission then CRM link read"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+            "method": "getMine",
+            "line": 96,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "getMine",
+            "line": 690,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/history",
+      "operationId": "taskNativeHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "historyMine",
+          "declarations": [
+            {
+              "line": 796,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "getMine",
+          "declarations": [
+            {
+              "line": 690,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Own admitted task history; bounded events"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "historyMine",
+            "line": 796,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "getMine",
+            "line": 690,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/timing",
+      "operationId": "TaskReadModelController_timing_get__api_v1_tenants_tenantId_tasks_taskId_timing",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskTimingQueryService.java",
+          "blob": "7d47c00e1f9c3fd0107ba70b5b01728dbb5a15b7",
+          "method": "getMine",
+          "declarations": [
+            {
+              "line": 36,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireTaskRead",
+          "declarations": [
+            {
+              "line": 290,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Fresh task-read fence; own visibility and single cutoff; unique result"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskTimingQueryService.java",
+            "method": "getMine",
+            "line": 36,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireTaskRead",
+            "line": 290,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/calendar",
+      "operationId": "TaskReadModelController_calendar_get__api_v1_tenants_tenantId_tasks_calendar",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+          "blob": "a1ab7df9ff2a12ee11891dfec90aebb06926767e",
+          "method": "listMineAfter",
+          "declarations": [
+            {
+              "line": 124,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+          "blob": "a1ab7df9ff2a12ee11891dfec90aebb06926767e",
+          "method": "listScoped",
+          "declarations": [
+            {
+              "line": 147,
+              "annotations": []
+            },
+            {
+              "line": 151,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireTaskRead",
+          "declarations": [
+            {
+              "line": 290,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Fresh task-read fence; own scoped cursor/filter and cutoff"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+            "method": "listMineAfter",
+            "line": 124,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireTaskRead",
+            "line": 290,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager",
+      "operationId": "listRadarManagerTasks",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 80,
+        "endLine": 82
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "managerList",
+          "declarations": [
+            {
+              "line": 834,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Reporting management scope; tenant visibility predicate, filters and page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "managerList",
+            "line": 834,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/{taskId}",
+      "operationId": "getRadarManagerTask",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 86,
+        "endLine": 88
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "managerDetail",
+          "declarations": [
+            {
+              "line": 824,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Reporting management scope and task visibility"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "managerDetail",
+            "line": 824,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/{taskId}/history",
+      "operationId": "getRadarManagerTaskHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 92,
+        "endLine": 94
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "managerHistory",
+          "declarations": [
+            {
+              "line": 853,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Reporting management scope and task visibility; admitted empty history distinguished"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "managerHistory",
+            "line": 853,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/calendar",
+      "operationId": "TaskManagementController_calendar_get__api_v1_tenants_tenantId_tasks_manager_calendar",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 33,
+        "endLine": 46
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+          "blob": "a1ab7df9ff2a12ee11891dfec90aebb06926767e",
+          "method": "listManagedAfter",
+          "declarations": [
+            {
+              "line": 136,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+          "blob": "a1ab7df9ff2a12ee11891dfec90aebb06926767e",
+          "method": "listScoped",
+          "declarations": [
+            {
+              "line": 147,
+              "annotations": []
+            },
+            {
+              "line": 151,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Reporting management scope and scoped cursor/filter/cutoff; overload review"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+            "method": "listManagedAfter",
+            "line": 136,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/overdue",
+      "operationId": "listManagerOverdueTasks",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 55,
+        "endLine": 76
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+          "blob": "a1ab7df9ff2a12ee11891dfec90aebb06926767e",
+          "method": "listManagedAfter",
+          "declarations": [
+            {
+              "line": 136,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+          "blob": "a1ab7df9ff2a12ee11891dfec90aebb06926767e",
+          "method": "listScoped",
+          "declarations": [
+            {
+              "line": 147,
+              "annotations": []
+            },
+            {
+              "line": 151,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Reporting management scope and scoped cursor/filter/cutoff; overload review"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCalendarQueryService.java",
+            "method": "listManagedAfter",
+            "line": 136,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/queue",
+      "operationId": "taskNativeQueue",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 53,
+        "endLine": 55
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "scopedManagerQueue",
+          "declarations": [
+            {
+              "line": 711,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Reporting management scope; bounded queued tasks and cursor"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "scopedManagerQueue",
+            "line": 711,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/overdue",
+      "operationId": "TaskReadModelController_overdue_get__api_v1_tenants_tenantId_tasks_overdue",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 50,
+        "endLine": 57
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskOverdueQueryService.java",
+          "blob": "9be80069da7a4dfb1f462b2deb3276fd051f32b4",
+          "method": "listMine",
+          "declarations": [
+            {
+              "line": 60,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireTaskRead",
+          "declarations": [
+            {
+              "line": 290,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Fresh task-read fence; actor/tenant cursor and cutoff; positive overdue magnitude"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskOverdueQueryService.java",
+            "method": "listMine",
+            "line": 60,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireTaskRead",
+            "line": 290,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks",
+      "operationId": "taskNativeFollowupCreate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+        "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+        "startLine": 30,
+        "endLine": 32
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+          "blob": "572951476df78ea69cb3f886b641055f3a79c9bb",
+          "method": "create",
+          "declarations": [
+            {
+              "line": 43,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "requireCreationScope",
+          "declarations": [
+            {
+              "line": 113,
+              "annotations": [
+                "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CRM_READ",
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "subject": "recipient",
+            "when": "assignment or creation",
+            "requiredAllCandidates": [
+              "TASK_EXECUTE"
+            ],
+            "predicate": "Separate recipient authorization; not caller permission"
+          }
+        ],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Task creation scope, recipient TASK_EXECUTE; active interaction lock and source/key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+            "method": "create",
+            "line": 43,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "requireCreationScope",
+            "line": 113,
+            "annotations": [
+              "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/{taskId}/reconcile-cancelled",
+      "operationId": "taskNativeReconcile",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+        "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+          "blob": "1f4b9a17fdb1a9dc21adfe9e67635709b854c5da",
+          "method": "reconcileCancelled",
+          "declarations": [
+            {
+              "line": 103,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+          "blob": "1f4b9a17fdb1a9dc21adfe9e67635709b854c5da",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 37,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "cancelForSource",
+          "declarations": [
+            {
+              "line": 532,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CRM_READ",
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Management scope; source cancellation rechecked by TaskService.cancelForSource before CAS"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+            "method": "reconcileCancelled",
+            "line": 103,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "cancelForSource",
+            "line": 532,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/requeue",
+      "operationId": "taskNativeRecoveryRequeue",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 41,
+        "endLine": 46
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "ownerRequeueForRecovery",
+          "declarations": [
+            {
+              "line": 470,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 476,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "requeueInternal",
+          "declarations": [
+            {
+              "line": 480,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireRecoveryOwner",
+          "declarations": [
+            {
+              "line": 102,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "recoveryAssigneeHint",
+          "declarations": [
+            {
+              "line": 162,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Recovery-owner scope; current unavailable assignee, version, OPEN/BLOCKED; account hints rechecked",
+          "Unfenced account lock hint only"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "ownerRequeueForRecovery",
+            "line": 470,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "ownerRequeueForRecovery",
+            "line": 476,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireRecoveryOwner",
+            "line": 102,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/stop",
+      "operationId": "taskNativeRecoveryStop",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 36,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "stopUnavailableAssigneeWork",
+          "declarations": [
+            {
+              "line": 388,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 395,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "stopUnavailableAssigneeWorkInternal",
+          "declarations": [
+            {
+              "line": 401,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireRecoveryOwner",
+          "declarations": [
+            {
+              "line": 102,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Recovery owner; locked unavailable assignee, IN_PROGRESS state and expected version; replay guarded"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "stopUnavailableAssigneeWork",
+            "line": 388,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "stopUnavailableAssigneeWork",
+            "line": 395,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireRecoveryOwner",
+            "line": 102,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks",
+      "operationId": "taskNativeCreate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "create",
+          "declarations": [
+            {
+              "line": 122,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "requireCreationScope",
+          "declarations": [
+            {
+              "line": 113,
+              "annotations": [
+                "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "subject": "recipient",
+            "when": "assignment or creation",
+            "requiredAllCandidates": [
+              "TASK_EXECUTE"
+            ],
+            "predicate": "Separate recipient authorization; not caller permission"
+          }
+        ],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Management scope, eligible recipient (self or direct report), recipient TASK_EXECUTE; request stripe and replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "create",
+            "line": 122,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "requireCreationScope",
+            "line": 113,
+            "annotations": [
+              "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/archive",
+      "operationId": "radarTaskArchive",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 100,
+        "endLine": 102
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "archive",
+          "declarations": [
+            {
+              "line": 631,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 636,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Management scope, task visibility and COMPLETED state; version/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "archive",
+            "line": 631,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "archive",
+            "line": 636,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/block",
+      "operationId": "radarTaskBlock",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 76,
+        "endLine": 78
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "block",
+          "declarations": [
+            {
+              "line": 601,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 606,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "move",
+          "declarations": [
+            {
+              "line": 663,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_EXECUTE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Assignee only, current state/version/key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "block",
+            "line": 601,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "block",
+            "line": 606,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/cancel",
+      "operationId": "radarTaskCancel",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 94,
+        "endLine": 96
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "cancel",
+          "declarations": [
+            {
+              "line": 519,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Management scope and current task visibility; version and cancellation transition"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "cancel",
+            "line": 519,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/complete",
+      "operationId": "radarTaskComplete",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 88,
+        "endLine": 90
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "complete",
+          "declarations": [
+            {
+              "line": 621,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 626,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "move",
+          "declarations": [
+            {
+              "line": 663,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_EXECUTE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Assignee only, current state/version/key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "complete",
+            "line": 621,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "complete",
+            "line": 626,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/resume",
+      "operationId": "radarTaskResume",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 82,
+        "endLine": 84
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "resume",
+          "declarations": [
+            {
+              "line": 611,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 616,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "move",
+          "declarations": [
+            {
+              "line": 663,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_EXECUTE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Assignee only, current state/version/key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "resume",
+            "line": 611,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "resume",
+            "line": 616,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/start",
+      "operationId": "radarTaskStart",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 70,
+        "endLine": 72
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "start",
+          "declarations": [
+            {
+              "line": 591,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 596,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "move",
+          "declarations": [
+            {
+              "line": 663,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_EXECUTE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Assignee only, current state/version/key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "start",
+            "line": 591,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "start",
+            "line": 596,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/assignee",
+      "operationId": "taskNativeRecoveryAssign",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 48,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "ownerAssignForRecovery",
+          "declarations": [
+            {
+              "line": 269,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 276,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "assignInternal",
+          "declarations": [
+            {
+              "line": 209,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireRecoveryOwner",
+          "declarations": [
+            {
+              "line": 102,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "recoveryAssigneeHint",
+          "declarations": [
+            {
+              "line": 162,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ",
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [
+          {
+            "subject": "recipient",
+            "when": "assignment or creation",
+            "requiredAllCandidates": [
+              "TASK_EXECUTE"
+            ],
+            "predicate": "Separate recipient authorization; not caller permission"
+          }
+        ],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Recovery owner; unavailable previous assignee and eligible new recipient TASK_EXECUTE; ordered account hints/version",
+          "Unfenced account lock hint only"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "ownerAssignForRecovery",
+            "line": 269,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "ownerAssignForRecovery",
+            "line": 276,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireRecoveryOwner",
+            "line": 102,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/tasks/{taskId}/assignee",
+      "operationId": "taskNativeAssign",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "assignForRecovery",
+          "declarations": [
+            {
+              "line": 263,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "assignInternal",
+          "declarations": [
+            {
+              "line": 209,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "subject": "recipient",
+            "when": "assignment or creation",
+            "requiredAllCandidates": [
+              "TASK_EXECUTE"
+            ],
+            "predicate": "Separate recipient authorization; not caller permission"
+          }
+        ],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Normal management scope, self or direct-report recipient TASK_EXECUTE; not owner recovery bypass"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "assignForRecovery",
+            "line": 263,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/tasks/{taskId}/due-at",
+      "operationId": "radarTaskDueAt",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 64,
+        "endLine": 66
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/TaskService.java",
+          "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+          "method": "reschedule",
+          "declarations": [
+            {
+              "line": 286,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+          "blob": "8f6bb0782a7d167342dd5caaee08228d31940e2a",
+          "method": "requireManagementScope",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "TASK_MANAGE",
+          "TASK_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source candidates; management reporting visibility and fresh task-read fences distinguished"
+      },
+      "transaction": {
+        "invariants": [
+          "Management scope, locked task visibility and expected version; due date change"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/tasks/TaskService.java",
+            "method": "reschedule",
+            "line": 286,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/ReportingHierarchyService.java",
+            "method": "requireManagementScope",
+            "line": 91,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
