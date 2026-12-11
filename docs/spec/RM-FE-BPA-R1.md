@@ -2153,3 +2153,8 @@ GAZ-01 remains `gaz in process`. Intermediate `561116cf76d6496076d401cb63cf67438
 ### GAZ CI-PERF FINAL-B.1-RQ / B.2A — post-merge continuation
 
 GAZ-01 remains `gaz in process`. Previous execution `19dfdf23e20d1c6a00ff436d2711f62dd7cf225c`: 25/25 push and 2/2 PR workflows successful; actual RustFS TLS/restart/restore and QA01B/management evidence PASS; business/production HOLD, 56 semantic gaps. Main merge `80c26beb64870d05734fcbef6e1c83ca5cb6ef78` is the new development parent; preserve both histories and main-only changes. [B.2A report](../reviews/RM-GAZ-CI-PERF-FINAL-B.2A.md): nine Tasks/Radar workflows, 16 jobs migrate to V3 read-only cache/preflight; original test bodies and mandatory gates unchanged. No new FAS or BSR admission. Fresh successor CI required. Next B.2A-RQ, remaining Maven lifecycle review, then R1Q residual contract and BSR work.
+
+
+### GAZ CI-PERF FINAL-B.2B — current-source cache alignment
+
+GAZ-01 remains `gaz in process`. Parent `d38c246ecac97da113df72b066c5c23afe627758`: 25 workflows queued at review; B.2A-RQ not accepted. [B.2B report](../reviews/RM-GAZ-CI-PERF-FINAL-B.2B.md): five workflows / six current-source jobs (Radar F2, EVT preview, QR07, Module JUnit H2/PG, Exact-SHA simulation) use V3 restore and bounded preflight before evidence. Historical stages and existing test bodies preserved. Fresh successor qualification required, no evidence reuse or new FAS/BSR admission. Next B.2B-RQ and B.2C stage-specific historical/clean-lifecycle review, then B.2D and R1Q.
