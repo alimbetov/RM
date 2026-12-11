@@ -66,3 +66,6 @@ Baseline f963386b844001debaf8d124b52090601e524c24. [Selector matrix](../frontend
 
 ## 16. UX-R6.4 recovery simulation increment
 Workflow Lab 27 → 30 operation anchors; no-show start, reverse line, recovery complete. Reserve held through physical reversal, released only at completion, proof invalidated, no stock debit. 26 historical pure JS PASS; 33 authored tests after expansion, actual successor Node/browser execution OPEN. [Expansion evidence](../frontend/r4-design/ux/workflow-simulator/expansion-evidence-v2.json). No runtime or FAS qualification.
+
+## 17. UX-R7.9 / R8.1 CRM–Tasks candidate vertical slice
+Source baseline 0cce51aac591aa8479c861c35fedd629aaaf42ef; [slice candidate](../frontend/r4-design/ux/R8.1-CRM-TASKS-SLICE-CANDIDATE-v1.json) committed at 36ae48d6170aa577212f4259db75499f44b50a6d. Eight BSR, 45 distinct API candidates, eight residual BSR-operation associations provisionally classified; zero independent acceptance. CRM regionZoneId, external invitation discovery, task assignee effective query/recipient scope remain OPEN. Browser runs 48815142730 and 48820000509 observed queued before this checkpoint; no actual test promotion. R8.1 HOLD pending owner/runtime evidence. Foundation-only React requires separate approved scope; no live actions enabled. Canonical FAS 106 and Feature Freeze / Production HOLD unchanged.
