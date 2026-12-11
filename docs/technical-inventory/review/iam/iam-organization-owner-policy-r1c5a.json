@@ -1,0 +1,852 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+  "scope": "IAM / Organization — native authentication and owner-self access",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "priorReview": {
+    "path": "docs/technical-inventory/review/iam/iam-organization-owner-policy-r1c4b.json",
+    "operations": 45
+  },
+  "newReview": 20,
+  "cumulativeUnique": 65,
+  "remaining": 22,
+  "limitations": [
+    "Source method review only; no actual runtime artifacts, PostgreSQL tests, wire parity or frontend admission asserted",
+    "CSRF effective filter policy and all transitive predicates remain pending",
+    "Read-only owner methods may join the writable native session transaction; no separate transaction inferred",
+    "No FAS/BSR promotion"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/iam/auth/csrf",
+      "operationId": "rmCsrfBootstrap",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "method": "csrf",
+        "startLine": 41
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "CSRF token from Spring argument; no caller-controlled user or object; qualification property required",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "No service transaction asserted",
+        "invariants": [
+          "Returns header name and token; effective filter access and cookie policy remain runtime checks"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/login",
+      "operationId": "rmNativeLogin",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "login",
+        "startLine": 54
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 57,
+        "endLine": 63
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "login",
+          "startLine": 28
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "authenticateNativeForSession",
+          "startLine": 316
+        }
+      ],
+      "authorization": {
+        "predicate": "Rate budget by IP/mailbox; verified CURRENT email, ACTIVE HUMAN native account and ACTIVE credential; password proof and fresh credential generation under account lock",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "REQUIRES_NEW; credential owner MANDATORY",
+        "invariants": [
+          "Session insert with digest and credential generation; cookie issue and CSRF clear at adapter after service"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/logout",
+      "operationId": "rmNativeLogout",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "logout",
+        "startLine": 134
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 65,
+        "endLine": 70
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+          "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+          "method": "logout",
+          "startLine": 65
+        }
+      ],
+      "authorization": {
+        "predicate": "Optional token; valid token format, digest-resolved account; no arbitrary user ID",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Revoke matching own digest/key under account fence; missing/invalid token no-op; adapter clears cookie and CSRF"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/registrations",
+      "operationId": "rmRequestRegistration",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "fb53cd983747fe271f907035551332be55215ca8",
+        "method": "registerNativeEmail",
+        "startLine": 70
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "register",
+          "startLine": 32
+        }
+      ],
+      "authorization": {
+        "predicate": "IP/mailbox attempt budget; normalized email; existing identity only eligible pending native registration; no legacy/historical resurrection",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Email stripe then account lock for existing identity; pending account, identity, credential and challenge creation"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/registrations/verify",
+      "operationId": "rmVerifyRegistration",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "fb53cd983747fe271f907035551332be55215ca8",
+        "method": "confirmNativeRegistration",
+        "startLine": 138
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 52,
+        "endLine": 55
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "confirmRegistration",
+          "startLine": 36
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "verifyForPurpose",
+          "startLine": 840
+        }
+      ],
+      "authorization": {
+        "predicate": "IP/challenge budget; bounded proof/password; NATIVE_REGISTRATION purpose and pending credential eligibility",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Proof and credential activation in one transaction; failure rolls proof back"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-requests",
+      "operationId": "rmRequestPasswordReset",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "fb53cd983747fe271f907035551332be55215ca8",
+        "method": "requestNativePasswordReset",
+        "startLine": 180
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 72,
+        "endLine": 74
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "requestReset",
+          "startLine": 40
+        }
+      ],
+      "authorization": {
+        "predicate": "IP/mailbox budget; current verified native credential, active HUMAN nonexternal account; fresh identity check",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account fence; queue PASSWORD_RESET challenge only for eligible identity; neutral no-op otherwise"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-confirmations",
+      "operationId": "rmConfirmPasswordReset",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "fb53cd983747fe271f907035551332be55215ca8",
+        "method": "confirmNativePasswordReset",
+        "startLine": 228
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 76,
+        "endLine": 78
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "confirmReset",
+          "startLine": 44
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "replaceNativePassword",
+          "startLine": 223
+        }
+      ],
+      "authorization": {
+        "predicate": "IP/challenge budget; active native account; correct unexpired unused PASSWORD_RESET proof bound to current identity and credential generation",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account then challenge lock; atomic consume and generation CAS; revoke sessions and invalidate reset proofs"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/email-change-requests",
+      "operationId": "rmIamCancelEmailChange",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "cancelEmailChange",
+        "startLine": 213
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "cancelEmailChange",
+          "startLine": 621
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified current native session; active own account; pending CHANGE_EMAIL identity owned by actor",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional via session boundary",
+        "invariants": [
+          "Invalidate pending challenge; retire pending identity using own user predicate; lifecycle event; no pending is no-op"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-requests",
+      "operationId": "rmIamRequestEmailChange",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "requestEmailChange",
+        "startLine": 200
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "requestEmailChange",
+          "startLine": 53
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "requestNativeEmailChange",
+          "startLine": 550
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "requestEmailChangeInternal",
+          "startLine": 546
+        }
+      ],
+      "authorization": {
+        "predicate": "Native cookie and IP/session subject budget; verified native actor; current verified email; new address collision checks",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional; native email method MANDATORY",
+        "invariants": [
+          "Email stripe before account; own pending address only; current address unchanged on request"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-confirmations",
+      "operationId": "rmIamConfirmEmailChange",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "confirmEmailChange",
+        "startLine": 208
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 62,
+        "endLine": 64
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "confirmEmailChange",
+          "startLine": 58
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "confirmEmailChange",
+          "startLine": 643
+        }
+      ],
+      "authorization": {
+        "predicate": "Native session and IP/session budget; valid unused unexpired CHANGE_EMAIL proof; pending identity owned by same actor; current verified email required",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account before challenge lock; atomic old/current identity transition"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/password/change",
+      "operationId": "rmIamChangePassword",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "changePassword",
+        "startLine": 219
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeAuthHttpAdmission.java",
+          "blob": "8e98143cb8a7bdb263e227fd123ab303aedf4e8a",
+          "method": "changePassword",
+          "startLine": 48
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "changeNativePasswordInternal",
+          "startLine": 196
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+          "blob": "fb53cd983747fe271f907035551332be55215ca8",
+          "method": "replaceNativePassword",
+          "startLine": 223
+        }
+      ],
+      "authorization": {
+        "predicate": "Native session and IP/session budget; email credential belongs to actor; old password proof; current generation and hash rechecked",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account lock; credential generation CAS; invalidate reset proofs and revoke sessions"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/profile",
+      "operationId": "rmIamProfile",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/GlobalUserProfileService.java",
+        "blob": "f40c141ed3c4f9f45d65ae988ea4aeaf0859daf0",
+        "method": "myProfile",
+        "startLine": 31
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/GlobalUserProfileService.java",
+          "blob": "f40c141ed3c4f9f45d65ae988ea4aeaf0859daf0",
+          "method": "active",
+          "startLine": 96
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified native actor; active account; own user ID only, no tenant-owner or platform-admin bypass",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method within writable session transaction",
+        "invariants": [
+          "Decrypt own profile fields; missing profile fails"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/iam/me/profile",
+      "operationId": "rmIamSaveProfile",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/GlobalUserProfileService.java",
+        "blob": "f40c141ed3c4f9f45d65ae988ea4aeaf0859daf0",
+        "method": "saveOwnProfile",
+        "startLine": 45
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/GlobalUserProfileService.java",
+          "blob": "f40c141ed3c4f9f45d65ae988ea4aeaf0859daf0",
+          "method": "active",
+          "startLine": 96
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified native actor; active account; own ID; validated name/phone and expectedVersion",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account lock, encrypted upsert or version CAS, own profile event; no foreign ID"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/email-verification",
+      "operationId": "rmIamEmailVerification",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/EmailIdentityService.java",
+        "blob": "fb53cd983747fe271f907035551332be55215ca8",
+        "method": "myVerificationStatus",
+        "startLine": 436
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified native actor; active own account; CURRENT email identity with verified_at",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method within writable session transaction",
+        "invariants": [
+          "Own verification status only; no mutation in owner method"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/global-roles",
+      "operationId": "rmIamOwnGlobalRoles",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "3af90a5a0637b91e8b7938568014ee83bc83a193",
+        "method": "myGlobalRoles",
+        "startLine": 59
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified actor; ACTIVE HUMAN account; own nonrevoked global assignments",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method within writable session transaction",
+        "invariants": [
+          "Single statement snapshot distinguishes inactive account from empty roles"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/invitations",
+      "operationId": "rmIamOwnInvitations",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "3af90a5a0637b91e8b7938568014ee83bc83a193",
+        "method": "myPendingInvitations",
+        "startLine": 107
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified actor; ACTIVE HUMAN; own INVITED MEMBER membership; active organization workspace with enforced RBAC",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method within writable session transaction",
+        "invariants": [
+          "Invitation projection is not active membership or permission"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/invitations/versioned",
+      "operationId": "listVersionedInvitations",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "pendingInvitations",
+        "startLine": 80
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified recipient; own PENDING invitation, INVITED MEMBER, active HUMAN account/workspace, enforced RBAC and not expired",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method within writable session transaction",
+        "invariants": [
+          "Recipient-scoped versioned invitation read; no authorization grant"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/tenants",
+      "operationId": "rmIamOwnTenants",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "3af90a5a0637b91e8b7938568014ee83bc83a193",
+        "method": "myTenants",
+        "startLine": 30
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified actor; ACTIVE HUMAN; own ACTIVE memberships in active organization workspace",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method within writable session transaction",
+        "invariants": [
+          "Single statement snapshot; no cross-user tenant list"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/roles",
+      "operationId": "rmIamOwnFunctionalRoles",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "3af90a5a0637b91e8b7938568014ee83bc83a193",
+        "method": "myFunctionalRoles",
+        "startLine": 78
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "lockActorAndTenant",
+          "startLine": 235
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified actor; tenant required; active HUMAN membership and organization workspace; active role IDs in tenant",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional writable for locks",
+        "invariants": [
+          "Account/workspace fence and fresh membership; own tenant assignments only"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/access",
+      "operationId": "rmIamOwnEffectiveAccess",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+        "blob": "3af90a5a0637b91e8b7938568014ee83bc83a193",
+        "method": "myEffectiveAccess",
+        "startLine": 146
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+          "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+          "method": "withActor",
+          "startLine": 75
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/MyAccessService.java",
+          "blob": "3af90a5a0637b91e8b7938568014ee83bc83a193",
+          "method": "effectiveSnapshot",
+          "startLine": 160
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "lockActorAndTenant",
+          "startLine": 235
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified actor; tenant required; fresh active HUMAN membership/account and organization workspace",
+        "scope": "See method-specific predicate; effective filter and transitive closure not asserted"
+      },
+      "transaction": {
+        "annotation": "Transactional writable for locks",
+        "invariants": [
+          "Account/workspace fence; informational permissions projection, not a command permit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
