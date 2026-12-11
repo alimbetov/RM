@@ -2148,3 +2148,8 @@ GAZ-01 remains `gaz in process`. Parent `561116cf76d6496076d401cb63cf674386e6ce8
 ### GAZ BACKEND-FINAL.06P–06R — reconciliation and Native command residual qualification
 
 GAZ-01 remains `gaz in process`. Intermediate `561116cf76d6496076d401cb63cf674386e6ce86`: verified Module H2 122 PASS / 22 skipped, no failures. Parallel `5635fdfa82c7b3b84df12d5dc2ffebd895f830ab` contains Native ordered history candidate; preserve it and add only residual populated reconciliation reads/checkpoint and paired command grant denials/no-effect tests. [Inventory](../reviews/RM-FAS-INVENTORY-R1.md), [Sales](../reviews/RM-FAS-SALES-R1.md) and canonical register updated. Current SHA acceptance required for Manual Order 404, OIDC/Native history, eight reconciliation operations and three Native Sales commands. No new AUDITED or BSR closure, no production change.
+
+
+### GAZ CI-PERF FINAL-B.1-RQ / B.2A — post-merge continuation
+
+GAZ-01 remains `gaz in process`. Previous execution `19dfdf23e20d1c6a00ff436d2711f62dd7cf225c`: 25/25 push and 2/2 PR workflows successful; actual RustFS TLS/restart/restore and QA01B/management evidence PASS; business/production HOLD, 56 semantic gaps. Main merge `80c26beb64870d05734fcbef6e1c83ca5cb6ef78` is the new development parent; preserve both histories and main-only changes. [B.2A report](../reviews/RM-GAZ-CI-PERF-FINAL-B.2A.md): nine Tasks/Radar workflows, 16 jobs migrate to V3 read-only cache/preflight; original test bodies and mandatory gates unchanged. No new FAS or BSR admission. Fresh successor CI required. Next B.2A-RQ, remaining Maven lifecycle review, then R1Q residual contract and BSR work.

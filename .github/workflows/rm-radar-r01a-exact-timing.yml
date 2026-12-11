@@ -15,9 +15,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Verify exact SHA
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Preflight Maven dependencies (bounded retry)
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: H2 exact timing primitives (no fallback)
         run: mvn -B -ntp -Dtest=TaskExactTimingQualificationTest -Drm.radar.expectedDb=h2 test
       - name: Require all twelve named cases without skips
@@ -65,9 +76,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Verify exact SHA
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Preflight Maven dependencies (bounded retry)
+        shell: bash
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: PostgreSQL 17 exact timing primitives (no fallback)
         run: mvn -B -ntp -Dtest=TaskExactTimingQualificationTest -Drm.radar.expectedDb=postgresql test
       - name: Require all twelve named cases without skips
