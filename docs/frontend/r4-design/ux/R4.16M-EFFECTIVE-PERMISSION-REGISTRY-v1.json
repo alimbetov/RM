@@ -1,0 +1,859 @@
+{
+  "schema": "RM-UX-EFFECTIVE-PERMISSIONS/1",
+  "baseline": "6f664c1a4c7f5234909178186284712684eadc59",
+  "sourceIndexBlob": "56d05e5ad13d60fe702b0fc07a8e14bc791bd5f2",
+  "sourceAuditBlob": "09eecd8c50bede2967803c97dfef800e90908a20",
+  "stats": {
+    "operations": 45,
+    "accepted": 0
+  },
+  "limitations": [
+    "Authored permission candidates reconciled with prior grouped source review; not independent per-operation or runtime proof.",
+    "Role lists are additional restrictions, empty does not mean public. Object/lifecycle predicates remain separately mandatory."
+  ],
+  "operations": [
+    {
+      "operationId": "crmCreatecompanies",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/companies",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "45–100,317–390,541–570"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmCreatepersons",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/persons",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "45–100,317–390,541–570"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmCustomerGet",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [
+        {
+          "subject": "actor",
+          "when": "customer type == PERSON and name projection",
+          "requiredAllCandidates": [
+            "CRM_PII_READ"
+          ],
+          "sourcePredicate": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        }
+      ],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "45–100,317–390,541–570"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmUpdatecompany",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/company",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "45–100,317–390,541–570"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmUpdateperson",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/person",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "45–100,317–390,541–570"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmArchiveCustomer",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/archive",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "45–100,317–390,541–570"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmCreateContact",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contacts",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "102–145,394–400"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmContactGet",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "actorRequiredAll": [
+        "CRM_PII_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "102–145,394–400"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmUpdateContact",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "102–145,394–400"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmCustomerList",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+        "blob": "7c1058265325d269940f160823580d91365b0d31",
+        "lines": "35–110,212–230"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmContactList",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts",
+      "actorRequiredAll": [
+        "CRM_PII_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+        "blob": "7c1058265325d269940f160823580d91365b0d31",
+        "lines": "35–110,212–230"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmContractCreate",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contracts",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+        "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+        "lines": "50–115,158–172"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmContractChangeStatus",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/status",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+        "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+        "lines": "50–115,158–172"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmContractList",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contracts",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+        "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+        "lines": "50–115,158–172"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionAssign",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionComplete",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/complete",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionCreate",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionGet",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionHistory",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}/history",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionList",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/interactions",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionNextAction",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmInteractionCancel",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/cancel",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+        "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+        "lines": "49–208"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmCurrentLink",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmOwnLinks",
+      "route": "GET /api/v1/buyer/crm-links",
+      "actorRequiredAll": [],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_VERIFIED_BUYER_SELF_NOT_SELLER_MEMBERSHIP",
+      "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmProposeLink",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmconfirmLink",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/confirm",
+      "actorRequiredAll": [],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_VERIFIED_BUYER_SELF_NOT_SELLER_MEMBERSHIP",
+      "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmAdjudicateLink",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate",
+      "actorRequiredAll": [
+        "CRM_WRITE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Independent reviewer not proposer or buyer",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmLinkHistory",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history",
+      "actorRequiredAll": [
+        "CRM_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmdisputeLink",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/dispute",
+      "actorRequiredAll": [],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_VERIFIED_BUYER_SELF_NOT_SELLER_MEMBERSHIP",
+      "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmrevokeLink",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke",
+      "actorRequiredAll": [],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_VERIFIED_BUYER_SELF_NOT_SELLER_MEMBERSHIP",
+      "additionalPredicate": "Buyer identity and link ownership; version/state for mutations",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "crmBuyerOrders",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+      "actorRequiredAll": [
+        "CRM_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Confirmed current link, active buyer and customer, expected buyer identity",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+        "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+        "lines": "54–138,178–234,254–350"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "radarTaskComplete",
+      "route": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/complete",
+      "actorRequiredAll": [
+        "TASK_EXECUTE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Current assignee only",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+        "lines": "89–145,207–265,289–305,575–711"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "radarTaskDueAt",
+      "route": "PUT /api/v1/tenants/{tenantId}/tasks/{taskId}/due-at",
+      "actorRequiredAll": [
+        "TASK_MANAGE",
+        "TASK_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [
+        "OWNER",
+        "ADMIN",
+        "MANAGER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Fresh management scope; assignment recipient self/direct report; task object scope where applicable",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+        "lines": "89–145,207–265,289–305,575–711"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "radarTaskStart",
+      "route": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/start",
+      "actorRequiredAll": [
+        "TASK_EXECUTE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Current assignee only",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+        "lines": "89–145,207–265,289–305,575–711"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeAssign",
+      "route": "PUT /api/v1/tenants/{tenantId}/tasks/{taskId}/assignee",
+      "actorRequiredAll": [
+        "TASK_MANAGE",
+        "TASK_READ"
+      ],
+      "conditional": [
+        {
+          "subject": "recipient",
+          "when": "assignment or creation",
+          "requiredAllCandidates": [
+            "TASK_EXECUTE"
+          ],
+          "predicate": "Separate recipient authorization; not caller permission"
+        }
+      ],
+      "actorMembershipRoles": [
+        "OWNER",
+        "ADMIN",
+        "MANAGER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Fresh management scope; assignment recipient self/direct report; task object scope where applicable",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+        "lines": "89–145,207–265,289–305,575–711"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeCreate",
+      "route": "POST /api/v1/tenants/{tenantId}/tasks",
+      "actorRequiredAll": [
+        "TASK_MANAGE",
+        "TASK_READ"
+      ],
+      "conditional": [
+        {
+          "subject": "recipient",
+          "when": "assignment or creation",
+          "requiredAllCandidates": [
+            "TASK_EXECUTE"
+          ],
+          "predicate": "Separate recipient authorization; not caller permission"
+        }
+      ],
+      "actorMembershipRoles": [
+        "OWNER",
+        "ADMIN",
+        "MANAGER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Fresh management scope; assignment recipient self/direct report; task object scope where applicable",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+        "lines": "89–145,207–265,289–305,575–711"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeHistory",
+      "route": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/history",
+      "actorRequiredAll": [
+        "TASK_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Current creator or assignee",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+        "lines": "89–145,207–265,289–305,575–711"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeFollowupCreate",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks",
+      "actorRequiredAll": [
+        "CRM_READ",
+        "TASK_MANAGE",
+        "TASK_READ"
+      ],
+      "conditional": [
+        {
+          "subject": "recipient",
+          "when": "assignment or creation",
+          "requiredAllCandidates": [
+            "TASK_EXECUTE"
+          ],
+          "predicate": "Separate recipient authorization; not caller permission"
+        }
+      ],
+      "actorMembershipRoles": [
+        "OWNER",
+        "ADMIN",
+        "MANAGER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Fresh management scope; assignment recipient self/direct report; task object scope where applicable",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+        "blob": "572951476df78ea69cb3f886b641055f3a79c9bb",
+        "lines": "43–94"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeReconcile",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/{taskId}/reconcile-cancelled",
+      "actorRequiredAll": [
+        "CRM_READ",
+        "TASK_MANAGE",
+        "TASK_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [
+        "OWNER",
+        "ADMIN",
+        "MANAGER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Fresh management scope; assignment recipient self/direct report; task object scope where applicable",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+        "blob": "1f4b9a17fdb1a9dc21adfe9e67635709b854c5da",
+        "lines": "37–41,103–107"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeRecoveryAssign",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/assignee",
+      "actorRequiredAll": [
+        "TASK_MANAGE",
+        "TASK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditional": [
+        {
+          "subject": "recipient",
+          "when": "assignment or creation",
+          "requiredAllCandidates": [
+            "TASK_EXECUTE"
+          ],
+          "predicate": "Separate recipient authorization; not caller permission"
+        }
+      ],
+      "actorMembershipRoles": [
+        "OWNER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Nondelegable owner recovery; current assignee unavailable; fresh task/version checks",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "lines": "36–55"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeRecoveryRequeue",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/requeue",
+      "actorRequiredAll": [
+        "TASK_MANAGE",
+        "TASK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [
+        "OWNER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Nondelegable owner recovery; current assignee unavailable; fresh task/version checks",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "lines": "36–55"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "taskNativeRecoveryStop",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/stop",
+      "actorRequiredAll": [
+        "TASK_MANAGE",
+        "TASK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [
+        "OWNER"
+      ],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Nondelegable owner recovery; current assignee unavailable; fresh task/version checks",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "lines": "36–55"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "createSellerManualOrder",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/orders",
+      "actorRequiredAll": [
+        "CRM_PII_READ",
+        "SALES_ORDER_CREATE"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": "Active parent/contact, contact version and email rechecked before replay",
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "lines": "37–73"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "getSellerOrder",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}",
+      "actorRequiredAll": [
+        "SALES_ORDER_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "lines": "37–73"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    },
+    {
+      "operationId": "getSellerOrderEvents",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
+      "actorRequiredAll": [
+        "SALES_ORDER_READ"
+      ],
+      "conditional": [],
+      "actorMembershipRoles": [],
+      "scope": "ACTIVE_TENANT_HUMAN_MEMBERSHIP",
+      "additionalPredicate": null,
+      "sourceAnchor": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "lines": "37–73"
+      },
+      "status": "STATIC_CANDIDATE_HOLD"
+    }
+  ]
+}
