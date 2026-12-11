@@ -1,0 +1,41 @@
+{
+  "schema": "RM-CONTROLLER-SOURCE-AUDIT-SUMMARY/1",
+  "sourceSha": "cd39ce60d75998611ad1488890a49351cffb97c3",
+  "status": "KNOWN_CONTROLLER_SOURCE_MATCH",
+  "counts": {
+    "knownControllers": 73,
+    "sourceBlobsVerified": 73,
+    "verbAnnotations": 391,
+    "expectedRoutes": 391,
+    "missingHandlerNames": 0,
+    "blobMismatches": 0,
+    "countMismatches": 0
+  },
+  "inputs": [
+    {
+      "path": "review/global/controller-source-audit-r1-01.json",
+      "blob": "3f1f2ddcbd6fc4bf7318edfed4b05b14b7fbb276"
+    },
+    {
+      "path": "review/global/controller-source-audit-r1-02.json",
+      "blob": "62d21e33b020765afba9a2def9e610880118ccb0"
+    },
+    {
+      "path": "review/global/controller-source-audit-r1-03.json",
+      "blob": "68695be99ec603cd3ef009455764e40bff94ac55"
+    },
+    {
+      "path": "review/global/controller-source-audit-r1-04.json",
+      "blob": "46e1a9d156918291d3e65898d30058c0bf978a05"
+    },
+    {
+      "path": "review/global/controller-source-audit-r1-05.json",
+      "blob": "e7d65e42cce08a981e94dae5687993320a88c236"
+    }
+  ],
+  "limitations": [
+    "All indexed classes fetched independently at exact source SHA; lexical counts and handler-name presence only, not a resolved mapping parser",
+    "Not a full repository enumeration: unknown controllers, inherited mappings, composed annotations or extra runtime routes are not ruled out by this check alone",
+    "No Spring context or HTTP execution, FAS or UI admission"
+  ]
+}
