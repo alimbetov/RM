@@ -1,0 +1,1665 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "98967b5e9699477e9117e17b79c9d69e22ee35cc",
+  "scope": "Sales order, packaging, QR, return reads, proposals",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 30,
+  "limitations": [
+    "Selected owner/delegate source methods; overload candidates and deeper transitive checks not resolved",
+    "No effective permission or transaction qualification; no runtime, FAS, BSR or UI admission"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/buyer/orders/{publicRef}/packaging",
+      "operationId": "listBuyerOrderPackaging",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerPackagingController.java",
+        "blob": "311eb0cc2cf1f81c82f72f9ccc424a130c3c3d1a",
+        "startLine": 30,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+          "blob": "896c3c34874912420086e62af0304cc40e470db2",
+          "method": "buyerList",
+          "declarations": [
+            {
+              "line": 166,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer owns order resolved from current public reference; bounded lines"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+            "method": "buyerList",
+            "line": 166,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/orders/by-qr/{publicRef}",
+      "operationId": "readBuyerOrderByQr",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+        "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+          "blob": "6abc8c913219476c93513bad71ada37b30b88057",
+          "method": "readOwn",
+          "declarations": [
+            {
+              "line": 157,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; current ref and owned order under lock"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+            "method": "readOwn",
+            "line": 157,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/returns",
+      "operationId": "listBuyerReturns",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+          "blob": "5cc2dd4110550dc03c1645bde3f78b8584546405",
+          "method": "buyerList",
+          "declarations": [
+            {
+              "line": 65,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer own return projection"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "buyerList",
+            "line": 65,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
+      "operationId": "readBuyerOrderQr",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+        "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+          "blob": "6abc8c913219476c93513bad71ada37b30b88057",
+          "method": "ownReference",
+          "declarations": [
+            {
+              "line": 104,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer owns tenant order; active QR"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+            "method": "ownReference",
+            "line": 104,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/tenants/{tenantId}/returns/{returnId}",
+      "operationId": "readBuyerReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+          "blob": "5cc2dd4110550dc03c1645bde3f78b8584546405",
+          "method": "buyerDetail",
+          "declarations": [
+            {
+              "line": 69,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer own return scoped by tenant and ID"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "buyerDetail",
+            "line": 69,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/packaging-catalog",
+      "operationId": "listPackagingCatalogHeads",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 31,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+          "blob": "622ea305afc8eed771c82ac98689ef7a279a191c",
+          "method": "list",
+          "declarations": [
+            {
+              "line": 105,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PACKAGING_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant catalog heads, active filter and bounded page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+            "method": "list",
+            "line": 105,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
+      "operationId": "readPackagingCatalogHead",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+          "blob": "622ea305afc8eed771c82ac98689ef7a279a191c",
+          "method": "current",
+          "declarations": [
+            {
+              "line": 90,
+              "annotations": [
+                "@Transactional(readOnly=true)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PACKAGING_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant catalog current version; readOnly and require, not command fence"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+            "method": "current",
+            "line": 90,
+            "annotations": [
+              "@Transactional(readOnly=true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/{publicRef}/packaging/{serviceLineId}/decision",
+      "operationId": "decideOrderPackaging",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerPackagingController.java",
+        "blob": "311eb0cc2cf1f81c82f72f9ccc424a130c3c3d1a",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+          "blob": "896c3c34874912420086e62af0304cc40e470db2",
+          "method": "decide",
+          "declarations": [
+            {
+              "line": 100,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Owned order, mutable state, service line and expected revision; decision receipt"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+            "method": "decide",
+            "line": 100,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr/rotate",
+      "operationId": "rotateBuyerOrderQr",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerOrderQrController.java",
+        "blob": "9b592c83abc53c57b128315f0bae503c5191f527",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+          "blob": "6abc8c913219476c93513bad71ada37b30b88057",
+          "method": "rotateOwned",
+          "declarations": [
+            {
+              "line": 122,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer owns order; rotate current reference generation"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+            "method": "rotateOwned",
+            "line": 122,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}/deactivate",
+      "operationId": "deactivatePackagingCatalogVersion",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+          "blob": "622ea305afc8eed771c82ac98689ef7a279a191c",
+          "method": "deactivate",
+          "declarations": [
+            {
+              "line": 68,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PACKAGING_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant catalog head revision; deactivate"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+            "method": "deactivate",
+            "line": 68,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
+      "operationId": "publishPackagingCatalogVersion",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PackagingCatalogController.java",
+        "blob": "dcf0f10e84ca059dc1c1052660e7a075e3e72053",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+          "blob": "622ea305afc8eed771c82ac98689ef7a279a191c",
+          "method": "publish",
+          "declarations": [
+            {
+              "line": 30,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PACKAGING_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Validated terms and expected version; new catalog revision"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/PackagingServiceCatalogService.java",
+            "method": "publish",
+            "line": 30,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/orders",
+      "operationId": "searchSellerOrders",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 62,
+        "endLine": 64
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesQueries.java",
+          "blob": "14ad0a96c9b7844a415341e22b02666532c11a7f",
+          "method": "search",
+          "declarations": [
+            {
+              "line": 33,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+          "blob": "d9014bdb13942c6dffa7d16f53815477c121b970",
+          "method": "search",
+          "declarations": [
+            {
+              "line": 41,
+              "annotations": [
+                "@Transactional // shared IAM row locks require a writable PostgreSQL transaction"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant order search and bounded page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+            "method": "search",
+            "line": 41,
+            "annotations": [
+              "@Transactional // shared IAM row locks require a writable PostgreSQL transaction"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}",
+      "operationId": "getSellerOrder",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 67,
+        "endLine": 69
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesQueries.java",
+          "blob": "14ad0a96c9b7844a415341e22b02666532c11a7f",
+          "method": "detail",
+          "declarations": [
+            {
+              "line": 22,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+          "blob": "d9014bdb13942c6dffa7d16f53815477c121b970",
+          "method": "detail",
+          "declarations": [
+            {
+              "line": 24,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant order detail"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+            "method": "detail",
+            "line": 24,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
+      "operationId": "getSellerOrderEvents",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 72,
+        "endLine": 74
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesQueries.java",
+          "blob": "14ad0a96c9b7844a415341e22b02666532c11a7f",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+          "blob": "d9014bdb13942c6dffa7d16f53815477c121b970",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 31,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant order history"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+            "method": "history",
+            "line": 31,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging",
+      "operationId": "listSellerOrderPackaging",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerPackagingController.java",
+        "blob": "54d67002cdf3551ac58fddd5cebbed481186c817",
+        "startLine": 30,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+          "blob": "896c3c34874912420086e62af0304cc40e470db2",
+          "method": "sellerList",
+          "declarations": [
+            {
+              "line": 159,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PACKAGING_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant order lines, bounded page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+            "method": "sellerList",
+            "line": 159,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
+      "operationId": "reprintSellerOrderQr",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerOrderQrController.java",
+        "blob": "f5ecb530d5f747ef21d38cd70eccdf900b7b1fa7",
+        "startLine": 28,
+        "endLine": 30
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+          "blob": "6abc8c913219476c93513bad71ada37b30b88057",
+          "method": "sellerReprint",
+          "declarations": [
+            {
+              "line": 223,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant order and existing reference"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+            "method": "sellerReprint",
+            "line": 223,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
+      "operationId": "readSellerOrderByQr",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerOrderQrController.java",
+        "blob": "f5ecb530d5f747ef21d38cd70eccdf900b7b1fa7",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+          "blob": "6abc8c913219476c93513bad71ada37b30b88057",
+          "method": "readSeller",
+          "declarations": [
+            {
+              "line": 179,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant-scoped current reference and order"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQrReferenceService.java",
+            "method": "readSeller",
+            "line": 179,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/price-proposals",
+      "operationId": "listSellerPriceProposals",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerPriceProposalController.java",
+        "blob": "ddf44fa4719c5809e3b38bc556b3f530e9e9bca3",
+        "startLine": 31,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "sellerHistory",
+          "declarations": [
+            {
+              "line": 270,
+              "annotations": [
+                "@Transactional(readOnly=true)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PROPOSAL_RESPOND"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant proposal page; readOnly require"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "sellerHistory",
+            "line": 270,
+            "annotations": [
+              "@Transactional(readOnly=true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}",
+      "operationId": "sellerProposalDetail",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerPriceProposalController.java",
+        "blob": "ddf44fa4719c5809e3b38bc556b3f530e9e9bca3",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "sellerDetail",
+          "declarations": [
+            {
+              "line": 256,
+              "annotations": [
+                "@Transactional(readOnly=true)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PROPOSAL_RESPOND"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant proposal detail; readOnly require"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "sellerDetail",
+            "line": 256,
+            "annotations": [
+              "@Transactional(readOnly=true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/returns",
+      "operationId": "listSellerReturns",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerReturnController.java",
+        "blob": "fe84589a1d1675a16a22db81f091912586a8f7c0",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+          "blob": "5cc2dd4110550dc03c1645bde3f78b8584546405",
+          "method": "sellerList",
+          "declarations": [
+            {
+              "line": 74,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_REVIEW"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant and optional return state"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "sellerList",
+            "line": 74,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/returns/{returnId}",
+      "operationId": "readSellerReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerReturnController.java",
+        "blob": "fe84589a1d1675a16a22db81f091912586a8f7c0",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+          "blob": "5cc2dd4110550dc03c1645bde3f78b8584546405",
+          "method": "sellerDetail",
+          "declarations": [
+            {
+              "line": 80,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_REVIEW"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant return detail"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "sellerDetail",
+            "line": 80,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",
+      "operationId": "listWarehouseReturns",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+        "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+          "blob": "5cc2dd4110550dc03c1645bde3f78b8584546405",
+          "method": "warehouseList",
+          "declarations": [
+            {
+              "line": 85,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 89,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "warehouse read",
+            "predicate": "Warehouse assignment; exact overload and visibility review remains"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse-scoped return read"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "warehouseList",
+            "line": 85,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "warehouseList",
+            "line": 89,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",
+      "operationId": "readWarehouseReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+        "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+          "blob": "5cc2dd4110550dc03c1645bde3f78b8584546405",
+          "method": "warehouseDetail",
+          "declarations": [
+            {
+              "line": 113,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "warehouse read",
+            "predicate": "Warehouse assignment; exact overload and visibility review remains"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse-scoped return detail"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQueryService.java",
+            "method": "warehouseDetail",
+            "line": 113,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/confirm",
+      "operationId": "rmOidcSellerConfirm",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesAuthenticatedCommandController.java",
+        "blob": "25c45c30dddbf6c8bb225062701ad2dff736929e",
+        "startLine": 36,
+        "endLine": 43
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesCommands.java",
+          "blob": "0609ba823aa767014a9a664e4a1c738e86782760",
+          "method": "confirm",
+          "declarations": [
+            {
+              "line": 14,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+          "blob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
+          "method": "confirm",
+          "declarations": [
+            {
+              "line": 58,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+          "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+          "method": "resolve",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RESERVE",
+          "SALES_ORDER_CONFIRM"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Lock order; PLACED to CONFIRMED and reserve each immutable SKU line; confirmed retry checks count and warehouse"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+            "method": "confirm",
+            "line": 58,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/fulfill",
+      "operationId": "rmOidcSellerFulfill",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesAuthenticatedCommandController.java",
+        "blob": "25c45c30dddbf6c8bb225062701ad2dff736929e",
+        "startLine": 46,
+        "endLine": 49
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesCommands.java",
+          "blob": "0609ba823aa767014a9a664e4a1c738e86782760",
+          "method": "fulfill",
+          "declarations": [
+            {
+              "line": 24,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+          "blob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
+          "method": "fulfill",
+          "declarations": [
+            {
+              "line": 147,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+          "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+          "method": "resolve",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_FULFILL",
+          "SALES_ORDER_FULFILL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "STANDARD channel only, no physical pick or open exception; full active reserves; completed replay checks fulfilled count"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+            "method": "fulfill",
+            "line": 147,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",
+      "operationId": "cancelSellerOrder",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 82,
+        "endLine": 84
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesCommands.java",
+          "blob": "0609ba823aa767014a9a664e4a1c738e86782760",
+          "method": "cancel",
+          "declarations": [
+            {
+              "line": 19,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+          "blob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
+          "method": "cancel",
+          "declarations": [
+            {
+              "line": 99,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode && active reservations exist",
+            "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Lock order; no picked or fulfilled lines/open exception; release reserves and cancel atomically; cancelled retry verifies no active reservations"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+            "method": "cancel",
+            "line": 99,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",
+      "operationId": "confirmSellerOrder",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 77,
+        "endLine": 79
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesCommands.java",
+          "blob": "0609ba823aa767014a9a664e4a1c738e86782760",
+          "method": "confirm",
+          "declarations": [
+            {
+              "line": 14,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+          "blob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
+          "method": "confirm",
+          "declarations": [
+            {
+              "line": 58,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RESERVE",
+          "SALES_ORDER_CONFIRM"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Lock order; PLACED to CONFIRMED and reserve each immutable SKU line; confirmed retry checks count and warehouse"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+            "method": "confirm",
+            "line": 58,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",
+      "operationId": "fulfillSellerOrder",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 87,
+        "endLine": 89
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesCommands.java",
+          "blob": "0609ba823aa767014a9a664e4a1c738e86782760",
+          "method": "fulfill",
+          "declarations": [
+            {
+              "line": 24,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+          "blob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
+          "method": "fulfill",
+          "declarations": [
+            {
+              "line": 147,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_FULFILL",
+          "SALES_ORDER_FULFILL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "strictMvpServiceMode",
+            "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+          }
+        ],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "STANDARD channel only, no physical pick or open exception; full active reserves; completed replay checks fulfilled count"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+            "method": "fulfill",
+            "line": 147,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging",
+      "operationId": "offerOrderPackaging",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerPackagingController.java",
+        "blob": "54d67002cdf3551ac58fddd5cebbed481186c817",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+          "blob": "896c3c34874912420086e62af0304cc40e470db2",
+          "method": "offer",
+          "declarations": [
+            {
+              "line": 55,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PACKAGING_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Mutable order, packaging catalog version and receipt; offer state"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/OrderPackagingService.java",
+            "method": "offer",
+            "line": 55,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}/respond",
+      "operationId": "sellerRespond",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerPriceProposalController.java",
+        "blob": "ddf44fa4719c5809e3b38bc556b3f530e9e9bca3",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "sellerRespond",
+          "declarations": [
+            {
+              "line": 145,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_PROPOSAL_RESPOND"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty permission set is not public access"
+      },
+      "transaction": {
+        "invariants": [
+          "Seller response delegates revision, publication and receipt checks"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "sellerRespond",
+            "line": 145,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
