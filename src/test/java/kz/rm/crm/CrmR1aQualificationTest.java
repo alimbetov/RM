@@ -784,6 +784,74 @@ class CrmR1aQualificationTest {
                 """,Boolean.class,t.tenantId(),event)).isTrue();
     }
 
+    // Use the application's configured MVC message converter, not a separately
+    // configured test mapper. This is service + serialization evidence, NOT
+    // authenticated HTTP or a claim of full OpenAPI parity.
+    @SuppressWarnings("unchecked")
+    private java.util.Map<String,Object> r81MvcJson(Object response) throws Exception {
+        var media=org.springframework.http.MediaType.APPLICATION_JSON;
+        var adapter=webContext.getBean(
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.class);
+        var converter=(org.springframework.http.converter.HttpMessageConverter<Object>)
+                adapter.getMessageConverters().stream()
+                    .filter(c->c.canWrite(response.getClass(),media))
+                    .findFirst().orElseThrow();
+        var output=new org.springframework.mock.http.MockHttpOutputMessage();
+        converter.write(response,media,output);
+        return com.jayway.jsonpath.JsonPath.parse(output.getBodyAsString(
+                java.nio.charset.StandardCharsets.UTF_8)).read("$");
+    }
+
+    @Test void r81MvcMutationRedactionAndOpenEndedContractProjection() throws Exception {
+        var t=newTenant();
+        var actor=verified(t.actorId());
+        var person=secureCommands.createPerson(actor,t.tenantId(),"R81 private person",null);
+        var changedPerson=secureCommands.updatePerson(actor,t.tenantId(),person.id(),
+                "R81 changed person",null,person.rowVersion());
+        for(var response:List.of(person,changedPerson)){
+            var body=r81MvcJson(response);
+            assertThat(body.get("id")).isEqualTo(person.id().toString());
+            assertThat(body.get("name")).isNull();
+            assertThat(((Number)body.get("rowVersion")).longValue()).isEqualTo(response.rowVersion());
+        }
+        assertThat(secureQueries.getCustomer(actor,t.tenantId(),person.id()).name())
+                .isEqualTo("R81 changed person");
+        var company=secureCommands.createCompany(actor,t.tenantId(),"R81 company",null);
+        var contact=secureCommands.addContact(actor,t.tenantId(),company.id(),
+                "R81 private contact","r81-before@example.kz","+77001234567");
+        var changedContact=secureCommands.updateContact(actor,t.tenantId(),contact.id(),
+                "R81 changed contact","r81-after@example.kz","+77001234568",contact.rowVersion());
+        for(var response:List.of(contact,changedContact)){
+            var body=r81MvcJson(response);
+            assertThat(body.get("id")).isEqualTo(contact.id().toString());
+            for(String field:List.of("name","email","phone"))assertThat(body.get(field)).isNull();
+            assertThat(((Number)body.get("rowVersion")).longValue()).isEqualTo(response.rowVersion());
+        }
+        assertThat(secureQueries.getContact(actor,t.tenantId(),contact.id()).email())
+                .isEqualTo("r81-after@example.kz");
+
+        var asOf=java.time.LocalDate.of(2026,12,11);
+        var contract=contractService.create(actor,t.tenantId(),company.id(),"R81-OPEN",
+                asOf.minusDays(1),null,asOf);
+        var active=contractService.changeStatus(actor,t.tenantId(),contract.id(),
+                CustomerContractEntity.Status.ACTIVE,contract.rowVersion(),asOf);
+        for(var response:List.of(contract,active)){
+            var body=r81MvcJson(response);
+            assertThat(body.get("id")).isEqualTo(contract.id().toString());
+            assertThat(body.get("endsOn")).isNull();
+            assertThat(body.get("startsOn")).isEqualTo(asOf.minusDays(1).toString());
+        }
+        var list=r81MvcJson(CrmHttpPage.from(contractService.list(actor,t.tenantId(),
+                company.id(),asOf,30,0,20)));
+        assertThat(((Number)list.get("totalElements")).longValue()).isEqualTo(1L);
+        var items=(java.util.List<?>)list.get("items");
+        assertThat(items).hasSize(1);
+        var row=(java.util.Map<?,?>)items.getFirst();
+        assertThat(row.get("id")).isEqualTo(contract.id().toString());
+        assertThat(row.get("endsOn")).isNull();
+        assertThat(row.get("expiryIndicator")).isEqualTo("OPEN_ENDED");
+    }
+
     @Test void uxR412bCurrentKatoRootsHaveUniquePrefixesAndCoverCrmEligibleCodes() {
         var roots=katoReference.regions();
         assertThat(roots).isNotEmpty();
