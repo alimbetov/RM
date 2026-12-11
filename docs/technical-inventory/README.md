@@ -50,3 +50,19 @@ The verifier checks exact route sets for observed qualification flags, matching 
 This closes **method-level source coverage only**, not transitive effective security, actual Spring runtime, DTO parity, BSR semantics or FAS. The 25 push workflows at the source SHA were queued when inspected; no fresh artifacts accepted. Source-only changes, no Java or release gate change. Canonical FAS remains 106 per previous checkpoint; UI actions remain disabled; Feature Freeze ACTIVE, production HOLD.
 
 Next: R1A.3-RQ / R1A.4 actual runtime artifact and remaining profile qualification; R2B.4A–B owner semantics for Catalog/Storefront (38) and CRM (61); R2C controller adapters 186 → 391; R3.1 cross-domain impact graph. Source and runtime denominators remain independent.
+
+## INV-R2B.4 / R2C / R3.1 — full adapter source inventory and advisory impact graph
+
+- [Catalog/Storefront owner review: 38](review/commerce/catalog-storefront-owner-policy-r2b4a.json), [CRM owner review: 61](review/commerce/crm-owner-policy-r2b4b.json). Together with IAM/ORG: 186/391 partial owner-method reviews, 205 outstanding.
+- [Sales/Inventory 56](review/global/sales-inventory-adapters-r2c1a.json) + [41](review/global/sales-inventory-adapters-r2c1b.json), [Tasks/Files 56](review/global/tasks-files-adapters-r2c2.json), [residual domains 52](review/global/residual-adapters-r2c3.json). Together with prior slices: 391 unique operations / 73 controllers; 389 with direct injected call hints, 356 with historical action candidates, 175 with BSR candidates.
+- [Global impact index](snapshots/global-impact-index-r3.1.json): 2,218 dependency keys / 5,516 edges. The union was checked against the static 391-operation denominator, unique operation IDs and reverse edge referential integrity. Historical FAS links: 106, unchanged. Owner permission mentions inside narrative or conditional predicates are not complete machine-readable permission edges.
+- [Runtime profile plan](checkpoints/runtime-profile-plan-r1a4.json): three existing wired contexts predict 374 unique routes; eight planned/wired contexts predict 391. Five remaining contexts are not wired. Actual Spring route union, artifact provenance, DTO parity and runtime acceptance remain open. At inspection of source SHA 83fc6dd1e4ca15cec998e468ce707de1e77c535e, 7 workflows completed as cancelled and 18 queued; no runtime artifact found in the two inspected runs (48791499693, 48791499736). Do not reuse that CI state for successor SHA.
+
+Advisory query:
+```sh
+node scripts/qualification/rm_inventory_impact.mjs validate docs/technical-inventory/snapshots/global-impact-index-r3.1.json
+node scripts/qualification/rm_inventory_impact.mjs impact docs/technical-inventory/snapshots/global-impact-index-r3.1.json 'directCallHint:NativeSessionService#withActor' 'bsrCandidate:BSR-FILES-01'
+```
+The exact query union (306 operation IDs), unresolved-key handling and dangling-edge rejection were executed in connector JavaScript using the committed graph data and pure function bodies. Node CLI execution remains pending. An unresolved key returns exit code 2; no result authorizes skipping CI. The graph is advisory and not a resolved transitive Java call graph, transaction map or effective authorization decision.
+
+Feature Freeze ACTIVE; production HOLD; FAS 106 unchanged; UI actions disabled. Next: actual runtime artifact recovery and remaining profile wiring, owner predicate review for 205 residual operations, transitive graph and conditional permission extraction, DTO/Jackson/OpenAPI/TS parity and BSR semantic disposition.
