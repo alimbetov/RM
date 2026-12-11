@@ -1,0 +1,13 @@
+'use strict';
+const {initial,orderCommand,physicalCommand}=globalThis.RMWarehouseEngine;
+const el=id=>document.getElementById(id);let state=initial(),seq=0,last=null;
+const orderId='order-demo';
+const actions={reserve:'Резервировать',start:'Начать сборку',pick:'Собрать строку',ready:'Готов к выдаче',handover:'Выдать',reverseStart:'Начать обратную сборку',reverseLine:'Вернуть строку',reverseComplete:'Завершить обратную сборку',returnReceive:'Принять возврат',returnInspect:'Осмотреть (RESTOCK)',returnPost:'Провести возврат'};
+function auth(){return {tenant:el('tenant').value,granted:el('grant').checked,scopes:['A','B'].filter(w=>el('scope'+w).checked)}}
+function command(action){const item=el('item').value;return {...auth(),action,orderId,warehouse:el('warehouse').value,key:(action==='reserve'?'order-':'physical-')+'ui-'+(++seq),mode:'PHYSICAL',lines:[{item:'X',qty:Number(el('x').value)},{item:'Y',qty:Number(el('y').value)}],item,qty:Number(el('qty').value),returnId:'return-'+item.toLowerCase(),disposition:'RESTOCK',confirm:el('confirm').checked}}
+function line(parent,text){const li=document.createElement('li');li.textContent=text;el(parent).append(li)}
+function render(){const o=state.orders[orderId];el('order-state').textContent=o?o.status+' · '+o.warehouse:'INITIAL';el('positions').replaceChildren();for(const [w,items] of Object.entries(state.positions))for(const [item,[on,res]] of Object.entries(items)){const d=document.createElement('div');d.className='metric';d.textContent=w+' / '+item+' · On hand '+on+' · Reserved '+res+' · Available '+(on-res);el('positions').append(d)}el('lines').replaceChildren();if(o){for(const l of o.lines)line('lines',l.item+' × '+l.qty+' · '+(o.reversed.includes(l.item)?'REVERSED':o.picked.includes(l.item)?'PICKED':'NOT_PICKED')+' · Returned '+o.returned[l.item]);for(const [id,r] of Object.entries(o.returns))line('lines',id+' · '+r.item+' × '+r.qty+' · '+r.status)}el('replay').disabled=!last}
+function apply(c){const r=(c.action==='reserve'?orderCommand:physicalCommand)(state,c);state=r.state;el('result').textContent=r.code;line('history',c.action+' · '+c.key+' · '+r.code);render()}
+for(const [action,label] of Object.entries(actions)){const b=document.createElement('button');b.textContent=label;b.id='cmd-'+action;b.addEventListener('click',()=>{last=command(action);apply(last)});el('commands').append(b)}
+el('replay').addEventListener('click',()=>{if(last)apply({...last,...auth()})});
+el('reset').addEventListener('click',()=>{state=initial();seq=0;last=null;el('history').replaceChildren();el('result').textContent='RESET';el('confirm').checked=false;render()});render();
