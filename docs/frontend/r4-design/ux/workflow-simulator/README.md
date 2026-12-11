@@ -3,3 +3,6 @@ Open from repository root via `python3 -m http.server 8090 --bind 127.0.0.1`; pa
 
 ## No-show recovery expansion
 Three additional operation anchors: start no-show, reverse one physical line, complete recovery. Reservation remains until complete, proof revoked at start, no stock movement or handover. Seven added regression cases; total 33 authored, actual expanded execution pending. Preview remains UI-only guard, demo global revision not wire version.
+
+## Multi-warehouse workspace (R6.5A/C/D)
+Open `/docs/frontend/r4-design/ux/workflow-simulator/warehouse-lab.html` using the same local HTTP server. Two SKUs, two warehouses, transfer/replay, fresh simulated grants, regional availability (one warehouse must fit). No backend or persistence. Seven existing synthetic cases and six DOM-stub checks executed in JS isolate; Node/Playwright/PostgreSQL not executed. DOM checks: four positions, transfer, replay, revoked scope, reset, no aggregation. Browser JS currently duplicates the model from multi-warehouse.test.cjs; shared engine extraction and native browser tests remain OPEN. Multi-item order lifecycle and actual concurrent commands remain OPEN. Source JS blob ffad07c86872c5b2de5d6fe5bb45d759df4a6a65, HTML blob ba9a7f2e39b96c3275002f01998d4f183728c3b0. No FAS promotion.
