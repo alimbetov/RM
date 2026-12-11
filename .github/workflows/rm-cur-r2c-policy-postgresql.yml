@@ -36,37 +36,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Exact-SHA checkout
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Preflight Maven dependencies 1 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: PostgreSQL schema and isolated simulation tests
         run: mvn -B -ntp -Dtest=FxAutoPolicySchemaPgTest,FxAutoRollingLimitEvaluatorTest,FxAutoDryRunTest,FxAutoOwnerAdmissionQualificationTest,TenantCurrencyPolicyQualificationTest,SkuFxSellerApprovalQualificationTest test
       - name: Qualify synthetic non-owner PostgreSQL runtime role
@@ -123,6 +109,15 @@ jobs:
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
     steps:
+      - name: Preserve candidate preflight across pinned checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Copy exact-SHA preflight outside checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - uses: actions/checkout@v4
         with:
           ref: bec36b306e1f5627bffa8b93f31434357a1b8e36
@@ -130,35 +125,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore pinned historical Maven dependencies (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "bec36b306e1f5627bffa8b93f31434357a1b8e36"
+          bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
       - name: Populate pre-0154 canonical FX and sales history
         run: mvn -B -ntp -Dtest=SkuFxSellerApprovalQualificationTest test
       - name: Capture historical rows
@@ -177,40 +154,21 @@ jobs:
           ref: ${{ github.sha }}
           clean: true
       # Historical POM cache does not cover current dependencies.
-      - name: Restore current Maven dependency cache
-        uses: actions/setup-java@v4
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 3 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Upgrade and qualify on exact SHA
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -290,6 +248,15 @@ jobs:
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
     steps:
+      - name: Preserve candidate preflight across pinned checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Copy exact-SHA preflight outside checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - uses: actions/checkout@v4
         with:
           ref: e58b147aa23e8541f2759ba3b226eaa61d9b4c91
@@ -297,35 +264,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore pinned historical Maven dependencies (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 4 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "e58b147aa23e8541f2759ba3b226eaa61d9b4c91"
+          bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
       - name: Populate exact pre-0160 currency and legacy FX history
         run: mvn -B -ntp -Dtest=TenantCurrencyPolicyQualificationTest,SkuFxSellerApprovalQualificationTest test
       - name: Capture legacy currency permissions and events
@@ -343,40 +292,21 @@ jobs:
           ref: ${{ github.sha }}
           clean: true
       # Historical POM cache does not cover current dependencies.
-      - name: Restore current Maven dependency cache
-        uses: actions/setup-java@v4
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 5 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Upgrade and run current currency and legacy FX qualification
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -425,6 +355,15 @@ jobs:
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
     steps:
+      - name: Preserve candidate preflight across pinned checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Copy exact-SHA preflight outside checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - uses: actions/checkout@v4
         with:
           ref: 0efd1d4252e39fa0c84ecb0ffcf285534ba8401e
@@ -432,35 +371,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore pinned historical Maven dependencies (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 6 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "0efd1d4252e39fa0c84ecb0ffcf285534ba8401e"
+          bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
       - name: Populate pre-0161 signed JWT draft and paused approvals
         run: mvn -B -ntp -Dtest=FxAutoOwnerAdmissionQualificationTest test
       - name: Capture pre-0161 evidence
@@ -478,40 +399,21 @@ jobs:
           ref: ${{ github.sha }}
           clean: true
       # Historical POM cache does not cover current dependencies.
-      - name: Restore current Maven dependency cache
-        uses: actions/setup-java@v4
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 7 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Keep inline: historical checkout may not contain the current helper.
-          # Prefer cached releases; force refresh only after a transient failure.
-          for attempt in 1 2 3 4; do
-            log="$(mktemp)"
-            refresh=()
-            if [ "$attempt" -gt 1 ]; then refresh=(-U); fi
-            if mvn -B -ntp "${refresh[@]}" -DskipTests test >"$log" 2>&1; then
-              cat "$log"
-              rm -f "$log"
-              exit 0
-            else
-              rc=$?
-              cat "$log"
-              if [ "$attempt" -eq 4 ] || ! grep -Eiq 'Could not transfer artifact.*(status code: (429|502|503|504)|Too Many Requests|Connection (reset|timed out)|Read timed out)' "$log"; then
-                rm -f "$log"
-                exit "$rc"
-              fi
-              rm -f "$log"
-              delay=$((30 * (1 << (attempt - 1)) + RANDOM % 16))
-              echo "::warning::Transient Maven transfer failure; preflight retry in ${delay}s"
-              sleep "$delay"
-            fi
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Upgrade and qualify complete lifecycle
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

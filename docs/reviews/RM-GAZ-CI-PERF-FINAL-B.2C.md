@@ -1,0 +1,11 @@
+# RM-GAZ-CI-PERF-FINAL-B.2C — historical migration lifecycle stability
+
+GAZ-01 remains in process. Parent 77dc08c73fbde095a181d9acffc5e7e1242cda00: 26 push workflows observed QUEUED, no B.2AB-RQ acceptance. Independent accelerated implementation; fresh successor CI required. Main unchanged.
+
+B.2C.1: CRM R1.2, Inventory 0081, Sales 08.4, Tasks R3.2A. Preserve current helper outside checkout, restore historical POM-keyed legacy cache read-only, check pinned SHA, use shared bounded skip-tests preflight; after candidate checkout restore V3 read-only and verify-test-runtime. All original seed/upgrade tests, SQL snapshots, database services, evidence and triggers preserved. Historical cache has no new publisher, H2 remains V3 publisher.
+
+B.2C.2: Currency/FX four jobs (seven stage preflights, three pinned historical revisions), Intelligence A1 populated seal upgrade. Same stage-specific policy. Existing Intelligence SQL probes and historical XML kept in RUNNER_TEMP, current candidate gets V3 and verify-test-runtime. Historical dependencies are not claimed offline-complete.
+
+B.2C.3 partial: QR Returns 0300 historical seed and candidate. Preserve existing narrowly scoped historical test compilation patch; historical preflight runs only AFTER the existing patch and BEFORE the actual seed test, with no modification to patch assertions or production code. Historical XML, SQL digests and patch are outside target. Current V3 preflight after candidate checkout; all migration and immutable proof checks unchanged. W3-Q1 and EVT 0294 have explicit Maven clean phases and need separate lifecycle review; do not claim global closure or warm a new plugin without qualifying the exact dependency.
+
+Static review: inverse transformations reconstruct original seven workflows exactly; pinned checkout refs, qualification test bodies, SQL and artifacts unchanged. Baseline 45 workflow blobs, 39 source fingerprints matched; atomic reviewedBlob reconciliation. No local Maven or actual PostgreSQL qualification asserted. No business/API/public URL/security/migration change. FAS remains 106, last observed 56 semantic gaps, production HOLD. Three clean consecutive cycles not demonstrated. Next B.2C.3 residual W3/EVT, B.2AB/C-RQ actual exact-SHA admission, remaining Maven paths, B.2D and R1Q.

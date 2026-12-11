@@ -34,6 +34,15 @@ jobs:
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
     steps:
+      - name: Preserve candidate preflight across pinned checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Copy exact-SHA preflight outside checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - name: Checkout pre-snapshot R3.1 baseline
         uses: actions/checkout@v4
         with:
@@ -42,27 +51,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore pinned historical Maven dependencies (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 1 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "38a082073b1f9975794c5d7f42e4760dc51f3a70"
+          bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
       - name: Populate actual pre-0149 CRM and task data
         run: mvn -B -ntp -Dtest=TaskServiceQualificationTest test
       - name: Capture pre-upgrade rows and assert snapshot schema absent
@@ -90,32 +89,21 @@ jobs:
       - name: Verify exact source SHA
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       # Restore the exact target POM cache, not only the historical POM cache.
-      - name: Restore current Maven dependency cache
-        uses: actions/setup-java@v4
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Apply 0149-0153 on the populated database and qualify R3.2A
         run: mvn -B -ntp -Dtest=TaskServiceQualificationTest test
       - name: Assert all historical task and CRM keys survive

@@ -37,6 +37,15 @@ jobs:
       RM_TEST_DB_USERNAME: rm
       RM_TEST_DB_PASSWORD: rm_ci_only
     steps:
+      - name: Preserve candidate preflight across pinned checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Copy exact-SHA preflight outside checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - name: Checkout pre-R1.2 baseline
         uses: actions/checkout@v4
         with:
@@ -45,27 +54,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore pinned historical Maven dependencies (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 1 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "ddd1b7c0ad1b5e6e24ceeeed2917b329f157ce5f"
+          bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
       - name: Seed real CRM customer/contact rows on prior schema
         run: mvn -B -ntp -Dtest=CrmR1aQualificationTest test
       - name: Snapshot original composite IDs
@@ -83,26 +82,21 @@ jobs:
         with:
           ref: ${{ github.sha }}
           clean: true
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
         run: |
           set -euo pipefail
-          # Compile and resolve dependencies/plugins without running tests or migrating DB.
-          # Retry only transient repository/transport failures, never a mutating test.
-          for attempt in 1 2 3; do
-            log="$(mktemp)"
-            if mvn -B -ntp -U -DskipTests test 2>&1 | tee "$log"; then
-              rm -f "$log"
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429 Too Many Requests|status code: (429|502|503|504)|Connection (reset|timed out)|Read timed out' "$log"; then
-              rm -f "$log"
-              exit 1
-            fi
-            rm -f "$log"
-            sleep "$((attempt * 20))"
-          done
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Apply Liquibase R1.2 to populated CRM and run qualification
         run: mvn -B -ntp -Dtest=CrmR1aQualificationTest test
       - name: Assert no pre-existing customer or contact disappeared

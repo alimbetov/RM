@@ -2158,3 +2158,8 @@ GAZ-01 remains `gaz in process`. Previous execution `19dfdf23e20d1c6a00ff436d271
 ### GAZ CI-PERF FINAL-B.2B — current-source cache alignment
 
 GAZ-01 remains `gaz in process`. Parent `d38c246ecac97da113df72b066c5c23afe627758`: 25 workflows queued at review; B.2A-RQ not accepted. [B.2B report](../reviews/RM-GAZ-CI-PERF-FINAL-B.2B.md): five workflows / six current-source jobs (Radar F2, EVT preview, QR07, Module JUnit H2/PG, Exact-SHA simulation) use V3 restore and bounded preflight before evidence. Historical stages and existing test bodies preserved. Fresh successor qualification required, no evidence reuse or new FAS/BSR admission. Next B.2B-RQ and B.2C stage-specific historical/clean-lifecycle review, then B.2D and R1Q.
+
+
+### GAZ CI-PERF FINAL-B.2C.1–2 / B.2C.3 partial — historical migration lifecycle
+
+GAZ-01 remains `gaz in process`. Parent `77dc08c73fbde095a181d9acffc5e7e1242cda00`: 26 workflows queued; no actual B.2AB-RQ acceptance. [B.2C report](../reviews/RM-GAZ-CI-PERF-FINAL-B.2C.md): CRM, Inventory, Sales, Tasks, Currency/FX, Intelligence A1 and QR Returns 0300 historical stages preserve pinned SHA, historical POM read-only cache, exact candidate helper outside checkout, pre-seed skip-tests, candidate V3 verify-test-runtime and all persisted evidence. QR seed preflight follows existing test-only compile patch. W3/EVT explicit clean-lifecycle residual remains. Fresh successor CI required; FAS 106, no new BSR closure; production HOLD. Next B.2C.3 residual then B.2AB/C-RQ, B.2D, R1Q.

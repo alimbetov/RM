@@ -123,6 +123,15 @@ jobs:
       RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
     steps:
+      - name: Preserve candidate preflight across pinned checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Copy exact-SHA preflight outside checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
       - name: Checkout previous binary before migration 0300
         uses: actions/checkout@v4
         with:
@@ -131,7 +140,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore pinned historical Maven dependencies (read-only)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Populate rotated and consumed proof using historical service
         env:
           PG_SERVICE_ID: ${{ job.services.postgres.id }}
@@ -155,6 +168,7 @@ jobs:
           test "$(git diff --name-only)" = src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java
           git diff -- src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java > "$RUNNER_TEMP/returns-0300/seed/historical-test-compile.patch"
           git rev-parse HEAD > "$RUNNER_TEMP/returns-0300/seed/historical-sha.txt"
+          bash "$RUNNER_TEMP/rm-maven-preflight.sh" skip-tests
           mvn -B -ntp '-Dtest=QrWarehouseHandoverQualificationTest#qr07R25ProofRejectsForgeryAndRotationAndConsumesOnce' -Dsurefire.failIfNoSpecifiedTests=true test
           cp target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml "$RUNNER_TEMP/returns-0300/seed/"
           sql() { docker exec "$PG_SERVICE_ID" psql -v ON_ERROR_STOP=1 -U rm -d rm_test -At -c "$1"; }
@@ -170,11 +184,21 @@ jobs:
         with:
           ref: ${{ github.sha }}
           clean: true
-      - uses: actions/setup-java@v4
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+      - name: Preflight candidate Maven dependencies (bounded retry)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Apply migration and qualify durable keys
         run: |
           set -euo pipefail
