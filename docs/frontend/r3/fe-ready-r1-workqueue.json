@@ -1,0 +1,2873 @@
+{
+  "schema": "RM-FE-READY-R1-WORKQUEUE/1",
+  "reviewedParent": "7063ac5a8588c9fd4d0bb5d180ae69e061852120",
+  "sourceMatrixBlob": "2b641e2e44d72f350f3758496f3c48a1ced60435",
+  "fasRegisterBlob": "7107a761321533db75e1113ea96d3b649cd0580e",
+  "scope": "ACTIVE_CONTRACT; Java owner grouping",
+  "counts": {
+    "R1A": {
+      "active": 75,
+      "registered": 0,
+      "residual": 75
+    },
+    "R1B": {
+      "active": 12,
+      "registered": 2,
+      "residual": 10
+    },
+    "R1C": {
+      "active": 15,
+      "registered": 0,
+      "residual": 15
+    },
+    "R1D": {
+      "active": 61,
+      "registered": 0,
+      "residual": 61
+    },
+    "R1E": {
+      "active": 23,
+      "registered": 15,
+      "residual": 8
+    }
+  },
+  "qualification": "PLANNING_ONLY",
+  "productionAdmission": "HOLD",
+  "operations": [
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAccessController",
+      "route": "GET /api/v1/iam/me/global-roles",
+      "operationId": "rmIamOwnGlobalRoles",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P07"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAccessController",
+      "route": "GET /api/v1/iam/me/invitations",
+      "operationId": "rmIamOwnInvitations",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAccessController",
+      "route": "GET /api/v1/iam/me/invitations/versioned",
+      "operationId": "listVersionedInvitations",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAccessController",
+      "route": "GET /api/v1/iam/me/tenants",
+      "operationId": "rmIamOwnTenants",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-01",
+        "CORE-IAM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAccessController",
+      "route": "POST /api/v1/iam/me/tenants/{tenantId}/select",
+      "operationId": "rmIamSelectTenant",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "GET /api/v1/iam/auth/csrf",
+      "operationId": "rmCsrfBootstrap",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P01"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "POST /api/v1/iam/auth/login",
+      "operationId": "rmNativeLogin",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P01"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-01",
+        "CORE-IAM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "POST /api/v1/iam/auth/logout",
+      "operationId": "rmNativeLogout",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P01"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "POST /api/v1/iam/auth/password-reset-confirmations",
+      "operationId": "rmConfirmPasswordReset",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P04"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "POST /api/v1/iam/auth/password-reset-requests",
+      "operationId": "rmRequestPasswordReset",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P04"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "POST /api/v1/iam/auth/registrations",
+      "operationId": "rmRequestRegistration",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P02"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamAuthController",
+      "route": "POST /api/v1/iam/auth/registrations/verify",
+      "operationId": "rmVerifyRegistration",
+      "contract": "rm-native-auth-v1.openapi.json",
+      "pageIds": [
+        "IAM-P03"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "operationId": "rmIamPersonnel",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/members/search",
+      "operationId": "rmIamSearchPersonnel",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",
+      "operationId": "rmIamPrepareReadiness",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "operationId": "rmIamSavePersonnel",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamInvitationCodeController",
+      "route": "DELETE /api/v1/iam/me/invitation-code",
+      "operationId": "rmIamRevokeInvitationCode",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamInvitationCodeController",
+      "route": "POST /api/v1/iam/me/invitation-code",
+      "operationId": "rmIamIssueInvitationCode",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamInvitationCodeController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+      "operationId": "rmIamRedeemInvitationCode",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/audit-events",
+      "operationId": "rmIamAuditEvents",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P20"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/management-audit",
+      "operationId": "rmIamManagementAudit",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P20"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+      "operationId": "rmIamMemberDetail",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+      "operationId": "rmIamMemberEffectiveAccess",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P12"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+      "operationId": "rmIamMemberWarehouseScopes",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members/search",
+      "operationId": "rmIamSearchMembers",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "operationId": "rmIamOwnershipDetail",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+      "operationId": "rmIamCurrentOwnership",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",
+      "operationId": "rmIamAssignmentsPage",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/roles/page",
+      "operationId": "rmIamRolesPage",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+      "operationId": "rmIamWarehouseStaff",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/me/access",
+      "operationId": "rmIamOwnEffectiveAccess",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P12"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/me/roles",
+      "operationId": "rmIamOwnFunctionalRoles",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P12"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members",
+      "operationId": "rmIamMembers",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+      "operationId": "reviewOffboarding",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "ORG-P16"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/invitations",
+      "operationId": "rmIamInviteMember",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+      "operationId": "acceptVersioned",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-03",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+      "operationId": "cancelVersioned",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "ORG-P09"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+      "operationId": "rmIamAcceptInvitation",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+      "operationId": "inviteVersioned",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "ORG-P08"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-03",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
+      "operationId": "offboardMember",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "ORG-P16"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+      "operationId": "rehireMember",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "ORG-P18"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+      "operationId": "rmIamRestoreMember",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P15"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+      "operationId": "rmIamSuspendMember",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P15"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "operationId": "rmIamRestoreTenant",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ADM-P01"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamMemberController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "operationId": "rmIamSuspendTenant",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ADM-P01"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamOwnershipController",
+      "route": "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "operationId": "rmIamCancelOwnership",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamOwnershipController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",
+      "operationId": "rmIamRequestOwnership",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamOwnershipController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",
+      "operationId": "rmIamAcceptOwnership",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "DELETE /api/v1/iam/me/email-change-requests",
+      "operationId": "rmIamCancelEmailChange",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "GET /api/v1/iam/me/email-verification",
+      "operationId": "rmIamEmailVerification",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P03"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "GET /api/v1/iam/me/profile",
+      "operationId": "rmIamProfile",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P07"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "POST /api/v1/iam/me/email-change-confirmations",
+      "operationId": "rmIamConfirmEmailChange",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "POST /api/v1/iam/me/email-change-requests",
+      "operationId": "rmIamRequestEmailChange",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "POST /api/v1/iam/me/password/change",
+      "operationId": "rmIamChangePassword",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P09"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamProfileController",
+      "route": "PUT /api/v1/iam/me/profile",
+      "operationId": "rmIamSaveProfile",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P07"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "operationId": "rmIamUnassignRole",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "operationId": "rmIamUnassignOwnRole",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "operationId": "rmIamRevokePermission",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/roles",
+      "operationId": "rmIamListRoles",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
+      "operationId": "rmIamRolePermissions",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments",
+      "operationId": "rmIamRoleAssignments",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "POST /api/v1/tenants/{tenantId}/iam/roles",
+      "operationId": "rmIamCreateRole",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+      "operationId": "rmIamSetRoleActive",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "operationId": "rmIamAssignRole",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "operationId": "rmIamAssignOwnRole",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamRoleController",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "operationId": "rmIamGrantPermission",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamSessionController",
+      "route": "DELETE /api/v1/iam/me/sessions",
+      "operationId": "logoutAllSessions",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "IAM-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamSessionController",
+      "route": "DELETE /api/v1/iam/me/sessions/{sessionId}",
+      "operationId": "revokeOwnSession",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "IAM-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamSessionController",
+      "route": "GET /api/v1/iam/me/sessions",
+      "operationId": "listOwnSessions",
+      "contract": "rm-native-iam-lifecycle-v1.openapi.json",
+      "pageIds": [
+        "IAM-P10"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamTenantController",
+      "route": "POST /api/v1/iam/me/tenants",
+      "operationId": "rmIamCreateTenant",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "IAM-P06"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-01",
+        "CORE-IAM-02",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamWarehouseScopeController",
+      "route": "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "operationId": "rmIamRevokeWarehouseStaff",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-06",
+        "CORE-PICK-04",
+        "CORE-SAL-10"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.IamWarehouseScopeController",
+      "route": "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "operationId": "rmIamAssignWarehouseStaff",
+      "contract": "rm-native-iam-access-v1.openapi.json",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "bsrCandidates": [
+        "CORE-IAM-06"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.ReportingHierarchyController",
+      "route": "DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmRemoveReportingManager",
+      "contract": "rm-native-reference-settings-v1.openapi.json",
+      "pageIds": [
+        "ORG-P13"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.ReportingHierarchyController",
+      "route": "GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmReportingManager",
+      "contract": "rm-native-reference-settings-v1.openapi.json",
+      "pageIds": [
+        "ORG-P13"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1A",
+      "controller": "kz.rm.iam.ReportingHierarchyController",
+      "route": "PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmAssignReportingManager",
+      "contract": "rm-native-reference-settings-v1.openapi.json",
+      "pageIds": [
+        "ORG-P13"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "route": "GET /api/v1/tenants/{tenantId}/organization/currency-policy",
+      "operationId": "getCurrencyPolicy",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "FX-P01"
+      ],
+      "bsrCandidates": [
+        "BSR-FX-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "route": "GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed",
+      "operationId": "getAllowedCurrencies",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "FX-P02"
+      ],
+      "bsrCandidates": [
+        "BSR-FX-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "route": "POST /api/v1/tenants/{tenantId}/organization/currency-policy/initialize",
+      "operationId": "initializeCurrencyPolicy",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "FX-P01"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "route": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}",
+      "operationId": "setAllowedCurrency",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "FX-P02"
+      ],
+      "bsrCandidates": [
+        "BSR-FX-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "route": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}",
+      "operationId": "setPricingAnchor",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "FX-P01"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "GET /api/v1/tenants/{tenantId}/organization/locations",
+      "operationId": "searchOrganizationLocations",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-ORG-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "GET /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "operationId": "getOrganizationLocation",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "POST /api/v1/tenants/{tenantId}/organization/locations",
+      "operationId": "createOrganizationLocation",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-ORG-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+      "operationId": "closeOrganizationLocation",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-ORG-01",
+        "CORE-ORG-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+      "operationId": "deactivateOrganizationLocation",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-ORG-01",
+        "CORE-ORG-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate",
+      "operationId": "reactivateOrganizationLocation",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-ORG-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1B",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "route": "PUT /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "operationId": "updateOrganizationLocation",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-ORG-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogGroupController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/groups",
+      "operationId": "searchCatalogGroups",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P02"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogGroupController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/groups/{groupId}",
+      "operationId": "getCatalogGroupRevision",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P02"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogGroupController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "operationId": "getCatalogGroupAssignment",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogGroupController",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/groups",
+      "operationId": "appendCatalogGroup",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P02"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogGroupController",
+      "route": "PUT /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "operationId": "assignCatalogGroup",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items",
+      "operationId": "searchCatalogItems",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P01"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}",
+      "operationId": "getCatalogItem",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
+      "operationId": "getCatalogHistory",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+      "operationId": "getCatalogPrices",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P07"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items",
+      "operationId": "createCatalogItem",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P03",
+        "CAT-P04"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-01",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive",
+      "operationId": "archiveCatalogItem",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P10"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+      "operationId": "addCatalogPrice",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P07"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-01",
+        "CORE-CAT-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish",
+      "operationId": "publishCatalogItem",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P10"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
+      "operationId": "updateCatalogModel",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1C",
+      "controller": "kz.rm.catalog.CatalogItemController",
+      "route": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation",
+      "operationId": "translateCatalogItem",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "CAT-P06"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.BuyerCrmLinkController",
+      "route": "GET /api/v1/buyer/crm-links",
+      "operationId": "crmOwnLinks",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "BUY-P16"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-05"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.BuyerCrmLinkController",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/confirm",
+      "operationId": "crmconfirmLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "BUY-P16"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-05"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.BuyerCrmLinkController",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/dispute",
+      "operationId": "crmdisputeLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "BUY-P16"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-06"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.BuyerCrmLinkController",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke",
+      "operationId": "crmrevokeLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "BUY-P16"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-06",
+        "CORE-IAM-05"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmBuyerLinkController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "operationId": "crmCurrentLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P14"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-05",
+        "CORE-IAM-05"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmBuyerLinkController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history",
+      "operationId": "crmLinkHistory",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P17"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-06",
+        "CORE-XD-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmBuyerLinkController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+      "operationId": "crmBuyerOrders",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P12"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-05",
+        "CORE-CRM-06",
+        "CORE-IAM-05",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmBuyerLinkController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate",
+      "operationId": "crmAdjudicateLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P15"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-06"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmBuyerLinkController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/release",
+      "operationId": "crmReleaseLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P14"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmBuyerLinkController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "operationId": "crmProposeLink",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P14"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-05"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCategoryController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/categories",
+      "operationId": "crmCategoryList",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCategoryController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "operationId": "crmCategoryGet",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCategoryController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/categories",
+      "operationId": "crmCategoryCreate",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCategoryController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/categories/{id}/archive",
+      "operationId": "crmCategoryArchive",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCategoryController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "operationId": "crmCategoryRename",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts",
+      "operationId": "crmContactList",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "operationId": "crmContactGet",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "operationId": "crmHasConsent",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P16"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/history",
+      "operationId": "crmContactHistory",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/status",
+      "operationId": "crmContactStatus",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contacts",
+      "operationId": "crmCreateContact",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/archive",
+      "operationId": "crmarchiveContact",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "operationId": "crmRecordConsent",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P16"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/restore",
+      "operationId": "crmrestoreContact",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContactController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "operationId": "crmUpdateContact",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contracts",
+      "operationId": "crmContractList",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P07"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}",
+      "operationId": "crmContractGet",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}/history",
+      "operationId": "crmContractHistory",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contracts",
+      "operationId": "crmContractCreate",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P07"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/contracts/{id}/renew",
+      "operationId": "crmContractRenew",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/dates",
+      "operationId": "crmContractChangeDates",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P08"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmContractController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/status",
+      "operationId": "crmContractChangeStatus",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P08"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers",
+      "operationId": "crmCustomerList",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P01"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01",
+        "CORE-CRM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}",
+      "operationId": "crmCustomerGet",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P04"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-02",
+        "CORE-XD-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/history",
+      "operationId": "crmCustomerHistory",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P17"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/status",
+      "operationId": "crmCustomerStatus",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P04"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/archive",
+      "operationId": "crmArchiveCustomer",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P04"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-03"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/restore",
+      "operationId": "crmRestoreCustomer",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P04"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/companies",
+      "operationId": "crmCreatecompanies",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P03"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/customers/persons",
+      "operationId": "crmCreatepersons",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P02"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-01",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/company",
+      "operationId": "crmUpdatecompany",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P04"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/person",
+      "operationId": "crmUpdateperson",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P04"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmCustomerController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category",
+      "operationId": "crmAssignCategory",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/interactions",
+      "operationId": "crmInteractionList",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}",
+      "operationId": "crmInteractionGet",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}/history",
+      "operationId": "crmInteractionHistory",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions",
+      "operationId": "crmInteractionCreate",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "BSR-TASK-01",
+        "CORE-CRM-01",
+        "CORE-CRM-04",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/cancel",
+      "operationId": "crmInteractionCancel",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "BSR-TASK-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/complete",
+      "operationId": "crmInteractionComplete",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action",
+      "operationId": "crmInteractionNextAction",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P10"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmInteractionController",
+      "route": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible",
+      "operationId": "crmInteractionAssign",
+      "contract": "rm-native-crm-v1.openapi.json",
+      "pageIds": [
+        "CRM-P09"
+      ],
+      "bsrCandidates": [
+        "CORE-CRM-04"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmPublicUnsubscribeController",
+      "route": "GET /api/v1/public/communications/preferences/{token}",
+      "operationId": "rmReadCommunicationPreferences",
+      "contract": "rm-public-communications-v1.openapi.json",
+      "pageIds": [],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmPublicUnsubscribeController",
+      "route": "POST /api/v1/public/communications/preferences/{token}",
+      "operationId": "rmRevokeCommunicationPreferences",
+      "contract": "rm-public-communications-v1.openapi.json",
+      "pageIds": [],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmPublicUnsubscribeController",
+      "route": "POST /api/v1/public/communications/unsubscribe-all/{token}",
+      "operationId": "rmUnsubscribeAll",
+      "contract": "rm-public-communications-v1.openapi.json",
+      "pageIds": [],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CrmPublicUnsubscribeController",
+      "route": "POST /api/v1/public/communications/unsubscribe/{token}",
+      "operationId": "rmOneClickUnsubscribe",
+      "contract": "rm-public-communications-v1.openapi.json",
+      "pageIds": [],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CustomerIntelligenceController",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity",
+      "operationId": "rmIntCustomerActivity",
+      "contract": "rm-native-intelligence-v1.openapi.json",
+      "pageIds": [
+        "INT-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CustomerIntelligenceController",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
+      "operationId": "rmIntCustomerContracts",
+      "contract": "rm-native-intelligence-v1.openapi.json",
+      "pageIds": [
+        "INT-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CustomerIntelligenceController",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
+      "operationId": "rmIntCustomerOrderSummary",
+      "contract": "rm-native-intelligence-v1.openapi.json",
+      "pageIds": [
+        "INT-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CustomerIntelligenceController",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",
+      "operationId": "rmIntCustomerOrders",
+      "contract": "rm-native-intelligence-v1.openapi.json",
+      "pageIds": [
+        "INT-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CustomerIntelligenceController",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
+      "operationId": "rmIntCustomerOverview",
+      "contract": "rm-native-intelligence-v1.openapi.json",
+      "pageIds": [
+        "INT-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1D",
+      "controller": "kz.rm.crm.CustomerIntelligenceController",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",
+      "operationId": "rmIntCustomerTasks",
+      "contract": "rm-native-intelligence-v1.openapi.json",
+      "pageIds": [
+        "INT-P06"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.PublicStorefrontController",
+      "route": "GET /api/v1/public/storefront/images/{publicRef}",
+      "operationId": "readPublicImage",
+      "contract": "rm-public-storefront-v1.openapi.json",
+      "pageIds": [
+        "BUY-P01",
+        "STO-P12"
+      ],
+      "bsrCandidates": [
+        "BSR-FILES-01",
+        "CORE-QR-02",
+        "CORE-XD-03"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.PublicStorefrontController",
+      "route": "GET /api/v1/public/storefront/offers/{publicRef}",
+      "operationId": "readPublicOffer",
+      "contract": "rm-public-storefront-v1.openapi.json",
+      "pageIds": [
+        "BUY-P01",
+        "STO-P12"
+      ],
+      "bsrCandidates": [
+        "BSR-FX-01",
+        "CORE-QR-01",
+        "CORE-QR-02",
+        "CORE-QR-03",
+        "CORE-QR-04",
+        "CORE-XD-02"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront",
+      "operationId": "discoverTenantStorefront",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P01"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontManagementController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/{storefrontId}",
+      "operationId": "readTenantStorefront",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P01"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontManagementController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront",
+      "operationId": "createTenantStorefront",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P02"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontManagementController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+      "operationId": "pauseTenantStorefront",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P03"
+      ],
+      "bsrCandidates": [
+        "CORE-SAL-02",
+        "CORE-STO-01",
+        "CORE-STO-03"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontManagementController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish",
+      "operationId": "publishTenantStorefront",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P03"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers",
+      "operationId": "searchTenantStorefrontOffers",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P04"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-02"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}",
+      "operationId": "readTenantStorefrontOffer",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P06"
+      ],
+      "bsrCandidates": [
+        "CORE-XD-03"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "operationId": "readTenantStorefrontCommercialContext",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P09"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
+      "operationId": "readTenantStorefrontPriceHistory",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P08"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-02"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+      "operationId": "reprintStorefrontQr",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-QR-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status",
+      "operationId": "readStorefrontQrStatus",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-QR-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers",
+      "operationId": "createTenantStorefrontOffer",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P05"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-02",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/approve-kzt",
+      "operationId": "approveTenantStorefrontKzt",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P07"
+      ],
+      "bsrCandidates": [
+        "BSR-FX-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+      "operationId": "hideTenantStorefrontOffer",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P10"
+      ],
+      "bsrCandidates": [
+        "CORE-QR-02",
+        "CORE-STO-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/pause",
+      "operationId": "pauseTenantStorefrontOffer",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P10"
+      ],
+      "bsrCandidates": [
+        "CORE-STO-02"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish",
+      "operationId": "publishTenantStorefrontOffer",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P10"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-03",
+        "CORE-STO-02",
+        "CORE-STO-03",
+        "CORE-XD-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+      "operationId": "issueStorefrontQr",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-QR-01"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+      "operationId": "reissueStorefrontQr",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-QR-01"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
+      "operationId": "revokeStorefrontQr",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P11"
+      ],
+      "bsrCandidates": [
+        "CORE-QR-01",
+        "CORE-QR-02",
+        "CORE-QR-07"
+      ],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "operationId": "confirmTenantStorefrontCommercialContext",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P09"
+      ],
+      "bsrCandidates": [],
+      "historicalFas": "NOT_REGISTERED",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    },
+    {
+      "package": "R1E",
+      "controller": "kz.rm.storefront.StorefrontOfferController",
+      "route": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price",
+      "operationId": "updateTenantStorefrontPrice",
+      "contract": "rm-native-foundation-v1.openapi.json",
+      "pageIds": [
+        "STO-P07"
+      ],
+      "bsrCandidates": [
+        "CORE-CAT-02",
+        "CORE-SAL-02",
+        "CORE-STO-02"
+      ],
+      "historicalFas": "REGISTERED_REVIEW_APPLICABILITY",
+      "currentRuntime": "NOT_ASSERTED",
+      "uiAdmission": "HOLD"
+    }
+  ]
+}

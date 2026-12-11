@@ -99,6 +99,30 @@
           "403": {
             "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
           },
+          "429": {
+            "description": "Authentication attempt budget exhausted; not a credential verdict.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthRateLimitProblem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other applicable transport or domain errors; qualification-only contract."
           }
@@ -143,6 +167,30 @@
           },
           "403": {
             "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "429": {
+            "description": "Authentication attempt budget exhausted; not a credential verdict.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthRateLimitProblem"
+                }
+              }
+            }
           },
           "default": {
             "description": "Other applicable transport or domain errors; qualification-only contract."
@@ -196,6 +244,30 @@
           },
           "403": {
             "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "429": {
+            "description": "Authentication attempt budget exhausted; not a credential verdict.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthRateLimitProblem"
+                }
+              }
+            }
           },
           "default": {
             "description": "Other applicable transport or domain errors; qualification-only contract."
@@ -285,6 +357,30 @@
           "403": {
             "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
           },
+          "429": {
+            "description": "Authentication attempt budget exhausted; not a credential verdict.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthRateLimitProblem"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Other applicable transport or domain errors; qualification-only contract."
           }
@@ -329,6 +425,30 @@
           },
           "403": {
             "description": "Request rejected; inspect the actual typed response; not all transport errors have a JSON body."
+          },
+          "429": {
+            "description": "Authentication attempt budget exhausted; not a credential verdict.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthRateLimitProblem"
+                }
+              }
+            }
           },
           "default": {
             "description": "Other applicable transport or domain errors; qualification-only contract."
@@ -407,6 +527,40 @@
           "proof",
           "password"
         ]
+      },
+      "AuthRateLimitProblem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "urn:rm:problem:auth-rate-limited"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "const": 429
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "const": "AUTH_RATE_LIMITED"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri-reference"
+          }
+        }
       }
     }
   }
