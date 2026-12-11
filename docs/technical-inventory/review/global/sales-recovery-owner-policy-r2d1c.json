@@ -1,0 +1,1938 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "b5b57b43618da5fcacc586fb705e8b7564aa6c0d",
+  "scope": "Sales picking, pickup, physical returns and manual checkout",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 31,
+  "limitations": [
+    "Selected owner and helper methods; not complete transitive authorization, overload dispatch, actual transaction or SQL qualification",
+    "Disposition-specific inventory posting and remaining delegate contracts require independent review",
+    "No FAS/BSR or UI promotion"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",
+      "operationId": "pickingProgress",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "progress",
+          "declarations": [
+            {
+              "line": 163,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "getPickingWork",
+          "declarations": [
+            {
+              "line": 101,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Fresh warehouse scope; getPickingWork, current generation and line evidence; SKU missing fails"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "progress",
+            "line": 163,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "getPickingWork",
+            "line": 101,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",
+      "operationId": "issuePickupProof",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerPickupController.java",
+        "blob": "7c11b3a214ffcb8b5e04d5285b0ccf3a4158d516",
+        "startLine": 28,
+        "endLine": 30
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "issue",
+          "declarations": [
+            {
+              "line": 134,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified owned current QR order; READY_FOR_PICKUP, unique warehouse and full picked/reserved; duplicate key never returns raw secret"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "issue",
+            "line": 134,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/by-qr/{publicRef}/request-change",
+      "operationId": "requestReadyPickupChange",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerPickupController.java",
+        "blob": "7c11b3a214ffcb8b5e04d5285b0ccf3a4158d516",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "requestReadyOrderChange",
+          "declarations": [
+            {
+              "line": 96,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified owned current order; unique active-reservation warehouse; delegates buyer-change incident"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "requestReadyOrderChange",
+            "line": 96,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/orders/by-qr/{publicRef}/returns",
+      "operationId": "createBuyerReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnRequestService.java",
+          "blob": "bc2c4c7a30b2f73ffd80fd1e9fedccffc22d2c24",
+          "method": "request",
+          "declarations": [
+            {
+              "line": 42,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer owns current completed source order; line/quantity/policy validation and original handover; key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnRequestService.java",
+            "method": "request",
+            "line": 42,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/returns/{returnId}/reception-proof",
+      "operationId": "issueReturnReceptionProof",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/BuyerReturnController.java",
+        "blob": "cd71e939aa1376e561ced6ba7b7091e8f9909092",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReceptionProofService.java",
+          "blob": "7643f4a31b96cce620af4a61fee9bf3be684e235",
+          "method": "issue",
+          "declarations": [
+            {
+              "line": 37,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Buyer owns approved return; proof generation scoped to warehouse and return; duplicate key fails, raw proof not replayed"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnReceptionProofService.java",
+            "method": "issue",
+            "line": 37,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",
+      "operationId": "confirmPickedLine",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "confirmPicked",
+          "declarations": [
+            {
+              "line": 60,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "execute",
+          "declarations": [
+            {
+              "line": 585,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_CONFIRM"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment and current picker; line and quantity validation; expectedVersion/key, current generation and reserves"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "confirmPicked",
+            "line": 60,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",
+      "operationId": "markPickingReady",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "markReadyForPickup",
+          "declarations": [
+            {
+              "line": 70,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "execute",
+          "declarations": [
+            {
+              "line": 585,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_CONFIRM"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment and current picker; expectedVersion/key and full reserve/picking checks"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "markReadyForPickup",
+            "line": 70,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",
+      "operationId": "startPicking",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "startPreparing",
+          "declarations": [
+            {
+              "line": 52,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "execute",
+          "declarations": [
+            {
+              "line": 585,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_CONFIRM"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment and current picker; expectedVersion/key replay and complete reserves; confirmed order"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "startPreparing",
+            "line": 52,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee",
+      "operationId": "assignPicker",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingController.java",
+        "blob": "5c9edc74f3120e4f27e25762e738fbbf265a5175",
+        "startLine": 34,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "assignPicker",
+          "declarations": [
+            {
+              "line": 199,
+              "annotations": [
+                "@Transactional"
+              ]
+            },
+            {
+              "line": 207,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requirePickingAssignment",
+          "declarations": [
+            {
+              "line": 122,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            },
+            {
+              "line": 129,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "assignmentParticipantHint",
+          "declarations": [
+            {
+              "line": 192,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "target recipient",
+            "subject": "recipient",
+            "requiredAllCandidates": [
+              "SALES_ORDER_CONFIRM",
+              "INVENTORY_STOCK_READ"
+            ],
+            "predicate": "Independent recipient authorization and warehouse assignment; not actor permissions"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Supervisor and recipient independently authorized; both warehouse assignments; previous hint rechecked; version/key; late-state left-picker recovery only",
+          "Unfenced lock hint only; not authorization or response"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "assignPicker",
+            "line": 199,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "assignPicker",
+            "line": 207,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requirePickingAssignment",
+            "line": 122,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requirePickingAssignment",
+            "line": 129,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/current",
+      "operationId": "currentPickingException",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+        "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+        "startLine": 30,
+        "endLine": 32
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "getOpenException",
+          "declarations": [
+            {
+              "line": 378,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; order accessible in warehouse; incident warehouse matches"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "getOpenException",
+            "line": 378,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/queue",
+      "operationId": "pickingQueue",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingQueueController.java",
+        "blob": "73b663d90c85dbc75e84b0b3708802d5c29ef299",
+        "startLine": 26,
+        "endLine": 28
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "queue",
+          "declarations": [
+            {
+              "line": 115,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Fresh warehouse scope; bounded queue with active reservations at selected warehouse"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "queue",
+            "line": 115,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/responsibility",
+      "operationId": "pickingResponsibility",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingResponsibilityController.java",
+        "blob": "bcff7d1307a9f459f0a47acf0b7e22743d6934fa",
+        "startLine": 27,
+        "endLine": 29
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "responsibility",
+          "declarations": [
+            {
+              "line": 138,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Fresh warehouse scope; unresolved assignments for recovery"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "responsibility",
+            "line": 138,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/orders",
+      "operationId": "createSellerManualOrder",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+        "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+        "startLine": 46,
+        "endLine": 51
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/autoorder/NativeManualOrderCheckout.java",
+          "blob": "ab1ff501e4abcd6d8567d63a019626bfb44461a2",
+          "method": "create",
+          "declarations": [
+            {
+              "line": 36,
+              "annotations": [
+                "@Transactional(propagation=Propagation.NEVER)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+          "blob": "ba8723a90a815d9c5004310db49455c042fb89c2",
+          "method": "checkoutManual",
+          "declarations": [
+            {
+              "line": 137,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+          "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+          "method": "manualOrderContact",
+          "declarations": [
+            {
+              "line": 158,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CRM_PII_READ",
+          "SALES_ORDER_CREATE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Native session contact preflight and contact version; no outer transaction (NEVER); email stripe before account locks; transactional checkout rechecks contact/offer versions and tenant"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/autoorder/NativeManualOrderCheckout.java",
+            "method": "create",
+            "line": 36,
+            "annotations": [
+              "@Transactional(propagation=Propagation.NEVER)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+            "method": "manualOrderContact",
+            "line": 158,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/returns/{returnId}/approve",
+      "operationId": "approveReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerReturnController.java",
+        "blob": "fe84589a1d1675a16a22db81f091912586a8f7c0",
+        "startLine": 44,
+        "endLine": 46
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+          "blob": "b7f88a929d9a9dfb5951307183c689d6f9c36ed8",
+          "method": "approve",
+          "declarations": [
+            {
+              "line": 56,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+          "blob": "b7f88a929d9a9dfb5951307183c689d6f9c36ed8",
+          "method": "transition",
+          "declarations": [
+            {
+              "line": 71,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_REVIEW"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "No self-approval; policy/version and legal approval transition; receipt"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+            "method": "approve",
+            "line": 56,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/returns/{returnId}/reject",
+      "operationId": "rejectReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerReturnController.java",
+        "blob": "fe84589a1d1675a16a22db81f091912586a8f7c0",
+        "startLine": 49,
+        "endLine": 51
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+          "blob": "b7f88a929d9a9dfb5951307183c689d6f9c36ed8",
+          "method": "reject",
+          "declarations": [
+            {
+              "line": 64,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+          "blob": "b7f88a929d9a9dfb5951307183c689d6f9c36ed8",
+          "method": "transition",
+          "declarations": [
+            {
+              "line": 71,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_REVIEW"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "No self-approval; policy/version and legal rejection transition; receipt"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+            "method": "reject",
+            "line": 64,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/returns/{returnId}/review",
+      "operationId": "startReturnReview",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/SellerReturnController.java",
+        "blob": "fe84589a1d1675a16a22db81f091912586a8f7c0",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+          "blob": "b7f88a929d9a9dfb5951307183c689d6f9c36ed8",
+          "method": "startReview",
+          "declarations": [
+            {
+              "line": 48,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+          "blob": "b7f88a929d9a9dfb5951307183c689d6f9c36ed8",
+          "method": "transition",
+          "declarations": [
+            {
+              "line": 71,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_REVIEW"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "No self-approval; policy and expected version; legal transition to UNDER_REVIEW; receipt"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnReviewService.java",
+            "method": "startReview",
+            "line": 48,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",
+      "operationId": "completePickupHandover",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickupHandoverController.java",
+        "blob": "925fd3462d184baf2538e14aec60acdf692ba259",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "complete",
+          "declarations": [
+            {
+              "line": 227,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_FULFILL",
+          "SALES_ORDER_FULFILL"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Explicit confirmation, proof and warehouse assignment; version and replay fingerprint; secure handover"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "complete",
+            "line": 227,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",
+      "operationId": "previewPickupHandover",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickupHandoverController.java",
+        "blob": "925fd3462d184baf2538e14aec60acdf692ba259",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "preview",
+          "declarations": [
+            {
+              "line": 203,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; valid proof and order state, open incident and complete physical evidence checks"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "preview",
+            "line": 203,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions",
+      "operationId": "reportPickingException",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+        "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "reportException",
+          "declarations": [
+            {
+              "line": 408,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "openIncident",
+          "declarations": [
+            {
+              "line": 425,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_CONFIRM"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; nonbuyer reason; incident version/key and state guard"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "reportException",
+            "line": 408,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/decline-buyer-change",
+      "operationId": "declinePickingBuyerChange",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+        "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "declineBuyerChange",
+          "declarations": [
+            {
+              "line": 511,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; matching current buyer-change incident; version/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "declineBuyerChange",
+            "line": 511,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/repack/{lineId}",
+      "operationId": "confirmPickingRepack",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+        "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "confirmRepackReturn",
+          "declarations": [
+            {
+              "line": 273,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; interrupted incident and original pick match; no duplicate reverse line"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "confirmRepackReturn",
+            "line": 273,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/resolve-physical",
+      "operationId": "resolvePickingPhysical",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+        "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "resolvePhysicalException",
+          "declarations": [
+            {
+              "line": 470,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; current incident, no buyer-change bypass; physical quantity recheck; repack restart required if partially reversed"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "resolvePhysicalException",
+            "line": 470,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/restart",
+      "operationId": "restartPicking",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickingRecoveryController.java",
+        "blob": "9ce2cb375f1b9f1f74712d7daa0be214df7f074c",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+          "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+          "method": "restartInterruptedPreparation",
+          "declarations": [
+            {
+              "line": 312,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; interrupted state; all picked lines reverse-confirmed; generation/state CAS and receipt"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+            "method": "restartInterruptedPreparation",
+            "line": 312,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/buyer-change",
+      "operationId": "startPickupBuyerChangeRecovery",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickupRecoveryController.java",
+        "blob": "6c1ff459199d4a002523b30de838bae1ff1a17de",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "startBuyerChangeRecovery",
+          "declarations": [
+            {
+              "line": 123,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "reversePick",
+          "declarations": [
+            {
+              "line": 383,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; reverse-pick command with CHANGE_START and expected version/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "startBuyerChangeRecovery",
+            "line": 123,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/complete",
+      "operationId": "completePickupRecovery",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickupRecoveryController.java",
+        "blob": "6c1ff459199d4a002523b30de838bae1ff1a17de",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "completePickupNoShowRecovery",
+          "declarations": [
+            {
+              "line": 376,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "reversePick",
+          "declarations": [
+            {
+              "line": 383,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; reverse-pick completion with expected version/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "completePickupNoShowRecovery",
+            "line": 376,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/lines/{lineId}/reverse",
+      "operationId": "confirmPickupReverseLine",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickupRecoveryController.java",
+        "blob": "6c1ff459199d4a002523b30de838bae1ff1a17de",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "confirmReversePickLine",
+          "declarations": [
+            {
+              "line": 366,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "reversePick",
+          "declarations": [
+            {
+              "line": 383,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; line/item/quantity validation; reverse-pick evidence with expected version/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "confirmReversePickLine",
+            "line": 366,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/no-show",
+      "operationId": "startPickupNoShowRecovery",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/PickupRecoveryController.java",
+        "blob": "6c1ff459199d4a002523b30de838bae1ff1a17de",
+        "startLine": 28,
+        "endLine": 30
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "startPickupNoShowRecovery",
+          "declarations": [
+            {
+              "line": 358,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+          "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+          "method": "reversePick",
+          "declarations": [
+            {
+              "line": 383,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "INVENTORY_RELEASE",
+          "SALES_ORDER_CANCEL"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; reverse-pick NO_SHOW_START with expected version/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+            "method": "startPickupNoShowRecovery",
+            "line": 358,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/inspect",
+      "operationId": "inspectReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+        "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+        "startLine": 51,
+        "endLine": 53
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+          "blob": "f25b3bf8b23841c0d142f471a592d1981c2dcacd",
+          "method": "inspect",
+          "declarations": [
+            {
+              "line": 88,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_INSPECT"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; matching reception warehouse; received claim and disposition; version/key replay"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+            "method": "inspect",
+            "line": 88,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/post",
+      "operationId": "postReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+        "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+        "startLine": 56,
+        "endLine": 58
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+          "blob": "f25b3bf8b23841c0d142f471a592d1981c2dcacd",
+          "method": "post",
+          "declarations": [
+            {
+              "line": 121,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_POST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; reception/inspection evidence and original stock proof; inspected state; disposition-specific posting"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+            "method": "post",
+            "line": 121,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve",
+      "operationId": "resolveReturnQuarantine",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+        "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
+          "blob": "6dae0710d01d7c682f4363761bfa1001696009e7",
+          "method": "resolve",
+          "declarations": [
+            {
+              "line": 49,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_POST"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          },
+          {
+            "when": "action == RESTOCK",
+            "requiredAllCandidates": [
+              "INVENTORY_RECEIVE"
+            ]
+          },
+          {
+            "when": "action != RESTOCK",
+            "requiredAllCandidates": [
+              "INVENTORY_ADJUST"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; quarantined claim, expected version and key; action-dependent inventory permission"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnQuarantineResolutionService.java",
+            "method": "resolve",
+            "line": 49,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",
+      "operationId": "receiveReturn",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+        "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+          "blob": "f25b3bf8b23841c0d142f471a592d1981c2dcacd",
+          "method": "receive",
+          "declarations": [
+            {
+              "line": 44,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_RETURN_RECEIVE"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "scope": "Selected source predicates; empty set not anonymous access; transitive predicates remain open"
+      },
+      "transaction": {
+        "invariants": [
+          "Warehouse assignment; approved claim, version and reception proof; physical receipt not stock admission"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+            "method": "receive",
+            "line": 44,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
