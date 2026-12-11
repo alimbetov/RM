@@ -1,0 +1,1590 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "83fc6dd1e4ca15cec998e468ce707de1e77c535e",
+  "scope": "Catalog / Storefront",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 38,
+  "limitations": [
+    "Owner method and selected helper source only; overload dispatch, complete transitive policy, actual filter chain and SQL runtime not qualified",
+    "No FAS/BSR promotion; no frontend enablement"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/public/storefront/images/{publicRef}",
+      "operationId": "readPublicImage",
+      "source": {
+        "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+        "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+        "method": "readPublished",
+        "declarations": [
+          {
+            "startLine": 134,
+            "annotation": []
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/PublicStorefrontController.java",
+        "blob": "22cde9171aa92030e8437d431a4ba3661cb69df0",
+        "startLine": 37,
+        "endLine": 42
+      },
+      "authorization": {
+        "requiredAll": [],
+        "mode": "PUBLIC_LIVE_RESOURCE_PREDICATE",
+        "predicate": "Independent pre/post-IO live binary admission; size and SHA integrity; quarantine exact pointer on mismatch; never release revoked bytes"
+      },
+      "transaction": {
+        "annotation": "NO_OUTER_TRANSACTION; independent admissions",
+        "invariants": [
+          "Independent pre/post-IO live binary admission; size and SHA integrity; quarantine exact pointer on mismatch; never release revoked bytes"
+        ]
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af"
+        },
+        {
+          "path": "src/main/java/kz/rm/storefront/PublicPublicationSql.java",
+          "blob": "c77ca9f114088c1059116c11276730827200e498"
+        }
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/public/storefront/offers/{publicRef}",
+      "operationId": "readPublicOffer",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/PublishedOfferCardQuery.java",
+        "blob": "5fd035401b65e1e318fee166fb495d3a75c3cfeb",
+        "method": "findPublished",
+        "declarations": [
+          {
+            "startLine": 52,
+            "annotation": [
+              "@Transactional(readOnly = true)"
+            ]
+          },
+          {
+            "startLine": 122,
+            "annotation": [
+              "@Transactional(readOnly=true)"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/PublicStorefrontController.java",
+        "blob": "22cde9171aa92030e8437d431a4ba3661cb69df0",
+        "startLine": 26,
+        "endLine": 34
+      },
+      "authorization": {
+        "requiredAll": [],
+        "mode": "PUBLIC_LIVE_RESOURCE_PREDICATE",
+        "predicate": "Public reference and locale; live publication SQL joins active tenant, published storefront/offer/item and active QR; strict currency conditional; optional region advisory only"
+      },
+      "transaction": {
+        "annotation": "Transactional(readOnly=true)",
+        "invariants": [
+          "Public reference and locale; live publication SQL joins active tenant, published storefront/offer/item and active QR; strict currency conditional; optional region advisory only"
+        ]
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/storefront/PublicPublicationSql.java",
+          "blob": "c77ca9f114088c1059116c11276730827200e498"
+        }
+      ],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/groups",
+      "operationId": "searchCatalogGroups",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+        "blob": "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "method": "search",
+        "declarations": [
+          {
+            "startLine": 36,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupController.java",
+        "blob": "45057e88f2612c45c99ee0f8f52aa21ae3135e6d",
+        "startLine": 35,
+        "endLine": 40
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant/kind bounded pagination"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant/kind bounded pagination"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/groups/{groupId}",
+      "operationId": "getCatalogGroupRevision",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+        "blob": "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "method": "getNode",
+        "declarations": [
+          {
+            "startLine": 84,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupController.java",
+        "blob": "45057e88f2612c45c99ee0f8f52aa21ae3135e6d",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant-scoped group and revision; missing rejected"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant-scoped group and revision; missing rejected"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "operationId": "getCatalogGroupAssignment",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+        "blob": "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "method": "getAssignment",
+        "declarations": [
+          {
+            "startLine": 96,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupController.java",
+        "blob": "45057e88f2612c45c99ee0f8f52aa21ae3135e6d",
+        "startLine": 48,
+        "endLine": 51
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant-scoped item and optional revision; item existence"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant-scoped item and optional revision; item existence"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/items",
+      "operationId": "searchCatalogItems",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogQueryService.java",
+        "blob": "c747fb2a67a6e8457d03f648b81228c33478d3d7",
+        "method": "search",
+        "declarations": [
+          {
+            "startLine": 70,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant-scoped page and filters"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant-scoped page and filters"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}",
+      "operationId": "getCatalogItem",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogQueryService.java",
+        "blob": "c747fb2a67a6e8457d03f648b81228c33478d3d7",
+        "method": "get",
+        "declarations": [
+          {
+            "startLine": 53,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant item plus asOf effective price and assignment"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant item plus asOf effective price and assignment"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
+      "operationId": "getCatalogHistory",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogQueryService.java",
+        "blob": "c747fb2a67a6e8457d03f648b81228c33478d3d7",
+        "method": "history",
+        "declarations": [
+          {
+            "startLine": 117,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant/item bounded ordered event projection"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant/item bounded ordered event projection"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+      "operationId": "getCatalogPrices",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogQueryService.java",
+        "blob": "c747fb2a67a6e8457d03f648b81228c33478d3d7",
+        "method": "priceHistory",
+        "declarations": [
+          {
+            "startLine": 96,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_READ"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant item existence, ordered paginated revisions"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant item existence, ordered paginated revisions"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront",
+      "operationId": "discoverTenantStorefront",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+        "blob": "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "method": "discover",
+        "declarations": [
+          {
+            "startLine": 78,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementController.java",
+        "blob": "0a26668548759cd3a0d7b2cbbb06671fbb06afe6",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant storefront list"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant storefront list"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/{storefrontId}",
+      "operationId": "readTenantStorefront",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+        "blob": "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "method": "get",
+        "declarations": [
+          {
+            "startLine": 71,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementController.java",
+        "blob": "0a26668548759cd3a0d7b2cbbb06671fbb06afe6",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant storefront identity"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant storefront identity"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers",
+      "operationId": "searchTenantStorefrontOffers",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "search",
+        "declarations": [
+          {
+            "startLine": 172,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 53,
+        "endLine": 60
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant offer bounded page"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant offer bounded page"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}",
+      "operationId": "readTenantStorefrontOffer",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "get",
+        "declarations": [
+          {
+            "startLine": 163,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 63,
+        "endLine": 65
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant offer identity"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant offer identity"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "operationId": "readTenantStorefrontCommercialContext",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "requireCommercialContext",
+        "declarations": [
+          {
+            "startLine": 330,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 98,
+        "endLine": 100
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant offer and latest context; explicit absence error"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant offer and latest context; explicit absence error"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
+      "operationId": "readTenantStorefrontPriceHistory",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "priceHistory",
+        "declarations": [
+          {
+            "startLine": 440,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 93,
+        "endLine": 95
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant offer price revision bounded page"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant offer price revision bounded page"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+      "operationId": "reprintStorefrontQr",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+        "blob": "9264e4b6b9a31c724dd9594155563af89bbe6433",
+        "method": "reprint",
+        "declarations": [
+          {
+            "startLine": 79,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 108,
+        "endLine": 110
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant store/offer locks; existing QR required"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant store/offer locks; existing QR required"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status",
+      "operationId": "readStorefrontQrStatus",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+        "blob": "9264e4b6b9a31c724dd9594155563af89bbe6433",
+        "method": "status",
+        "declarations": [
+          {
+            "startLine": 125,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 113,
+        "endLine": 115
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant store/offer locks; latest generation including revoked"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant store/offer locks; latest generation including revoked"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/groups",
+      "operationId": "appendCatalogGroup",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+        "blob": "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "method": "appendNode",
+        "declarations": [
+          {
+            "startLine": 130,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupController.java",
+        "blob": "45057e88f2612c45c99ee0f8f52aa21ae3135e6d",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_WRITE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Expected revision, parent chain, cycle and depth guard; append revision"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Expected revision, parent chain, cycle and depth guard; append revision"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items",
+      "operationId": "createCatalogItem",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "blob": "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "method": "createDraft",
+        "declarations": [
+          {
+            "startLine": 48,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_WRITE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Validated sku/kind/locale/title; draft creation with source translation and event"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Validated sku/kind/locale/title; draft creation with source translation and event"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive",
+      "operationId": "archiveCatalogItem",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "blob": "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "method": "archive",
+        "declarations": [
+          {
+            "startLine": 149,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 86,
+        "endLine": 88
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_PUBLISH"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked nonarchived item; inventory and published offer blockers; state CAS/event"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked nonarchived item; inventory and published offer blockers; state CAS/event"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+      "operationId": "addCatalogPrice",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "blob": "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "method": "addPriceRevision",
+        "declarations": [
+          {
+            "startLine": 103,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 76,
+        "endLine": 78
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_PRICE_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked nonarchived item; valid amount/currency/time, unique effective time; revision plus version/event"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked nonarchived item; valid amount/currency/time, unique effective time; revision plus version/event"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish",
+      "operationId": "publishCatalogItem",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "blob": "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "method": "publish",
+        "declarations": [
+          {
+            "startLine": 130,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 81,
+        "endLine": 83
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_PUBLISH"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked draft, source translation and effective price required; state CAS/event"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked draft, source translation and effective price required; state CAS/event"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront",
+      "operationId": "createTenantStorefront",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+        "blob": "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "method": "createDraft",
+        "declarations": [
+          {
+            "startLine": 37,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementController.java",
+        "blob": "0a26668548759cd3a0d7b2cbbb06671fbb06afe6",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Validated slug and unique storefront; draft"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Validated slug and unique storefront; draft"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+      "operationId": "pauseTenantStorefront",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+        "blob": "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "method": "pause",
+        "declarations": [
+          {
+            "startLine": 64,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementController.java",
+        "blob": "0a26668548759cd3a0d7b2cbbb06671fbb06afe6",
+        "startLine": 56,
+        "endLine": 58
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_PUBLISH"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked published storefront; expectedVersion; pause CAS; same target fresh-version no-op"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked published storefront; expectedVersion; pause CAS; same target fresh-version no-op"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish",
+      "operationId": "publishTenantStorefront",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementService.java",
+        "blob": "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "method": "publish",
+        "declarations": [
+          {
+            "startLine": 57,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontManagementController.java",
+        "blob": "0a26668548759cd3a0d7b2cbbb06671fbb06afe6",
+        "startLine": 51,
+        "endLine": 53
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_PUBLISH"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked draft/paused storefront; expectedVersion; publish CAS; same target fresh-version no-op"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked draft/paused storefront; expectedVersion; publish CAS; same target fresh-version no-op"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers",
+      "operationId": "createTenantStorefrontOffer",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "createDisplayDraft",
+        "declarations": [
+          {
+            "startLine": 72,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/storefront locks, validated price and catalog item; draft and price revision/audit"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/storefront locks, validated price and catalog item; draft and price revision/audit"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/approve-kzt",
+      "operationId": "approveTenantStorefrontKzt",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "approveSuggestedKzt",
+        "declarations": [
+          {
+            "startLine": 134,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 73,
+        "endLine": 75
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Published KZT offer with expectedVersion; delegates price update"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Published KZT offer with expectedVersion; delegates price update"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+      "operationId": "hideTenantStorefrontOffer",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "hide",
+        "declarations": [
+          {
+            "startLine": 158,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 88,
+        "endLine": 90
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/storefront/offer fence; legal state transition and expectedVersion"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/storefront/offer fence; legal state transition and expectedVersion"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/pause",
+      "operationId": "pauseTenantStorefrontOffer",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "pause",
+        "declarations": [
+          {
+            "startLine": 153,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 83,
+        "endLine": 85
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/storefront/offer fence; legal state transition and expectedVersion"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/storefront/offer fence; legal state transition and expectedVersion"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish",
+      "operationId": "publishTenantStorefrontOffer",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "publish",
+        "declarations": [
+          {
+            "startLine": 148,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 78,
+        "endLine": 80
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_PUBLISH"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/storefront/offer fence; draft/paused/hidden only; publication prerequisites"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/storefront/offer fence; draft/paused/hidden only; publication prerequisites"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+      "operationId": "issueStorefrontQr",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+        "blob": "9264e4b6b9a31c724dd9594155563af89bbe6433",
+        "method": "issueOrGet",
+        "declarations": [
+          {
+            "startLine": 61,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 170,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 118,
+        "endLine": 120
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/store/offer locks; published prerequisites and expected offer version; active reference or issue; revoked requires reissue"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/store/offer locks; published prerequisites and expected offer version; active reference or issue; revoked requires reissue"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+      "operationId": "reissueStorefrontQr",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+        "blob": "9264e4b6b9a31c724dd9594155563af89bbe6433",
+        "method": "reissue",
+        "declarations": [
+          {
+            "startLine": 136,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 143,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 194,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 200,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 128,
+        "endLine": 130
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Published prerequisites, expected offer version and last revoked generation; no active ref; request receipt variants"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Published prerequisites, expected offer version and last revoked generation; no active ref; request receipt variants"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
+      "operationId": "revokeStorefrontQr",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/PublishedOfferQrService.java",
+        "blob": "9264e4b6b9a31c724dd9594155563af89bbe6433",
+        "method": "revoke",
+        "declarations": [
+          {
+            "startLine": 91,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 97,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 179,
+            "annotation": [
+              "@Transactional"
+            ]
+          },
+          {
+            "startLine": 185,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 123,
+        "endLine": 125
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Store/offer locks; exact active generation and QR version CAS; audit; request receipt variants"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Store/offer locks; exact active generation and QR version CAS; audit; request receipt variants"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "operationId": "assignCatalogGroup",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupService.java",
+        "blob": "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "method": "assign",
+        "declarations": [
+          {
+            "startLine": 191,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogGroupController.java",
+        "blob": "45057e88f2612c45c99ee0f8f52aa21ae3135e6d",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_WRITE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Tenant item/group kind match, expected assignment revision; append assignment"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Tenant item/group kind match, expected assignment revision; append assignment"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
+      "operationId": "updateCatalogModel",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "blob": "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "method": "updateModelCode",
+        "declarations": [
+          {
+            "startLine": 72,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_WRITE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked draft and expectedVersion; update plus event"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked draft and expectedVersion; update plus event"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation",
+      "operationId": "translateCatalogItem",
+      "source": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemService.java",
+        "blob": "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "method": "upsertTranslation",
+        "declarations": [
+          {
+            "startLine": 83,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+        "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+        "startLine": 71,
+        "endLine": 73
+      },
+      "authorization": {
+        "requiredAll": [
+          "CATALOG_WRITE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Locked draft; tenant locale upsert and version bump/event"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Locked draft; tenant locale upsert and version bump/event"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "operationId": "confirmTenantStorefrontCommercialContext",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "confirmCommercialContext",
+        "declarations": [
+          {
+            "startLine": 288,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 103,
+        "endLine": 105
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE",
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/storefront/offer locks; KZT and expected offer/context revisions; append context"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/storefront/offer locks; KZT and expected offer/context revisions; append context"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price",
+      "operationId": "updateTenantStorefrontPrice",
+      "source": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferService.java",
+        "blob": "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "method": "updatePrice",
+        "declarations": [
+          {
+            "startLine": 97,
+            "annotation": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+        "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+        "startLine": 68,
+        "endLine": 70
+      },
+      "authorization": {
+        "requiredAll": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "mode": "VERIFIED_ACTOR_TENANT_PERMISSION",
+        "predicate": "Currency/storefront/offer locks; allowed state and public currency if published; version CAS and price revision"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Currency/storefront/offer locks; allowed state and public currency if published; version CAS and price revision"
+        ]
+      },
+      "additionalSource": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
