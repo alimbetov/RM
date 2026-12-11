@@ -1,6 +1,6 @@
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
-import {collect} from "./rm_inventory_core.mjs";
+import {collect, compactSnapshot, verifyComplete} from "./rm_inventory_core.mjs";
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8",maxBuffer:64*1024*1024});
 const tree=ref=>git("ls-tree","-r","-z",ref).split("\0").filter(Boolean).map(row=>{const i=row.indexOf("\t");return {path:row.slice(i+1),sha:row.slice(0,i).split(" ")[2]}});
 const fixed=[
@@ -29,15 +29,16 @@ function build(ref,only=[]){
 const [command,...args]=process.argv.slice(2);
 const option=(key,def)=>{const i=args.indexOf(key);return i<0?def:args[i+1]};
 let result;
-if(command==="collect")result=build(option("--ref","HEAD"));
+if(command==="collect"){const snap=build(option("--ref","HEAD"));result=args.includes("--compact")?compactSnapshot(snap):snap;}
 else if(command==="validate"){
   const saved=JSON.parse(readFileSync(option("--snapshot"),"utf8"));
-  const fresh=build(saved.sourceSha,Object.keys(saved.inputFingerprints).filter(p=>p.endsWith(".openapi.json")));
+  verifyComplete(saved);
+  const generated=build(saved.sourceSha);
+  const fresh=saved.projection==="COMPACT_INDEX"?compactSnapshot(generated):generated;
   if(JSON.stringify(fresh)!==JSON.stringify(saved))throw Error("Snapshot is not reproducible");
-  if(saved.findings.some(f=>!["AUTHORED_ID_RECONCILIATION"].includes(f.code)))throw Error("Unresolved structural findings; inspect snapshot");
   result={status:"REPRODUCED_STATIC_CANDIDATE",coverage:saved.coverage};
 }else if(command==="report"){
   const snap=build(option("--ref","HEAD")),domain=option("--domain","").toLowerCase();
   result={sourceSha:snap.sourceSha,qualification:snap.qualification,operations:snap.operations.filter(o=>!domain||o.controller.split(".")[2]===domain),findings:snap.findings};
-}else throw Error("Usage: node scripts/qualification/rm_inventory.mjs collect [--ref SHA] | validate --snapshot FILE | report [--ref SHA] [--domain IAM]");
+}else throw Error("Usage: node scripts/qualification/rm_inventory.mjs collect [--ref SHA] [--compact] | validate --snapshot FILE | report [--ref SHA] [--domain IAM]");
 process.stdout.write(JSON.stringify(result,null,2)+"\n");

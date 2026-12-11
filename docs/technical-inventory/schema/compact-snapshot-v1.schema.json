@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RM Technical Inventory compact snapshot v1",
+  "type": "object",
+  "required": [
+    "schema",
+    "sourceSha",
+    "matrixBaseline",
+    "qualification",
+    "runtime",
+    "productionAdmission",
+    "inputFingerprints",
+    "coverage",
+    "controllers",
+    "operations",
+    "schemas",
+    "findings",
+    "unscannedContracts",
+    "projection"
+  ],
+  "properties": {
+    "schema": {
+      "const": "RM-TECHNICAL-INVENTORY/1"
+    },
+    "sourceSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "matrixBaseline": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "qualification": {
+      "const": "STATIC_CANDIDATE"
+    },
+    "runtime": {
+      "const": "NOT_ASSERTED"
+    },
+    "productionAdmission": {
+      "const": "HOLD"
+    },
+    "projection": {
+      "const": "COMPACT_INDEX"
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "inputFingerprints": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "controllers": {
+      "type": "object"
+    },
+    "schemas": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type",
+          "fields",
+          "refs"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "operationId",
+          "controller",
+          "handler",
+          "scope",
+          "admission",
+          "contract",
+          "javaDtoCandidate",
+          "security",
+          "frontend",
+          "fas",
+          "runtime"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "ACTIVE_CONTRACT",
+              "STAGED_HOLD"
+            ]
+          },
+          "runtime": {
+            "const": "NOT_ASSERTED"
+          },
+          "contract": {
+            "type": "object",
+            "required": [
+              "file",
+              "pointer",
+              "schemaRefs",
+              "wireStatus"
+            ],
+            "properties": {
+              "wireStatus": {
+                "const": "NOT_ASSERTED"
+              },
+              "schemaRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "frontend": {
+            "type": "object",
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": false
+              }
+            }
+          },
+          "security": {
+            "type": "object",
+            "required": [
+              "ownerPolicy"
+            ],
+            "properties": {
+              "ownerPolicy": {
+                "const": "NOT_ASSERTED"
+              }
+            }
+          },
+          "fas": {
+            "type": "object",
+            "required": [
+              "applicability"
+            ],
+            "properties": {
+              "applicability": {
+                "const": "NOT_ASSERTED"
+              }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array"
+    },
+    "unscannedContracts": {
+      "type": "array"
+    }
+  }
+}

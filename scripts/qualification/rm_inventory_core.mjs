@@ -97,4 +97,20 @@ function collect(input){
   return {schema:"RM-TECHNICAL-INVENTORY/1",sourceSha:sha,matrixBaseline:m.reviewedHead,qualification:"STATIC_CANDIDATE",runtime:"NOT_ASSERTED",productionAdmission:"HOLD",inputFingerprints:Object.fromEntries(Object.keys(files).sort().map(p=>[p,byPath[p]??null])),coverage:{controllers:Object.keys(controllers).length,active:Object.keys(native).length+non.size,native:Object.keys(native).length,nonNative:non.size,staged:operations.filter(o=>o.scope==="STAGED_HOLD").length,bindings:operations.length,fasHistorical:fas.size,unchangedControllerBindings:operations.filter(o=>o.controllerBinding==="HISTORICAL_BINDING_UNCHANGED_CONTROLLER_BLOB").length,authoredDocumentsScanned:Object.keys(docs).length,authoredDocumentsExpected:allDocPaths.length,authoredRoutesScanned:Object.keys(authored.operations).length,authoredSchemas:Object.keys(authored.schemas).length,authoredFields:Object.values(authored.schemas).reduce((n,s)=>n+s.fields.length,0),sourceMatcherFound:operations.filter(o=>o.security.status==="EXACT_SOURCE_MATCHER_FOUND").length,ownerPolicyQualified:0,uiQualified:0,pendingRoutes:pending.length,findings:findings.length},unscannedContracts:allDocPaths.filter(p=>!Object.hasOwn(docs,p)),changedProductionJavaSinceMatrix:changedJava,controllers,operations,schemas:authored.schemas,findings};
 }
 
-export {constants, matcherIndex, authoredIndex, collect};
+function compactSnapshot(snapshot) {
+  return {...snapshot,operations:snapshot.operations.map(o=>({...o,contract:o.contract?{file:o.contract.file,pointer:o.contract.pointer,operationId:o.contract.operationId,contractStatus:o.contract.contractStatus,schemaRefs:o.contract.schemaRefs,wireStatus:o.contract.wireStatus}:null})),schemas:Object.fromEntries(Object.entries(snapshot.schemas).map(([k,v])=>[k,{type:v.type,fields:v.fields,refs:v.refs}])),projection:"COMPACT_INDEX"};
+}
+function verifyComplete(snapshot) {
+  if(snapshot.schema!=="RM-TECHNICAL-INVENTORY/1"||snapshot.qualification!=="STATIC_CANDIDATE"||snapshot.runtime!=="NOT_ASSERTED"||snapshot.productionAdmission!=="HOLD")throw Error("Unexpected snapshot status");
+  const c=snapshot.coverage;
+  if(c.authoredDocumentsScanned!==c.authoredDocumentsExpected||snapshot.unscannedContracts.length||c.authoredRoutesScanned!==c.bindings||snapshot.operations.some(o=>!o.contract))throw Error("Incomplete authored contract scan");
+  if(c.bindings!==snapshot.operations.length||c.active+c.staged!==c.bindings||c.controllers!==Object.keys(snapshot.controllers).length||c.authoredSchemas!==Object.keys(snapshot.schemas).length)throw Error("Coverage denominator drift");
+  if(new Set(snapshot.operations.map(o=>o.key)).size!==c.bindings)throw Error("Duplicate operation key");
+  if(snapshot.findings.length||c.pendingRoutes)throw Error("Unresolved structural findings; inspect snapshot");
+  if(snapshot.operations.some(o=>o.frontend.enabled!==false||o.runtime!=="NOT_ASSERTED"||o.fas.applicability!=="NOT_ASSERTED"||o.security.ownerPolicy!=="NOT_ASSERTED"))throw Error("Unexpected admission claim");
+  for(const o of snapshot.operations)for(const ref of o.contract.schemaRefs)if(!Object.hasOwn(snapshot.schemas,ref))throw Error("Dangling operation schema ref "+ref);
+  for(const schema of Object.values(snapshot.schemas))for(const ref of schema.refs)if(!Object.hasOwn(snapshot.schemas,ref))throw Error("Dangling schema ref "+ref);
+  return snapshot.coverage;
+}
+
+export {constants, matcherIndex, authoredIndex, collect, compactSnapshot, verifyComplete};

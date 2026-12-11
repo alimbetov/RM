@@ -1,0 +1,79 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-SECURITY-REVIEW/1",
+  "sourceSha": "f02cc120c17ff4713fa04f154c7b68f879a6de05",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "chain": {
+    "source": "src/main/java/kz/rm/iam/RmOidcHttpSecurity.java",
+    "profile": "rm.security.oidc.enabled=true",
+    "rule": "anyRequest().authenticated() after binary namespace restrictions",
+    "disabled": "health permitAll; remaining denyAll",
+    "limitations": "Effective chain order, actual JWT decoder config, owner grants and transaction revocation remain to be verified."
+  },
+  "actor": {
+    "source": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+    "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+    "checks": [
+      "JWT decoder",
+      "nonempty subject and expiry",
+      "linked ACTIVE HUMAN account",
+      "service audience/client denied"
+    ]
+  },
+  "operations": [
+    {
+      "key": "GET /api/v1/commercial/buyer/orders",
+      "controller": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "handler": "ownOrders",
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "ownerBoundary": "AuthenticatedBuyerOrders#history → AutoOrderService#buyerOrdersPage(actor.userId())",
+      "ownerPolicy": "NOT_ASSERTED",
+      "runtime": "NOT_ASSERTED",
+      "uiEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}",
+      "controller": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "handler": "sellerDetail",
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "ownerBoundary": "AuthenticatedSalesQueries#detail → SalesOrderQueryService",
+      "ownerPolicy": "NOT_ASSERTED",
+      "runtime": "NOT_ASSERTED",
+      "uiEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/events",
+      "controller": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "handler": "sellerStatusHistory",
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "ownerBoundary": "AuthenticatedSalesQueries#history → SalesOrderQueryService",
+      "ownerPolicy": "NOT_ASSERTED",
+      "runtime": "NOT_ASSERTED",
+      "uiEnabled": false
+    },
+    {
+      "key": "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/confirm",
+      "controller": "kz.rm.sales.SalesAuthenticatedCommandController",
+      "handler": "confirm",
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "ownerBoundary": "AuthenticatedSalesCommands#confirm → SalesInventoryCommandService",
+      "ownerPolicy": "NOT_ASSERTED",
+      "runtime": "NOT_ASSERTED",
+      "uiEnabled": false
+    },
+    {
+      "key": "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/fulfill",
+      "controller": "kz.rm.sales.SalesAuthenticatedCommandController",
+      "handler": "fulfill",
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "ownerBoundary": "AuthenticatedSalesCommands#fulfill → SalesInventoryCommandService",
+      "ownerPolicy": "NOT_ASSERTED",
+      "runtime": "NOT_ASSERTED",
+      "uiEnabled": false
+    }
+  ],
+  "limitations": [
+    "Not a defect solely because no explicit matcher exists",
+    "No permission or transaction predicate promotion",
+    "No FAS or feature admission"
+  ]
+}

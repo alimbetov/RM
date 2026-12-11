@@ -15,3 +15,14 @@ Collect uses pinned Git blobs rather than dirty worktree; it joins frozen invent
 Initial execution at c524b5977d27528ba82ed1812b705c315b2d5ada: {"controllers":73,"active":378,"native":361,"nonNative":17,"staged":13,"bindings":391,"fasHistorical":106,"unchangedControllerBindings":391,"authoredDocumentsScanned":3,"authoredDocumentsExpected":21,"authoredRoutesScanned":72,"authoredSchemas":54,"authoredFields":225,"sourceMatcherFound":386,"ownerPolicyQualified":0,"uiQualified":0,"pendingRoutes":0,"findings":0}. Connector execution loaded three IAM authored documents only; the full local collector reads all 21 active/staged documents. See checkpoint. Controller fingerprints are compared to historical matrix HEAD; route changes require actual runtime mapping regeneration, not automatic historical rebinding. Non-Native commercial fallback requires chain review. Node selected because pure collector logic was executable in the connector environment and can be reused by the planned frontend; no package installation or CI change. Python CLI in spec was proposed, not normative. Full Node CLI and test suite require actual local/CI execution.
 
 Next: full collector and independent negative tests; real profile-aware MVC/Jackson export, Java DTO recursive closure, effective security chain/owner predicate review and business traceability. Continue existing GAZ/Exact-SHA independently.
+
+## R1A–C.2 full authored snapshot
+
+All 21 active/staged authored contracts processed at f02cc120c17ff4713fa04f154c7b68f879a6de05, 391 operations, 294 schema definitions, 1410 direct property occurrences, zero structural findings from the implemented comparisons. Full in-process collector executed twice with identical output. Three regression cases and five negative snapshot mutations exercised in connector JavaScript; this does not replace Node CLI/node:test or Spring qualification. [Compact index](snapshots/full-static-index.json), [checkpoint](checkpoints/INV-R1A-C.2.json), [OIDC fallback review](review/iam/oidc-commercial-fallback.json). The compact index omits duplicate full operation payloads; authored JSON pointers and recursive schema refs are retained. Initial partial index remains historical.
+
+Reproduce the full compact index (requires Git history including the historical matrix baseline):
+```bash
+node scripts/qualification/rm_inventory.mjs collect --ref f02cc120c17ff4713fa04f154c7b68f879a6de05 --compact > /tmp/rm-inventory-full.json
+node scripts/qualification/rm_inventory.mjs validate --snapshot /tmp/rm-inventory-full.json
+```
+Validation now rejects incomplete scans and unexpected admission claims. JSON Schema v1 is a structural contract candidate; direct JS checks additionally enforce coverage and refs. The validator intentionally rejects the initial partial snapshot. Full runtime profile, recursive Java DTO and owner RBAC proof remain OPEN. Feature Freeze ACTIVE; FAS 106 unchanged.

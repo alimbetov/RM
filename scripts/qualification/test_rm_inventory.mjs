@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {constants,matcherIndex,authoredIndex} from "./rm_inventory_core.mjs";
+import {constants,matcherIndex,authoredIndex,verifyComplete} from "./rm_inventory_core.mjs";
 test("exact route constants and method-specific matcher",()=>{
  const resolve=constants('public static final String BASE = "/api/v1"; public static final String ITEM = BASE + "/items/{id}";');
  assert.equal(resolve('ApiRoutes.ITEM + "/history"'),"/api/v1/items/{id}/history");
@@ -15,6 +15,15 @@ test("recursive schema closure and nullable required distinction",()=>{
  assert.deepEqual(i.operations["GET /x"].schemaRefs,["x.json#/components/schemas/A","x.json#/components/schemas/B"]);
  assert.equal(i.schemas["x.json#/components/schemas/B"].fields[1].required,false);
  assert.throws(()=>authoredIndex({"x.json":doc,"y.json":doc}),/Duplicate authored route/);
- const broken=structuredClone(doc);delete broken.components.schemas.B;
+ const broken=JSON.parse(JSON.stringify(doc));delete broken.components.schemas.B;
  assert.throws(()=>authoredIndex({"x.json":broken}),/Unresolved schema ref/);
+});
+
+test("complete snapshot validator rejects partial and admission claims",()=>{
+ const empty={schema:"RM-TECHNICAL-INVENTORY/1",qualification:"STATIC_CANDIDATE",runtime:"NOT_ASSERTED",productionAdmission:"HOLD",coverage:{authoredDocumentsScanned:0,authoredDocumentsExpected:1,authoredRoutesScanned:0,bindings:0,active:0,staged:0,controllers:0,authoredSchemas:0,pendingRoutes:0},unscannedContracts:["missing"],operations:[],controllers:{},schemas:{},findings:[]};
+ assert.throws(()=>verifyComplete(empty),/Incomplete authored contract scan/);
+ empty.coverage.authoredDocumentsScanned=1;empty.unscannedContracts=[];
+ assert.equal(verifyComplete(empty).bindings,0);
+ empty.productionAdmission="GO";
+ assert.throws(()=>verifyComplete(empty),/Unexpected snapshot status/);
 });

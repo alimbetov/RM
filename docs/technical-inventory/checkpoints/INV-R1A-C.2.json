@@ -1,0 +1,49 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-CHECKPOINT/1",
+  "sourceSha": "f02cc120c17ff4713fa04f154c7b68f879a6de05",
+  "phase": "INV-R1A-C.2",
+  "status": "STATIC_CANDIDATE",
+  "coverage": {
+    "controllers": 73,
+    "active": 378,
+    "native": 361,
+    "nonNative": 17,
+    "staged": 13,
+    "bindings": 391,
+    "fasHistorical": 106,
+    "unchangedControllerBindings": 391,
+    "authoredDocumentsScanned": 21,
+    "authoredDocumentsExpected": 21,
+    "authoredRoutesScanned": 391,
+    "authoredSchemas": 294,
+    "authoredFields": 1410,
+    "sourceMatcherFound": 386,
+    "ownerPolicyQualified": 0,
+    "uiQualified": 0,
+    "pendingRoutes": 0,
+    "findings": 0
+  },
+  "structuralFindings": [],
+  "coreDeterminism": "PASS_TWO_IN_PROCESS_EXECUTIONS",
+  "connectorRegressionCases": [
+    "exact route constants and method-specific matcher",
+    "recursive schema closure and nullable required distinction",
+    "complete snapshot validator rejects partial and admission claims"
+  ],
+  "connectorNegativeCases": [
+    "Error: Incomplete authored contract scan",
+    "Error: Unexpected admission claim",
+    "Error: Dangling operation schema ref missing",
+    "Error: Duplicate operation key",
+    "Error: Unresolved structural findings; inspect snapshot"
+  ],
+  "oidcFallbackReview": 5,
+  "limitations": [
+    "No fresh Spring MVC profile export; historical bindings checked via controller source fingerprints",
+    "294 authored schema definitions / 1410 direct property occurrences; not unique Java DTOs or Jackson wire proof",
+    "386 exact source matcher lookups; five OIDC fallbacks partial source review; full effective owner policies NOT_ASSERTED",
+    "Node CLI and node:test not executed locally; no Maven/PG/browser execution",
+    "No FAS or CI gate changes"
+  ],
+  "next": "INV-R1A-C.3 actual source mapping and profile-aware runtime export, Java DTO recursive inventory, IAM owner policy and negative qualification; run full Node CLI and tests"
+}
