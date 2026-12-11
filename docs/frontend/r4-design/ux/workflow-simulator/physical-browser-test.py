@@ -1,5 +1,6 @@
 """Offline physical lab browser qualification. Run with a separately started repository-root HTTP server."""
 import os
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 URL = os.environ.get("RM_PHYSICAL_LAB_URL", "http://127.0.0.1:8090/docs/frontend/r4-design/ux/workflow-simulator/physical-lab.html")
@@ -11,8 +12,14 @@ def main():
             options["executable_path"] = os.environ["RM_CHROMIUM_EXECUTABLE"]
         browser = pw.chromium.launch(**options)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
-        errors, bad = [], []
+        errors, bad, external = [], [], []
+        origin = urlsplit(URL)
+        def check_request(request):
+            target = urlsplit(request.url)
+            if (target.scheme, target.netloc) != (origin.scheme, origin.netloc) or "/api/v1/" in target.path:
+                external.append(request.url)
         page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("request", check_request)
         page.on("response", lambda r: bad.append(r.url) if r.status >= 400 and not r.url.endswith("favicon.ico") else None)
         page.goto(URL)
         def click(action, code="POSTED"):
@@ -88,8 +95,8 @@ def main():
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         print("PASS mobile horizontal fit")
-        assert not errors and not bad, (errors, bad)
-        print("PASS no page errors or resource failures")
+        assert not errors and not bad and not external, (errors, bad, external)
+        print("PASS no page errors, resource failures or API/external requests")
         browser.close()
 
 if __name__ == "__main__":

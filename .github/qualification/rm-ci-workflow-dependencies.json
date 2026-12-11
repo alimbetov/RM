@@ -551,6 +551,20 @@
       "decision": "EXECUTE_REQUIRED"
     },
     {
+      "path": ".github/workflows/rm-technical-inventory-evidence.yml",
+      "reviewedBlob": "0d313a03a8bc15443a958f5dd03e9d1b803ca1e4",
+      "domainHint": "CI",
+      "mandatoryRelease": false,
+      "workflowName": "RM Technical Inventory Evidence (advisory)",
+      "directReview": [
+        "EXACT_SHA_SOURCE_AST_INVENTORY",
+        "EIGHT_STRUCTURAL_POSTGRESQL_PROFILES",
+        "STRUCTURAL_ONLY_NO_BUSINESS_ADMISSION"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED"
+    },
+    {
       "path": ".github/workflows/rm-unified-pg-shadow.yml",
       "reviewedBlob": "2616e97a5ee16145fbb94e8b47bf3266faa040df",
       "domainHint": "CI",
@@ -568,6 +582,20 @@
       "preR14ThreeShardShadowReviewedBlob": "cf120ade6af836f58002942faeab37ded12ba6b1",
       "preR14BRecoveryReviewedBlob": "6f4eb6b872f2e08172478755756131a5477fca06",
       "preR14CCanonicalShardCutoverReviewedBlob": "4f61f026b2ed378837b173832e953973138b2cf9"
+    },
+    {
+      "path": ".github/workflows/rm-ux-offline-browser.yml",
+      "reviewedBlob": "f049eeec3034e3bf3dfa4ddfbe3c032e2e624f2f",
+      "domainHint": "FRONTEND",
+      "mandatoryRelease": false,
+      "workflowName": "RM UX Offline Browser (advisory)",
+      "directReview": [
+        "OFFLINE_NATIVE_70_PLUS_BOUNDARY_REGRESSIONS",
+        "PLAYWRIGHT_ALL_THREE_LABS",
+        "OFFLINE_ONLY_NO_HTTP_ADMISSION"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED"
     },
     {
       "path": ".github/workflows/rm-w3-q1-postgresql.yml",

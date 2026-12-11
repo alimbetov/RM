@@ -1,9 +1,11 @@
 'use strict';
 (function(root){
 function initial(){return {positions:{A:{X:[10,3],Y:[5,1]},B:{X:[4,2],Y:[2,0]}},receipts:{},orders:{}}}
+// Fixture authorization only. Reject malformed inputs before reading receipts.
+function authorized(c,warehouses){return c!==null&&typeof c==='object'&&!Array.isArray(c)&&c.tenant==='DEMO'&&c.granted===true&&Array.isArray(c.scopes)&&warehouses.every(w=>c.scopes.includes(w));}
 function transfer(s,c){
- if(c.tenant!=='DEMO'||!c.granted||!c.scopes.includes(c.from)||!c.scopes.includes(c.to))return {state:s,code:'DENIED'};
- if(!['A','B'].includes(c.from)||!['A','B'].includes(c.to)||c.from===c.to||!['X','Y'].includes(c.item)||!Number.isSafeInteger(c.qty)||c.qty<=0||!c.key)return {state:s,code:'INVALID'};
+ if(!authorized(c,[c?.from,c?.to]))return {state:s,code:'DENIED'};
+ if(!['A','B'].includes(c.from)||!['A','B'].includes(c.to)||c.from===c.to||!['X','Y'].includes(c.item)||!Number.isSafeInteger(c.qty)||c.qty<=0||c.qty>1000||typeof c.key!=='string'||!/^transfer-[a-z0-9-]{1,80}$/.test(c.key))return {state:s,code:'INVALID'};
  const fp=JSON.stringify([c.from,c.to,c.item,c.qty]);
  if(Object.hasOwn(s.receipts,c.key))return {state:s,code:s.receipts[c.key]===fp?'REPLAY':'KEY_CONFLICT'};
  const [on,res]=s.positions[c.from][c.item];
@@ -16,7 +18,7 @@ function availability(s,item,qty){if(!['X','Y'].includes(item)||!Number.isSafeIn
 // Synthetic standard fulfillment only; not secure pickup or wire DTOs.
 function orderCommand(s,c){
  const deny=code=>({state:s,code});
- if(c.tenant!=='DEMO'||!c.granted||!Array.isArray(c.scopes)||!c.scopes.includes(c.warehouse))return deny('DENIED');
+ if(!authorized(c,[c?.warehouse]))return deny('DENIED');
  if(!['A','B'].includes(c.warehouse)||!['reserve','cancel','fulfill'].includes(c.action)||typeof c.orderId!=='string'||!/^order-[a-z0-9-]{1,60}$/.test(c.orderId)||typeof c.key!=='string'||!/^order-[a-z0-9-]{1,80}$/.test(c.key))return deny('INVALID');
  let lines=null;
  if(c.action==='reserve'){
@@ -47,7 +49,7 @@ function orderCommand(s,c){
 // Offline physical workflow; fixture permissions/proof, not actual wire contracts.
 function physicalCommand(s,c){
  const deny=code=>({state:s,code});
- if(c.tenant!=='DEMO'||!c.granted||!Array.isArray(c.scopes)||!c.scopes.includes(c.warehouse))return deny('DENIED');
+ if(!authorized(c,[c?.warehouse]))return deny('DENIED');
  const actions=['start','pick','ready','handover','reverseStart','reverseLine','reverseComplete','returnReceive','returnInspect','returnPost'];
  if(!['A','B'].includes(c.warehouse)||!actions.includes(c.action)||typeof c.key!=='string'||!/^physical-[a-z0-9-]{1,80}$/.test(c.key)||typeof c.orderId!=='string'||!/^order-[a-z0-9-]{1,60}$/.test(c.orderId))return deny('INVALID');
  const a=c.action,o=s.orders[c.orderId];

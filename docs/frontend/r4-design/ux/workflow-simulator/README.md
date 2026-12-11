@@ -1,4 +1,13 @@
 # RM Workflow Lab — local design simulation
+
+## Current review checkpoint — TECH-REVIEW-R1
+
+See [technical review and fixes](../../../../reviews/RM-FE-TECH-REVIEW-R1.md) and [native evidence](../TECH-REVIEW-R1-NATIVE-EVIDENCE.json). On reviewed base `be3a33a506144657b80a4720989f902561692221` plus the recorded working-tree source blobs, all frozen 70 scenarios passed in native Node.js v24.24.0; a separate 8-case command boundary suite now passes after reproducing 7 failures before repair. Run it with `node --test --test-reporter=tap docs/frontend/r4-design/ux/workflow-simulator/command-boundary.test.cjs`.
+
+Transfer keys use the fixture namespace `transfer-[a-z0-9-]{1,80}` and quantities 1–1000. All shared-engine commands require literal boolean grants and array scopes, including before replay. These are offline fixture rules, not new HTTP contracts. CI now pins Ubuntu 24.04 for Playwright 1.51.0 and includes Multi-warehouse UI checks. Actual successor browser, CI Node 22 and PostgreSQL acceptance remain OPEN. The older evidence notes below are historical and do not supersede this source-pinned checkpoint. FAS/live/React/production gates remain unchanged.
+
+## Historical checkpoints and model limits
+
 Open from repository root via `python3 -m http.server 8090 --bind 127.0.0.1`; path /docs/frontend/r4-design/ux/workflow-simulator/index.html. No backend, real data, request dispatch, secrets or persistence. The 27 operation anchors are exact inventory references, not executable HTTP bindings. Local roles, one SKU, one warehouse, order of 3 units and one return of 1 unit, synthetic global revision, simplified stock and state guards. A fixed receipt of 10 units. Fixtures only; actual owner predicates, return policy, versions, proof and ledger semantics need review. Replay modeled only when authored request body has requestKey; for other commands state guard does not assert actual server idempotency. Candidate actor labels not actual grants. Choice CONFIRM for handover; RESTOCK/WRITE_OFF/QUARANTINE for inspection; RESTOCK/DISPOSE for resolution. For manual order first CRM customer; QR branch independent. Switch role as required. Lost response blocks commands until local reread. Test suite: `node docs/frontend/r4-design/ux/workflow-simulator/engine.test.cjs`. 26/26 same-function pure JS tests executed in connector isolate; Node/browser not executed. Evidence is not FAS/BSR admission. No production enablement.
 
 ## No-show recovery expansion

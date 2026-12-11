@@ -1,0 +1,180 @@
+{
+  "schema": "RM-FE-TECH-REVIEW-LOCAL/1",
+  "reviewBaseSha": "be3a33a506144657b80a4720989f902561692221",
+  "sourceIdentity": "WORKTREE_BLOBS_BEFORE_COMMIT",
+  "scope": "OFFLINE_SYNTHETIC_ONLY",
+  "nativeNodeVersion": "v24.24.0",
+  "platform": "Linux x86_64",
+  "sourceBlobs": {
+    "docs/frontend/r4-design/ux/workflow-simulator/engine.js": "2f267036b63d0d814c5a1df47066fa67d4166a36",
+    "docs/frontend/r4-design/ux/workflow-simulator/warehouse-engine.js": "b521e537798904db0b66c900ab2aca3d09e53206",
+    "docs/frontend/r4-design/ux/workflow-simulator/engine.test.cjs": "66341e8e4742ee2e5ddfd3a02a0a10409c29ac45",
+    "docs/frontend/r4-design/ux/workflow-simulator/multi-warehouse.test.cjs": "d19bd72e0d17e77424866484ffb4bcbb1e74caf6",
+    "docs/frontend/r4-design/ux/workflow-simulator/multi-item-order.test.cjs": "c25a066d26c1b5a7f75a661d9b4815b8a823169f",
+    "docs/frontend/r4-design/ux/workflow-simulator/physical-multi-item.test.cjs": "f0e6e911d7a9499678f810cbb87708c721c0f7e4",
+    "docs/frontend/r4-design/ux/workflow-simulator/command-boundary.test.cjs": "d9ace82229582553225125fa4b5d6d04c0709e23",
+    ".github/workflows/rm-ux-offline-browser.yml": "f049eeec3034e3bf3dfa4ddfbe3c032e2e624f2f",
+    ".github/qualification/rm-ci-workflow-dependencies.json": "9439a2e149c2593a10537e974257e5652b8f2feb",
+    "docs/frontend/r4-design/ux/browser_qualification.py": "7ced8cd11d7895be0a66d633b7cb06afbeb0bea5",
+    "docs/frontend/r4-design/ux/workflow-simulator/physical-browser-test.py": "0878a60588f2ed9b5972f9522f32852f765d1c12"
+  },
+  "frozenBaseline": {
+    "passed": 70,
+    "expected": 70,
+    "suites": [
+      {
+        "file": "docs/frontend/r4-design/ux/workflow-simulator/engine.test.cjs",
+        "expected": 33,
+        "passed": 33,
+        "exitCode": 0,
+        "cases": [
+          "CRM journey",
+          "manual reserve",
+          "QR reserve",
+          "insufficient inventory",
+          "wrong role",
+          "revoked grant",
+          "foreign tenant",
+          "stale version",
+          "no key",
+          "receipt replay",
+          "key conflict",
+          "revoked replay denied",
+          "lost response and reread",
+          "cancel releases reservation",
+          "pick requires assignment",
+          "ready requires picked line",
+          "handover requires confirmation",
+          "proof rotation invalidates preview",
+          "one physical stock effect",
+          "QR handover",
+          "return rejected no stock effect",
+          "return requires proof",
+          "restock once",
+          "write-off no restock",
+          "quarantine then restock",
+          "quarantine then dispose",
+          "no-show preserves stock and revokes proof",
+          "reverse complete requires physical confirmation",
+          "reverse line does not release stock",
+          "no-show recovery releases exactly once",
+          "no-show after handover denied",
+          "reverse scope denied without effect",
+          "reverse exact replay no effect"
+        ]
+      },
+      {
+        "file": "docs/frontend/r4-design/ux/workflow-simulator/multi-warehouse.test.cjs",
+        "expected": 7,
+        "passed": 7,
+        "exitCode": 0,
+        "cases": [
+          "transfer and replay",
+          "reserved stock protected",
+          "tenant and scope denial",
+          "opposite directions serial permutations",
+          "competing withdrawals serial permutations",
+          "second SKU independent",
+          "no cross-warehouse aggregation for public availability"
+        ]
+      },
+      {
+        "file": "docs/frontend/r4-design/ux/workflow-simulator/multi-item-order.test.cjs",
+        "expected": 10,
+        "passed": 10,
+        "exitCode": 0,
+        "cases": [
+          "atomic reserve",
+          "rollback second line",
+          "rollback first line",
+          "duplicate SKU rejected",
+          "canonical replay and conflict",
+          "cancel all lines",
+          "fulfill once",
+          "cancel vs fulfill both serial orders",
+          "competing multi-item reservations both serial orders",
+          "transfer cannot consume newly reserved units"
+        ]
+      },
+      {
+        "file": "docs/frontend/r4-design/ux/workflow-simulator/physical-multi-item.test.cjs",
+        "expected": 20,
+        "passed": 20,
+        "exitCode": 0,
+        "cases": [
+          "physical reserve mode",
+          "generic fulfill denied",
+          "generic cancel denied",
+          "picking start preserves stock",
+          "ready before any pick denied",
+          "ready after only X denied",
+          "unknown line rejected",
+          "pick replay and duplicate",
+          "ready after both lines",
+          "explicit handover required",
+          "handover once",
+          "reverse keeps all reserves",
+          "reverse incomplete denied",
+          "reverse complete releases only order reserves",
+          "handover blocked during reverse",
+          "revocation denies replay",
+          "return receive and inspect do not change stock",
+          "return limit includes unposted claims",
+          "post requires inspected evidence",
+          "two SKU restock and replay"
+        ]
+      }
+    ]
+  },
+  "boundaryRegressions": {
+    "file": "docs/frontend/r4-design/ux/workflow-simulator/command-boundary.test.cjs",
+    "expected": 8,
+    "passed": 8,
+    "exitCode": 0,
+    "cases": [
+      "all commands require a literal boolean grant",
+      "all commands reject malformed scope lists without throwing or changing state",
+      "malformed command envelopes fail closed",
+      "prototype names and coerced transfer keys cannot produce stock movements",
+      "transfer keys have a bounded namespace separate from order and physical receipts",
+      "transfer quantity validation agrees with the lab input bounds",
+      "fresh authorization precedes replay for every command family",
+      "valid transfer replay and conflict survive a JSON round trip"
+    ]
+  },
+  "redPhase": {
+    "sourceSha": "be3a33a506144657b80a4720989f902561692221",
+    "passed": 1,
+    "failed": 7,
+    "total": 8
+  },
+  "authoredReconciliation": {
+    "views": 223,
+    "fieldBindings": 934,
+    "controlGroups": 236,
+    "openApiDocumentsMatchingIndexBlobs": 21,
+    "methodPathOperationIdMatched": 391,
+    "runtimeParity": "NOT_TESTED"
+  },
+  "workflowInventory": {
+    "status": "PASS",
+    "workflows": 47,
+    "unitTestsPassed": 13,
+    "mandatoryReleaseWorkflows": 12
+  },
+  "browser": {
+    "status": "BLOCKED_NOT_ACCEPTED",
+    "local": "Chromium wrapper exits 127: /usr/lib/chromium/chromium missing; Playwright browser download returns HTTP 403",
+    "observedHistoricalRun": 48820000509,
+    "observedHistoricalJob": 150105954880,
+    "historicalSha": "0cce51aac591aa8479c861c35fedd629aaaf42ef",
+    "historicalResult": "Install browser FAILED: Playwright does not support chromium on ubuntu26.04-x64; browser assertions SKIPPED",
+    "runnerRepair": "ubuntu-24.04 pinned; successor execution required"
+  },
+  "postgresql": "NOT_RUN",
+  "exactShaCi": "PENDING",
+  "independentBsrAcceptance": "UNCHANGED",
+  "canonicalFas": "UNCHANGED",
+  "reactAdmission": "HOLD",
+  "productionAdmission": "HOLD"
+}
