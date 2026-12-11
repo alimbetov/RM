@@ -734,6 +734,80 @@ class InventoryTransferStocktakeQualificationTest {
         assertThat(stock(f, f.source())).isEqualByComparingTo("42");
     }
 
+    @Test void postgresTransferVsWriteOffBothCommitOrdersPreserveStockAndLedger() throws Exception {
+        try(var con=source.getConnection()) {
+            Assumptions.assumeTrue("PostgreSQL".equals(con.getMetaData().getDatabaseProductName()));
+        }
+        for(boolean transferFirst:List.of(true,false)){
+            var f=fixture();
+            receive(f,f.source(),"xfWriteOffSeedSrc01",10);
+            receive(f,f.destination(),"xfWriteOffSeedDst01",1);
+            var staff=actor(f.actor());
+            Runnable transfer=()->commands.transfer(staff,f.tenant(),f.source(),
+                    f.destination(),f.item(),BigDecimal.valueOf(7),"xfWriteOffTransfer01");
+            Runnable writeOff=()->commands.writeOff(staff,f.tenant(),f.source(),f.item(),
+                    "xfWriteOffMovement01",BigDecimal.valueOf(7),InventoryMovementService.WriteOffCause.DAMAGE);
+            var tx=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            var applied=new CountDownLatch(1);
+            var release=new CountDownLatch(1);
+            var holder=new java.util.concurrent.CompletableFuture<Integer>();
+            var waiter=new java.util.concurrent.CompletableFuture<Integer>();
+            try(var pool=Executors.newFixedThreadPool(2)){
+                try{
+                    var first=pool.submit(()->tx.executeWithoutResult(status->{
+                        holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        (transferFirst?transfer:writeOff).run();
+                        applied.countDown();
+                        try{
+                            if(!release.await(35,TimeUnit.SECONDS))throw new AssertionError("Commit gate timed out");
+                        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+                    }));
+                    assertThat(applied.await(10,TimeUnit.SECONDS)).isTrue();
+                    var second=pool.submit(()->tx.executeWithoutResult(status->{
+                        waiter.complete(jdbc.queryForObject("SELECT pg_backend_pid()",Integer.class));
+                        (transferFirst?writeOff:transfer).run();
+                    }));
+                    int a=holder.get(5,TimeUnit.SECONDS),b=waiter.get(5,TimeUnit.SECONDS);
+                    assertThat(a).isNotEqualTo(b);
+                    boolean blocked=false;
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                    do{
+                        blocked=Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT CAST(? AS INTEGER)=ANY(pg_blocking_pids(?))",Boolean.class,a,b));
+                        if(blocked||second.isDone())break;
+                        Thread.sleep(25);
+                    }while(System.nanoTime()<deadline);
+                    assertThat(blocked).as("actual PostgreSQL blocking edge").isTrue();
+                    release.countDown();
+                    first.get(20,TimeUnit.SECONDS);
+                    assertThatThrownBy(()->second.get(20,TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasRootCauseInstanceOf(transferFirst?IllegalArgumentException.class:IllegalStateException.class)
+                        .hasRootCauseMessage(transferFirst?"Adjustment violates stock or reservations":
+                                "Insufficient unreserved stock for transfer");
+                }finally{release.countDown();}
+            }
+            assertThat(stock(f,f.source())).isEqualByComparingTo("3");
+            assertThat(stock(f,f.destination())).isEqualByComparingTo(transferFirst?"8":"1");
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_transfer WHERE tenant_id=?
+                    """,Integer.class,f.tenant())).isEqualTo(transferFirst?1:0);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_movement
+                    WHERE tenant_id=? AND source_type='TRANSFER'
+                    """,Integer.class,f.tenant())).isEqualTo(transferFirst?2:0);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_movement
+                    WHERE tenant_id=? AND reason_code='WRITE_OFF'
+                    """,Integer.class,f.tenant())).isEqualTo(transferFirst?0:1);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.inv_stock_balance
+                    WHERE tenant_id=? AND (reserved<>0 OR on_hand<0)
+                    """,Integer.class,f.tenant())).isZero();
+            kz.rm.iam.CanonicalProducerEvidence.assertInventory(jdbc,f.tenant());
+        }
+    }
+
     @Test void inverseConcurrentTransfersDoNotDeadlockAndConserveStock() throws Exception {
         var f=fixture();receive(f,f.source(),"stockQ7A0001",10);
         receive(f,f.destination(),"stockQ7B0001",10);
