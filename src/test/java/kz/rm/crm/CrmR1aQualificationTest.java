@@ -48,6 +48,7 @@ class CrmR1aQualificationTest {
     @Autowired VerifiedTenantRoleCommands roles;
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
+    @Autowired kz.rm.geo.KatoReferenceService katoReference;
     @Autowired CrmEmailUnsubscribeService unsubscribe;
     @Autowired org.springframework.web.context.WebApplicationContext webContext;
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("springSecurityFilterChain")
@@ -781,6 +782,20 @@ class CrmR1aQualificationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT granted FROM crm.email_consent_event WHERE tenant_id=? AND id=?
                 """,Boolean.class,t.tenantId(),event)).isTrue();
+    }
+
+    @Test void uxR412bCurrentKatoRootsHaveUniquePrefixesAndCoverCrmEligibleCodes() {
+        var roots=katoReference.regions();
+        assertThat(roots).isNotEmpty();
+        var prefixes=roots.stream().map(root->root.code().substring(0,2)).toList();
+        assertThat(prefixes).doesNotHaveDuplicates();
+        var eligible=jdbc.queryForList("""
+            SELECT DISTINCT code FROM ref_kato_territory
+            WHERE is_deleted=FALSE AND level_no<=3
+            """,String.class);
+        assertThat(eligible).isNotEmpty();
+        assertThat(eligible.stream().map(code->code.substring(0,2)).distinct().toList())
+                .containsOnlyElementsOf(prefixes);
     }
 
     @Test void uxR412bRegionZoneUsesKatoPrefixAndTenantScopedFilter() {
