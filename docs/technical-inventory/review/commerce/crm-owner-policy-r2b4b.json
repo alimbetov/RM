@@ -1,0 +1,2783 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+  "scope": "CRM",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 61,
+  "limitations": [
+    "Method and selected delegate source review; no complete transitive authorization, exact overload dispatch, runtime filter or transaction proof",
+    "Public unsubscribe token predicate details require dedicated owner qualification",
+    "No FAS/BSR or frontend promotion"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/buyer/crm-links",
+      "operationId": "crmOwnLinks",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/BuyerCrmLinkController.java",
+        "blob": "fbf252e26d4d3c768ac621b04ee96b5bf1136d1e",
+        "startLine": 30,
+        "endLine": 32
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#listOwn",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "listOwn",
+              "startLine": 304,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Verified active buyer; own link projection; bounded page"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Verified active buyer; own link projection; bounded page"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Verified active buyer; own link projection; bounded page"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/public/communications/preferences/{token}",
+      "operationId": "rmReadCommunicationPreferences",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmPublicUnsubscribeController.java",
+        "blob": "0e3825d742ac20ac817d3ec45c3f4f405b134304",
+        "startLine": 36,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmEmailUnsubscribeService#preferences",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmEmailUnsubscribeService.java",
+              "blob": "f7b5f314b35e34de63516f96ed643536fceab204",
+              "method": "preferences",
+              "startLine": 88,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Public token-scoped preferences; not tenant session authority"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Public token-scoped preferences; not tenant session authority"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Public token-scoped preferences; not tenant session authority"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/categories",
+      "operationId": "crmCategoryList",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCategoryController.java",
+        "blob": "64c3a18e925291b437516d1e0dbbc33840e47d24",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmCategoryService#list",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+              "blob": "5dfed97c3aa88d3e23e0d8cfea27257063a82107",
+              "method": "list",
+              "startLine": 113,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant list and page"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant list and page"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant list and page"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "operationId": "crmCategoryGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCategoryController.java",
+        "blob": "64c3a18e925291b437516d1e0dbbc33840e47d24",
+        "startLine": 37,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmCategoryService#get",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+              "blob": "5dfed97c3aa88d3e23e0d8cfea27257063a82107",
+              "method": "get",
+              "startLine": 107,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant category ID"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant category ID"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant category ID"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts",
+      "operationId": "crmContactList",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#contacts",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "contacts",
+              "startLine": 42,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+              "blob": "7c1058265325d269940f160823580d91365b0d31",
+              "method": "contacts",
+              "startLine": 216,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_PII_READ; tenant filtered contact projection with decryption"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_PII_READ; tenant filtered contact projection with decryption"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_PII_READ; tenant filtered contact projection with decryption"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "operationId": "crmContactGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#getContact",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "getContact",
+              "startLine": 24,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "getContact",
+              "startLine": 132,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_PII_READ; tenant contact lookup; controller customer-binding checks separate"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_PII_READ; tenant contact lookup; controller customer-binding checks separate"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_PII_READ; tenant contact lookup; controller customer-binding checks separate"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "operationId": "crmHasConsent",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 81,
+        "endLine": 83
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#hasEmailConsent",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "hasEmailConsent",
+              "startLine": 33,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "hasEmailConsent",
+              "startLine": 299,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; latest/current mailbox consent, historical consent not sufficient"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; latest/current mailbox consent, historical consent not sufficient"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; latest/current mailbox consent, historical consent not sufficient"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/history",
+      "operationId": "crmContactHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 85,
+        "endLine": 87
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmHistoryService#contactHistory",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmHistoryService.java",
+              "blob": "ef926e94e846a3a33d430098a01cde8ecef2cc82",
+              "method": "contactHistory",
+              "startLine": 87,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant contact event projection"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant contact event projection"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant contact event projection"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/status",
+      "operationId": "crmContactStatus",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#contactStatus",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "contactStatus",
+              "startLine": 51,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "contactStatus",
+              "startLine": 532,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; own tenant metadata only"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; own tenant metadata only"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; own tenant metadata only"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts",
+      "operationId": "crmContractList",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmContractService#list",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "list",
+              "startLine": 165,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant and optional customer filter"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant and optional customer filter"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant and optional customer filter"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}",
+      "operationId": "crmContractGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmContractService#get",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "get",
+              "startLine": 158,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant ID and asOf"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant ID and asOf"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant ID and asOf"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}/history",
+      "operationId": "crmContractHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmHistoryService#contractHistory",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmHistoryService.java",
+              "blob": "ef926e94e846a3a33d430098a01cde8ecef2cc82",
+              "method": "contractHistory",
+              "startLine": 63,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant contract event projection"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant contract event projection"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant contract event projection"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers",
+      "operationId": "crmCustomerList",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#customers",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "customers",
+              "startLine": 37,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+              "blob": "7c1058265325d269940f160823580d91365b0d31",
+              "method": "customers",
+              "startLine": 38,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; bounded tenant customer query; no person names in list"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; bounded tenant customer query; no person names in list"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; bounded tenant customer query; no person names in list"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "operationId": "crmCurrentLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+        "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#linkForCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "linkForCustomer",
+              "startLine": 178,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant/customer scoped link"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant/customer scoped link"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant/customer scoped link"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history",
+      "operationId": "crmLinkHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+        "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+        "startLine": 44,
+        "endLine": 46
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#linkHistory",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "linkHistory",
+              "startLine": 280,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant/customer history"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant/customer history"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant/customer history"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+      "operationId": "crmBuyerOrders",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+        "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+        "startLine": 49,
+        "endLine": 51
+      },
+      "ownerMethods": [
+        {
+          "call": "NativeBuyerOrderHistory#read",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/NativeBuyerOrderHistory.java",
+              "blob": "8596bf6d500c1b051422f91a66d25712c7d4dbfb",
+              "method": "read",
+              "startLine": 20,
+              "annotation": []
+            }
+          ],
+          "note": "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}",
+      "operationId": "crmCustomerGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#getCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "getCustomer",
+              "startLine": 21,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "getCustomer",
+              "startLine": 78,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/history",
+      "operationId": "crmCustomerHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 91,
+        "endLine": 93
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmHistoryService#customerHistory",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmHistoryService.java",
+              "blob": "ef926e94e846a3a33d430098a01cde8ecef2cc82",
+              "method": "customerHistory",
+              "startLine": 52,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant customer event projection"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant customer event projection"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant customer event projection"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/status",
+      "operationId": "crmCustomerStatus",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#customerStatus",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "customerStatus",
+              "startLine": 48,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "customerStatus",
+              "startLine": 497,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; own tenant metadata only"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; own tenant metadata only"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; own tenant metadata only"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions",
+      "operationId": "crmInteractionList",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#search",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "search",
+              "startLine": 110,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant paginated search"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant paginated search"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant paginated search"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}",
+      "operationId": "crmInteractionGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#get",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "get",
+              "startLine": 104,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant identity"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; tenant identity"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; tenant identity"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}/history",
+      "operationId": "crmInteractionHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 62,
+        "endLine": 64
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#history",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "history",
+              "startLine": 159,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; bounded history"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; bounded history"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; bounded history"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity",
+      "operationId": "rmIntCustomerActivity",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+        "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+        "startLine": 75,
+        "endLine": 82
+      },
+      "ownerMethods": [
+        {
+          "call": "NativeCustomerActivityTimeline#read",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/NativeCustomerActivityTimeline.java",
+              "blob": "f15fd7c6796bac348ec2df9151a64eb3e60ac3d2",
+              "method": "read",
+              "startLine": 26,
+              "annotation": []
+            }
+          ],
+          "note": "TASK_READ plus confirmed-link authorization and customer read; bounded interval/cursor; re-admit after participant lock"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "TASK_READ plus confirmed-link authorization and customer read; bounded interval/cursor; re-admit after participant lock"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "TASK_READ plus confirmed-link authorization and customer read; bounded interval/cursor; re-admit after participant lock"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
+      "operationId": "rmIntCustomerContracts",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+        "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+        "startLine": 55,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#getCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "getCustomer",
+              "startLine": 21,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "getCustomer",
+              "startLine": 78,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        },
+        {
+          "call": "CrmContractService#list",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "list",
+              "startLine": 165,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant and optional customer filter"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+          "CRM_READ; tenant and optional customer filter"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+          "CRM_READ; tenant and optional customer filter"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
+      "operationId": "rmIntCustomerOrderSummary",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+        "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+        "startLine": 50,
+        "endLine": 53
+      },
+      "ownerMethods": [
+        {
+          "call": "NativeCustomerOrderAnalytics#read",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/NativeCustomerOrderAnalytics.java",
+              "blob": "b70eb49aa4a23524dbffc33ca8fd684a10bba964",
+              "method": "read",
+              "startLine": 29,
+              "annotation": []
+            }
+          ],
+          "note": "CRM_READ and SALES_ORDER_READ via confirmed link; bounded interval; recheck under participant lock; unavailable if missing/changed"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ and SALES_ORDER_READ via confirmed link; bounded interval; recheck under participant lock; unavailable if missing/changed"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ and SALES_ORDER_READ via confirmed link; bounded interval; recheck under participant lock; unavailable if missing/changed"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",
+      "operationId": "rmIntCustomerOrders",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+        "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+        "startLine": 44,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "call": "NativeBuyerOrderHistory#read",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/NativeBuyerOrderHistory.java",
+              "blob": "8596bf6d500c1b051422f91a66d25712c7d4dbfb",
+              "method": "read",
+              "startLine": 20,
+              "annotation": []
+            }
+          ],
+          "note": "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
+      "operationId": "rmIntCustomerOverview",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+        "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+        "startLine": 34,
+        "endLine": 41
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#getCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "getCustomer",
+              "startLine": 21,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "getCustomer",
+              "startLine": 78,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        },
+        {
+          "call": "CrmBuyerLinkService#linkForCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "linkForCustomer",
+              "startLine": 178,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant/customer scoped link"
+        },
+        {
+          "call": "CrmInteractionService#search",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "search",
+              "startLine": 110,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; tenant paginated search"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+          "CRM_READ; tenant/customer scoped link",
+          "CRM_READ; tenant paginated search"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+          "CRM_READ; tenant/customer scoped link",
+          "CRM_READ; tenant paginated search"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",
+      "operationId": "rmIntCustomerTasks",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+        "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+        "startLine": 65,
+        "endLine": 73
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmQueries#getCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmQueries.java",
+              "blob": "e10560f16529ed4b9e3e27d6256044141bbb4284",
+              "method": "getCustomer",
+              "startLine": 21,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "getCustomer",
+              "startLine": 78,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        },
+        {
+          "call": "kz.rm.tasks.TaskCrmFollowupService#listCustomerMine",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+              "blob": "572951476df78ea69cb3f886b641055f3a79c9bb",
+              "method": "listCustomerMine",
+              "startLine": 135,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_READ and TASK_READ; own customer task projection; bounded page"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+          "CRM_READ and TASK_READ; own customer task projection; bounded page"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+          "CRM_READ and TASK_READ; own customer task projection; bounded page"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/confirm",
+      "operationId": "crmconfirmLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/BuyerCrmLinkController.java",
+        "blob": "fbf252e26d4d3c768ac621b04ee96b5bf1136d1e",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#confirm",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "confirm",
+              "startLine": 102,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Verified linked active buyer; active customer; expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Verified linked active buyer; active customer; expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Verified linked active buyer; active customer; expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/dispute",
+      "operationId": "crmdisputeLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/BuyerCrmLinkController.java",
+        "blob": "fbf252e26d4d3c768ac621b04ee96b5bf1136d1e",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#disputeByBuyer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "disputeByBuyer",
+              "startLine": 222,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Verified linked active buyer; tenant link and expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Verified linked active buyer; tenant link and expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Verified linked active buyer; tenant link and expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke",
+      "operationId": "crmrevokeLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/BuyerCrmLinkController.java",
+        "blob": "fbf252e26d4d3c768ac621b04ee96b5bf1136d1e",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#revokeByBuyer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "revokeByBuyer",
+              "startLine": 196,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Verified linked active buyer; tenant link and expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Verified linked active buyer; tenant link and expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Verified linked active buyer; tenant link and expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/public/communications/preferences/{token}",
+      "operationId": "rmRevokeCommunicationPreferences",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmPublicUnsubscribeController.java",
+        "blob": "0e3825d742ac20ac817d3ec45c3f4f405b134304",
+        "startLine": 48,
+        "endLine": 61
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmEmailUnsubscribeService#revokePreferences",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmEmailUnsubscribeService.java",
+              "blob": "f7b5f314b35e34de63516f96ed643536fceab204",
+              "method": "revokePreferences",
+              "startLine": 99,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Public token-scoped selected categories; categories required; contact scope checked"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Public token-scoped selected categories; categories required; contact scope checked"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Public token-scoped selected categories; categories required; contact scope checked"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/public/communications/unsubscribe-all/{token}",
+      "operationId": "rmUnsubscribeAll",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmPublicUnsubscribeController.java",
+        "blob": "0e3825d742ac20ac817d3ec45c3f4f405b134304",
+        "startLine": 64,
+        "endLine": 70
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmEmailUnsubscribeService#unsubscribeAll",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmEmailUnsubscribeService.java",
+              "blob": "f7b5f314b35e34de63516f96ed643536fceab204",
+              "method": "unsubscribeAll",
+              "startLine": 110,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Public token-scoped all categories; delegates revokePreferences"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Public token-scoped all categories; delegates revokePreferences"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Public token-scoped all categories; delegates revokePreferences"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/public/communications/unsubscribe/{token}",
+      "operationId": "rmOneClickUnsubscribe",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmPublicUnsubscribeController.java",
+        "blob": "0e3825d742ac20ac817d3ec45c3f4f405b134304",
+        "startLine": 21,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmEmailUnsubscribeService#unsubscribe",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmEmailUnsubscribeService.java",
+              "blob": "f7b5f314b35e34de63516f96ed643536fceab204",
+              "method": "unsubscribe",
+              "startLine": 160,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "Public token scope and consent contact lock; independent from authenticated CRM writes"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "Public token scope and consent contact lock; independent from authenticated CRM writes"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "Public token scope and consent contact lock; independent from authenticated CRM writes"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate",
+      "operationId": "crmAdjudicateLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+        "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#adjudicateDispute",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "adjudicateDispute",
+              "startLine": 244,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; independent authorized reviewer; dispute transition and expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; independent authorized reviewer; dispute transition and expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; independent authorized reviewer; dispute transition and expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/release",
+      "operationId": "crmReleaseLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+        "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#releaseBySeller",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "releaseBySeller",
+              "startLine": 211,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; tenant link and versioned transition"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; tenant link and versioned transition"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; tenant link and versioned transition"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/categories",
+      "operationId": "crmCategoryCreate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCategoryController.java",
+        "blob": "64c3a18e925291b437516d1e0dbbc33840e47d24",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmCategoryService#create",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+              "blob": "5dfed97c3aa88d3e23e0d8cfea27257063a82107",
+              "method": "create",
+              "startLine": 48,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; uppercase code and valid label"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; uppercase code and valid label"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; uppercase code and valid label"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/categories/{id}/archive",
+      "operationId": "crmCategoryArchive",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCategoryController.java",
+        "blob": "64c3a18e925291b437516d1e0dbbc33840e47d24",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmCategoryService#archive",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+              "blob": "5dfed97c3aa88d3e23e0d8cfea27257063a82107",
+              "method": "archive",
+              "startLine": 66,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; tenant category version guard"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; tenant category version guard"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; tenant category version guard"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts",
+      "operationId": "crmCreateContact",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#addContact",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "addContact",
+              "startLine": 22,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "addContact",
+              "startLine": 103,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; active customer; parent before contact; validated encrypted contact; command redacts PII"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; active customer; parent before contact; validated encrypted contact; command redacts PII"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; active customer; parent before contact; validated encrypted contact; command redacts PII"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/archive",
+      "operationId": "crmarchiveContact",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 68,
+        "endLine": 70
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#archiveContact",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "archiveContact",
+              "startLine": 55,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "archiveContact",
+              "startLine": 457,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE via changeContactStatus; active to archived; expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE via changeContactStatus; active to archived; expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE via changeContactStatus; active to archived; expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "operationId": "crmRecordConsent",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 77,
+        "endLine": 79
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#recordEmailConsentOnce",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "recordEmailConsentOnce",
+              "startLine": 31,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "recordEmailConsentOnce",
+              "startLine": 204,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; request-key lock and matching payload replay; contact lock and consent event"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; request-key lock and matching payload replay; contact lock and consent event"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; request-key lock and matching payload replay; contact lock and consent event"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/restore",
+      "operationId": "crmrestoreContact",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 73,
+        "endLine": 75
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#restoreContact",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "restoreContact",
+              "startLine": 58,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "restoreContact",
+              "startLine": 462,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE via changeContactStatus; archived to active; expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE via changeContactStatus; archived to active; expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE via changeContactStatus; archived to active; expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contracts",
+      "operationId": "crmContractCreate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 45,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmContractService#create",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "create",
+              "startLine": 51,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; active tenant customer lock and validated contract"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; active tenant customer lock and validated contract"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; active tenant customer lock and validated contract"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contracts/{id}/renew",
+      "operationId": "crmContractRenew",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 57,
+        "endLine": 59
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmContractService#renew",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "renew",
+              "startLine": 123,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; version; active fixed-term and later end"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; version; active fixed-term and later end"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; version; active fixed-term and later end"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "operationId": "crmProposeLink",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+        "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmBuyerLinkService#propose",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+              "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+              "method": "propose",
+              "startLine": 54,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; active tenant customer and buyer; key payload replay and uniqueness"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; active tenant customer and buyer; key payload replay and uniqueness"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; active tenant customer and buyer; key payload replay and uniqueness"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/archive",
+      "operationId": "crmArchiveCustomer",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 77,
+        "endLine": 79
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#archiveCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "archiveCustomer",
+              "startLine": 46,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "archiveCustomer",
+              "startLine": 371,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; customer lock; active contracts block; expectedVersion CAS"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; customer lock; active contracts block; expectedVersion CAS"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; customer lock; active contracts block; expectedVersion CAS"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/restore",
+      "operationId": "crmRestoreCustomer",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 82,
+        "endLine": 84
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#restoreCustomer",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "restoreCustomer",
+              "startLine": 62,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "restoreCustomer",
+              "startLine": 481,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; archived to active; expectedVersion CAS"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; archived to active; expectedVersion CAS"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; archived to active; expectedVersion CAS"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/companies",
+      "operationId": "crmCreatecompanies",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 64,
+        "endLine": 66
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#createCompany",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "createCompany",
+              "startLine": 19,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "createCompany",
+              "startLine": 65,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; validated name and region; COMPANY creation"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; validated name and region; COMPANY creation"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; validated name and region; COMPANY creation"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/persons",
+      "operationId": "crmCreatepersons",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#createPerson",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "createPerson",
+              "startLine": 16,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "createPerson",
+              "startLine": 46,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; validated name; PERSON encrypted secret; command redacts name"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; validated name; PERSON encrypted secret; command redacts name"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; validated name; PERSON encrypted secret; command redacts name"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions",
+      "operationId": "crmInteractionCreate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#record",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "record",
+              "startLine": 56,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; active responsible member; request-key lock and payload receipt"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; active responsible member; request-key lock and payload receipt"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; active responsible member; request-key lock and payload receipt"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/cancel",
+      "operationId": "crmInteractionCancel",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#cancel",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "cancel",
+              "startLine": 154,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE via transition; expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE via transition; expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE via transition; expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/complete",
+      "operationId": "crmInteractionComplete",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#complete",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "complete",
+              "startLine": 149,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE via transition; expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE via transition; expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE via transition; expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "operationId": "crmCategoryRename",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCategoryController.java",
+        "blob": "64c3a18e925291b437516d1e0dbbc33840e47d24",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmCategoryService#rename",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+              "blob": "5dfed97c3aa88d3e23e0d8cfea27257063a82107",
+              "method": "rename",
+              "startLine": 55,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; version guard; archived immutable"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; version guard; archived immutable"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; version guard; archived immutable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "operationId": "crmUpdateContact",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+        "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+        "startLine": 63,
+        "endLine": 65
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#updateContact",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "updateContact",
+              "startLine": 51,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "updateContact",
+              "startLine": 395,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; active parent/contact and expectedVersion; secret and version change; command redacts PII"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; active parent/contact and expectedVersion; secret and version change; command redacts PII"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; active parent/contact and expectedVersion; secret and version change; command redacts PII"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/dates",
+      "operationId": "crmContractChangeDates",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 49,
+        "endLine": 51
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmContractService#changeDates",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "changeDates",
+              "startLine": 71,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; version; terminal immutable"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; version; terminal immutable"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; version; terminal immutable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/status",
+      "operationId": "crmContractChangeStatus",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+        "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+        "startLine": 53,
+        "endLine": 55
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmContractService#changeStatus",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+              "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+              "method": "changeStatus",
+              "startLine": 88,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; version and legal transition; active customer required for activation"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; version and legal transition; active customer required for activation"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; version and legal transition; active customer required for activation"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/company",
+      "operationId": "crmUpdatecompany",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 72,
+        "endLine": 74
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#updateCompany",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "updateCompany",
+              "startLine": 38,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "updateCompany",
+              "startLine": 319,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; company active/type/version CAS and event"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; company active/type/version CAS and event"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; company active/type/version CAS and event"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/person",
+      "operationId": "crmUpdateperson",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 68,
+        "endLine": 70
+      },
+      "ownerMethods": [
+        {
+          "call": "AuthenticatedCrmCommands#updatePerson",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/AuthenticatedCrmCommands.java",
+              "blob": "13ae1bbf7bafb21c1d05966842c30fda92f637d4",
+              "method": "updatePerson",
+              "startLine": 42,
+              "annotation": []
+            },
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+              "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+              "method": "updatePerson",
+              "startLine": 337,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; person active/type/version CAS; encrypted secret and event; command redacts name"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; person active/type/version CAS; encrypted secret and event; command redacts name"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; person active/type/version CAS; encrypted secret and event; command redacts name"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category",
+      "operationId": "crmAssignCategory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+        "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+        "startLine": 87,
+        "endLine": 89
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmCategoryService#assignPrimary",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmCategoryService.java",
+              "blob": "5dfed97c3aa88d3e23e0d8cfea27257063a82107",
+              "method": "assignPrimary",
+              "startLine": 76,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE; tenant-scoped assignment; inspect helper and version in next qualification"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE; tenant-scoped assignment; inspect helper and version in next qualification"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE; tenant-scoped assignment; inspect helper and version in next qualification"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action",
+      "operationId": "crmInteractionNextAction",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#setNextAction",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "setNextAction",
+              "startLine": 142,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE via transition; nonnull next action and expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE via transition; nonnull next action and expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE via transition; nonnull next action and expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible",
+      "operationId": "crmInteractionAssign",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+        "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "call": "CrmInteractionService#assignResponsible",
+          "sources": [
+            {
+              "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+              "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+              "method": "assignResponsible",
+              "startLine": 135,
+              "annotation": [
+                "@Transactional"
+              ]
+            }
+          ],
+          "note": "CRM_WRITE via transition; responsible required and expectedVersion"
+        }
+      ],
+      "authorization": {
+        "predicate": [
+          "CRM_WRITE via transition; responsible required and expectedVersion"
+        ],
+        "scope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved"
+      },
+      "transaction": {
+        "annotation": "See source declarations; native session wrapper and delegated transaction boundaries not conflated",
+        "invariants": [
+          "CRM_WRITE via transition; responsible required and expectedVersion"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
