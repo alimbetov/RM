@@ -1,1 +1,1354 @@
-{"schema":"RM-UX-SELECTORS/1","baseline":"f963386b844001debaf8d124b52090601e524c24","stats":{"selectorTotal":44,"sourcePathMatches":42,"discoveryGaps":2,"ownerAccepted":0,"bsrReviewed":59,"bsrAccepted":0,"technicalOnly":1,"uiActionsAccepted":0},"selectors":[{"pageId":"ORG-P03","operationId":"createOrganizationLocation","direction":"request","wirePath":"$.katoCode","control":"Территория","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoSearch","sourcePages":["SET-P02"],"valuePath":"$.items[].code","labelPaths":["$.items[].nameRus","$.items[].nameKaz","$.items[].nameEng"],"guard":"Use canonical release/code, parent/region where applicable; no geocode substitution.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"ORG-P04","operationId":"createOrganizationLocation","direction":"request","wirePath":"$.katoCode","control":"Территория","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoSearch","sourcePages":["SET-P02"],"valuePath":"$.items[].code","labelPaths":["$.items[].nameRus","$.items[].nameKaz","$.items[].nameEng"],"guard":"Use canonical release/code, parent/region where applicable; no geocode substitution.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"ORG-P05","operationId":"createOrganizationLocation","direction":"request","wirePath":"$.katoCode","control":"Территория","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoSearch","sourcePages":["SET-P02"],"valuePath":"$.items[].code","labelPaths":["$.items[].nameRus","$.items[].nameKaz","$.items[].nameEng"],"guard":"Use canonical release/code, parent/region where applicable; no geocode substitution.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"ORG-P08","operationId":"rmIamInviteMember","direction":"request","wirePath":"$.userId","control":"Пользователь","admission":"HOLD","manualUuidEntry":false,"status":"DISCOVERY_GAP","guard":"Existing tenant member search cannot discover uninvited external identity safely; owner discovery review."},{"pageId":"ORG-P20","operationId":"rmIamAuditEvents","direction":"query","wirePath":"targetUserId","control":"Сотрудник","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmIamSearchPersonnel","sourcePages":["ORG-P06"],"valuePath":"$.items[].userId","labelPaths":["$.items[].employeeNumber","$.items[].firstName","$.items[].lastName"],"guard":"Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[{"subject":"actor","role":"OWNER","when":"all"}],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"SET-P02","operationId":"rmKatoSearch","direction":"query","wirePath":"regionCode","control":"Регион","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoRegions","sourcePages":["SET-P02"],"valuePath":"$[].code","labelPaths":["$[].nameRus","$[].nameKaz"],"guard":"Canonical region code, no arbitrary UUID.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"SET-P02","operationId":"rmKatoSearch","direction":"query","wirePath":"parentCode","control":"Родитель","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoSearch","sourcePages":["SET-P02"],"valuePath":"$.items[].code","labelPaths":["$.items[].nameRus","$.items[].nameKaz","$.items[].nameEng"],"guard":"Use canonical release/code, parent/region where applicable; no geocode substitution.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"TSK-P03","operationId":"taskNativeCreate","direction":"request","wirePath":"$.assigneeUserId","control":"Исполнитель","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmIamSearchPersonnel","sourcePages":["ORG-P06"],"valuePath":"$.items[].userId","labelPaths":["$.items[].employeeNumber","$.items[].firstName","$.items[].lastName"],"guard":"Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[{"subject":"actor","role":"OWNER","when":"all"}],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"TSK-P07","operationId":"taskNativeAssign","direction":"request","wirePath":"$.assigneeUserId","control":"Исполнитель","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmIamSearchPersonnel","sourcePages":["ORG-P06"],"valuePath":"$.items[].userId","labelPaths":["$.items[].employeeNumber","$.items[].firstName","$.items[].lastName"],"guard":"Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[{"subject":"actor","role":"OWNER","when":"all"}],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"TSK-P11","operationId":"taskNativeFollowupCreate","direction":"request","wirePath":"$.assigneeUserId","control":"Исполнитель","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmIamSearchPersonnel","sourcePages":["ORG-P06"],"valuePath":"$.items[].userId","labelPaths":["$.items[].employeeNumber","$.items[].firstName","$.items[].lastName"],"guard":"Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[{"subject":"actor","role":"OWNER","when":"all"}],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"CRM-P01","operationId":"crmCustomerList","direction":"query","wirePath":"regionZoneId","control":"Регион","admission":"HOLD","manualUuidEntry":false,"status":"DISCOVERY_GAP","guard":"KATO code is not regionZoneId; dedicated mapping/discovery proof needed."},{"pageId":"CRM-P02","operationId":"crmCreatepersons","direction":"request","wirePath":"$.katoCode","control":"Территория","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoSearch","sourcePages":["SET-P02"],"valuePath":"$.items[].code","labelPaths":["$.items[].nameRus","$.items[].nameKaz","$.items[].nameEng"],"guard":"Use canonical release/code, parent/region where applicable; no geocode substitution.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"CRM-P03","operationId":"crmCreatecompanies","direction":"request","wirePath":"$.katoCode","control":"Территория","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmKatoSearch","sourcePages":["SET-P02"],"valuePath":"$.items[].code","labelPaths":["$.items[].nameRus","$.items[].nameKaz","$.items[].nameEng"],"guard":"Use canonical release/code, parent/region where applicable; no geocode substitution.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"CRM-P09","operationId":"crmInteractionCreate","direction":"request","wirePath":"$.contactId","control":"Контакт","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"crmContactList","sourcePages":["CRM-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name"],"guard":"Filter selected customerId; current rowVersion; authorized PII access and active state.","sourcePermissionCandidate":{"sourceReview":"review/commerce/crm-owner-policy-r2b4b.json","requiredAllCandidates":["CRM_PII_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"CRM-P09","operationId":"crmInteractionCreate","direction":"request","wirePath":"$.responsibleUserId","control":"Ответственный","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmIamSearchPersonnel","sourcePages":["ORG-P06"],"valuePath":"$.items[].userId","labelPaths":["$.items[].employeeNumber","$.items[].firstName","$.items[].lastName"],"guard":"Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[{"subject":"actor","role":"OWNER","when":"all"}],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"FIL-P05","operationId":"changeAvatar","direction":"request","wirePath":"$.fileId","control":"Изображение","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchEnterpriseMedia","sourcePages":["FIL-P01"],"valuePath":"$.items[].fileId","labelPaths":["$.items[].mimeType","$.items[].scanStatus","$.items[].createdAt"],"guard":"Candidate file discovery only; owner-specific scope, verified scan/ownership and usable label require review.","sourcePermissionCandidate":{"sourceReview":"review/global/files-owner-policy-r2d2b.json","requiredAllCandidates":["FILES_READ"],"conditionalPredicates":[{"when":"scope == CATALOG_MEDIA","requiredAllCandidates":["CATALOG_READ"]}],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"STO-P04","operationId":"searchTenantStorefrontOffers","direction":"query","wirePath":"catalogItemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"STO-P05","operationId":"createTenantStorefrontOffer","direction":"request","wirePath":"$.catalogItemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"SAL-P03","operationId":"createSellerManualOrder","direction":"request","wirePath":"$.customerId","control":"Клиент","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"crmCustomerList","sourcePages":["CRM-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].companyLabel","$.items[].type"],"guard":"Company label is not guaranteed for PERSON; safe label and PII discovery unresolved for persons.","sourcePermissionCandidate":{"sourceReview":"review/commerce/crm-owner-policy-r2b4b.json","requiredAllCandidates":["CRM_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"SAL-P03","operationId":"createSellerManualOrder","direction":"request","wirePath":"$.contactId","control":"Контакт","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"crmContactList","sourcePages":["CRM-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name"],"guard":"Filter selected customerId; current rowVersion; authorized PII access and active state.","sourcePermissionCandidate":{"sourceReview":"review/commerce/crm-owner-policy-r2b4b.json","requiredAllCandidates":["CRM_PII_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"SAL-P03","operationId":"createSellerManualOrder","direction":"request","wirePath":"$.lines[].offerId","control":"Предложение","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchTenantStorefrontOffers","sourcePages":["STO-P04"],"valuePath":"$.items[].id","labelPaths":["$.items[].title","$.items[].unitPrice","$.items[].currency","$.items[].state"],"guard":"Current offer version and eligibility; no manual price or UUID.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["STOREFRONT_OFFER_MANAGE"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"SAL-P04","operationId":"confirmSellerOrder","direction":"request","wirePath":"$.warehouseId","control":"Склад","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"FX-P06","operationId":"calculateFxSellerPrice","direction":"request","wirePath":"$.policyId","control":"Политика","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"getFxSellerConfiguration","sourcePages":["FX-P04"],"valuePath":"$.policy.id","labelPaths":["$.policy.currency","$.policy.revision"],"guard":"Current offer context, exact policy revision; not arbitrary policy search.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-fx-intelligence-owner-policy-r2d3b.json","requiredAllCandidates":["STOREFRONT_OFFER_MANAGE"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"FX-P06","operationId":"calculateFxSellerPrice","direction":"request","wirePath":"$.rateId","control":"Курс","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"getOfficialNbrkRate","sourcePages":["FX-P03"],"valuePath":"$.snapshotId","labelPaths":["$.currency","$.validDate","$.rateKzt","$.revision"],"guard":"Check expected rateId semantic identity to snapshotId; not yet proven.","sourcePermissionCandidate":{"sourceReview":"review/global/residual-owner-policy-r2d3a.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"BUY-P12","operationId":"createBuyerReturn","direction":"request","wirePath":"$.orderLineId","control":"Строка заказа","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"readBuyerOrderByQr","sourcePages":["BUY-P08"],"valuePath":"$.lines[].orderLineId","labelPaths":["$.lines[].title","$.lines[].quantity"],"guard":"Own completed order, remaining return capacity owner-controlled.","sourcePermissionCandidate":{"sourceReview":"review/global/sales-owner-policy-r2d1b.json","requiredAllCandidates":[],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"NO_ENUM_CANDIDATE_NOT_PUBLIC"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P01","operationId":"searchInventoryStockPositions","direction":"query","wirePath":"locationId","control":"Склад","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P01","operationId":"searchInventoryStockPositions","direction":"query","wirePath":"itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P03","operationId":"searchInventoryStockMovements","direction":"query","wirePath":"locationId","control":"Склад","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P03","operationId":"searchInventoryStockMovements","direction":"query","wirePath":"itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P04","operationId":"receiveInventoryStock","direction":"request","wirePath":"$.locationId","control":"Склад","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P04","operationId":"receiveInventoryStock","direction":"request","wirePath":"$.itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P07","operationId":"transferInventoryStock","direction":"request","wirePath":"$.sourceLocationId","control":"Откуда","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P07","operationId":"transferInventoryStock","direction":"request","wirePath":"$.targetLocationId","control":"Куда","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P07","operationId":"transferInventoryStock","direction":"request","wirePath":"$.itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P10","operationId":"correctInventoryStock","direction":"request","wirePath":"$.locationId","control":"Склад","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P10","operationId":"correctInventoryStock","direction":"request","wirePath":"$.itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P11","operationId":"writeOffInventoryStock","direction":"request","wirePath":"$.locationId","control":"Склад","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchOrganizationLocations","sourcePages":["ORG-P03","ORG-P04","ORG-P05"],"valuePath":"$.items[].id","labelPaths":["$.items[].name","$.items[].status"],"guard":"type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["ORGANIZATION_LOCATION_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"INV-P11","operationId":"writeOffInventoryStock","direction":"request","wirePath":"$.itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"PCK-P02","operationId":"assignPicker","direction":"request","wirePath":"$.recipientId","control":"Комплектовщик","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"rmIamWarehouseStaff","sourcePages":["ORG-P14"],"valuePath":"$.items[].userId","labelPaths":["$.items[].state","$.items[].warehouseStatus"],"guard":"Manager discovery grant, join to personnel label, independently verify recipient permissions; no blanket role inference.","sourcePermissionCandidate":{"sourceReview":"review/iam/iam-organization-owner-policy-r1c4b.json","requiredAllCandidates":["TENANT_RBAC_MANAGE"],"conditionalPredicates":[],"roleCandidates":[{"subject":"actor","role":"OWNER","when":"all"}],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"PCK-P05","operationId":"reportPickingException","direction":"request","wirePath":"$.lineId","control":"Строка","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"pickingProgress","sourcePages":["PCK-P03"],"valuePath":"$.lines[].orderLineId","labelPaths":["$.lines[].sku","$.lines[].quantity"],"guard":"LineId equivalence and current incident semantics OPEN; same order/warehouse.","sourcePermissionCandidate":{"sourceReview":"review/global/sales-recovery-owner-policy-r2d1c.json","requiredAllCandidates":["INVENTORY_STOCK_READ","SALES_ORDER_READ"],"conditionalPredicates":[{"when":"staff operation","predicate":"Fresh warehouse assignment"}],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"PCK-P06","operationId":"confirmPickingRepack","direction":"request","wirePath":"$.itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"pickingProgress","sourcePages":["PCK-P03"],"valuePath":"$.lines[].itemId","labelPaths":["$.lines[].sku","$.lines[].quantity"],"guard":"Candidate current physical line; repack/reverse packaging eligibility may require different source.","sourcePermissionCandidate":{"sourceReview":"review/global/sales-recovery-owner-policy-r2d1c.json","requiredAllCandidates":["INVENTORY_STOCK_READ","SALES_ORDER_READ"],"conditionalPredicates":[{"when":"staff operation","predicate":"Fresh warehouse assignment"}],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"HND-P07","operationId":"confirmPickupReverseLine","direction":"request","wirePath":"$.itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"pickingProgress","sourcePages":["PCK-P03"],"valuePath":"$.lines[].itemId","labelPaths":["$.lines[].sku","$.lines[].quantity"],"guard":"Candidate current physical line; repack/reverse packaging eligibility may require different source.","sourcePermissionCandidate":{"sourceReview":"review/global/sales-recovery-owner-policy-r2d1c.json","requiredAllCandidates":["INVENTORY_STOCK_READ","SALES_ORDER_READ"],"conditionalPredicates":[{"when":"staff operation","predicate":"Fresh warehouse assignment"}],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"RET-P05","operationId":"listWarehouseReturns","direction":"query","wirePath":"itemId","control":"Товар","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"searchCatalogItems","sourcePages":["CAT-P01"],"valuePath":"$.items[].id","labelPaths":["$.items[].sku","$.items[].kind","$.items[].state"],"guard":"Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.","sourcePermissionCandidate":{"sourceReview":"review/commerce/catalog-storefront-owner-policy-r2b4a.json","requiredAllCandidates":["CATALOG_READ"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"},{"pageId":"RET-P05","operationId":"listWarehouseReturns","direction":"query","wirePath":"orderId","control":"Заказ","admission":"HOLD","manualUuidEntry":false,"sourceOperationId":"listSellerReturns","sourcePages":["RET-P01"],"valuePath":"$[].orderId","labelPaths":["$[].state","$[].createdAt"],"guard":"Candidate discovery only; seller scope not warehouse fallback, label/discovery sufficiency OPEN.","sourcePermissionCandidate":{"sourceReview":"review/global/sales-owner-policy-r2d1b.json","requiredAllCandidates":["SALES_RETURN_REVIEW"],"conditionalPredicates":[],"roleCandidates":[],"enumDisposition":"HAS_ENUM_CANDIDATE"},"status":"AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"}],"limitations":["All 44 explicitly curated selector controls covered, not all undiscovered selectors in remaining DTOs.","Path existence is not semantic identity, label adequacy, scope or permission acceptance.","No manual UUID fallback."]}
+{
+  "schema": "RM-UX-SELECTORS/1",
+  "baseline": "f963386b844001debaf8d124b52090601e524c24",
+  "stats": {
+    "selectorTotal": 44,
+    "sourcePathMatches": 42,
+    "discoveryGaps": 2,
+    "ownerAccepted": 0,
+    "bsrReviewed": 59,
+    "bsrAccepted": 0,
+    "technicalOnly": 1,
+    "uiActionsAccepted": 0,
+    "sourceTransformCandidates": 1,
+    "unresolvedSourceDiscoveryGaps": 1,
+    "confirmedTaskPermissionGapControls": 3
+  },
+  "selectors": [
+    {
+      "pageId": "ORG-P03",
+      "operationId": "createOrganizationLocation",
+      "direction": "request",
+      "wirePath": "$.katoCode",
+      "control": "Территория",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoSearch",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$.items[].code",
+      "labelPaths": [
+        "$.items[].nameRus",
+        "$.items[].nameKaz",
+        "$.items[].nameEng"
+      ],
+      "guard": "Use canonical release/code, parent/region where applicable; no geocode substitution.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "ORG-P04",
+      "operationId": "createOrganizationLocation",
+      "direction": "request",
+      "wirePath": "$.katoCode",
+      "control": "Территория",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoSearch",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$.items[].code",
+      "labelPaths": [
+        "$.items[].nameRus",
+        "$.items[].nameKaz",
+        "$.items[].nameEng"
+      ],
+      "guard": "Use canonical release/code, parent/region where applicable; no geocode substitution.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "ORG-P05",
+      "operationId": "createOrganizationLocation",
+      "direction": "request",
+      "wirePath": "$.katoCode",
+      "control": "Территория",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoSearch",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$.items[].code",
+      "labelPaths": [
+        "$.items[].nameRus",
+        "$.items[].nameKaz",
+        "$.items[].nameEng"
+      ],
+      "guard": "Use canonical release/code, parent/region where applicable; no geocode substitution.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "ORG-P08",
+      "operationId": "rmIamInviteMember",
+      "direction": "request",
+      "wirePath": "$.userId",
+      "control": "Пользователь",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "status": "DISCOVERY_GAP",
+      "guard": "Existing tenant member search cannot discover uninvited external identity safely; owner discovery review."
+    },
+    {
+      "pageId": "ORG-P20",
+      "operationId": "rmIamAuditEvents",
+      "direction": "query",
+      "wirePath": "targetUserId",
+      "control": "Сотрудник",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmIamSearchPersonnel",
+      "sourcePages": [
+        "ORG-P06"
+      ],
+      "valuePath": "$.items[].userId",
+      "labelPaths": [
+        "$.items[].employeeNumber",
+        "$.items[].firstName",
+        "$.items[].lastName"
+      ],
+      "guard": "Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [
+          {
+            "subject": "actor",
+            "role": "OWNER",
+            "when": "all"
+          }
+        ],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "SET-P02",
+      "operationId": "rmKatoSearch",
+      "direction": "query",
+      "wirePath": "regionCode",
+      "control": "Регион",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoRegions",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$[].code",
+      "labelPaths": [
+        "$[].nameRus",
+        "$[].nameKaz"
+      ],
+      "guard": "Canonical region code, no arbitrary UUID.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "SET-P02",
+      "operationId": "rmKatoSearch",
+      "direction": "query",
+      "wirePath": "parentCode",
+      "control": "Родитель",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoSearch",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$.items[].code",
+      "labelPaths": [
+        "$.items[].nameRus",
+        "$.items[].nameKaz",
+        "$.items[].nameEng"
+      ],
+      "guard": "Use canonical release/code, parent/region where applicable; no geocode substitution.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "TSK-P03",
+      "operationId": "taskNativeCreate",
+      "direction": "request",
+      "wirePath": "$.assigneeUserId",
+      "control": "Исполнитель",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmIamSearchPersonnel",
+      "sourcePages": [
+        "ORG-P06"
+      ],
+      "valuePath": "$.items[].userId",
+      "labelPaths": [
+        "$.items[].employeeNumber",
+        "$.items[].firstName",
+        "$.items[].lastName"
+      ],
+      "guard": "OWNER-only directory cannot serve non-owner task managers; actor TASK_MANAGE + TASK_READ, eligible self/direct report with TASK_EXECUTE; followup additionally CRM_READ. Scoped discovery design required.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [
+          {
+            "subject": "actor",
+            "role": "OWNER",
+            "when": "all"
+          }
+        ],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "SOURCE_PATH_MATCH_PERMISSION_GAP_CONFIRMED"
+    },
+    {
+      "pageId": "TSK-P07",
+      "operationId": "taskNativeAssign",
+      "direction": "request",
+      "wirePath": "$.assigneeUserId",
+      "control": "Исполнитель",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmIamSearchPersonnel",
+      "sourcePages": [
+        "ORG-P06"
+      ],
+      "valuePath": "$.items[].userId",
+      "labelPaths": [
+        "$.items[].employeeNumber",
+        "$.items[].firstName",
+        "$.items[].lastName"
+      ],
+      "guard": "OWNER-only directory cannot serve non-owner task managers; actor TASK_MANAGE + TASK_READ, eligible self/direct report with TASK_EXECUTE; followup additionally CRM_READ. Scoped discovery design required.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [
+          {
+            "subject": "actor",
+            "role": "OWNER",
+            "when": "all"
+          }
+        ],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "SOURCE_PATH_MATCH_PERMISSION_GAP_CONFIRMED"
+    },
+    {
+      "pageId": "TSK-P11",
+      "operationId": "taskNativeFollowupCreate",
+      "direction": "request",
+      "wirePath": "$.assigneeUserId",
+      "control": "Исполнитель",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmIamSearchPersonnel",
+      "sourcePages": [
+        "ORG-P06"
+      ],
+      "valuePath": "$.items[].userId",
+      "labelPaths": [
+        "$.items[].employeeNumber",
+        "$.items[].firstName",
+        "$.items[].lastName"
+      ],
+      "guard": "OWNER-only directory cannot serve non-owner task managers; actor TASK_MANAGE + TASK_READ, eligible self/direct report with TASK_EXECUTE; followup additionally CRM_READ. Scoped discovery design required.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [
+          {
+            "subject": "actor",
+            "role": "OWNER",
+            "when": "all"
+          }
+        ],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "SOURCE_PATH_MATCH_PERMISSION_GAP_CONFIRMED"
+    },
+    {
+      "pageId": "CRM-P01",
+      "operationId": "crmCustomerList",
+      "direction": "query",
+      "wirePath": "regionZoneId",
+      "control": "Регион",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "status": "SOURCE_TRANSFORM_FOUND_RUNTIME_OPEN",
+      "guard": "Two digit zone from validated KATO per CrmCustomerService.zone; verify regional root coverage, historical values and actual HTTP before enablement.",
+      "sourceOperationId": "rmKatoRegions",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$[].code",
+      "labelPaths": [
+        "$[].nameRus",
+        "$[].nameKaz",
+        "$[].nameEng"
+      ],
+      "transform": "substring(0,2)",
+      "sourceEvidence": {
+        "baseline": "97c0291f67ead3b9432e433c8aee9c0e2f472edb",
+        "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+        "lines": "541–550",
+        "testCommit": "16fef825ce9a1f0d4e740de757e312309d62483b"
+      }
+    },
+    {
+      "pageId": "CRM-P02",
+      "operationId": "crmCreatepersons",
+      "direction": "request",
+      "wirePath": "$.katoCode",
+      "control": "Территория",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoSearch",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$.items[].code",
+      "labelPaths": [
+        "$.items[].nameRus",
+        "$.items[].nameKaz",
+        "$.items[].nameEng"
+      ],
+      "guard": "Use canonical release/code, parent/region where applicable; no geocode substitution.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "CRM-P03",
+      "operationId": "crmCreatecompanies",
+      "direction": "request",
+      "wirePath": "$.katoCode",
+      "control": "Территория",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmKatoSearch",
+      "sourcePages": [
+        "SET-P02"
+      ],
+      "valuePath": "$.items[].code",
+      "labelPaths": [
+        "$.items[].nameRus",
+        "$.items[].nameKaz",
+        "$.items[].nameEng"
+      ],
+      "guard": "Use canonical release/code, parent/region where applicable; no geocode substitution.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "CRM-P09",
+      "operationId": "crmInteractionCreate",
+      "direction": "request",
+      "wirePath": "$.contactId",
+      "control": "Контакт",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "crmContactList",
+      "sourcePages": [
+        "CRM-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name"
+      ],
+      "guard": "Filter selected customerId; current rowVersion; authorized PII access and active state.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/crm-owner-policy-r2b4b.json",
+        "requiredAllCandidates": [
+          "CRM_PII_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "CRM-P09",
+      "operationId": "crmInteractionCreate",
+      "direction": "request",
+      "wirePath": "$.responsibleUserId",
+      "control": "Ответственный",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmIamSearchPersonnel",
+      "sourcePages": [
+        "ORG-P06"
+      ],
+      "valuePath": "$.items[].userId",
+      "labelPaths": [
+        "$.items[].employeeNumber",
+        "$.items[].firstName",
+        "$.items[].lastName"
+      ],
+      "guard": "Tenant personnel search is not proof of assignee eligibility; PII and recipient grant independently checked.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [
+          {
+            "subject": "actor",
+            "role": "OWNER",
+            "when": "all"
+          }
+        ],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "FIL-P05",
+      "operationId": "changeAvatar",
+      "direction": "request",
+      "wirePath": "$.fileId",
+      "control": "Изображение",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchEnterpriseMedia",
+      "sourcePages": [
+        "FIL-P01"
+      ],
+      "valuePath": "$.items[].fileId",
+      "labelPaths": [
+        "$.items[].mimeType",
+        "$.items[].scanStatus",
+        "$.items[].createdAt"
+      ],
+      "guard": "Candidate file discovery only; owner-specific scope, verified scan/ownership and usable label require review.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/files-owner-policy-r2d2b.json",
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "scope == CATALOG_MEDIA",
+            "requiredAllCandidates": [
+              "CATALOG_READ"
+            ]
+          }
+        ],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "STO-P04",
+      "operationId": "searchTenantStorefrontOffers",
+      "direction": "query",
+      "wirePath": "catalogItemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "STO-P05",
+      "operationId": "createTenantStorefrontOffer",
+      "direction": "request",
+      "wirePath": "$.catalogItemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "SAL-P03",
+      "operationId": "createSellerManualOrder",
+      "direction": "request",
+      "wirePath": "$.customerId",
+      "control": "Клиент",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "crmCustomerList",
+      "sourcePages": [
+        "CRM-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].companyLabel",
+        "$.items[].type"
+      ],
+      "guard": "Company label is not guaranteed for PERSON; safe label and PII discovery unresolved for persons.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/crm-owner-policy-r2b4b.json",
+        "requiredAllCandidates": [
+          "CRM_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "SAL-P03",
+      "operationId": "createSellerManualOrder",
+      "direction": "request",
+      "wirePath": "$.contactId",
+      "control": "Контакт",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "crmContactList",
+      "sourcePages": [
+        "CRM-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name"
+      ],
+      "guard": "Filter selected customerId; current rowVersion; authorized PII access and active state.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/crm-owner-policy-r2b4b.json",
+        "requiredAllCandidates": [
+          "CRM_PII_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "SAL-P03",
+      "operationId": "createSellerManualOrder",
+      "direction": "request",
+      "wirePath": "$.lines[].offerId",
+      "control": "Предложение",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchTenantStorefrontOffers",
+      "sourcePages": [
+        "STO-P04"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].title",
+        "$.items[].unitPrice",
+        "$.items[].currency",
+        "$.items[].state"
+      ],
+      "guard": "Current offer version and eligibility; no manual price or UUID.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "SAL-P04",
+      "operationId": "confirmSellerOrder",
+      "direction": "request",
+      "wirePath": "$.warehouseId",
+      "control": "Склад",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "FX-P06",
+      "operationId": "calculateFxSellerPrice",
+      "direction": "request",
+      "wirePath": "$.policyId",
+      "control": "Политика",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "getFxSellerConfiguration",
+      "sourcePages": [
+        "FX-P04"
+      ],
+      "valuePath": "$.policy.id",
+      "labelPaths": [
+        "$.policy.currency",
+        "$.policy.revision"
+      ],
+      "guard": "Current offer context, exact policy revision; not arbitrary policy search.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-fx-intelligence-owner-policy-r2d3b.json",
+        "requiredAllCandidates": [
+          "STOREFRONT_OFFER_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "FX-P06",
+      "operationId": "calculateFxSellerPrice",
+      "direction": "request",
+      "wirePath": "$.rateId",
+      "control": "Курс",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "getOfficialNbrkRate",
+      "sourcePages": [
+        "FX-P03"
+      ],
+      "valuePath": "$.snapshotId",
+      "labelPaths": [
+        "$.currency",
+        "$.validDate",
+        "$.rateKzt",
+        "$.revision"
+      ],
+      "guard": "Check expected rateId semantic identity to snapshotId; not yet proven.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/residual-owner-policy-r2d3a.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "BUY-P12",
+      "operationId": "createBuyerReturn",
+      "direction": "request",
+      "wirePath": "$.orderLineId",
+      "control": "Строка заказа",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "readBuyerOrderByQr",
+      "sourcePages": [
+        "BUY-P08"
+      ],
+      "valuePath": "$.lines[].orderLineId",
+      "labelPaths": [
+        "$.lines[].title",
+        "$.lines[].quantity"
+      ],
+      "guard": "Own completed order, remaining return capacity owner-controlled.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P01",
+      "operationId": "searchInventoryStockPositions",
+      "direction": "query",
+      "wirePath": "locationId",
+      "control": "Склад",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P01",
+      "operationId": "searchInventoryStockPositions",
+      "direction": "query",
+      "wirePath": "itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P03",
+      "operationId": "searchInventoryStockMovements",
+      "direction": "query",
+      "wirePath": "locationId",
+      "control": "Склад",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P03",
+      "operationId": "searchInventoryStockMovements",
+      "direction": "query",
+      "wirePath": "itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P04",
+      "operationId": "receiveInventoryStock",
+      "direction": "request",
+      "wirePath": "$.locationId",
+      "control": "Склад",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P04",
+      "operationId": "receiveInventoryStock",
+      "direction": "request",
+      "wirePath": "$.itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P07",
+      "operationId": "transferInventoryStock",
+      "direction": "request",
+      "wirePath": "$.sourceLocationId",
+      "control": "Откуда",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P07",
+      "operationId": "transferInventoryStock",
+      "direction": "request",
+      "wirePath": "$.targetLocationId",
+      "control": "Куда",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P07",
+      "operationId": "transferInventoryStock",
+      "direction": "request",
+      "wirePath": "$.itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P10",
+      "operationId": "correctInventoryStock",
+      "direction": "request",
+      "wirePath": "$.locationId",
+      "control": "Склад",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P10",
+      "operationId": "correctInventoryStock",
+      "direction": "request",
+      "wirePath": "$.itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P11",
+      "operationId": "writeOffInventoryStock",
+      "direction": "request",
+      "wirePath": "$.locationId",
+      "control": "Склад",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchOrganizationLocations",
+      "sourcePages": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].name",
+        "$.items[].status"
+      ],
+      "guard": "type=WAREHOUSE; verify active state, assigned scope, tenant and owner rules; location list alone insufficient.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "INV-P11",
+      "operationId": "writeOffInventoryStock",
+      "direction": "request",
+      "wirePath": "$.itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "PCK-P02",
+      "operationId": "assignPicker",
+      "direction": "request",
+      "wirePath": "$.recipientId",
+      "control": "Комплектовщик",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "rmIamWarehouseStaff",
+      "sourcePages": [
+        "ORG-P14"
+      ],
+      "valuePath": "$.items[].userId",
+      "labelPaths": [
+        "$.items[].state",
+        "$.items[].warehouseStatus"
+      ],
+      "guard": "Manager discovery grant, join to personnel label, independently verify recipient permissions; no blanket role inference.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/iam/iam-organization-owner-policy-r1c4b.json",
+        "requiredAllCandidates": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [
+          {
+            "subject": "actor",
+            "role": "OWNER",
+            "when": "all"
+          }
+        ],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "PCK-P05",
+      "operationId": "reportPickingException",
+      "direction": "request",
+      "wirePath": "$.lineId",
+      "control": "Строка",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "pickingProgress",
+      "sourcePages": [
+        "PCK-P03"
+      ],
+      "valuePath": "$.lines[].orderLineId",
+      "labelPaths": [
+        "$.lines[].sku",
+        "$.lines[].quantity"
+      ],
+      "guard": "LineId equivalence and current incident semantics OPEN; same order/warehouse.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "PCK-P06",
+      "operationId": "confirmPickingRepack",
+      "direction": "request",
+      "wirePath": "$.itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "pickingProgress",
+      "sourcePages": [
+        "PCK-P03"
+      ],
+      "valuePath": "$.lines[].itemId",
+      "labelPaths": [
+        "$.lines[].sku",
+        "$.lines[].quantity"
+      ],
+      "guard": "Candidate current physical line; repack/reverse packaging eligibility may require different source.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "HND-P07",
+      "operationId": "confirmPickupReverseLine",
+      "direction": "request",
+      "wirePath": "$.itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "pickingProgress",
+      "sourcePages": [
+        "PCK-P03"
+      ],
+      "valuePath": "$.lines[].itemId",
+      "labelPaths": [
+        "$.lines[].sku",
+        "$.lines[].quantity"
+      ],
+      "guard": "Candidate current physical line; repack/reverse packaging eligibility may require different source.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+        "requiredAllCandidates": [
+          "INVENTORY_STOCK_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "staff operation",
+            "predicate": "Fresh warehouse assignment"
+          }
+        ],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "RET-P05",
+      "operationId": "listWarehouseReturns",
+      "direction": "query",
+      "wirePath": "itemId",
+      "control": "Товар",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "searchCatalogItems",
+      "sourcePages": [
+        "CAT-P01"
+      ],
+      "valuePath": "$.items[].id",
+      "labelPaths": [
+        "$.items[].sku",
+        "$.items[].kind",
+        "$.items[].state"
+      ],
+      "guard": "Same tenant; PRODUCT/SERVICE and allowed lifecycle decided by owner.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+        "requiredAllCandidates": [
+          "CATALOG_READ"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    },
+    {
+      "pageId": "RET-P05",
+      "operationId": "listWarehouseReturns",
+      "direction": "query",
+      "wirePath": "orderId",
+      "control": "Заказ",
+      "admission": "HOLD",
+      "manualUuidEntry": false,
+      "sourceOperationId": "listSellerReturns",
+      "sourcePages": [
+        "RET-P01"
+      ],
+      "valuePath": "$[].orderId",
+      "labelPaths": [
+        "$[].state",
+        "$[].createdAt"
+      ],
+      "guard": "Candidate discovery only; seller scope not warehouse fallback, label/discovery sufficiency OPEN.",
+      "sourcePermissionCandidate": {
+        "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+        "requiredAllCandidates": [
+          "SALES_RETURN_REVIEW"
+        ],
+        "conditionalPredicates": [],
+        "roleCandidates": [],
+        "enumDisposition": "HAS_ENUM_CANDIDATE"
+      },
+      "status": "AUTHORED_SOURCE_PATH_MATCH_OWNER_REVIEW"
+    }
+  ],
+  "limitations": [
+    "All 44 explicitly curated selector controls covered, not all undiscovered selectors in remaining DTOs.",
+    "Path existence is not semantic identity, label adequacy, scope or permission acceptance.",
+    "No manual UUID fallback.",
+    "Original 42 path matches and 2 discovery gaps retained as baseline metrics; one gap now has source transformation candidate, not accepted."
+  ]
+}
