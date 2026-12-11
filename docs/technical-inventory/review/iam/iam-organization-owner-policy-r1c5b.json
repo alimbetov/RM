@@ -1,0 +1,778 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+  "scope": "IAM / Organization — tenant and employee lifecycle",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "priorReview": {
+    "path": "docs/technical-inventory/review/iam/iam-organization-owner-policy-r1c5a.json",
+    "operations": 65
+  },
+  "newReview": 22,
+  "cumulativeUnique": 87,
+  "remaining": 0,
+  "limitations": [
+    "87 unique adapter identities covered by partial source review, not complete transitive policy",
+    "Actual runtime, PostgreSQL, wire parity and business evidence not accepted",
+    "No FAS/BSR or UI promotion"
+  ],
+  "operations": [
+    {
+      "key": "POST /api/v1/iam/me/invitation-code",
+      "operationId": "rmIamIssueInvitationCode",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantInvitationCodeService.java",
+        "blob": "fa0a095944437b9a7bf0a83a712b5ffa27602d40",
+        "method": "issue",
+        "startLine": 30
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+        "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+        "startLine": 25,
+        "endLine": 28
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Native actor; ACTIVE organization workspace with enforced RBAC; visible method does not require membership",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Own code digest replaced; account/tenant fence; 600s expiry"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/invitation-code",
+      "operationId": "rmIamRevokeInvitationCode",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantInvitationCodeService.java",
+        "blob": "fa0a095944437b9a7bf0a83a712b5ffa27602d40",
+        "method": "revoke",
+        "startLine": 76
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+        "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+        "startLine": 30,
+        "endLine": 33
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Native actor; own ID only",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Delete own code"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+      "operationId": "rmIamRedeemInvitationCode",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantInvitationCodeService.java",
+        "blob": "fa0a095944437b9a7bf0a83a712b5ffa27602d40",
+        "method": "redeem",
+        "startLine": 60
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+        "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+        "startLine": 35,
+        "endLine": 39
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Native OWNER; token resolves distinct target in same tenant; unused unexpired digest; enrollment eligibility",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Consume and invite atomically; failure rolls back consumption"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",
+      "operationId": "rmIamRequestOwnership",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantOwnershipTransferService.java",
+        "blob": "b755c03496699aad3186543baac12a258b9d5e05",
+        "method": "requestTransfer",
+        "startLine": 33
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamOwnershipController.java",
+        "blob": "f7c078fa2f44bd5393faa0082c70f9f2abc23d4b",
+        "startLine": 28,
+        "endLine": 30
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct eligible active non-OWNER successor",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Exclusive pending request per tenant; same pair replay; 24h expiry; audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",
+      "operationId": "rmIamAcceptOwnership",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantOwnershipTransferService.java",
+        "blob": "b755c03496699aad3186543baac12a258b9d5e05",
+        "method": "acceptTransfer",
+        "startLine": 80
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamOwnershipController.java",
+        "blob": "f7c078fa2f44bd5393faa0082c70f9f2abc23d4b",
+        "startLine": 32,
+        "endLine": 35
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Addressed active linked successor; active workspace; matching pending unexpired request; initiating OWNER still active; eligible successor",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Sorted participant locks then workspace; atomic promotion/demotion and request CAS; addressed accepted replay"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "operationId": "rmIamCancelOwnership",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantOwnershipTransferService.java",
+        "blob": "b755c03496699aad3186543baac12a258b9d5e05",
+        "method": "cancelTransfer",
+        "startLine": 133
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamOwnershipController.java",
+        "blob": "f7c078fa2f44bd5393faa0082c70f9f2abc23d4b",
+        "startLine": 37,
+        "endLine": 40
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; matching initiating owner and request ID",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Pending cancellation CAS; already cancelled no-op; accepted cannot cancel; audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/tenants",
+      "operationId": "rmIamCreateTenant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+        "blob": "9c37c23587bbba439446ffe7022f45773e4b3ab0",
+        "method": "createFirstTenant",
+        "startLine": 32
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamTenantController.java",
+        "blob": "fb248485257eb73afd998e5018abfe97141f0b52",
+        "startLine": 31,
+        "endLine": 39
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+          "blob": "9c37c23587bbba439446ffe7022f45773e4b3ab0",
+          "method": "createAdditionalTenant",
+          "startLine": 41
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+          "blob": "9c37c23587bbba439446ffe7022f45773e4b3ab0",
+          "method": "provision",
+          "startLine": 47
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified ACTIVE HUMAN; current verified email; validated organization fields; first/additional membership constraints and same-owner replay",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account fence serializes provisioning; adapter joins readiness in same transaction"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/tenants/{tenantId}/select",
+      "operationId": "rmIamSelectTenant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/SelfServiceTenantOnboardingService.java",
+        "blob": "9c37c23587bbba439446ffe7022f45773e4b3ab0",
+        "method": "selectTenant",
+        "startLine": 175
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified actor; selected tenant must occur in own active tenant projection",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Read-only owner method inside writable native session",
+        "invariants": [
+          "Read-only owner method joins writable session; selection not grant"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",
+      "operationId": "rmIamPrepareReadiness",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantReadinessService.java",
+        "blob": "5e1e0c2656cb355ac4aede5dbf8161b8091be63f",
+        "method": "prepare",
+        "startLine": 21
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; TENANT_RBAC_MANAGE for key setup",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Key setup and currency initialization join owner admission transaction"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members",
+      "operationId": "rmIamMembers",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "list",
+        "startLine": 329
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 44,
+        "endLine": 46
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; tenant-scoped membership list",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Writable authorization fence; read projection"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations",
+      "operationId": "rmIamInviteMember",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "invite",
+        "startLine": 111
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct ACTIVE HUMAN linked employee; enforced RBAC; eligible membership state",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Create INVITED MEMBER and G1 pending invitation; eligible repeat; reject expired/conflicting state; audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+      "operationId": "inviteVersioned",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "inviteVersioned",
+        "startLine": 72
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 62,
+        "endLine": 66
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+          "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+          "method": "invite",
+          "startLine": 111
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; invite predicate plus latest PENDING unexpired invitation",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Same transaction versioned result"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+      "operationId": "rmIamAcceptInvitation",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "accept",
+        "startLine": 160
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 52,
+        "endLine": 54
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+          "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+          "method": "acceptInternal",
+          "startLine": 170
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified ACTIVE HUMAN recipient; own MEMBER; active tenant and enforced RBAC; G1 compatibility only; activation requires pending unexpired invitation and recovery clear",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account/workspace/membership fence; activation CAS; existing ACTIVE replay not new grant"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+      "operationId": "acceptVersioned",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "acceptVersioned",
+        "startLine": 165
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 68,
+        "endLine": 72
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+          "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+          "method": "acceptInternal",
+          "startLine": 170
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified recipient; active linked account/workspace; enforced RBAC; matching invitation ID/generation/version; pending unexpired and recovery clear for activation",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Membership and invitation transitions atomic; accepted replay scoped to matching version; final expiry at decision instant"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+      "operationId": "rehireMember",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantMemberEnrollmentService.java",
+        "blob": "8b40da27359fe7fbee607261aa8062f7ef737184",
+        "method": "rehire",
+        "startLine": 263
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 88,
+        "endLine": 92
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct active linked non-OWNER; membership version; LEFT or expired INVITED renewal; enforced RBAC; recovery clear for new request",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Receipt scoped by tenant/actor/request and payload; new generation; INVITED not ACTIVE; membership CAS"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+      "operationId": "reviewOffboarding",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/EmployeeResponsibilityRecoveryService.java",
+        "blob": "e6a2ea30d71e044738227b18fe5488ea4814dbab",
+        "method": "review",
+        "startLine": 30
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 101,
+        "endLine": 110
+      },
+      "additionalSource": [],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; target belongs to tenant",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Responsibility summary under fence; no mutation asserted"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+      "operationId": "cancelVersioned",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantEmployeeSeparationService.java",
+        "blob": "836729cbdda584b09231f2b359ec131787d18453",
+        "method": "cancelVersioned",
+        "startLine": 29
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 74,
+        "endLine": 79
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantEmployeeSeparationService.java",
+          "blob": "836729cbdda584b09231f2b359ec131787d18453",
+          "method": "separate",
+          "startLine": 43
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct non-OWNER INVITED target; matching pending invitation identity/generation/version and membership version",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Remove roles, revoke warehouse scopes, cancel pending transfer and invitation; LEFT CAS; audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
+      "operationId": "offboardMember",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantEmployeeSeparationService.java",
+        "blob": "836729cbdda584b09231f2b359ec131787d18453",
+        "method": "offboard",
+        "startLine": 21
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 81,
+        "endLine": 85
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantEmployeeSeparationService.java",
+          "blob": "836729cbdda584b09231f2b359ec131787d18453",
+          "method": "separate",
+          "startLine": 43
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct non-OWNER ACTIVE/SUSPENDED target and expected version",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Remove roles, revoke scopes, cancel pending transfer; LEFT CAS and audit; recovery separate"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+      "operationId": "rmIamRestoreMember",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+        "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+        "method": "restoreMember",
+        "startLine": 33
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 117,
+        "endLine": 120
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+          "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+          "method": "changeMember",
+          "startLine": 47
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct member; target ACTIVE account for SUSPENDED to ACTIVE",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Sorted account locks before workspace; membership CAS; desired state no-op"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+      "operationId": "rmIamSuspendMember",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+        "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+        "method": "suspendMember",
+        "startLine": 28
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 112,
+        "endLine": 115
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+          "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+          "method": "changeMember",
+          "startLine": 47
+        }
+      ],
+      "authorization": {
+        "predicate": "Verified active OWNER under account/workspace fence; distinct member; ACTIVE to SUSPENDED; last active OWNER protected",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account/workspace fence and membership CAS; desired state no-op"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "operationId": "rmIamRestoreTenant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+        "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+        "method": "restoreTenant",
+        "startLine": 43
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 127,
+        "endLine": 130
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+          "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+          "method": "changeTenant",
+          "startLine": 107
+        }
+      ],
+      "authorization": {
+        "predicate": "Active actor with active OWNER membership; explicitly permits SUSPENDED organization workspace",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account/workspace fence; SUSPENDED to ACTIVE CAS; audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "operationId": "rmIamSuspendTenant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+        "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+        "method": "suspendTenant",
+        "startLine": 38
+      },
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 122,
+        "endLine": 125
+      },
+      "additionalSource": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAccessStatusService.java",
+          "blob": "55dffd2eab8c69160ed6cb706a504b9bcaaaea03",
+          "method": "changeTenant",
+          "startLine": 107
+        }
+      ],
+      "authorization": {
+        "predicate": "Active actor with active OWNER membership of active organization workspace",
+        "scope": "Method-specific source predicates; shared authorization helpers need transitive review"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "Account/workspace fence; ACTIVE to SUSPENDED CAS; audit"
+        ]
+      },
+      "evidenceCandidates": [],
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
