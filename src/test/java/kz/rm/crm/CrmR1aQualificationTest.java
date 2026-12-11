@@ -783,6 +783,39 @@ class CrmR1aQualificationTest {
                 """,Boolean.class,t.tenantId(),event)).isTrue();
     }
 
+    @Test void uxR412bRegionZoneUsesKatoPrefixAndTenantScopedFilter() {
+        var t=newTenant();
+        var foreign=newTenant();
+        String kato=jdbc.queryForObject("""
+            SELECT code FROM ref_kato_territory
+            WHERE is_deleted=FALSE AND level_no<=3 ORDER BY code LIMIT 1
+            """,String.class);
+        String zone=kato.substring(0,2);
+        var actor=verified(t.actorId());
+        var company=secureCommands.createCompany(actor,t.tenantId(),"Regional company",kato);
+        var person=secureCommands.createPerson(actor,t.tenantId(),"Regional person",kato);
+        secureCommands.createCompany(actor,t.tenantId(),"No region",null);
+        secureCommands.createCompany(verified(foreign.actorId()),foreign.tenantId(),"Foreign region",kato);
+        assertThat(company.regionZoneId()).isEqualTo(zone);
+        assertThat(person.regionZoneId()).isEqualTo(zone);
+        var filter=new CustomerSearch(null,null,zone,null);
+        var result=secureQueries.customers(actor,t.tenantId(),filter,0,20);
+        assertThat(result.getTotalElements()).isEqualTo(2);
+        assertThat(result.getContent()).extracting(CustomerSummary::id)
+                .containsExactlyInAnyOrder(company.id(),person.id());
+        assertThat(jdbc.queryForList("""
+            SELECT id FROM crm.customer WHERE tenant_id=? AND region_zone_id=?
+            """,UUID.class,t.tenantId(),zone))
+                .containsExactlyInAnyOrder(company.id(),person.id());
+        assertThatThrownBy(()->secureQueries.customers(actor,foreign.tenantId(),filter,0,20))
+                .isInstanceOf(SecurityException.class);
+        var moved=secureCommands.updateCompany(actor,t.tenantId(),company.id(),"Regional company",null,company.rowVersion());
+        assertThat(moved.regionZoneId()).isNull();
+        var remaining=secureQueries.customers(actor,t.tenantId(),filter,0,20);
+        assertThat(remaining.getTotalElements()).isEqualTo(1);
+        assertThat(remaining.getContent()).extracting(CustomerSummary::id).containsExactly(person.id());
+    }
+
     @Test void katoRejectsSubdistrictForCustomer() {
         var t=newTenant();
         assertThatThrownBy(()->crm.createCompany(t.actorId(),t.tenantId(),"Client","433243300"))
