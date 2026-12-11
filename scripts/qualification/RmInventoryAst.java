@@ -31,14 +31,16 @@ public class RmInventoryAst {
             for(var unit:units){
                 String file=root.relativize(Path.of(unit.getSourceFile().toUri())).toString();
                 String pkg=unit.getPackageName()==null?"":unit.getPackageName().toString();
+                row("FILE",file,"1",pkg,"COMPILATION_UNIT","PARSED");
                 new TreePathScanner<Void,Void>(){
                     final Deque<String> classes=new ArrayDeque<>(),methods=new ArrayDeque<>();
                     String owner(){return classes.isEmpty()?pkg:pkg+"."+String.join("$",classes);}
                     String method(){return methods.isEmpty()||!methods.peekLast().startsWith(owner()+"#")?owner():methods.peekLast();}
                     void emit(String kind,Tree node,String detail,String evidence){long pos=positions.getStartPosition(unit,node);row(kind,file,pos<0?"?":Long.toString(unit.getLineMap().getLineNumber(pos)),method(),detail,evidence);}
                     void annotations(ModifiersTree mods,boolean type){for(var a:mods.getAnnotations()){String n=simple(a.getAnnotationType().toString());if(MAPPINGS.contains(n))emit(type?"CLASS_MAPPING":"METHOD_MAPPING",a,n,a.toString());if(n.equals("Transactional"))emit("TRANSACTION_ANNOTATION",a,n,a.toString());if(type&&(n.equals("RestController")||n.equals("Controller")))emit("CONTROLLER",a,n,a.toString());}}
-                    @Override public Void visitClass(ClassTree t,Void p){String name=t.getSimpleName().toString();if(name.isEmpty())name="<anonymous@"+positions.getStartPosition(unit,t)+">";classes.addLast(name);annotations(t.getModifiers(),true);try{return super.visitClass(t,p);}finally{classes.removeLast();}}
+                    @Override public Void visitClass(ClassTree t,Void p){String name=t.getSimpleName().toString();if(name.isEmpty())name="<anonymous@"+positions.getStartPosition(unit,t)+">";classes.addLast(name);emit("TYPE",t,t.getKind().name(),name);annotations(t.getModifiers(),true);try{return super.visitClass(t,p);}finally{classes.removeLast();}}
                     @Override public Void visitMethod(MethodTree t,Void p){String signature=t.getName()+"("+String.join(",",t.getParameters().stream().map(x->x.getType().toString()).toList())+")";methods.addLast(owner()+"#"+signature);emit("METHOD",t,signature,"PARSED_DECLARATION");annotations(t.getModifiers(),false);try{return super.visitMethod(t,p);}finally{methods.removeLast();}}
+                    @Override public Void visitNewClass(NewClassTree t,Void p){emit("CONSTRUCTOR_HINT",t,t.getIdentifier().toString(),"arity="+t.getArguments().size()+";UNRESOLVED");return super.visitNewClass(t,p);}
                     @Override public Void visitMethodInvocation(MethodInvocationTree t,Void p){emit("CALL_HINT",t,t.getMethodSelect().toString(),"arity="+t.getArguments().size()+";UNRESOLVED");return super.visitMethodInvocation(t,p);}
                     @Override public Void visitMemberReference(MemberReferenceTree t,Void p){emit("METHOD_REFERENCE_HINT",t,t.toString(),"UNRESOLVED");return super.visitMemberReference(t,p);}
                     @Override public Void visitLiteral(LiteralTree t,Void p){if(t.getValue() instanceof String value){var m=TABLE.matcher(value);while(m.find())emit("SQL_TABLE_HINT",t,m.group(2).toLowerCase(Locale.ROOT),m.group(1).toUpperCase(Locale.ROOT).replaceAll("\\s+"," "));}return super.visitLiteral(t,p);}

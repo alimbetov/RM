@@ -1,0 +1,106 @@
+name: RM Technical Inventory Evidence (advisory)
+on:
+  push:
+    branches: [base_dev]
+    paths:
+      - '.github/workflows/rm-technical-inventory-evidence.yml'
+      - 'scripts/qualification/RmInventoryAst.java'
+      - 'scripts/qualification/rm_inventory_method_register.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate exact-SHA source inventory
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          mkdir -p target/inventory-source
+          java scripts/qualification/RmInventoryAst.java src/main/java > target/inventory-source/ast.tsv
+          python3 scripts/qualification/rm_inventory_method_register.py target/inventory-source/ast.tsv target/inventory-source/method-register.json
+          node scripts/qualification/rm_inventory.mjs collect --ref HEAD --compact > target/inventory-source/static.json
+          node scripts/qualification/rm_inventory_ast_check.mjs target/inventory-source/static.json target/inventory-source/ast.tsv > target/inventory-source/reconciliation.json
+      - name: Publish source evidence (including failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-inventory-source-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: target/inventory-source/
+          if-no-files-found: error
+  structural-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+      - name: Execute structural profiles on fresh PostgreSQL
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
+          rm -rf target/rm-technical-inventory
+          mvn -B -ntp -Drm.inventory.profiles=true '-Dtest=TechnicalInventory*ProfileTest' -Dsurefire.failIfNoSpecifiedTests=true test
+      - name: Reconcile eight exact profile exports
+        run: |
+          set -euo pipefail
+          node scripts/qualification/rm_inventory.mjs collect --ref HEAD --compact > target/inventory-static.json
+          node scripts/qualification/rm_inventory_runtime_full.mjs target/inventory-static.json docs/technical-inventory/checkpoints/runtime-profile-plan-r1a4.json target/rm-technical-inventory/{disabled,native-storefront,native-report-management,native-evt-management,public-communications,oidc-commercial,oidc-binary,combined-all}.json > target/inventory-runtime-reconciliation.json
+      - name: Publish structural evidence (including failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-inventory-runtime-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: |
+            target/rm-technical-inventory/
+            target/inventory-static.json
+            target/inventory-runtime-reconciliation.json
+            target/surefire-reports/TEST-*TechnicalInventory*ProfileTest.xml
+          if-no-files-found: error
