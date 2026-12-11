@@ -18,7 +18,7 @@ if [[ "$n" != 1 ]]; then expected+=' -U'; fi
 case "${MOCK_PREFLIGHT_MODE:-test-compile}" in
   skip-tests) expected+=' -DskipTests test' ;;
   verify-skip-tests) expected+=' -DskipTests verify' ;;
-  verify-test-runtime) expected+=' -DskipTests verify dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true' ;;
+  verify-test-runtime) expected+=' -DskipTests verify org.apache.maven.plugins:maven-dependency-plugin:3.9.0:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.includeScope=test'; expected+=" -Dmdep.outputFile=$RUNNER_TEMP/rm-maven-runtime-classpath.txt" ;;
   test-compile) expected+=' test-compile' ;;
   *) exit 97 ;;
 esac

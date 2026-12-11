@@ -36,7 +36,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - name: Restore Maven runtime dependency cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
+          restore-keys: |
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-verify-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
       - name: Verify exact SHA and approved contract
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -49,7 +57,7 @@ jobs:
           python3 .github/scripts/verify_rm_canonical_producer_inventory.py
       - name: Preflight Maven dependencies 1 (bounded retry)
         shell: bash
-        run: bash .github/scripts/rm-maven-preflight.sh skip-tests
+        run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: Qualify migrated schema and pure B1 specifications
         run: mvn -B -ntp test '-Dtest=IntelligenceSourceSchemaQualificationTest,IntelligenceB1ContractTest,CanonicalFactEncodingTest,KatoTerritoryQualificationTest'
       - name: Require executed evidence

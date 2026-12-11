@@ -9,8 +9,9 @@ case "${1:-test-compile}" in
   skip-tests) goals=(-DskipTests test) ;;
   verify-skip-tests) goals=(-DskipTests verify) ;;
   # The effective Spring Boot parent currently uses Surefire 3.5.6.
-  # Resolve the lazy provider explicitly even though no tests are executed.
-  verify-test-runtime) goals=(-DskipTests verify dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true) ;;
+  # Pin and warm the exact child-JVM classpath goal as well as the lazy provider.
+  # The classpath is runner-local diagnostic output, never reused as evidence.
+  verify-test-runtime) goals=(-DskipTests verify org.apache.maven.plugins:maven-dependency-plugin:3.9.0:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.5.6 -Dtransitive=true org.apache.maven.plugins:maven-dependency-plugin:3.9.0:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile="$RUNNER_TEMP/rm-maven-runtime-classpath.txt") ;;
   *) echo "Unknown preflight mode: $1" >&2; exit 2 ;;
 esac
 if [[ "$#" -gt 1 || ! -f pom.xml ]]; then
