@@ -1,0 +1,263 @@
+{
+  "schema": "RM-UX-VERTICAL-SLICE-CANDIDATE/1",
+  "baseline": "0cce51aac591aa8479c861c35fedd629aaaf42ef",
+  "sourceBlob": "63b158113a3e6d76a5c31463474086d54c747cdd",
+  "slice": "R8.1 CRM_TASKS",
+  "status": "HOLD",
+  "review": "AUTHOR_CANDIDATE_NOT_INDEPENDENT",
+  "scenarios": [
+    {
+      "id": "CORE-CRM-01",
+      "outcome": "Создать PERSON/COMPANY, контакт и договор без слияния по имени.",
+      "views": [
+        "CRM-P02",
+        "CRM-P03",
+        "CRM-P04",
+        "CRM-P05",
+        "CRM-P07"
+      ],
+      "operationIds": [
+        "crmContactList",
+        "crmContractCreate",
+        "crmContractList",
+        "crmCreateContact",
+        "crmCreatecompanies",
+        "crmCreatepersons",
+        "crmCustomerList",
+        "crmInteractionCreate"
+      ],
+      "residual": [
+        {
+          "operationId": "crmCustomerList",
+          "classification": "SUPPORT_REOPEN_AND_DISTINCT_ID_CHECK",
+          "status": "OWNER_REVIEW_REQUIRED"
+        },
+        {
+          "operationId": "crmInteractionCreate",
+          "classification": "ADJACENT_JOURNEY_NOT_REQUIRED_FOR_CREATION",
+          "status": "OWNER_REVIEW_REQUIRED"
+        }
+      ],
+      "sourceOpenRequirement": "Нужны PERSON и COMPANY, same-name без merge, независимые encrypted/foreign-row oracles.",
+      "semanticGap": "Скрыть PII вне scope; независимые ID и encrypted row oracle.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-02",
+      "outcome": "Редактировать карточку и контакт с актуальной версией.",
+      "views": [
+        "CRM-P04",
+        "CRM-P05",
+        "CRM-P01"
+      ],
+      "operationIds": [
+        "crmContactGet",
+        "crmCustomerGet",
+        "crmCustomerList",
+        "crmUpdateContact",
+        "crmUpdatecompany",
+        "crmUpdateperson"
+      ],
+      "residual": [],
+      "sourceOpenRequirement": "Customer PERSON/COMPANY CAS, contact CAS and bounded/filtered tenant search now have reviewed required proofs; independent customer/contact ID and count oracle added. Strict signed actor variant, deterministic distinct-actor contact race and persisted per-variant evidence/independent review remain open.",
+      "semanticGap": "CAS конфликт → перечитать; distinct actor race.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-03",
+      "outcome": "Архивировать клиента без изменения истории заказа.",
+      "views": [
+        "CRM-P04",
+        "CRM-P08",
+        "SAL-P02",
+        "SAL-P07"
+      ],
+      "operationIds": [
+        "createSellerManualOrder",
+        "crmArchiveCustomer",
+        "crmContractChangeStatus",
+        "getSellerOrder",
+        "getSellerOrderEvents"
+      ],
+      "residual": [
+        {
+          "operationId": "createSellerManualOrder",
+          "classification": "PREREQUISITE_FIXTURE_OR_SEPARATE_SALES_JOURNEY",
+          "status": "OWNER_REVIEW_REQUIRED"
+        }
+      ],
+      "sourceOpenRequirement": "Старая привязка к consent ошибочна; заказ связан с IAM buyer, не прямо с CRM customer/contract; нужен контракт архивации и hash заказа.",
+      "semanticGap": "Снимок заказа immutable; не обещать связь по одному email.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-04",
+      "outcome": "Создать и завершить взаимодействие, изменить ответственного.",
+      "views": [
+        "CRM-P09",
+        "CRM-P10"
+      ],
+      "operationIds": [
+        "crmInteractionAssign",
+        "crmInteractionComplete",
+        "crmInteractionCreate",
+        "crmInteractionGet",
+        "crmInteractionHistory",
+        "crmInteractionList",
+        "crmInteractionNextAction"
+      ],
+      "residual": [],
+      "sourceOpenRequirement": "Lifecycle, request replay/conflict, inactive/foreign assignee and terminal races bound. Added independent persisted row and ordered event version/actor oracle. Strict signed actor variant, observed PostgreSQL lock edge and durable per-variant evidence/independent review remain open.",
+      "semanticGap": "Replay и terminal race, ordered event/actor evidence.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-05",
+      "outcome": "Связать buyer и CRM с согласия сторон.",
+      "views": [
+        "CRM-P14",
+        "BUY-P16",
+        "CRM-P12"
+      ],
+      "operationIds": [
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmOwnLinks",
+        "crmProposeLink",
+        "crmconfirmLink"
+      ],
+      "residual": [],
+      "sourceOpenRequirement": "Проверить оба независимых CRM_READ/SALES_ORDER_READ и отсутствие infer-by-email; source test body не заменяет run.",
+      "semanticGap": "CRM_READ и SALES_ORDER_READ независимо; no infer email.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-06",
+      "outcome": "Спор/отзыв связи прекращает доступ к истории.",
+      "views": [
+        "CRM-P15",
+        "CRM-P12",
+        "BUY-P16"
+      ],
+      "operationIds": [
+        "crmAdjudicateLink",
+        "crmBuyerOrders",
+        "crmLinkHistory",
+        "crmdisputeLink",
+        "crmrevokeLink"
+      ],
+      "residual": [
+        {
+          "operationId": "crmLinkHistory",
+          "classification": "SUPPORT_AUDIT_REVIEW_SCOPE_REQUIRED",
+          "status": "OWNER_REVIEW_REQUIRED"
+        }
+      ],
+      "sourceOpenRequirement": "Последовательный dispute supporting; confirm × revoke не равен orderHistory × revoke; read linearization отдельно.",
+      "semanticGap": "Read linearization vs revoke, no leaked cached data.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "BSR-TASK-01",
+      "outcome": "Создать followup и выполнить задачу.",
+      "views": [
+        "CRM-P09",
+        "TSK-P11",
+        "TSK-P04",
+        "TSK-P05",
+        "TSK-P09"
+      ],
+      "operationIds": [
+        "crmInteractionCreate",
+        "radarTaskComplete",
+        "radarTaskDueAt",
+        "radarTaskStart",
+        "taskNativeAssign",
+        "taskNativeCreate",
+        "taskNativeFollowupCreate",
+        "taskNativeHistory"
+      ],
+      "residual": [
+        {
+          "operationId": "radarTaskDueAt",
+          "classification": "CONDITIONAL_SCHEDULE_ACTION",
+          "status": "OWNER_REVIEW_REQUIRED"
+        },
+        {
+          "operationId": "taskNativeAssign",
+          "classification": "CONDITIONAL_ASSIGNMENT_ACTION",
+          "status": "OWNER_REVIEW_REQUIRED"
+        },
+        {
+          "operationId": "taskNativeCreate",
+          "classification": "ALTERNATE_NOT_FOLLOWUP_SUBSTITUTE",
+          "status": "OWNER_REVIEW_REQUIRED"
+        }
+      ],
+      "sourceOpenRequirement": "BUS-TASK-01 сохраняется как alias-support, не новый CORE; связать followup и весь lifecycle в BUS-J1.",
+      "semanticGap": "История и связь, BUS-J1 signed actor proof.",
+      "admission": "HOLD"
+    },
+    {
+      "id": "BSR-TASK-02",
+      "outcome": "Отмена взаимодействия и завершение задачи конкурируют.",
+      "views": [
+        "CRM-P09",
+        "TSK-P05",
+        "TSK-P12"
+      ],
+      "operationIds": [
+        "crmInteractionCancel",
+        "radarTaskComplete",
+        "taskNativeAssign",
+        "taskNativeReconcile",
+        "taskNativeRecoveryAssign",
+        "taskNativeRecoveryRequeue",
+        "taskNativeRecoveryStop"
+      ],
+      "residual": [
+        {
+          "operationId": "taskNativeAssign",
+          "classification": "CONDITIONAL_SETUP_NOT_RACE_COMMAND",
+          "status": "OWNER_REVIEW_REQUIRED"
+        }
+      ],
+      "sourceOpenRequirement": "BUS-TASK-02 про revoked execute не эквивалентен CRM cancellation × TASK complete; T00 snapshot и явный reconcile без auto-cancel.",
+      "semanticGap": "T00 snapshot, явный reconcile, no auto-cancel.",
+      "admission": "HOLD"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "ORG-P08",
+      "reason": "External identity discovery unresolved; no manual UUID or unrestricted directory."
+    },
+    {
+      "id": "CRM-P01",
+      "reason": "regionZoneId identity not established by KATO code."
+    },
+    {
+      "id": "TASK_ASSIGNEE",
+      "reason": "Personnel query OWNER candidate does not establish access for task actors or recipient eligibility."
+    },
+    {
+      "id": "CI",
+      "reason": "Exact-SHA browser run 48820000509 queued at baseline observation."
+    }
+  ],
+  "gates": [
+    "Actual DTO and runtime parity",
+    "Transitive effective permissions and recipient eligibility",
+    "Independent BSR review",
+    "Exact-SHA browser and HTTP/PG evidence",
+    "FAS traceability"
+  ],
+  "invariants": [
+    "No cross-tenant disclosure or cache reuse",
+    "No client-side irreversible orchestration",
+    "Followup creation not substituted by generic task creation",
+    "Cancel versus completion race resolved by server; reopen authoritative outcome"
+  ],
+  "fas": 106,
+  "production": "HOLD"
+}
