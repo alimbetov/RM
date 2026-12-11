@@ -1,0 +1,509 @@
+{
+  "schema": "RM-CONTROLLER-SOURCE-AUDIT/1",
+  "sourceSha": "cd39ce60d75998611ad1488890a49351cffb97c3",
+  "scope": "Known controllers sorted 61–73",
+  "status": "LEXICAL_SOURCE_CHECK",
+  "rows": [
+    {
+      "name": "kz.rm.sales.SellerOrderQrController",
+      "path": "src/main/java/kz/rm/sales/SellerOrderQrController.java",
+      "blob": "f5ecb530d5f747ef21d38cd70eccdf900b7b1fa7",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 27
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.SellerPackagingController",
+      "path": "src/main/java/kz/rm/sales/SellerPackagingController.java",
+      "blob": "54d67002cdf3551ac58fddd5cebbed481186c817",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 29
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 36
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.SellerPriceProposalController",
+      "path": "src/main/java/kz/rm/sales/SellerPriceProposalController.java",
+      "blob": "ddf44fa4719c5809e3b38bc556b3f530e9e9bca3",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 3,
+      "requestMappingCount": 1,
+      "expectedRoutes": 3,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 18
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 30
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 37
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 42
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.SellerReturnController",
+      "path": "src/main/java/kz/rm/sales/SellerReturnController.java",
+      "blob": "fe84589a1d1675a16a22db81f091912586a8f7c0",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 28
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 38
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 43
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.sales.WarehouseReturnController",
+      "path": "src/main/java/kz/rm/sales/WarehouseReturnController.java",
+      "blob": "898a8e8e2200ad2d9cf3d7fb1d65a1aae48d023a",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 35
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 40
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 45
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 50
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 55
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 60
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.storefront.PublicStorefrontController",
+      "path": "src/main/java/kz/rm/storefront/PublicStorefrontController.java",
+      "blob": "22cde9171aa92030e8437d431a4ba3661cb69df0",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 2,
+      "requestMappingCount": 1,
+      "expectedRoutes": 2,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 16
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 25
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 36
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.storefront.StorefrontManagementController",
+      "path": "src/main/java/kz/rm/storefront/StorefrontManagementController.java",
+      "blob": "0a26668548759cd3a0d7b2cbbb06671fbb06afe6",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 34
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 40
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 45
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 50
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.storefront.StorefrontOfferController",
+      "path": "src/main/java/kz/rm/storefront/StorefrontOfferController.java",
+      "blob": "8240f7f920c305c6aa925d33a66bfbca90c4c9ff",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 16,
+      "requestMappingCount": 1,
+      "expectedRoutes": 16,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 46
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 52
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 62
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 67
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 72
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 77
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 82
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 87
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 92
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 97
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 102
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 107
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 112
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 117
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 122
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 127
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.tasks.TaskController",
+      "path": "src/main/java/kz/rm/tasks/TaskController.java",
+      "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 13,
+      "requestMappingCount": 1,
+      "expectedRoutes": 13,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 18
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 32
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 37
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 42
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 47
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 52
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 57
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 63
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 69
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 75
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 81
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 87
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 93
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 99
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.tasks.TaskCrmController",
+      "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+      "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 3,
+      "requestMappingCount": 1,
+      "expectedRoutes": 3,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 15
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 29
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 34
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 39
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.tasks.TaskManagementController",
+      "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+      "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 32
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 54
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 79
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 85
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 91
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.tasks.TaskReadModelController",
+      "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+      "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 16
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 39
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 49
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 60
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.tasks.TaskResponsibilityController",
+      "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+      "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 14
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 28
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 35
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 40
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 47
+        }
+      ]
+    }
+  ]
+}
