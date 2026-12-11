@@ -1,0 +1,1991 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "8c02096fd62a882a7038d5cf049195ad09fe9384",
+  "scope": "Files / Media / Reports",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 27,
+  "limitations": [
+    "Selected source owner and delegates; full CRM/employee owner predicates, storage IO recovery and runtime authorization not qualified",
+    "No actual storage/PostgreSQL evidence, no FAS/BSR/UI promotion"
+  ],
+  "operations": [
+    {
+      "key": "DELETE /api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}",
+      "operationId": "rmBinaryRevokeImage",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 83,
+        "endLine": 86
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+          "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+          "method": "revoke",
+          "declarations": [
+            {
+              "line": 186,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "revoke",
+          "declarations": [
+            {
+              "line": 153,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_WRITE",
+          "FILES_DETACH"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant public-ref revoke; owner policy lock"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "revoke",
+            "line": 153,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}",
+      "operationId": "detachCustomerFile",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 90,
+        "endLine": 92
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesAttachments.java",
+          "blob": "ed25b0a25ef98dfd6616b78389bd948865cbf99f",
+          "method": "detachCustomer",
+          "declarations": [
+            {
+              "line": 26,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "detachCustomer",
+          "declarations": [
+            {
+              "line": 87,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_DETACH"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "owner-specific read or modification",
+            "predicate": "Delegated CRM or avatar owner predicate; not exhaustive permission set"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "CRM_CUSTOMER attachment only; owner modification authorization; tenant file/attachment fence"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "detachCustomer",
+            "line": 87,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content",
+      "operationId": "rmBinaryDownloadAttachment",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 65,
+        "endLine": 72
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesBinaryReads.java",
+          "blob": "d2b24725f155878b7bf006857f59d15898d86064",
+          "method": "readCustomerAttachmentForHttp",
+          "declarations": [
+            {
+              "line": 28,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "authorizeOidcHttpAttachmentRead",
+          "declarations": [
+            {
+              "line": 237,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "authorizeBinary",
+          "declarations": [
+            {
+              "line": 254,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "owner-specific read or modification",
+            "predicate": "Delegated CRM or avatar owner predicate; not exhaustive permission set"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified OIDC customer attachment only; owner-read; independent admissions and IO integrity"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "authorizeOidcHttpAttachmentRead",
+            "line": 237,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery",
+      "operationId": "getCatalogGallery",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+          "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+          "method": "gallery",
+          "declarations": [
+            {
+              "line": 88,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "gallery",
+          "declarations": [
+            {
+              "line": 309,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_READ",
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native session and tenant product gallery"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "gallery",
+            "line": 309,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
+      "operationId": "getAvatar",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 63,
+        "endLine": 68
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesAttachments.java",
+          "blob": "ed25b0a25ef98dfd6616b78389bd948865cbf99f",
+          "method": "avatar",
+          "declarations": [
+            {
+              "line": 13,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "avatar",
+          "declarations": [
+            {
+              "line": 143,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "avatarAccess",
+          "declarations": [
+            {
+              "line": 132,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [
+          {
+            "when": "EMPLOYEE versus CONTACT or CRM_CUSTOMER",
+            "predicate": "Independent employee or CRM owner authorization; full transitive role/permission mapping open"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Owner-type dependent employee or CRM avatar access; employee account fence; no anonymous access"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "avatar",
+            "line": 143,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content",
+      "operationId": "readNativeCustomerAttachment",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/NativeBinaryReads.java",
+          "blob": "2deb2dffe54a6fedef82563dc78ce52f08951652",
+          "method": "customer",
+          "declarations": [
+            {
+              "line": 33,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/NativeBinaryReads.java",
+          "blob": "2deb2dffe54a6fedef82563dc78ce52f08951652",
+          "method": "read",
+          "declarations": [
+            {
+              "line": 50,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "authorizeNativeAttachmentRead",
+          "declarations": [
+            {
+              "line": 249,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "authorizeBinary",
+          "declarations": [
+            {
+              "line": 254,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "owner-specific read or modification",
+            "predicate": "Delegated CRM or avatar owner predicate; not exhaustive permission set"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant owner hint not authority; owner-specific attachment/employee-avatar authorization; independent pre/post IO and digest integrity"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "authorizeNativeAttachmentRead",
+            "line": 249,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments",
+      "operationId": "listCustomerFiles",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 84,
+        "endLine": 86
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesAttachments.java",
+          "blob": "ed25b0a25ef98dfd6616b78389bd948865cbf99f",
+          "method": "listCustomer",
+          "declarations": [
+            {
+              "line": 30,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "listCustomer",
+          "declarations": [
+            {
+              "line": 112,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "owner-specific read or modification",
+            "predicate": "Delegated CRM or avatar owner predicate; not exhaustive permission set"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Customer owner-read predicate; bounded tenant attachments"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "listCustomer",
+            "line": 112,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/media",
+      "operationId": "searchEnterpriseMedia",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 33,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/EnterpriseMediaLibrary.java",
+          "blob": "8d24c4be1d237859f71da5bee1f96d74a7f5b6dc",
+          "method": "search",
+          "declarations": [
+            {
+              "line": 60,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/EnterpriseMediaLibrary.java",
+          "blob": "8d24c4be1d237859f71da5bee1f96d74a7f5b6dc",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 51,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "scope == CATALOG_MEDIA",
+            "requiredAllCandidates": [
+              "CATALOG_READ"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Bounded tenant scoped media query; MIME/state filters"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/media/{fileId}/content",
+      "operationId": "readEnterpriseMedia",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/NativeBinaryReads.java",
+          "blob": "2deb2dffe54a6fedef82563dc78ce52f08951652",
+          "method": "media",
+          "declarations": [
+            {
+              "line": 30,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/NativeBinaryReads.java",
+          "blob": "2deb2dffe54a6fedef82563dc78ce52f08951652",
+          "method": "read",
+          "declarations": [
+            {
+              "line": 50,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/EnterpriseMediaLibrary.java",
+          "blob": "8d24c4be1d237859f71da5bee1f96d74a7f5b6dc",
+          "method": "authorizeRead",
+          "declarations": [
+            {
+              "line": 80,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/EnterpriseMediaLibrary.java",
+          "blob": "8d24c4be1d237859f71da5bee1f96d74a7f5b6dc",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 51,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "scope == CATALOG_MEDIA",
+            "requiredAllCandidates": [
+              "CATALOG_READ"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Scoped media authorization; independent pre/post IO and digest integrity"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/media/{fileId}/references",
+      "operationId": "inspectMediaReferences",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 52,
+        "endLine": 54
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/MediaFileLifecycle.java",
+          "blob": "07b562e93f84b96d6779f6db6fa9e8a19775f765",
+          "method": "inspect",
+          "declarations": [
+            {
+              "line": 76,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/MediaFileLifecycle.java",
+          "blob": "07b562e93f84b96d6779f6db6fa9e8a19775f765",
+          "method": "requireUser",
+          "declarations": [
+            {
+              "line": 67,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_DELETE",
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "classification == BUSINESS_PUBLIC_CANDIDATE",
+            "requiredAllCandidates": [
+              "CATALOG_WRITE"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Uploader-owned nonderivative file; reference count under lock"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}",
+      "operationId": "getStagedFile",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesQueries.java",
+          "blob": "c12130af1f106647688aa36760addccb16e9e90b",
+          "method": "ownStaged",
+          "declarations": [
+            {
+              "line": 12,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "ownStaged",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Own staged upload; uploader-scoped tenant lookup"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "ownStaged",
+            "line": 83,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/radar/reports",
+      "operationId": "listReportReadySignals",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 62,
+        "endLine": 67
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/tasks/ReportReadySignalProvider.java",
+          "blob": "f7c37ff61c8a44b85f2aef31eb5ba98156b93ae4",
+          "method": "listNative",
+          "declarations": [
+            {
+              "line": 24,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "listNative",
+          "declarations": [
+            {
+              "line": 110,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 89,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ",
+          "REPORT_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native admitted report signals; source scope and report access"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports",
+      "operationId": "listPublishedReports",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 41,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "listNative",
+          "declarations": [
+            {
+              "line": 110,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "listAdmitted",
+          "declarations": [
+            {
+              "line": 114,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 89,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ",
+          "REPORT_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native READ_COMMITTED admission and scoped published report page"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/{instanceId}",
+      "operationId": "getPublishedReport",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 49,
+        "endLine": 52
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "detailNative",
+          "declarations": [
+            {
+              "line": 137,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "detailAdmitted",
+          "declarations": [
+            {
+              "line": 141,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 89,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ",
+          "REPORT_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native READ_COMMITTED scoped report detail"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/{instanceId}/content",
+      "operationId": "downloadPublishedReport",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 54,
+        "endLine": 60
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "downloadNative",
+          "declarations": [
+            {
+              "line": 188,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "pointer",
+          "declarations": [
+            {
+              "line": 176,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "finish",
+          "declarations": [
+            {
+              "line": 202,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/PublishedReportAccess.java",
+          "blob": "5cfb83a7505563cbc7237589c92dc16bf53e46ed",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 89,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_READ",
+          "REPORT_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "No ambient transaction; independently re-admit after verified storage read; exact pointer equality"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images",
+      "operationId": "rmBinaryPublishImage",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 75,
+        "endLine": 79
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+          "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+          "method": "publishSanitized",
+          "declarations": [
+            {
+              "line": 58,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "authorizeSource",
+          "declarations": [
+            {
+              "line": 48,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "approve",
+          "declarations": [
+            {
+              "line": 75,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "beginDerivative",
+          "declarations": [
+            {
+              "line": 42,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "claimDerivative",
+          "declarations": [
+            {
+              "line": 133,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_WRITE",
+          "FILES_ATTACH"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "original classification BUSINESS_PUBLIC_CANDIDATE on non-replay",
+            "requiredAllCandidates": [
+              "FILES_READ",
+              "CATALOG_READ"
+            ]
+          },
+          {
+            "when": "new sanitized derivative",
+            "requiredAllCandidates": [
+              "FILES_UPLOAD",
+              "CATALOG_WRITE"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Explicit approval; verified source integrity and clean derivative; independent IO and re-admission; conditional source and derivative permissions"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "authorizeSource",
+            "line": 48,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "approve",
+            "line": 75,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "beginDerivative",
+            "line": 42,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "claimDerivative",
+            "line": 133,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/binary/tenants/{tenantId}/files/upload-intents",
+      "operationId": "rmBinaryBeginUpload",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 48,
+        "endLine": 51
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesCommands.java",
+          "blob": "b7978a9d62eef78b6c51f01db7bb3e6ee0c7bc8b",
+          "method": "begin",
+          "declarations": [
+            {
+              "line": 12,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "begin",
+          "declarations": [
+            {
+              "line": 23,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "beginClassified",
+          "declarations": [
+            {
+              "line": 49,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_UPLOAD"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant upload intent and request key; uploader/classification bound"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "begin",
+            "line": 23,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images",
+      "operationId": "addOrReplaceCatalogGalleryImage",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 36,
+        "endLine": 39
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+          "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+          "method": "addNative",
+          "declarations": [
+            {
+              "line": 91,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "authorizeGallerySource",
+          "declarations": [
+            {
+              "line": 372,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "approveGallery",
+          "declarations": [
+            {
+              "line": 401,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_READ",
+          "CATALOG_WRITE",
+          "FILES_ATTACH",
+          "FILES_READ",
+          "FILES_UPLOAD"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "No ambient transaction; source admission, clean derivative then fresh approval; gallery revision and key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "authorizeGallerySource",
+            "line": 372,
+            "annotations": [
+              "@Transactional"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "approveGallery",
+            "line": 401,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images/{imageId}/remove",
+      "operationId": "removeCatalogGalleryImage",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 45,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+          "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+          "method": "remove",
+          "declarations": [
+            {
+              "line": 116,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "removeGallery",
+          "declarations": [
+            {
+              "line": 431,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_READ",
+          "CATALOG_WRITE",
+          "FILES_DETACH",
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native session, expected gallery revision, image and receipt key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "removeGallery",
+            "line": 431,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/customer-attachments",
+      "operationId": "attachCustomerFile",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 79,
+        "endLine": 81
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesAttachments.java",
+          "blob": "ed25b0a25ef98dfd6616b78389bd948865cbf99f",
+          "method": "attachCustomer",
+          "declarations": [
+            {
+              "line": 21,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "attachCustomer",
+          "declarations": [
+            {
+              "line": 30,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "owner-specific read or modification",
+            "predicate": "Delegated CRM or avatar owner predicate; not exhaustive permission set"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Customer owner-modify predicate; AVAILABLE/CLEAN restricted file, lock serializes retries"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "attachCustomer",
+            "line": 30,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/media/{fileId}/delete",
+      "operationId": "deleteUnreferencedMedia",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 56,
+        "endLine": 58
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/MediaFileLifecycle.java",
+          "blob": "07b562e93f84b96d6779f6db6fa9e8a19775f765",
+          "method": "delete",
+          "declarations": [
+            {
+              "line": 83,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/MediaFileLifecycle.java",
+          "blob": "07b562e93f84b96d6779f6db6fa9e8a19775f765",
+          "method": "requireUser",
+          "declarations": [
+            {
+              "line": 67,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/MediaFileLifecycle.java",
+          "blob": "07b562e93f84b96d6779f6db6fa9e8a19775f765",
+          "method": "begin",
+          "declarations": [
+            {
+              "line": 96,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_DELETE",
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "classification == BUSINESS_PUBLIC_CANDIDATE",
+            "requiredAllCandidates": [
+              "CATALOG_WRITE"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Uploader-owned nonderivative file; unreferenced and expected version; DELETING before storage IO; recoverable finish"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/media/upload-intents",
+      "operationId": "beginCatalogMedia",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/EnterpriseMediaLibrary.java",
+          "blob": "8d24c4be1d237859f71da5bee1f96d74a7f5b6dc",
+          "method": "begin",
+          "declarations": [
+            {
+              "line": 48,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "beginMedia",
+          "declarations": [
+            {
+              "line": 29,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "beginClassified",
+          "declarations": [
+            {
+              "line": 49,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_WRITE",
+          "FILES_UPLOAD"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Catalog media upload intent; classified media boundary"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "beginMedia",
+            "line": 29,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/upload-intents",
+      "operationId": "beginFileUploadIntent",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesCommands.java",
+          "blob": "b7978a9d62eef78b6c51f01db7bb3e6ee0c7bc8b",
+          "method": "begin",
+          "declarations": [
+            {
+              "line": 12,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "begin",
+          "declarations": [
+            {
+              "line": 23,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "beginClassified",
+          "declarations": [
+            {
+              "line": 49,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_UPLOAD"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Tenant upload intent and request key; uploader/classification bound"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "begin",
+            "line": 23,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content",
+      "operationId": "rmBinaryUploadContent",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 54,
+        "endLine": 62
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+          "blob": "f54242819b95537cb5d77b3b6aeac2ad93ffaff8",
+          "method": "acceptOidcHttp",
+          "declarations": [
+            {
+              "line": 52,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+          "blob": "f54242819b95537cb5d77b3b6aeac2ad93ffaff8",
+          "method": "complete",
+          "declarations": [
+            {
+              "line": 101,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "claimInternal",
+          "declarations": [
+            {
+              "line": 144,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "finalizeClean",
+          "declarations": [
+            {
+              "line": 219,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_UPLOAD"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "catalog media classification",
+            "requiredAllCandidates": [
+              "CATALOG_WRITE"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "OIDC-only no ambient transaction; exact body replay; length, claim, scan and clean finalize; recheck uploader"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "finalizeClean",
+            "line": 219,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/order",
+      "operationId": "reorderCatalogGallery",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicProductMedia.java",
+          "blob": "cfdcc7050d2cd39ce986cb936a81f58a1354bdd1",
+          "method": "reorder",
+          "declarations": [
+            {
+              "line": 113,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+          "blob": "9cfa98000ce3ad48e6cf5c89fe304e08feea17af",
+          "method": "reorderGallery",
+          "declarations": [
+            {
+              "line": 448,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "CATALOG_READ",
+          "CATALOG_WRITE",
+          "FILES_ATTACH",
+          "FILES_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native session and expected gallery revision/order/key"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/CatalogPublicMediaPolicy.java",
+            "method": "reorderGallery",
+            "line": 448,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
+      "operationId": "changeAvatar",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 70,
+        "endLine": 76
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/AuthenticatedFilesAttachments.java",
+          "blob": "ed25b0a25ef98dfd6616b78389bd948865cbf99f",
+          "method": "changeAvatar",
+          "declarations": [
+            {
+              "line": 17,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "changeAvatar",
+          "declarations": [
+            {
+              "line": 153,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+          "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+          "method": "avatarAccess",
+          "declarations": [
+            {
+              "line": 132,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_ATTACH",
+          "FILES_DETACH"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "EMPLOYEE versus CONTACT or CRM_CUSTOMER",
+            "predicate": "Independent employee or CRM owner authorization; full transitive role/permission mapping open"
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Owner-type dependent avatar modification authorization; expected revision and ordered file locks; available clean candidate"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+            "method": "changeAvatar",
+            "line": 153,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content",
+      "operationId": "completeNativeUpload",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 52,
+        "endLine": 59
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+          "blob": "f54242819b95537cb5d77b3b6aeac2ad93ffaff8",
+          "method": "acceptNative",
+          "declarations": [
+            {
+              "line": 64,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileUploadCompletionService.java",
+          "blob": "f54242819b95537cb5d77b3b6aeac2ad93ffaff8",
+          "method": "complete",
+          "declarations": [
+            {
+              "line": 101,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "claimInternal",
+          "declarations": [
+            {
+              "line": 144,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+          "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+          "method": "finalizeClean",
+          "declarations": [
+            {
+              "line": 219,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "FILES_UPLOAD"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "catalog media classification",
+            "requiredAllCandidates": [
+              "CATALOG_WRITE"
+            ]
+          }
+        ],
+        "scope": "Selected source predicates; conditional classification and owner scope remain distinct"
+      },
+      "transaction": {
+        "invariants": [
+          "Native session independent claim/finalize; no IO under IAM locks; exact body replay, scan and integrity"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+            "method": "finalizeClean",
+            "line": 219,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
