@@ -1,0 +1,4 @@
+# UX-R1–R8 checkpoint
+Baseline 0fb2ff39524f0bd80ca7ab2b9c1b265bafd50449. {"pages":223,"curatedPages":25,"curatedControls":152,"bindings":33,"actions":378,"bsr":64,"enabled":0}.
+
+R1 all authored field paths indexed separately. R2/R3 curated controls for 25 views; remaining pages inventory only. R4 378 candidate actions, source permissions, success/errors, replay/version candidates; effective state and runtime OPEN. R5/R6 responsive offline design viewer, 223 navigation entries and 25 control drafts. No live API and no complete interactive business simulator. R7 64 BSR records, 59 mandatory semantic reviews OPEN. R8 independent design admission HOLD. 42 residual views /14 owner decisions OPEN. No browser, actual Java/Jackson or FAS claims. Next complete field-level UI design, selector source, effective guards, localization, visual variants, actual qualification. No feature expansion.
