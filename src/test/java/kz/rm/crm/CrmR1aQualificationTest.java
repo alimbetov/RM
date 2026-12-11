@@ -802,6 +802,14 @@ class CrmR1aQualificationTest {
                 java.nio.charset.StandardCharsets.UTF_8)).read("$");
     }
 
+    // Both shapes are possible until actual MVC configuration is qualified.
+    // Report only field names and wire shape; never print bodies or PII.
+    private void r81ObserveNullProjection(String operation,String field,java.util.Map<?,?> body) {
+        assertThat(body.get(field)).as(operation+" "+field+" must not expose a value").isNull();
+        System.out.printf("R81_WIRE_SHAPE operation=%s field=%s shape=%s%n",
+                operation,field,body.containsKey(field)?"EXPLICIT_NULL":"OMITTED");
+    }
+
     @Test void r81MvcMutationRedactionAndOpenEndedContractProjection() throws Exception {
         var t=newTenant();
         var actor=verified(t.actorId());
@@ -811,12 +819,15 @@ class CrmR1aQualificationTest {
         for(var response:List.of(person,changedPerson)){
             var body=r81MvcJson(response);
             assertThat(body.get("id")).isEqualTo(person.id().toString());
-            assertThat(body.get("name")).isNull();
+            r81ObserveNullProjection(response==person?"crmCreatepersons":"crmUpdateperson","name",body);
             assertThat(((Number)body.get("rowVersion")).longValue()).isEqualTo(response.rowVersion());
         }
         assertThat(secureQueries.getCustomer(actor,t.tenantId(),person.id()).name())
                 .isEqualTo("R81 changed person");
         var company=secureCommands.createCompany(actor,t.tenantId(),"R81 company",null);
+        assertThat(r81MvcJson(company).get("name")).isEqualTo("R81 company");
+        var personRead=r81MvcJson(secureQueries.getCustomer(actor,t.tenantId(),person.id()));
+        assertThat(personRead.get("name")).isEqualTo("R81 changed person");
         var contact=secureCommands.addContact(actor,t.tenantId(),company.id(),
                 "R81 private contact","r81-before@example.kz","+77001234567");
         var changedContact=secureCommands.updateContact(actor,t.tenantId(),contact.id(),
@@ -824,7 +835,8 @@ class CrmR1aQualificationTest {
         for(var response:List.of(contact,changedContact)){
             var body=r81MvcJson(response);
             assertThat(body.get("id")).isEqualTo(contact.id().toString());
-            for(String field:List.of("name","email","phone"))assertThat(body.get(field)).isNull();
+            for(String field:List.of("name","email","phone"))
+                r81ObserveNullProjection(response==contact?"crmCreateContact":"crmUpdateContact",field,body);
             assertThat(((Number)body.get("rowVersion")).longValue()).isEqualTo(response.rowVersion());
         }
         assertThat(secureQueries.getContact(actor,t.tenantId(),contact.id()).email())
@@ -838,7 +850,7 @@ class CrmR1aQualificationTest {
         for(var response:List.of(contract,active)){
             var body=r81MvcJson(response);
             assertThat(body.get("id")).isEqualTo(contract.id().toString());
-            assertThat(body.get("endsOn")).isNull();
+            r81ObserveNullProjection(response==contract?"crmContractCreate":"crmContractChangeStatus","endsOn",body);
             assertThat(body.get("startsOn")).isEqualTo(asOf.minusDays(1).toString());
         }
         var list=r81MvcJson(CrmHttpPage.from(contractService.list(actor,t.tenantId(),
@@ -848,8 +860,15 @@ class CrmR1aQualificationTest {
         assertThat(items).hasSize(1);
         var row=(java.util.Map<?,?>)items.getFirst();
         assertThat(row.get("id")).isEqualTo(contract.id().toString());
-        assertThat(row.get("endsOn")).isNull();
+        r81ObserveNullProjection("crmContractList","endsOn",row);
         assertThat(row.get("expiryIndicator")).isEqualTo("OPEN_ENDED");
+
+        // Positive controls prevent a blanket omission policy from passing.
+        var dated=contractService.create(actor,t.tenantId(),company.id(),"R81-DATED",
+                asOf,asOf.plusDays(30),asOf);
+        assertThat(r81MvcJson(dated).get("endsOn")).isEqualTo(asOf.plusDays(30).toString());
+        assertThat(r81MvcJson(secureQueries.getContact(actor,t.tenantId(),contact.id())).get("name"))
+                .isEqualTo("R81 changed contact");
     }
 
     @Test void uxR412bCurrentKatoRootsHaveUniquePrefixesAndCoverCrmEligibleCodes() {
