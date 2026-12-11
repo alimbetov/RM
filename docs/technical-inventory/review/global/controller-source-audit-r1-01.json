@@ -1,0 +1,639 @@
+{
+  "schema": "RM-CONTROLLER-SOURCE-AUDIT/1",
+  "sourceSha": "cd39ce60d75998611ad1488890a49351cffb97c3",
+  "scope": "Known controllers sorted 1–15",
+  "status": "LEXICAL_SOURCE_CHECK",
+  "rows": [
+    {
+      "name": "kz.rm.autoorder.BuyerCheckoutController",
+      "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+      "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 7,
+      "requestMappingCount": 1,
+      "expectedRoutes": 7,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 17
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 37
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 41
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 46
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 51
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 57
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 61
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 65
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.autoorder.CommercialAuthenticatedReadsController",
+      "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+      "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 3,
+      "requestMappingCount": 1,
+      "expectedRoutes": 3,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 28
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 42
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 49
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.bootstrap.HealthController",
+      "path": "src/main/java/kz/rm/bootstrap/HealthController.java",
+      "blob": "82fd42a66e85e77d4261a6bcf9ccf28ef0262477",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 1,
+      "requestMappingCount": 0,
+      "expectedRoutes": 1,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "GetMapping",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.catalog.CatalogGroupController",
+      "path": "src/main/java/kz/rm/catalog/CatalogGroupController.java",
+      "blob": "45057e88f2612c45c99ee0f8f52aa21ae3135e6d",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 34
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 42
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 47
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 53
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.catalog.CatalogItemController",
+      "path": "src/main/java/kz/rm/catalog/CatalogItemController.java",
+      "blob": "fe2e5bea16b975bd9f69f6c46025a8c047e8c447",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 10,
+      "requestMappingCount": 1,
+      "expectedRoutes": 10,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 39
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 44
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 49
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 54
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 59
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 65
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 70
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 75
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 80
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 85
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.BuyerCrmLinkController",
+      "path": "src/main/java/kz/rm/crm/BuyerCrmLinkController.java",
+      "blob": "fbf252e26d4d3c768ac621b04ee96b5bf1136d1e",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 18
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 29
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 34
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 39
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 44
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmBuyerLinkController",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkController.java",
+      "blob": "36dced16fe775fba2cd1bc0572c25bdceaa2e23a",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 18
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 38
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 43
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 48
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 53
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmCategoryController",
+      "path": "src/main/java/kz/rm/crm/CrmCategoryController.java",
+      "blob": "64c3a18e925291b437516d1e0dbbc33840e47d24",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 5,
+      "requestMappingCount": 1,
+      "expectedRoutes": 5,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 32
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 36
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 40
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 45
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 49
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmContactController",
+      "path": "src/main/java/kz/rm/crm/CrmContactController.java",
+      "blob": "c8c23a7ab87fc979faca5643a18c8ff783803ba7",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 10,
+      "requestMappingCount": 1,
+      "expectedRoutes": 10,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 45
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 49
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 53
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 57
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 62
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 66
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 71
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 76
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 80
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 84
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmContractController",
+      "path": "src/main/java/kz/rm/crm/CrmContractController.java",
+      "blob": "f5539165728f8e0028ac6c8c9c0f97551ee3d510",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 7,
+      "requestMappingCount": 1,
+      "expectedRoutes": 7,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 35
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 39
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 43
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 48
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 52
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 56
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 60
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmCustomerController",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerController.java",
+      "blob": "161577430dac13f14576bf7acc2a81d4e7f7400d",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 11,
+      "requestMappingCount": 1,
+      "expectedRoutes": 11,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 21
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 45
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 49
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 53
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 57
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 62
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 67
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 71
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 75
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 80
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 85
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 90
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmInteractionController",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionController.java",
+      "blob": "d66a915bc316eea237921d7f543a801ab0f2516b",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 8,
+      "requestMappingCount": 1,
+      "expectedRoutes": 8,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 37
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 41
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 45
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 49
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 53
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 57
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CrmPublicUnsubscribeController",
+      "path": "src/main/java/kz/rm/crm/CrmPublicUnsubscribeController.java",
+      "blob": "0e3825d742ac20ac817d3ec45c3f4f405b134304",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 4,
+      "requestMappingCount": 1,
+      "expectedRoutes": 4,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 14
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 20
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 35
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 47
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 63
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.crm.CustomerIntelligenceController",
+      "path": "src/main/java/kz/rm/crm/CustomerIntelligenceController.java",
+      "blob": "00b141d017f25ff55a8e5a5c00a84e1c9d91f9f7",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 6,
+      "requestMappingCount": 1,
+      "expectedRoutes": 6,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 13
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 33
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 43
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 49
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 54
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 64
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 74
+        }
+      ]
+    },
+    {
+      "name": "kz.rm.evt.NativeEventPolicyController",
+      "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+      "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+      "pinnedBlobMatches": true,
+      "restController": true,
+      "mappingAnnotationCount": 8,
+      "requestMappingCount": 1,
+      "expectedRoutes": 8,
+      "missingHandlerNames": [],
+      "annotations": [
+        {
+          "annotation": "RequestMapping",
+          "line": 19
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 41
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 47
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 52
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 58
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 64
+        },
+        {
+          "annotation": "GetMapping",
+          "line": 70
+        },
+        {
+          "annotation": "PutMapping",
+          "line": 75
+        },
+        {
+          "annotation": "PostMapping",
+          "line": 81
+        }
+      ]
+    }
+  ]
+}
